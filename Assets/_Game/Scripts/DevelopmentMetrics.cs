@@ -68,7 +68,7 @@ namespace ZombieSurvivor
                     float sum = 0;
                     foreach (float frame in frames) sum += frame;
                     float p95 = frames[Mathf.Min(frames.Count - 1, Mathf.FloorToInt(frames.Count * .95f))];
-                    Debug.Log($"ZS_METRICS stress={stress} soak={soak} state={session.State} elapsed={session.Elapsed:F2} hp={session.PlayerHealth.Current} kills={session.Kills} enemies={session.ActiveCount} peakEnemies={peakEnemies} samples={frames.Count} meanMs={sum / frames.Count:F2} p95Ms={p95:F2} memoryMB={Profiler.GetTotalAllocatedMemoryLong() / 1048576f:F1}");
+                    Debug.Log($"ZS_METRICS stress={stress} soak={soak} state={session.State} elapsed={session.Elapsed:F2} hp={session.PlayerHealth.Current} kills={session.Kills} enemies={session.ActiveCount} spawned={session.SpawnedCount} deferred={session.DeferredSpawns} peakEnemies={peakEnemies} samples={frames.Count} meanMs={sum / frames.Count:F2} p95Ms={p95:F2} memoryMB={Profiler.GetTotalAllocatedMemoryLong() / 1048576f:F1}");
                     frames.Clear();
                     peakEnemies = 0;
                 }

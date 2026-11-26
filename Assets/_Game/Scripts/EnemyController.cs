@@ -25,6 +25,7 @@ namespace ZombieSurvivor
         private Vector3 lastSeenPlayer;
         private Vector3 wanderHeading;
         public bool IsChasing { get; private set; }
+        public bool VisibleToPlayer { get; private set; }
 
         private void Awake()
         {
@@ -32,6 +33,7 @@ namespace ZombieSurvivor
             Health.Died += OnDeath;
             model = GetComponent<MeshFilter>();
             modelRenderer = GetComponent<Renderer>();
+            modelRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         private void OnDestroy() { if (Health != null) Health.Died -= OnDeath; }
 
@@ -59,7 +61,22 @@ namespace ZombieSurvivor
             }
             else appearance.SetColor("_BaseColor", data.color);
             modelRenderer.SetPropertyBlock(appearance);
+            SetPlayerVisibility(owner.Vision == null || owner.Vision.CanSee(position));
             gameObject.SetActive(true);
+        }
+
+        internal void SetPlayerVisibility(bool visible)
+        {
+            VisibleToPlayer = visible;
+            modelRenderer.forceRenderingOff = !visible;
+        }
+
+        internal void FaceEntrance(Vector3 point)
+        {
+            Vector3 direction = Vector3.ProjectOnPlane(point - transform.position, Vector3.up);
+            if (direction.sqrMagnitude < .01f) return;
+            wanderHeading = direction.normalized;
+            transform.forward = wanderHeading;
         }
 
         private void Update()

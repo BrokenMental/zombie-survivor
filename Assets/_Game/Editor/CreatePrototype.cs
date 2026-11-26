@@ -19,6 +19,15 @@ namespace ZombieSurvivor.Editor
             {
                 var renderer = ScriptableObject.CreateInstance<UniversalRendererData>();
                 AssetDatabase.CreateAsset(renderer, "Assets/_Game/Data/PrototypeRenderer.asset");
+                var fog = ScriptableObject.CreateInstance<FullScreenPassRendererFeature>();
+                fog.name = "Player sight fog";
+                fog.passMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/SightFog.mat");
+                fog.injectionPoint = FullScreenPassRendererFeature.InjectionPoint.BeforeRenderingPostProcessing;
+                fog.fetchColorBuffer = false;
+                fog.requirements = ScriptableRenderPassInput.Depth;
+                AssetDatabase.AddObjectToAsset(fog, renderer);
+                renderer.rendererFeatures.Add(fog);
+                EditorUtility.SetDirty(renderer);
                 pipeline = UniversalRenderPipelineAsset.Create(renderer);
                 AssetDatabase.CreateAsset(pipeline, pipelinePath);
             }

@@ -22,6 +22,7 @@ namespace ZombieSurvivor
         public WaveSettings Waves;
         public WeaponController Weapons;
         public Health PlayerHealth { get; private set; }
+        public PlayerVision Vision { get; private set; }
         public Bounds GroundBounds { get; private set; }
         public SessionState State { get; private set; }
         public bool SettingsOpen { get; private set; }
@@ -29,6 +30,8 @@ namespace ZombieSurvivor
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
         public float Elapsed { get; private set; }
         public int Kills { get; private set; }
+        public int SpawnedCount => spawnCount;
+        public int DeferredSpawns { get; private set; }
         public IReadOnlyList<EnemyController> Enemies => enemies;
         public int ActiveCount
         {
@@ -60,6 +63,8 @@ namespace ZombieSurvivor
         private void Awake()
         {
             if (!TryGetComponent<BattleRangeOverlay>(out _)) gameObject.AddComponent<BattleRangeOverlay>();
+            Vision = GetComponent<PlayerVision>();
+            if (Vision == null) Vision = gameObject.AddComponent<PlayerVision>();
             if (Ground == null)
             {
                 var arena = GameObject.Find("Arena");
@@ -112,6 +117,8 @@ namespace ZombieSurvivor
             Kills = 0;
             nextSpawn = Waves.At(0).spawnInterval;
             spawnCount = 0;
+            DeferredSpawns = 0;
+            Vision.ResetSight();
             State = play ? SessionState.Playing : SessionState.Ready;
             if (Weapons != null) Weapons.ResetWeapons();
         }
@@ -177,7 +184,7 @@ namespace ZombieSurvivor
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
             if (nextSpawn <= 0)
             {
-                TrySpawn();
+                if (!TrySpawn() && ActiveCount < CurrentWave.populationLimit) DeferredSpawns++;
                 nextSpawn = Mathf.Max(.1f, CurrentWave.spawnInterval);
             }
         }
@@ -197,9 +204,18 @@ namespace ZombieSurvivor
             var planes = GeometryUtility.CalculateFrustumPlanes(ArenaCamera);
             for (int attempt = 0; attempt < 128; attempt++)
             {
-                float sampleRadius = attempt < 64 ? 30f : Mathf.Max(GroundBounds.extents.x, GroundBounds.extents.z);
-                Vector2 sample = Random.insideUnitCircle * sampleRadius;
-                Vector3 point = ArenaDistrict.SnapToStreet(Player.transform.position + new Vector3(sample.x, 0, sample.y), GroundBounds);
+                Vector3 point;
+                if (attempt < 88)
+                {
+                    Vector2 sample = Random.insideUnitCircle * (attempt < 48 ? 18f : 34f);
+                    point = Player.transform.position + new Vector3(sample.x, 0, sample.y);
+                }
+                else
+                {
+                    point = new Vector3(Random.Range(GroundBounds.min.x, GroundBounds.max.x), GroundBounds.max.y,
+                        Random.Range(GroundBounds.min.z, GroundBounds.max.z));
+                }
+                point = ArenaDistrict.SnapToStreet(point, GroundBounds);
                 if (point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
                     || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) continue;
                 var ray = new Ray(new Vector3(point.x, GroundBounds.max.y + 2, point.z), Vector3.down);
@@ -207,9 +223,8 @@ namespace ZombieSurvivor
                 point = groundHit.point + Vector3.up;
                 if ((point - Player.transform.position).sqrMagnitude < definition.minimumSpawnDistance * definition.minimumSpawnDistance) continue;
                 if (ArenaCover.Occupies(point)) continue;
-                // Check the complete capsule, including a margin, against camera frustum planes.
                 var bounds = new Bounds(point, new Vector3(1.5f, 2.5f, 1.5f));
-                if (GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
+                if (GeometryUtility.TestPlanesAABB(planes, bounds) && (attempt < 24 || Vision.CanSee(point))) continue;
                 EnemyController available = null;
                 foreach (var enemy in enemies) if (!enemy.gameObject.activeSelf) { available = enemy; break; }
                 if (available == null)
@@ -218,6 +233,7 @@ namespace ZombieSurvivor
                     enemies.Add(available);
                 }
                 available.Spawn(this, definition, point);
+                available.FaceEntrance(Player.transform.position);
                 spawnCount++;
                 return true;
             }
@@ -242,7 +258,7 @@ namespace ZombieSurvivor
             var previousColor = GUI.color;
             foreach (var enemy in enemies)
             {
-                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
+                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
                 Vector3 head = enemy.transform.position + Vector3.up * 1.35f;
                 Vector3 screen = ArenaCamera.WorldToScreenPoint(head);
                 if (screen.z <= 0) continue;

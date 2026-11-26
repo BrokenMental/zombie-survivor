@@ -100,7 +100,7 @@ namespace ZombieSurvivor
             zombieSight.Begin(camera.transform.forward);
             foreach (var enemy in session.Enemies)
             {
-                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
+                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
                 Vector3 origin = enemy.transform.position;
                 Vector3 viewport = camera.WorldToViewportPoint(origin);
                 if (viewport.z <= 0 || viewport.x < -.1f || viewport.x > 1.1f || viewport.y < -.1f || viewport.y > 1.1f)

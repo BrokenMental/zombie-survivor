@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -102,6 +103,7 @@ namespace ZombieSurvivor.Editor
                 "weapon range marker is visible during play");
             yield return VerifyCameraSettings(session, follow, player);
             yield return VerifyJump(session, player, coverLayer);
+            VerifySpawnsWithEntireArenaOnScreen(session, camera);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Vector3 start = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
@@ -168,12 +170,13 @@ namespace ZombieSurvivor.Editor
             session.enabled = false; // Keep spawns under test control; enemies still run normally.
             yield return null;
             yield return null;
-            Check(session.TrySpawn(), "spawn should find offscreen location");
+            Check(session.TrySpawn(), "spawn should find a concealed location");
             var enemy = session.Enemies[0];
             Check(enemy.GetComponent<MeshFilter>().sharedMesh.name == "Green walker", "walker model is installed");
             Check(enemy.GetComponent<MeshFilter>().sharedMesh.bounds.size.y < 1.82f, "zombie uses smaller human proportions");
             var planes = GeometryUtility.CalculateFrustumPlanes(camera);
-            Check(!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f))), "spawn must be outside view");
+            Check(!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f)))
+                || !session.Vision.CanSee(enemy.transform.position), "spawn must be offscreen or hidden by player sight");
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) >= session.Settings.minimumSpawnDistance, "spawn minimum distance");
             Check(!Physics.CheckSphere(enemy.transform.position, .48f, LayerMask.GetMask("ArenaCover")), "spawn avoids cover");
             Check(ArenaDistrict.IsOnStreet(enemy.transform.position, floor.bounds)
@@ -182,7 +185,11 @@ namespace ZombieSurvivor.Editor
             player.transform.position = new Vector3(-6, 1, 2);
             enemy.transform.position = new Vector3(-6, 1, 8);
             enemy.transform.forward = Vector3.back;
+            Physics.SyncTransforms();
             Check(!enemy.CanSee(player.transform.position), "cover blocks the enemy's view");
+            Check(!session.Vision.CanSee(enemy.transform.position), "cover blocks the player's sight");
+            yield return null;
+            Check(!enemy.VisibleToPlayer && enemy.GetComponent<Renderer>().forceRenderingOff, "concealed enemy mesh is hidden");
             Vector3 wanderStart = enemy.transform.position;
             yield return new WaitForSeconds(.3f);
             Check(!enemy.IsChasing && Vector3.Distance(enemy.transform.position, wanderStart) > .05f, "unaware enemies wander");
@@ -194,6 +201,9 @@ namespace ZombieSurvivor.Editor
             enemy.transform.forward = Vector3.back;
             Check(!enemy.CanSee(new Vector3(0, 1, -24)), "enemy sight has a range limit");
             Check(enemy.CanSee(player.transform.position), "unobstructed target inside the cone is visible");
+            yield return null;
+            Check(enemy.VisibleToPlayer && !enemy.GetComponent<Renderer>().forceRenderingOff, "clear sight reveals the enemy mesh");
+            Check(!session.Vision.CanSee(player.transform.position + Vector3.forward * 33), "distant targets outside player sight stay hidden");
             yield return FaceUntilDetected(player, enemy);
             yield return new WaitForSeconds(.14f);
             Check(zombieSight.enabled && zombieSight.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
@@ -491,6 +501,44 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.71f);
             Check(weapons.ActiveWeapon.model == WeaponSettings.WeaponModel.Rifle && weapons.ShotsFired == 1
                 && enemy.Health.Current == 12, "rifle hits beyond pistol range and applies damage falloff");
+        }
+
+        private void VerifySpawnsWithEntireArenaOnScreen(EncounterSession session, Camera camera)
+        {
+            session.Restart();
+            var originalPosition = camera.transform.position;
+            var originalRotation = camera.transform.rotation;
+            bool originalProjection = camera.orthographic;
+            float originalSize = camera.orthographicSize;
+            float originalAspect = camera.aspect;
+            float originalFar = camera.farClipPlane;
+            camera.orthographic = true;
+            camera.orthographicSize = 110;
+            camera.aspect = 1;
+            camera.farClipPlane = 240;
+            camera.transform.SetPositionAndRotation(Vector3.up * 110, Quaternion.Euler(90, 0, 0));
+            var planes = GeometryUtility.CalculateFrustumPlanes(camera);
+            for (int kill = 1; kill <= 3; kill++)
+            {
+                session.Advance(1.6f);
+                var spawned = session.Enemies.FirstOrDefault(enemy => enemy.gameObject.activeSelf);
+                Check(spawned != null, "wave spawns when the camera includes every road");
+                if (spawned == null) break;
+                Check(GeometryUtility.TestPlanesAABB(planes, new Bounds(spawned.transform.position, Vector3.one))
+                    && !session.Vision.CanSee(spawned.transform.position), "in-frame spawn is hidden by player sight");
+                spawned.Health.TakeDamage(1000);
+                Check(session.Kills == kill && session.ActiveCount == 0, "single kill frees the slot for the next spawn");
+            }
+            session.Advance(1.6f);
+            Check(session.Kills == 3 && session.ActiveCount == 1 && session.SpawnedCount == 4 && session.DeferredSpawns == 0,
+                "fourth enemy spawns after three kills even with all streets on screen");
+
+            camera.orthographic = originalProjection;
+            camera.orthographicSize = originalSize;
+            camera.aspect = originalAspect;
+            camera.farClipPlane = originalFar;
+            camera.transform.SetPositionAndRotation(originalPosition, originalRotation);
+            session.Restart();
         }
 
         private IEnumerator VerifyCameraSettings(EncounterSession session, FollowCamera camera, PlayerController player)

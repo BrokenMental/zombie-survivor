@@ -147,7 +147,7 @@ namespace ZombieSurvivor
             {
                 Vector3 position = target.transform.position;
                 if (!target.gameObject.activeSelf || target.Health.IsDead || (position - origin).sqrMagnitude > rangeSquared
-                    || ArenaCover.Blocks(origin, position))
+                    || ArenaCover.Blocks(origin, position) || !Session.Vision.CanSee(position))
                     nextScan = 0;
             }
             if (Time.time < nextScan) return;
@@ -159,7 +159,8 @@ namespace ZombieSurvivor
                 if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
                 Vector3 position = enemy.transform.position;
                 float distance = (position - origin).sqrMagnitude;
-                if (distance > bestDistance || (target != null && distance == bestDistance) || ArenaCover.Blocks(origin, position))
+                if (distance > bestDistance || (target != null && distance == bestDistance) || ArenaCover.Blocks(origin, position)
+                    || !Session.Vision.CanSee(position))
                     continue;
                 bestDistance = distance;
                 target = enemy;
