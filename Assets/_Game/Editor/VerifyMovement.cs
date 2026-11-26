@@ -190,11 +190,11 @@ namespace ZombieSurvivor.Editor
             far.transform.position = new Vector3(0, 1, 6);
             player.transform.forward = Vector3.back;
             weapons.enabled = true;
-            yield return new WaitForSeconds(.18f);
-            Check(weapons.ShotsFired == 0 && Vector3.Dot(weapons.GunVisual.forward, player.transform.forward) > .99f,
-                "gun follows player facing and does not fire behind");
-            player.transform.forward = Vector3.forward;
-            yield return new WaitUntil(() => weapons.ShotsFired > 0);
+            yield return null;
+            yield return null;
+            Check(weapons.ShotsFired == 1 && Vector3.Dot(player.transform.forward, Vector3.forward) > .99f
+                && Vector3.Dot(weapons.GunVisual.forward, player.transform.forward) > .96f,
+                "target behind the player turns body and gun and triggers an immediate shot");
             yield return new WaitForSeconds(.21f);
             Check(weapons.ShotsFired == 1 && near.Health.Current == 15 && far.Health.Current == 30, "pistol hits nearest enemy only");
             weapons.SwitchWeapon();
@@ -239,16 +239,16 @@ namespace ZombieSurvivor.Editor
             var distantTarget = session.Enemies[0];
             distantTarget.enabled = false;
             distantTarget.transform.position = new Vector3(0, 1, 13);
+            player.transform.forward = Vector3.left;
             yield return new WaitForSeconds(.65f);
             Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 15,
-                "pistol hits an aligned target near its 14-unit range limit");
+                "pistol turns toward and hits a target near its 14-unit range limit");
             session.Restart();
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "empty arena must not fire");
             session.TrySpawn();
             session.Enemies[0].enabled = false;
-            Vector3 left = -Vector3.ProjectOnPlane(camera.transform.right, Vector3.up).normalized;
-            session.Enemies[0].transform.position = player.transform.position + left * 7.4f;
+            session.Enemies[0].transform.position = new Vector3(0, 1, 7.4f);
             keyboard = InputSystem.AddDevice<Keyboard>();
             Vector3 movingStart = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
@@ -257,6 +257,8 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.15f);
             Check(weapons.ActiveProjectiles > 0, "projectile must remain in flight before reset");
             Check(player.transform.position.x < movingStart.x && weapons.ShotsFired > 0, "movement and automatic fire work together");
+            Vector3 towardEnemy = (session.Enemies[0].transform.position - player.transform.position).normalized;
+            Check(Vector3.Dot(player.transform.forward, towardEnemy) > .99f, "aim follows the enemy while moving sideways");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
             yield return null;
             yield return null;

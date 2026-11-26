@@ -23,6 +23,7 @@ namespace ZombieSurvivor
         private readonly float[] readyAt = new float[2];
         private float nextShot;
         private float nextScan;
+        private EnemyController target;
         private MeshFilter gunModel;
         private Renderer muzzleFlash;
         private AudioSource shotAudio;
@@ -72,6 +73,7 @@ namespace ZombieSurvivor
             ActiveSlot = 0;
             ShotsFired = 0;
             readyAt[0] = readyAt[1] = nextShot = nextScan = 0;
+            target = null;
             StopShotEffects();
             RefreshWeaponModel();
         }
@@ -79,6 +81,7 @@ namespace ZombieSurvivor
         {
             if (!Session.IsRunning) return;
             ActiveSlot = 1 - ActiveSlot;
+            target = null;
             nextScan = 0;
             RefreshWeaponModel();
             // Both the fired weapon's cooldown and the shared fire gate survive switching.
@@ -87,12 +90,16 @@ namespace ZombieSurvivor
         {
             if (!Session.IsRunning) return;
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) SwitchWeapon();
-            if (Time.time < nextShot || Time.time < readyAt[ActiveSlot] || Time.time < nextScan) return;
-            nextScan = Time.time + .15f;
             var settings = ActiveWeapon;
             Vector3 origin = transform.position;
+            UpdateTarget(origin, settings.range);
+            if (target == null) return;
+
+            Vector3 towardTarget = target.transform.position - origin;
+            towardTarget.y = 0;
+            if (towardTarget.sqrMagnitude > .0001f) transform.forward = towardTarget;
+            if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
             Vector3 forward = transform.forward;
-            if (!HasTarget(settings, origin, forward)) return;
 
             for (int i = 0; i < settings.pellets; i++)
             {
@@ -108,23 +115,30 @@ namespace ZombieSurvivor
             if (settings.shotSound != null) shotAudio.PlayOneShot(settings.shotSound);
         }
 
-        private bool HasTarget(WeaponSettings settings, Vector3 origin, Vector3 forward)
+        private void UpdateTarget(Vector3 origin, float range)
         {
-            float rangeSquared = settings.range * settings.range;
-            for (int i = 0; i < settings.pellets; i++)
+            float rangeSquared = range * range;
+            if (target != null)
             {
-                Vector3 heading = PelletDirection(settings, forward, i);
-                foreach (var enemy in Session.Enemies)
-                {
-                    if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
-                    Vector3 enemyPosition = enemy.transform.position;
-                    Vector3 delta = enemyPosition - origin;
-                    if (delta.sqrMagnitude > rangeSquared || Vector3.Dot(delta, forward) < 0) continue;
-                    if (Projectile.HitDistance(delta, heading) <= settings.range && !ArenaCover.Blocks(origin, enemyPosition))
-                        return true;
-                }
+                Vector3 position = target.transform.position;
+                if (!target.gameObject.activeSelf || target.Health.IsDead || (position - origin).sqrMagnitude > rangeSquared
+                    || ArenaCover.Blocks(origin, position))
+                    nextScan = 0;
             }
-            return false;
+            if (Time.time < nextScan) return;
+            nextScan = Time.time + .08f;
+            target = null;
+            float bestDistance = rangeSquared;
+            foreach (var enemy in Session.Enemies)
+            {
+                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
+                Vector3 position = enemy.transform.position;
+                float distance = (position - origin).sqrMagnitude;
+                if (distance > bestDistance || (target != null && distance == bestDistance) || ArenaCover.Blocks(origin, position))
+                    continue;
+                bestDistance = distance;
+                target = enemy;
+            }
         }
 
         internal static Vector3 PelletDirection(WeaponSettings settings, Vector3 forward, int pellet)

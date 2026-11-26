@@ -11,24 +11,34 @@ namespace ZombieSurvivor
         public Material RangeMaterial;
 
         private const float FloorEdge = 24.98f;
-        private readonly Color32 rangeOutline = new Color32(110, 218, 251, 116);
-        private readonly Color32 aimLine = new Color32(121, 234, 255, 224);
+        private static readonly Color32 Border = new Color32(8, 22, 34, 201);
+        private readonly Color32 rangeOutline = new Color32(64, 212, 255, 255);
+        private readonly Color32 aimLine = new Color32(139, 240, 255, 255);
         private readonly Color32 aimArea = new Color32(75, 195, 255, 49);
-        private readonly Color32 wanderArea = new Color32(247, 182, 61, 24);
-        private readonly Color32 wanderOutline = new Color32(248, 198, 92, 106);
-        private readonly Color32 chaseArea = new Color32(235, 94, 59, 34);
-        private readonly Color32 chaseOutline = new Color32(255, 125, 95, 148);
+        private readonly Color32 wanderArea = new Color32(247, 182, 61, 53);
+        private readonly Color32 wanderOutline = new Color32(255, 214, 104, 248);
+        private readonly Color32 chaseArea = new Color32(235, 94, 59, 65);
+        private readonly Color32 chaseOutline = new Color32(255, 125, 95, 251);
         private EncounterSession session;
+        private Material fallbackMaterial;
         private GroundMesh weaponRange;
         private GroundMesh zombieSight;
         private float nextSightRedraw;
 
-        private void Awake()
+        private void OnEnable()
         {
+            if (weaponRange != null) return;
             session = GetComponent<EncounterSession>();
-            if (RangeMaterial == null) return;
-            zombieSight = new GroundMesh(transform, "Zombie Sight", RangeMaterial, .025f, 0);
-            weaponRange = new GroundMesh(transform, "Weapon Range", RangeMaterial, .035f, 1);
+            var material = RangeMaterial;
+            if (material == null)
+            {
+                var shader = Shader.Find("ZombieSurvivor/BattleRanges");
+                if (shader == null) return;
+                if (fallbackMaterial == null) fallbackMaterial = new Material(shader) { hideFlags = HideFlags.DontSave };
+                material = fallbackMaterial;
+            }
+            zombieSight = new GroundMesh(transform, "Zombie Sight", material, .025f, 0);
+            weaponRange = new GroundMesh(transform, "Weapon Range", material, .035f, 1);
         }
 
         private void OnDisable() => Hide();
@@ -37,6 +47,7 @@ namespace ZombieSurvivor
         {
             weaponRange?.Dispose();
             zombieSight?.Dispose();
+            if (fallbackMaterial != null) Destroy(fallbackMaterial);
         }
 
         private void Hide()
@@ -59,18 +70,18 @@ namespace ZombieSurvivor
 
         private void DrawWeapon()
         {
-            weaponRange.Begin();
+            weaponRange.Begin(session.ArenaCamera.transform.forward);
             if (session.Weapons == null) { weaponRange.Apply(); return; }
             var settings = session.Weapons.ActiveWeapon;
             var player = session.Player.transform;
             Vector3 origin = player.position;
-            const int dashCount = 56;
+            const int dashCount = 48;
             for (int i = 0; i < dashCount; i++)
             {
                 const float step = 360f / dashCount;
                 Vector3 from = origin + Quaternion.AngleAxis(i * step, Vector3.up) * Vector3.forward * settings.range;
-                Vector3 to = origin + Quaternion.AngleAxis((i + .58f) * step, Vector3.up) * Vector3.forward * settings.range;
-                if (IsOnBoard(from) && IsOnBoard(to)) weaponRange.Line(from, to, .105f, rangeOutline);
+                Vector3 to = origin + Quaternion.AngleAxis((i + .65f) * step, Vector3.up) * Vector3.forward * settings.range;
+                if (IsOnBoard(from) && IsOnBoard(to)) weaponRange.Stroke(from, to, .12f, rangeOutline);
             }
             for (int i = 0; i < settings.pellets; i++)
             {
@@ -79,15 +90,15 @@ namespace ZombieSurvivor
                 Vector3 end = origin + direction * distance;
                 if (settings.pellets == 1)
                     weaponRange.Line(origin, end, Projectile.HitRadius * 2f, aimArea);
-                weaponRange.Line(origin, end, .11f, aimLine);
+                weaponRange.Stroke(origin, end, .094f, aimLine);
             }
             weaponRange.Apply();
         }
 
         private void DrawSight()
         {
-            zombieSight.Begin();
             var camera = session.ArenaCamera;
+            zombieSight.Begin(camera.transform.forward);
             foreach (var enemy in session.Enemies)
             {
                 if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
@@ -116,9 +127,9 @@ namespace ZombieSurvivor
                 if (i > 0)
                 {
                     zombieSight.Triangle(origin, previous, point, fill);
-                    zombieSight.Line(previous, point, .075f, outline);
+                    zombieSight.Stroke(previous, point, .083f, outline);
                 }
-                if (i == 0 || i == segments) zombieSight.Line(origin, point, .085f, outline);
+                if (i == 0 || i == segments) zombieSight.Stroke(origin, point, .095f, outline);
                 previous = point;
             }
         }
@@ -144,15 +155,22 @@ namespace ZombieSurvivor
             private readonly List<Color32> colors = new List<Color32>(512);
             private readonly float height;
             private Matrix4x4 worldToLocal;
+            private Vector3 viewDirection;
 
             public GroundMesh(Transform parent, string name, Material material, float height, int order)
             {
                 this.height = height;
-                var layer = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
-                layer.transform.SetParent(parent, false);
-                mesh = new Mesh { name = name };
-                mesh.MarkDynamic();
-                layer.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var existing = parent.Find(name);
+                var layer = existing != null ? existing.gameObject : new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+                if (existing == null) layer.transform.SetParent(parent, false);
+                var filter = layer.GetComponent<MeshFilter>();
+                mesh = filter.sharedMesh;
+                if (mesh == null)
+                {
+                    mesh = new Mesh { name = name };
+                    mesh.MarkDynamic();
+                    filter.sharedMesh = mesh;
+                }
                 renderer = layer.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = material;
                 renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -165,8 +183,9 @@ namespace ZombieSurvivor
 
             public void Dispose() => Object.Destroy(mesh);
 
-            public void Begin()
+            public void Begin(Vector3 view)
             {
+                viewDirection = view;
                 worldToLocal = renderer.transform.worldToLocalMatrix;
                 vertices.Clear();
                 indices.Clear();
@@ -195,6 +214,23 @@ namespace ZombieSurvivor
             public void Line(Vector3 a, Vector3 b, float width, Color32 color)
             {
                 Vector3 perpendicular = Vector3.Cross(Vector3.up, b - a).normalized * (width * .5f);
+                Quad(a, b, perpendicular, color);
+            }
+
+            public void Stroke(Vector3 a, Vector3 b, float width, Color32 color)
+            {
+                Vector3 along = (b - a).normalized;
+                if (along == Vector3.zero) return;
+                // Compensate for how much the low camera compresses the floor across this edge.
+                float projectedLength = Vector3.ProjectOnPlane(along, viewDirection).magnitude;
+                float worldWidth = width * projectedLength / Mathf.Max(.12f, Mathf.Abs(viewDirection.y));
+                Vector3 perpendicular = Vector3.Cross(Vector3.up, along) * (worldWidth * .5f);
+                Quad(a, b, perpendicular * 1.65f, Border);
+                Quad(a, b, perpendicular, color);
+            }
+
+            private void Quad(Vector3 a, Vector3 b, Vector3 perpendicular, Color32 color)
+            {
                 int start = vertices.Count;
                 Vertex(a - perpendicular, color);
                 Vertex(a + perpendicular, color);

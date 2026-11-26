@@ -32,6 +32,11 @@ namespace ZombieSurvivor
         private float nextSpawn;
         private int spawnCount;
 
+        private void Awake()
+        {
+            if (!TryGetComponent<BattleRangeOverlay>(out _)) gameObject.AddComponent<BattleRangeOverlay>();
+        }
+
         private void Start()
         {
             Application.targetFrameRate = 60;
@@ -194,7 +199,7 @@ namespace ZombieSurvivor
             float height = PrototypeGUI.Height;
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nFace enemies to fire\nRoll: Shift   Switch: Space");
+                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nAim and fire automatically\nRoll: Shift   Switch: Space");
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
                 return;
             }
