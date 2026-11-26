@@ -10,7 +10,7 @@ namespace ZombieSurvivor
     {
         public Material RangeMaterial;
 
-        private const float FloorEdge = 24.98f;
+        private const float FloorEdge = EncounterSession.ArenaHalfSize - .02f;
         private static readonly Color32 Border = new Color32(8, 22, 34, 201);
         private readonly Color32 rangeOutline = new Color32(64, 212, 255, 255);
         private readonly Color32 aimLine = new Color32(139, 240, 255, 255);

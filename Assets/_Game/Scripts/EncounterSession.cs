@@ -8,6 +8,7 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
+        public const float ArenaHalfSize = 40f;
         private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
@@ -138,7 +139,8 @@ namespace ZombieSurvivor
             var planes = GeometryUtility.CalculateFrustumPlanes(ArenaCamera);
             for (int attempt = 0; attempt < 128; attempt++)
             {
-                Vector3 point = new Vector3(Random.Range(-24f, 24f), 1, Random.Range(-24f, 24f));
+                const float limit = ArenaCover.MovementLimit;
+                Vector3 point = new Vector3(Random.Range(-limit, limit), 1, Random.Range(-limit, limit));
                 if ((point - Player.transform.position).sqrMagnitude < definition.minimumSpawnDistance * definition.minimumSpawnDistance) continue;
                 if (ArenaCover.Occupies(point)) continue;
                 // Check the complete capsule, including a margin, against camera frustum planes.

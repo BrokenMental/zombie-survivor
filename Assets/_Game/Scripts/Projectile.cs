@@ -9,6 +9,7 @@ namespace ZombieSurvivor
         private Vector3 firedFrom;
         private Vector3 direction;
         private float speed;
+        private float range;
         private float remaining;
         private int damage;
 
@@ -28,7 +29,7 @@ namespace ZombieSurvivor
             transform.position = origin;
             direction = heading.normalized;
             speed = settings.projectileSpeed;
-            remaining = settings.range;
+            range = remaining = settings.range;
             damage = settings.damage;
             gameObject.SetActive(true);
         }
@@ -51,7 +52,10 @@ namespace ZombieSurvivor
             if (closest != null)
             {
                 transform.position = start + direction * closestDistance;
-                closest.TakeHit(damage, firedFrom);
+                float traveled = range - remaining + closestDistance;
+                float falloff = Mathf.InverseLerp(range * .5f, range, traveled);
+                int hitDamage = Mathf.Max(1, Mathf.RoundToInt(damage * Mathf.Lerp(1f, .5f, falloff)));
+                closest.TakeHit(hitDamage, firedFrom);
                 gameObject.SetActive(false);
                 return;
             }

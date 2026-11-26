@@ -60,12 +60,19 @@ namespace ZombieSurvivor.Editor
             var player = FindFirstObjectByType<PlayerController>();
             var camera = Camera.main;
             if (player == null || camera == null) { EditorApplication.Exit(1); yield break; }
+            camera.aspect = 16f / 9f;
             yield return null;
             var session = FindFirstObjectByType<EncounterSession>();
             if (session == null) { EditorApplication.Exit(1); yield break; }
             var weaponRange = session.transform.Find("Weapon Range").GetComponent<MeshRenderer>();
             var zombieSight = session.transform.Find("Zombie Sight").GetComponent<MeshRenderer>();
             var floor = GameObject.Find("Arena").GetComponent<MeshCollider>();
+            var body = player.BodyVisual.GetComponent<MeshFilter>();
+            var playerIdle = body.sharedMesh;
+            int coverLayer = LayerMask.NameToLayer("ArenaCover");
+            foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
+                Check(box.gameObject.layer != coverLayer, "roads arena has no fixed cover obstacles");
+            Check(Mathf.Abs(floor.bounds.size.x - 80f) < .01f && Mathf.Abs(floor.bounds.size.z - 80f) < .01f, "larger roads arena matches its movement bounds");
             foreach (float z in new[] { -20f, 0f, 20f })
             {
                 bool hits = floor.Raycast(new Ray(new Vector3(0, 4, z), Vector3.down), out var hit, 8);
@@ -86,17 +93,22 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(.5f);
             Check(player.transform.position.z > start.z + 1, "W must move forward");
+            var movingPose = body.sharedMesh;
+            yield return new WaitForSeconds(.08f);
+            Check(movingPose != playerIdle && body.sharedMesh != movingPose, "walking advances the player's gait");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
             yield return null;
             start = player.transform.position;
             yield return new WaitForSeconds(.2f);
             Check(Vector3.Distance(start, player.transform.position) < .01f, "release must stop movement");
+            Check(body.sharedMesh == playerIdle, "player returns to the idle pose on release");
             yield return VerifyRoll(player, camera, session);
-            player.transform.position = new Vector3(23.9f, 1, 23.9f);
+            float limit = EncounterSession.ArenaHalfSize - 1f;
+            player.transform.position = new Vector3(limit - .1f, 1, limit - .1f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.D));
             yield return new WaitForSeconds(.2f);
-            Check(player.transform.position.x <= 24 && player.transform.position.z <= 24, "arena bounds");
+            Check(player.transform.position.x <= limit && player.transform.position.z <= limit, "arena bounds");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.85f);
             Check(Vector3.Distance(camera.transform.position - player.transform.position, FollowCamera.Offset) < .01f, "camera must settle on player");
@@ -104,11 +116,21 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(Mathf.Abs(Vector3.Angle(Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up), camera.transform.forward) - 14f) < .25f,
                 "follow restores the 14 degree pitch");
+            Check(camera.orthographicSize == 17.6f, "camera covers twice its previous world span");
+            float edge = EncounterSession.ArenaHalfSize;
+            Check(camera.WorldToViewportPoint(new Vector3(-edge, 0, -edge)).z > camera.nearClipPlane,
+                "wide-angle camera does not clip the board's near edge");
+
+            var cover = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cover.layer = coverLayer;
+            cover.transform.position = new Vector3(6, .9f, 6);
+            cover.transform.localScale = new Vector3(2.6f, 1.8f, 2);
+            Physics.SyncTransforms();
             yield return VerifyCoverRoll(player, session);
             InputSystem.RemoveDevice(keyboard);
             if (session == null) { Check(false, "encounter missing"); EditorApplication.Exit(1); yield break; }
             var weapons = session.Weapons;
-            Check(weapons.Pistol.range == 10.5f && weapons.Shotgun.range == 6f, "weapon range is 75 percent of the previous values");
+            Check(weapons.Pistol.range == 21f && weapons.Shotgun.range == 12f, "weapon ranges double");
             Check(session.Settings.sightDistance == 10f && session.FastSettings.sightDistance == 11.5f, "both zombie sight ranges are halved");
             Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Survivor armor", "survivor model is installed");
             Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
@@ -150,6 +172,7 @@ namespace ZombieSurvivor.Editor
             float distance = Vector3.Distance(enemy.transform.position, player.transform.position);
             yield return new WaitForSeconds(.25f);
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) < distance, "enemy must approach player");
+            Check(enemy.GetComponent<MeshFilter>().sharedMesh.name == "Green walker (walk)", "moving zombie uses a walking pose");
             player.transform.position = new Vector3(6, 1, 2);
             enemy.transform.position = new Vector3(6, 1, 8);
             yield return new WaitForSeconds(.23f);
@@ -230,27 +253,29 @@ namespace ZombieSurvivor.Editor
             session.Restart();
             Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "restart resets weapon model and hides flash");
             yield return VerifyCoverShot(session);
+            cover.SetActive(false);
+            Destroy(cover);
             session.Restart();
             yield return VerifyHitDirection(session);
             session.Restart();
             session.TrySpawn();
             session.Enemies[0].enabled = false;
-            session.Enemies[0].transform.position = new Vector3(0, 1, 10.65f);
+            session.Enemies[0].transform.position = new Vector3(0, 1, 21.15f);
             yield return new WaitForSeconds(.2f);
-            Check(weapons.ShotsFired == 0, "pistol does not fire beyond its reduced range");
+            Check(weapons.ShotsFired == 0, "pistol does not fire beyond its extended range");
             weapons.SwitchWeapon();
-            session.Enemies[0].transform.position = new Vector3(0, 1, 6.15f);
+            session.Enemies[0].transform.position = new Vector3(0, 1, 12.15f);
             yield return new WaitForSeconds(.2f);
-            Check(weapons.ShotsFired == 0, "shotgun does not fire beyond its reduced range");
+            Check(weapons.ShotsFired == 0, "shotgun does not fire beyond its extended range");
             session.Restart();
             session.TrySpawn();
             var distantTarget = session.Enemies[0];
             distantTarget.enabled = false;
-            distantTarget.transform.position = new Vector3(0, 1, 10.25f);
+            distantTarget.transform.position = new Vector3(0, 1, 20.75f);
             player.transform.forward = Vector3.left;
-            yield return new WaitForSeconds(.52f);
-            Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 15,
-                "pistol turns toward and hits a target near its 10.5-unit range limit");
+            yield return new WaitForSeconds(.96f);
+            Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 22,
+                "pistol hits near its 21-unit range limit with reduced damage");
             session.Restart();
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "empty arena must not fire");

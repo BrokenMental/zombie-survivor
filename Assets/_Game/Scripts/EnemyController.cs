@@ -12,6 +12,8 @@ namespace ZombieSurvivor
         private MaterialPropertyBlock appearance;
         [SerializeField] private bool useCharacterModel;
         private MeshFilter model;
+        private bool runnerModel;
+        private float walkPhase;
         private Renderer modelRenderer;
         private bool alive;
         private const float SightInterval = .16f;
@@ -41,6 +43,7 @@ namespace ZombieSurvivor
             Health.ResetHealth(data.health, 0);
             alive = true;
             IsChasing = false;
+            walkPhase = 0;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             wanderHeading = transform.forward;
             nextWanderTurn = Time.time + Random.Range(1.2f, 2.6f);
@@ -50,7 +53,8 @@ namespace ZombieSurvivor
             if (appearance == null) appearance = new MaterialPropertyBlock();
             if (useCharacterModel)
             {
-                model.sharedMesh = data == owner.FastSettings ? ArenaModels.Runner : ArenaModels.Walker;
+                runnerModel = data == owner.FastSettings;
+                model.sharedMesh = ArenaModels.ZombiePose(runnerModel, 0, ref walkPhase);
                 appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, .2f));
             }
             else appearance.SetColor("_BaseColor", data.color);
@@ -88,6 +92,12 @@ namespace ZombieSurvivor
                 if (!IsChasing && Time.time >= lookTowardHitUntil && Vector3.Dot(transform.forward, wanderHeading) > .98f
                     && (moved - position).sqrMagnitude < distance * distance * .12f)
                     ChooseWanderHeading();
+            }
+
+            if (useCharacterModel)
+            {
+                Mesh pose = ArenaModels.ZombiePose(runnerModel, Vector3.Distance(position, transform.position), ref walkPhase);
+                if (model.sharedMesh != pose) model.sharedMesh = pose;
             }
 
             if (delta.sqrMagnitude <= settings.contactRadius * settings.contactRadius)

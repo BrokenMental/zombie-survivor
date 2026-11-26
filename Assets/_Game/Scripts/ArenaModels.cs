@@ -11,6 +11,9 @@ namespace ZombieSurvivor
             Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber
         }
 
+        private enum Actor { Survivor, Walker, Runner }
+        private const int WalkFrames = 8;
+        private static readonly Mesh[,] walkMeshes = new Mesh[3, WalkFrames];
         private static Mesh survivor, walker, runner, pistol, shotgun, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
@@ -21,7 +24,32 @@ namespace ZombieSurvivor
             : (pistol != null ? pistol : pistol = CreateWeapon(false));
         public static Mesh Flash => flash != null ? flash : flash = CreateFlash();
 
-        private static Mesh CreateSurvivor()
+        public static Mesh SurvivorPose(float distance, ref float phase) =>
+            distance > .001f ? WalkPose(Actor.Survivor, distance, ref phase) : Survivor;
+
+        public static Mesh ZombiePose(bool fast, float distance, ref float phase)
+        {
+            if (distance <= .001f) return fast ? Runner : Walker;
+            return WalkPose(fast ? Actor.Runner : Actor.Walker, distance, ref phase);
+        }
+
+        private static Mesh WalkPose(Actor actor, float distance, ref float phase)
+        {
+            phase = Mathf.Repeat(phase + distance / 1.25f, 1f);
+            int frame = Mathf.Min(WalkFrames - 1, (int)(phase * WalkFrames));
+            var mesh = walkMeshes[(int)actor, frame];
+            if (mesh != null) return mesh;
+
+            float angle = frame * (2f * Mathf.PI / WalkFrames);
+            float swing = Mathf.Sin(angle);
+            float lift = Mathf.Cos(angle);
+            mesh = actor == Actor.Survivor ? CreateSurvivor(swing, lift) : CreateZombie(actor == Actor.Runner, swing, lift);
+            mesh.name += " (walk)";
+            walkMeshes[(int)actor, frame] = mesh;
+            return mesh;
+        }
+
+        private static Mesh CreateSurvivor(float swing = 0, float lift = 0)
         {
             var model = new ModelBuilder();
             model.Box(0, -.22f, 0, .72f, .84f, .54f, Paint.Cyan, .09f);
@@ -34,13 +62,16 @@ namespace ZombieSurvivor
             model.Box(-.11f, .5f, .313f, .09f, .035f, .024f, Paint.Silver);
             for (int side = -1; side <= 1; side += 2)
             {
-                model.Box(side * .20f, -.72f, 0, .29f, .38f, .32f, Paint.Denim, .04f);
-                model.Box(side * .20f, -.91f, .09f, .31f, .17f, .49f, Paint.Boots, .05f);
+                float step = side * swing;
+                float raise = Mathf.Max(0, side * lift) * .13f;
+                model.Box(side * .20f, -.72f + raise * .4f, step * .11f, .29f, .38f, .32f,
+                    Paint.Denim, .04f, new Vector3(-step * 22f, 0, 0));
+                model.Box(side * .20f, -.91f + raise, .09f + step * .20f, .31f, .17f, .49f, Paint.Boots, .05f);
             }
             return model.Build("Survivor armor");
         }
 
-        private static Mesh CreateZombie(bool fast)
+        private static Mesh CreateZombie(bool fast, float swing = 0, float lift = 0)
         {
             var model = new ModelBuilder();
             Paint skin = fast ? Paint.OchreSkin : Paint.GreenSkin;
@@ -49,10 +80,15 @@ namespace ZombieSurvivor
             model.Box(0, -.29f, 0, .65f, .74f, .47f, clothing, .07f,
                 new Vector3(fast ? 21 : 9, 0, fast ? -8 : 5));
             model.Box(.16f, -.29f, .253f, .11f, .31f, .05f, Paint.Bandage, .01f);
-            model.Box(-.18f, -.72f, -.06f, .25f, .41f, .30f, Paint.Denim, .03f, new Vector3(-10, 0, -5));
-            model.Box(.18f, -.72f, .075f, .26f, .42f, .30f, Paint.Denim, .03f, new Vector3(10, 0, 4));
-            model.Box(-.19f, -.91f, 0, .30f, .17f, .40f, Paint.Boots, .045f);
-            model.Box(.19f, -.91f, .15f, .30f, .17f, .40f, Paint.Boots, .045f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float step = side * swing * (fast ? 1.35f : 1f);
+                float raise = Mathf.Max(0, side * lift) * .12f;
+                model.Box(side * .18f, -.72f + raise * .4f, side * .065f + step * .10f, .26f, .42f, .30f,
+                    Paint.Denim, .03f, new Vector3(side * 10f - step * 20f, 0, side * 4f));
+                model.Box(side * .19f, -.91f + raise, .075f + side * .075f + step * .18f,
+                    .30f, .17f, .40f, Paint.Boots, .045f);
+            }
             model.Box(0, .48f, headZ, .73f, .62f, .64f, skin, .11f);
             model.Box(.11f, .77f, headZ - .09f, .45f, .14f, .40f, fast ? Paint.Rust : Paint.DeepGreen, .06f);
             model.Box(-.14f, .54f, headZ + .331f, .16f, .14f, .05f, Paint.Ivory, .02f);
@@ -61,8 +97,8 @@ namespace ZombieSurvivor
             model.Box(.13f, .48f, headZ + .363f, .052f, .058f, .026f, Paint.Ink);
             model.Box(.04f, .32f, headZ + .326f, .28f, .12f, .047f, Paint.Ink, .017f);
             model.Box(.10f, .35f, headZ + .353f, .09f, .05f, .027f, Paint.Bandage);
-            model.Box(-.38f, -.13f, .28f, .22f, .28f, .48f, skin, .045f, new Vector3(-12, -12, 0));
-            model.Box(.39f, -.06f, .33f, .23f, .25f, .53f, skin, .045f, new Vector3(fast ? -8 : -25, 10, 0));
+            model.Box(-.38f, -.13f, .28f, .22f, .28f, .48f, skin, .045f, new Vector3(-12 - swing * 12f, -12, 0));
+            model.Box(.39f, -.06f, .33f, .23f, .25f, .53f, skin, .045f, new Vector3((fast ? -8 : -25) + swing * 12f, 10, 0));
             return model.Build(fast ? "Rust runner" : "Green walker");
         }
 

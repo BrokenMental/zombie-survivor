@@ -4,6 +4,7 @@ namespace ZombieSurvivor
 {
     internal static class ArenaCover
     {
+        public const float MovementLimit = EncounterSession.ArenaHalfSize - 1f;
         private static readonly int Mask = LayerMask.GetMask("ArenaCover");
         private const float BodyRadius = .48f;
         private const float Skin = .02f;
@@ -37,8 +38,8 @@ namespace ZombieSurvivor
                 Vector3 normal = Vector3.ProjectOnPlane(hit.normal, Vector3.up);
                 displacement = Vector3.ProjectOnPlane(direction * (distance - allowed), normal);
             }
-            position.x = Mathf.Clamp(position.x, -24, 24);
-            position.z = Mathf.Clamp(position.z, -24, 24);
+            position.x = Mathf.Clamp(position.x, -MovementLimit, MovementLimit);
+            position.z = Mathf.Clamp(position.z, -MovementLimit, MovementLimit);
             return position;
         }
     }

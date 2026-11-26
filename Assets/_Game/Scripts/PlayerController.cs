@@ -12,6 +12,8 @@ namespace ZombieSurvivor
         public Transform BodyVisual;
         private InputAction move;
         private Transform view;
+        private MeshFilter bodyModel;
+        private float walkPhase;
         private Vector2 origin;
         private int touchId = -1;
         private Vector3 rollDirection;
@@ -29,8 +31,8 @@ namespace ZombieSurvivor
                 .With("Right", "<Keyboard>/d").With("Right", "<Keyboard>/rightArrow");
             var mainCamera = Camera.main;
             if (mainCamera != null) view = mainCamera.transform;
-            if (BodyVisual != null && BodyVisual.TryGetComponent<MeshFilter>(out var body))
-                body.sharedMesh = ArenaModels.Survivor;
+            if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
+                bodyModel.sharedMesh = ArenaModels.Survivor;
         }
 
         private void OnEnable() => move.Enable();
@@ -47,7 +49,9 @@ namespace ZombieSurvivor
             rollRequested = false;
             rollRemaining = 0;
             RollCooldownRemaining = 0;
+            walkPhase = 0;
             if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+            if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
         }
 
         public void RequestRoll()
@@ -109,7 +113,14 @@ namespace ZombieSurvivor
             }
 
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
-            transform.position = ArenaCover.Move(transform.position, displacement);
+            Vector3 startPosition = transform.position;
+            transform.position = ArenaCover.Move(startPosition, displacement);
+            if (bodyModel != null)
+            {
+                float walked = rollingTime > 0 ? 0 : Vector3.Distance(startPosition, transform.position);
+                Mesh pose = ArenaModels.SurvivorPose(walked, ref walkPhase);
+                if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+            }
         }
 
         private void OnGUI()
