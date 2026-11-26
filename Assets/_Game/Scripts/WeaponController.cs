@@ -10,6 +10,7 @@ namespace ZombieSurvivor
         public EncounterSession Session;
         public WeaponSettings Pistol;
         public WeaponSettings Shotgun;
+        public WeaponSettings[] ExtraWeapons = System.Array.Empty<WeaponSettings>();
         public Projectile ProjectilePrefab;
         public Transform GunVisual;
         public int ActiveSlot { get; private set; }
@@ -18,9 +19,11 @@ namespace ZombieSurvivor
         {
             get { int count = 0; foreach (var bullet in bullets) if (bullet.gameObject.activeSelf) count++; return count; }
         }
-        public WeaponSettings ActiveWeapon => ActiveSlot == 0 ? Pistol : Shotgun;
+        public WeaponSettings ActiveWeapon => loadout[ActiveSlot];
+        public int SlotCount => loadout.Length;
         private readonly List<Projectile> bullets = new List<Projectile>();
-        private readonly float[] readyAt = new float[2];
+        private WeaponSettings[] loadout;
+        private float[] readyAt;
         private float nextShot;
         private float nextScan;
         private EnemyController target;
@@ -31,6 +34,11 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
+            var weapons = new List<WeaponSettings> { Pistol, Shotgun };
+            foreach (var weapon in ExtraWeapons ?? System.Array.Empty<WeaponSettings>())
+                if (weapon != null) weapons.Add(weapon);
+            loadout = weapons.ToArray();
+            readyAt = new float[loadout.Length];
             shotAudio = gameObject.AddComponent<AudioSource>();
             shotAudio.playOnAwake = false;
             shotAudio.spatialBlend = 0;
@@ -51,9 +59,18 @@ namespace ZombieSurvivor
         private void RefreshWeaponModel()
         {
             if (gunModel == null) return;
-            bool longGun = ActiveSlot == 1;
-            gunModel.sharedMesh = ArenaModels.Weapon(longGun);
-            muzzleFlash.transform.localPosition = Vector3.forward * (longGun ? .79f : .44f);
+            var model = ActiveWeapon.model;
+            if (model == WeaponSettings.WeaponModel.Default)
+                model = ActiveSlot == 1 ? WeaponSettings.WeaponModel.Shotgun : WeaponSettings.WeaponModel.Pistol;
+            gunModel.sharedMesh = ArenaModels.Weapon(model);
+            float muzzle = model switch
+            {
+                WeaponSettings.WeaponModel.Shotgun => .79f,
+                WeaponSettings.WeaponModel.Smg => .66f,
+                WeaponSettings.WeaponModel.Rifle => 1f,
+                _ => .44f
+            };
+            muzzleFlash.transform.localPosition = Vector3.forward * muzzle;
             muzzleFlash.enabled = false;
             lastVisualShot = float.NegativeInfinity;
         }
@@ -72,7 +89,8 @@ namespace ZombieSurvivor
             foreach (var bullet in bullets) bullet.gameObject.SetActive(false);
             ActiveSlot = 0;
             ShotsFired = 0;
-            readyAt[0] = readyAt[1] = nextShot = nextScan = 0;
+            System.Array.Clear(readyAt, 0, readyAt.Length);
+            nextShot = nextScan = 0;
             target = null;
             StopShotEffects();
             RefreshWeaponModel();
@@ -80,7 +98,7 @@ namespace ZombieSurvivor
         public void SwitchWeapon()
         {
             if (!Session.IsRunning) return;
-            ActiveSlot = 1 - ActiveSlot;
+            ActiveSlot = (ActiveSlot + 1) % loadout.Length;
             target = null;
             nextScan = 0;
             RefreshWeaponModel();
@@ -112,7 +130,11 @@ namespace ZombieSurvivor
             nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
             lastVisualShot = Time.time;
             if (muzzleFlash != null) muzzleFlash.enabled = true;
-            if (settings.shotSound != null) shotAudio.PlayOneShot(settings.shotSound);
+            if (settings.shotSound != null)
+            {
+                shotAudio.pitch = settings.shotPitch;
+                shotAudio.PlayOneShot(settings.shotSound);
+            }
         }
 
         private void UpdateTarget(Vector3 origin, float range)

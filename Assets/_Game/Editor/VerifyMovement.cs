@@ -76,7 +76,7 @@ namespace ZombieSurvivor.Editor
             foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
                 if (box.gameObject.layer == coverLayer) buildingCount++;
             Check(buildingCount == 14, "street district contains 14 solid buildings");
-            Check(Mathf.Abs(floor.bounds.size.x - 96f) < .01f && Mathf.Abs(floor.bounds.size.z - 96f) < .01f,
+            Check(Mathf.Abs(floor.bounds.size.x - 120f) < .01f && Mathf.Abs(floor.bounds.size.z - 120f) < .01f,
                 "larger roads arena matches its movement bounds");
             Check(playerIdle.bounds.size.y < 1.82f && playerIdle.bounds.size.y > 1.6f && playerIdle.bounds.size.x < .77f,
                 "survivor has the narrower, smaller human proportions");
@@ -153,7 +153,8 @@ namespace ZombieSurvivor.Editor
             var weapons = session.Weapons;
             Check(weapons.Pistol.range == 21f && weapons.Shotgun.range == 12f, "weapon ranges double");
             Check(session.Settings.sightDistance == 10f && session.FastSettings.sightDistance == 11.5f, "both zombie sight ranges are halved");
-            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Survivor armor", "survivor model is installed");
+            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Delivery courier", "courier model is installed");
+            Check(weapons.SlotCount == 4, "all four weapons are in the loadout");
             Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
                 && weapons.Pistol.shotSound != weapons.Shotgun.shotSound, "both weapons have distinct firing clips");
             var weaponMesh = weapons.GunVisual.GetComponentInChildren<MeshFilter>();
@@ -217,11 +218,18 @@ namespace ZombieSurvivor.Editor
             while (session.ActiveCount < session.CurrentWave.populationLimit)
                 if (!session.TrySpawn()) { Check(false, "cannot fill population"); break; }
             Check(!session.TrySpawn() && session.ActiveCount == session.CurrentWave.populationLimit, "population cap");
+            bool bruteSpawned = false;
             foreach (var activeEnemy in session.Enemies)
                 if (activeEnemy.gameObject.activeSelf)
+                {
                     Check(ArenaDistrict.IsOnStreet(activeEnemy.transform.position, floor.bounds)
                         && floor.Raycast(new Ray(activeEnemy.transform.position + Vector3.up, Vector3.down), out _, 3),
                         "all newly spawned enemies are on the board and streets");
+                    if (activeEnemy.Definition == session.BruteSettings)
+                        bruteSpawned |= activeEnemy.Health.Current == 85
+                            && activeEnemy.GetComponent<MeshFilter>().sharedMesh.name == "Brute";
+                }
+            Check(bruteSpawned, "first wave includes the armored brute");
             int deaths = 0;
             session.PlayerHealth.Died += () => deaths++;
             yield return new WaitForSeconds(.8f);
@@ -244,22 +252,28 @@ namespace ZombieSurvivor.Editor
             near.transform.position = new Vector3(0, 1, -4);
             far.transform.position = new Vector3(0, 1, -6);
             player.transform.forward = Vector3.forward;
+            follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
             weapons.enabled = true;
             yield return null;
             yield return null;
             Check(weapons.ShotsFired == 1 && Vector3.Dot(player.transform.forward, Vector3.back) > .99f
                 && Vector3.Dot(weapons.GunVisual.forward, player.transform.forward) > .96f,
                 "target behind the player turns body and gun and triggers an immediate shot");
-            Check(Vector3.Dot(follow.Heading, Vector3.forward) > .99f, "auto aim does not swing the camera to a target behind the player");
             yield return new WaitForSeconds(.21f);
+            Check(Vector3.Dot(follow.Heading, Vector3.forward) > .99f && Vector3.Dot(player.transform.forward, Vector3.back) > .99f,
+                "follow camera stays behind the steering direction when auto aim turns the character");
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             Check(weapons.ShotsFired == 1 && near.Health.Current == 15 && far.Health.Current == 30, "pistol hits nearest enemy only");
             weapons.SwitchWeapon();
             Check(weaponMesh.sharedMesh.name == "Shotgun", "weapon switch updates model");
             yield return new WaitForSeconds(.03f);
             Check(weapons.ShotsFired == 1, "switch must preserve shared fire interval");
             weapons.SwitchWeapon();
+            Check(weaponMesh.sharedMesh.name == "SMG", "third slot selects SMG");
             weapons.SwitchWeapon();
+            Check(weaponMesh.sharedMesh.name == "Rifle", "fourth slot selects rifle");
             weapons.SwitchWeapon();
+            Check(weapons.ActiveSlot == 0, "weapon slots wrap to the pistol");
             yield return new WaitForSeconds(.03f);
             Check(weapons.ShotsFired == 1, "repeated switches must not bypass cooldown");
             yield return new WaitForSeconds(.35f);
@@ -307,6 +321,8 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.96f);
             Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 22,
                 "pistol hits near its 21-unit range limit with reduced damage");
+            session.Restart();
+            yield return VerifyExtraWeapons(session);
             session.Restart();
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "empty arena must not fire");
@@ -358,6 +374,18 @@ namespace ZombieSurvivor.Editor
             float normalTravel = normalBefore - Vector3.Distance(session.Enemies[0].transform.position, player.transform.position);
             float fastTravel = fastBefore - Vector3.Distance(runner.transform.position, player.transform.position);
             Check(fastTravel > normalTravel * 1.4f, "fast zombie approaches faster than normal");
+            while (session.ActiveCount < 9)
+                if (!session.TrySpawn()) { Check(false, "cannot spawn new enemy variants"); EditorApplication.Exit(1); yield break; }
+            var ambusher = session.Enemies[6];
+            Check(ambusher.Definition == session.AmbusherSettings && ambusher.GetComponent<MeshFilter>().sharedMesh.name == "Ambusher",
+                "60-second wave introduces the ambusher");
+            ambusher.transform.position = new Vector3(0, 1, 5);
+            yield return FaceUntilDetected(player, ambusher);
+            Vector3 ambushStart = ambusher.transform.position;
+            float ambushTime = Time.time;
+            yield return new WaitForSeconds(.14f);
+            Check(Vector3.Distance(ambushStart, ambusher.transform.position) > ambusher.Definition.speed * (Time.time - ambushTime) * 1.4f,
+                "ambusher sprints toward a nearby player it has seen");
             session.Advance(60);
             Check(session.CurrentWave.populationLimit == 100 && session.CurrentWave.fastEvery == 2 && session.CurrentWave.spawnInterval == .5f, "120-second wave transition");
             session.Advance(59.9f);
@@ -426,6 +454,36 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
+        private IEnumerator VerifyExtraWeapons(EncounterSession session)
+        {
+            var weapons = session.Weapons;
+            weapons.enabled = false;
+            Check(session.TrySpawn(), "spawn an SMG target");
+            var enemy = session.Enemies[0];
+            enemy.enabled = false;
+            enemy.transform.position = new Vector3(0, 1, 4);
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            weapons.enabled = true;
+            yield return new WaitForSeconds(.38f);
+            Check(weapons.ActiveWeapon.model == WeaponSettings.WeaponModel.Smg && weapons.ShotsFired >= 2
+                && enemy.Health.Current <= 16, "SMG delivers repeated low-damage shots");
+
+            session.Restart();
+            weapons.enabled = false;
+            Check(session.TrySpawn(), "spawn a rifle target");
+            enemy = session.Enemies[0];
+            enemy.enabled = false;
+            enemy.transform.position = new Vector3(0, 1, 25);
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            weapons.enabled = true;
+            yield return new WaitForSeconds(.71f);
+            Check(weapons.ActiveWeapon.model == WeaponSettings.WeaponModel.Rifle && weapons.ShotsFired == 1
+                && enemy.Health.Current == 12, "rifle hits beyond pistol range and applies damage falloff");
+        }
+
         private IEnumerator VerifyCameraSettings(EncounterSession session, FollowCamera camera, PlayerController player)
         {
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
@@ -444,9 +502,12 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!session.SettingsOpen && session.IsRunning && Time.timeScale == 1, "closing settings resumes play");
 
-            player.transform.forward = Vector3.right;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+            yield return new WaitForSeconds(.34f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.48f);
-            Check(Vector3.Dot(camera.Heading, Vector3.right) > .99f, "follow mode turns behind the character");
+            Check(Vector3.Angle(player.TravelFacing, Vector3.forward) > 30f
+                && Vector3.Dot(camera.Heading, player.TravelFacing) > .99f, "follow mode turns behind the character in response to steering");
             Vector3 facing = player.transform.forward;
             position = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));

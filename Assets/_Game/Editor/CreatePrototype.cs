@@ -102,6 +102,8 @@ namespace ZombieSurvivor.Editor
                 AssetDatabase.CreateAsset(waves, "Assets/_Game/Data/PrototypeWaves.asset");
             }
             session.FastSettings = fast;
+            session.BruteSettings = AssetDatabase.LoadAssetAtPath<EnemySettings>("Assets/_Game/Data/BruteEnemy.asset");
+            session.AmbusherSettings = AssetDatabase.LoadAssetAtPath<EnemySettings>("Assets/_Game/Data/AmbusherEnemy.asset");
             session.Waves = waves;
             var pistol = AssetDatabase.LoadAssetAtPath<WeaponSettings>("Assets/_Game/Data/Pistol.asset");
             if (pistol == null)
@@ -146,6 +148,11 @@ namespace ZombieSurvivor.Editor
             weapons.Session = session;
             weapons.Pistol = pistol;
             weapons.Shotgun = shotgun;
+            weapons.ExtraWeapons = new[]
+            {
+                AssetDatabase.LoadAssetAtPath<WeaponSettings>("Assets/_Game/Data/SMG.asset"),
+                AssetDatabase.LoadAssetAtPath<WeaponSettings>("Assets/_Game/Data/Rifle.asset")
+            };
             weapons.ProjectilePrefab = bulletPrefab.GetComponent<Projectile>();
             weapons.GunVisual = gun.transform;
             session.Weapons = weapons;

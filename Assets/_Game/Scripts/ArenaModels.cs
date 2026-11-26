@@ -11,26 +11,30 @@ namespace ZombieSurvivor
             Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber
         }
 
-        private enum Actor { Survivor, Walker, Runner }
+        private enum Actor { Walker, Runner, Brute, Ambusher, Survivor }
         private const int WalkFrames = 8;
-        private static readonly Mesh[,] walkMeshes = new Mesh[3, WalkFrames];
-        private static Mesh survivor, walker, runner, pistol, shotgun, flash;
+        private static readonly Mesh[,] walkMeshes = new Mesh[5, WalkFrames];
+        private static readonly Mesh[] zombieIdle = new Mesh[4];
+        private static Mesh survivor, pistol, shotgun, smg, rifle, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
-        public static Mesh Walker => walker != null ? walker : walker = CreateZombie(false);
-        public static Mesh Runner => runner != null ? runner : runner = CreateZombie(true);
-        public static Mesh Weapon(bool longGun) => longGun
-            ? (shotgun != null ? shotgun : shotgun = CreateWeapon(true))
-            : (pistol != null ? pistol : pistol = CreateWeapon(false));
+        public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
+        {
+            WeaponSettings.WeaponModel.Shotgun => shotgun != null ? shotgun : shotgun = CreateWeapon(true),
+            WeaponSettings.WeaponModel.Smg => smg != null ? smg : smg = CreateLongGun(true),
+            WeaponSettings.WeaponModel.Rifle => rifle != null ? rifle : rifle = CreateLongGun(false),
+            _ => pistol != null ? pistol : pistol = CreateWeapon(false)
+        };
         public static Mesh Flash => flash != null ? flash : flash = CreateFlash();
 
         public static Mesh SurvivorPose(float distance, ref float phase) =>
             distance > .001f ? WalkPose(Actor.Survivor, distance, ref phase) : Survivor;
 
-        public static Mesh ZombiePose(bool fast, float distance, ref float phase)
+        public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase)
         {
-            if (distance <= .001f) return fast ? Runner : Walker;
-            return WalkPose(fast ? Actor.Runner : Actor.Walker, distance, ref phase);
+            if (distance > .001f) return WalkPose((Actor)kind, distance, ref phase);
+            int slot = (int)kind;
+            return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind);
         }
 
         private static Mesh WalkPose(Actor actor, float distance, ref float phase)
@@ -43,7 +47,7 @@ namespace ZombieSurvivor
             float angle = frame * (2f * Mathf.PI / WalkFrames);
             float swing = Mathf.Sin(angle);
             float lift = Mathf.Cos(angle);
-            mesh = actor == Actor.Survivor ? CreateSurvivor(swing, lift) : CreateZombie(actor == Actor.Runner, swing, lift);
+            mesh = actor == Actor.Survivor ? CreateSurvivor(swing, lift) : CreateZombie((EnemySettings.EnemyKind)actor, swing, lift);
             mesh.name += " (walk)";
             walkMeshes[(int)actor, frame] = mesh;
             return mesh;
@@ -55,13 +59,18 @@ namespace ZombieSurvivor
             model.Box(0, .035f, 0, .48f, .50f, .34f, Paint.Cyan, .075f);
             model.Box(0, -.235f, 0, .36f, .19f, .30f, Paint.Jacket, .06f);
             model.Box(0, -.348f, 0, .39f, .15f, .30f, Paint.Navy, .05f);
-            model.Box(0, .04f, -.20f, .39f, .43f, .15f, Paint.Navy, .06f);
-            model.Box(0, -.045f, .178f, .20f, .15f, .045f, Paint.Silver, .02f);
+            model.Box(0, .065f, -.285f, .43f, .45f, .28f, Paint.Peach, .025f);
+            model.Box(0, .067f, -.43f, .079f, .45f, .025f, Paint.Amber, .008f);
+            model.Box(.108f, .125f, -.43f, .113f, .109f, .031f, Paint.Ivory, .008f);
+            model.Box(.108f, .125f, -.448f, .079f, .033f, .013f, Paint.Ink);
+            model.Box(-.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
+            model.Box(.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
+            model.Box(0, .13f, .181f, .103f, .052f, .033f, Paint.Ivory, .01f);
             model.Box(0, .345f, 0, .16f, .16f, .16f, Paint.Peach, .03f);
             model.Box(0, .54f, .015f, .34f, .35f, .33f, Paint.Peach, .085f);
             model.Box(0, .416f, .027f, .28f, .125f, .27f, Paint.Peach, .07f);
-            model.Box(0, .69f, -.015f, .38f, .15f, .37f, Paint.Navy, .08f);
-            model.Box(0, .635f, .14f, .37f, .065f, .27f, Paint.Cyan, .055f);
+            model.Box(0, .69f, -.015f, .38f, .15f, .37f, Paint.Amber, .08f);
+            model.Box(0, .635f, .14f, .37f, .065f, .27f, Paint.Navy, .055f);
             model.Box(0, .535f, .183f, .053f, .073f, .052f, Paint.Peach, .015f);
             model.Box(0, .457f, .175f, .091f, .025f, .025f, Paint.Ink);
             for (int side = -1; side <= 1; side += 2)
@@ -72,26 +81,33 @@ namespace ZombieSurvivor
                 model.Limb(elbow, new Vector3(side * .075f, .154f, .44f), .105f, Paint.Jacket);
                 AddWalkingLeg(model, side, swing, lift, .115f);
             }
-            return model.Build("Survivor armor");
+            return model.Build("Delivery courier");
         }
 
-        private static Mesh CreateZombie(bool fast, float swing = 0, float lift = 0)
+        private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float swing = 0, float lift = 0)
         {
             var model = new ModelBuilder();
+            bool fast = kind == EnemySettings.EnemyKind.Runner;
+            bool brute = kind == EnemySettings.EnemyKind.Brute;
+            bool ambusher = kind == EnemySettings.EnemyKind.Ambusher;
             Paint skin = fast ? Paint.OchreSkin : Paint.GreenSkin;
             Paint clothing = fast ? Paint.Rust : Paint.Jacket;
-            float headZ = fast ? .20f : .10f;
-            model.Box(0, -.065f, .015f, .48f, .54f, .33f, clothing, .07f,
-                new Vector3(fast ? 20 : 9, 0, fast ? -8 : 5));
-            model.Box(0, -.34f, 0, .37f, .19f, .32f, Paint.Denim, .05f);
+            if (brute) { skin = Paint.OchreSkin; clothing = Paint.Rust; }
+            if (ambusher) { skin = Paint.Silver; clothing = Paint.Ink; }
+            float headZ = fast || ambusher ? .20f : .10f;
+            float shoulder = brute ? .33f : ambusher ? .19f : .225f;
+            float torsoHeight = brute ? .69f : .54f;
+            model.Box(0, -.065f, .015f, shoulder * 2 + .03f, torsoHeight, brute ? .49f : .33f, clothing, .07f,
+                new Vector3(fast || ambusher ? 20 : 9, 0, fast ? -8 : 5));
+            model.Box(0, -.34f, 0, brute ? .49f : .37f, .19f, .32f, Paint.Denim, .05f);
             model.Box(.115f, -.12f, .18f, .10f, .27f, .05f, Paint.Bandage, .015f);
             for (int side = -1; side <= 1; side += 2)
             {
-                AddWalkingLeg(model, side, swing * (fast ? 1.3f : 1f), lift, .125f);
-                Vector3 elbow = new Vector3(side * .30f, -.02f + side * swing * .06f, .27f);
-                model.Limb(new Vector3(side * .225f, .155f, .04f), elbow, .145f, clothing);
-                model.Limb(elbow, new Vector3(side * .26f, .035f + side * swing * .085f, fast ? .58f : .51f),
-                    .10f, skin);
+                AddWalkingLeg(model, side, swing * (fast || ambusher ? 1.3f : brute ? .75f : 1f), lift, brute ? .16f : .125f);
+                Vector3 elbow = new Vector3(side * (shoulder + .075f), -.02f + side * swing * .06f, .27f);
+                model.Limb(new Vector3(side * shoulder, brute ? .23f : .155f, .04f), elbow, brute ? .23f : .145f, clothing);
+                model.Limb(elbow, new Vector3(side * (shoulder + .035f), .035f + side * swing * .085f, fast || ambusher ? .58f : .51f),
+                    brute ? .195f : .10f, skin);
                 model.Box(side * .088f, .537f - side * .014f, headZ + .194f, .083f, .068f, .029f, Paint.Ivory, .02f);
                 model.Box(side * .081f, .534f - side * .014f, headZ + .217f, .035f, .041f, .025f, Paint.Ink);
             }
@@ -101,7 +117,20 @@ namespace ZombieSurvivor
             model.Box(.055f, .68f, headZ - .043f, .27f, .084f, .28f, fast ? Paint.Rust : Paint.DeepGreen, .055f);
             model.Box(.022f, .403f, headZ + .197f, .162f, .067f, .045f, Paint.Ink, .014f);
             model.Box(.054f, .422f, headZ + .225f, .055f, .025f, .026f, Paint.Bandage);
-            return model.Build(fast ? "Rust runner" : "Green walker");
+            if (brute) model.Box(0, .02f, .265f, .46f, .29f, .078f, Paint.Steel, .04f);
+            if (ambusher)
+            {
+                model.Box(0, .595f, headZ - .08f, .45f, .27f, .39f, Paint.Ink, .075f);
+                model.Box(0, .455f, headZ + .229f, .20f, .085f, .045f, Paint.Ivory, .02f);
+            }
+            string name = kind switch
+            {
+                EnemySettings.EnemyKind.Brute => "Brute",
+                EnemySettings.EnemyKind.Ambusher => "Ambusher",
+                EnemySettings.EnemyKind.Runner => "Rust runner",
+                _ => "Green walker"
+            };
+            return model.Build(name);
         }
 
         private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance)
@@ -165,6 +194,19 @@ namespace ZombieSurvivor
             model.Box(0, .10f, .04f, .53f, .085f, .22f, Paint.Amber, .038f, new Vector3(0, 0, 41));
             model.Box(0, .10f, .04f, .53f, .085f, .22f, Paint.Amber, .038f, new Vector3(0, 0, -41));
             return model.Build("Muzzle burst");
+        }
+
+        private static Mesh CreateLongGun(bool compact)
+        {
+            var model = new ModelBuilder();
+            float muzzle = compact ? .66f : 1f;
+            model.Box(0, -.072f, .04f, .18f, .20f, .28f, Paint.Peach, .035f);
+            model.Box(0, .035f, .24f, compact ? .22f : .19f, .15f, .58f, Paint.Steel, .028f);
+            model.Box(0, .095f, muzzle - .15f, .102f, .10f, .30f, Paint.Silver, .018f);
+            model.Box(0, -.12f, compact ? .28f : .15f, .12f, .25f, .15f, Paint.Ink, .022f);
+            model.Box(0, .08f, -.085f, .15f, .15f, .23f, compact ? Paint.Navy : Paint.Rust, .025f);
+            if (!compact) model.Box(0, .182f, .23f, .12f, .09f, .26f, Paint.Ink, .028f);
+            return model.Build(compact ? "SMG" : "Rifle");
         }
 
         private sealed class ModelBuilder

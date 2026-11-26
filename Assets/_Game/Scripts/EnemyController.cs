@@ -12,7 +12,7 @@ namespace ZombieSurvivor
         private MaterialPropertyBlock appearance;
         [SerializeField] private bool useCharacterModel;
         private MeshFilter model;
-        private bool runnerModel;
+        private EnemySettings.EnemyKind modelKind;
         private float walkPhase;
         private Renderer modelRenderer;
         private bool alive;
@@ -53,8 +53,8 @@ namespace ZombieSurvivor
             if (appearance == null) appearance = new MaterialPropertyBlock();
             if (useCharacterModel)
             {
-                runnerModel = data == owner.FastSettings;
-                model.sharedMesh = ArenaModels.ZombiePose(runnerModel, 0, ref walkPhase);
+                modelKind = data == owner.FastSettings ? EnemySettings.EnemyKind.Runner : data.kind;
+                model.sharedMesh = ArenaModels.ZombiePose(modelKind, 0, ref walkPhase);
                 appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, .2f));
             }
             else appearance.SetColor("_BaseColor", data.color);
@@ -85,6 +85,8 @@ namespace ZombieSurvivor
             {
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(heading), 540f * Time.deltaTime);
                 float distance = settings.speed * Time.deltaTime * (IsChasing ? 1f : .45f);
+                if (IsChasing && delta.sqrMagnitude <= settings.sprintDistance * settings.sprintDistance)
+                    distance *= settings.sprintMultiplier;
                 if (IsChasing) distance = Mathf.Min(distance, heading.magnitude);
                 Vector3 direction = Vector3.ClampMagnitude(transform.forward + Separation(position), 1);
                 Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds);
@@ -96,7 +98,7 @@ namespace ZombieSurvivor
 
             if (useCharacterModel)
             {
-                Mesh pose = ArenaModels.ZombiePose(runnerModel, Vector3.Distance(position, transform.position), ref walkPhase);
+                Mesh pose = ArenaModels.ZombiePose(modelKind, Vector3.Distance(position, transform.position), ref walkPhase);
                 if (model.sharedMesh != pose) model.sharedMesh = pose;
             }
 

@@ -378,7 +378,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 9.6, y: 1, z: 9.6}
+  m_LocalScale: {x: 12, y: 1, z: 12}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -419,6 +419,8 @@ MonoBehaviour:
   EnemyPrefab: {fileID: 3486857005189291909, guid: 62e204808a8a3044693d3d27efad8d5b, type: 3}
   Settings: {fileID: 11400000, guid: 1f63ea60556274d4eadfff53011ea290, type: 2}
   FastSettings: {fileID: 11400000, guid: 1a67578ac66e81a4ab4e9629c56f22ce, type: 2}
+  BruteSettings: {fileID: 11400000, guid: e380d906b5d64a9ab9d2b495b5de6a97, type: 2}
+  AmbusherSettings: {fileID: 11400000, guid: b32af087d9ba4b519a4e57e2dda387c9, type: 2}
   Waves: {fileID: 11400000, guid: c4bafb218c08a01468c015f33feb5636, type: 2}
   Weapons: {fileID: 1249583143}
 --- !u!114 &769580293
@@ -613,6 +615,9 @@ MonoBehaviour:
   Session: {fileID: 769580291}
   Pistol: {fileID: 11400000, guid: e275be03e406a1d4aab9c133bd6dbd99, type: 2}
   Shotgun: {fileID: 11400000, guid: f923d4077a2260e46a1eae80e7aa11e5, type: 2}
+  ExtraWeapons:
+  - {fileID: 11400000, guid: 3e578a9490ce4d78a421ed3cdaa733c7, type: 2}
+  - {fileID: 11400000, guid: c5ae196e874445e9b21c6685c7f2d238, type: 2}
   ProjectilePrefab: {fileID: 894690402902561899, guid: 11590f8fa6dcfe542aea775cffc48b26, type: 3}
   GunVisual: {fileID: 1215965656}
 --- !u!4 &1249583144
@@ -892,7 +897,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: -0.51, z: 0}
-  m_LocalScale: {x: 96, y: 1, z: 96}
+  m_LocalScale: {x: 120, y: 1, z: 120}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}

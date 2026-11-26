@@ -17,11 +17,17 @@ MonoBehaviour:
     spawnInterval: 1.5
     populationLimit: 30
     fastEvery: 0
+    bruteEvery: 9
+    ambusherEvery: 0
   - startsAt: 60
     spawnInterval: 0.9
     populationLimit: 60
     fastEvery: 3
+    bruteEvery: 9
+    ambusherEvery: 7
   - startsAt: 120
     spawnInterval: 0.5
     populationLimit: 100
     fastEvery: 2
+    bruteEvery: 7
+    ambusherEvery: 5

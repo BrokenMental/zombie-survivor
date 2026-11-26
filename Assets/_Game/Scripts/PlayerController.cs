@@ -22,6 +22,7 @@ namespace ZombieSurvivor
         private float rollRemaining;
         private bool rollRequested;
         public float RollCooldownRemaining { get; private set; }
+        public Vector3 TravelFacing { get; private set; } = Vector3.forward;
 
         private void Awake()
         {
@@ -67,6 +68,12 @@ namespace ZombieSurvivor
                 rollRequested = true;
         }
 
+        internal void FaceTravel(Vector3 direction)
+        {
+            TravelFacing = direction.normalized;
+            transform.forward = TravelFacing;
+        }
+
         internal void SetGroundBounds(Bounds bounds) => groundBounds = bounds;
 
         private void Update()
@@ -104,8 +111,8 @@ namespace ZombieSurvivor
             if (rollRequested)
             {
                 rollRequested = false;
-                rollDirection = direction.sqrMagnitude > .01f ? direction.normalized : transform.forward;
-                transform.forward = rollDirection;
+                rollDirection = direction.sqrMagnitude > .01f ? direction.normalized : TravelFacing;
+                FaceTravel(rollDirection);
                 rollRemaining = rollDuration;
                 RollCooldownRemaining = Mathf.Max(rollCooldown, rollDuration);
             }
@@ -120,8 +127,9 @@ namespace ZombieSurvivor
             else if (direction.sqrMagnitude > .01f
                 && (followCamera == null || followCamera.Mode == FollowCamera.CameraMode.Orbit))
             {
-                transform.forward = direction;
+                FaceTravel(direction);
             }
+            else transform.forward = TravelFacing;
 
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
             Vector3 startPosition = transform.position;

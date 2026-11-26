@@ -8,7 +8,7 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
-        public const float ArenaHalfSize = 48f;
+        public const float ArenaHalfSize = 60f;
         private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
@@ -17,6 +17,8 @@ namespace ZombieSurvivor
         public EnemyController EnemyPrefab;
         public EnemySettings Settings;
         public EnemySettings FastSettings;
+        public EnemySettings BruteSettings;
+        public EnemySettings AmbusherSettings;
         public WaveSettings Waves;
         public WeaponController Weapons;
         public Health PlayerHealth { get; private set; }
@@ -102,6 +104,7 @@ namespace ZombieSurvivor
             var center = GroundBounds.center;
             Player.transform.SetPositionAndRotation(new Vector3(center.x, GroundBounds.max.y + 1, center.z), Quaternion.identity);
             Player.ResetMovement();
+            Player.FaceTravel(Vector3.forward);
             if (ArenaCamera.TryGetComponent<FollowCamera>(out var followCamera)) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
             Player.enabled = play;
@@ -181,7 +184,15 @@ namespace ZombieSurvivor
         public bool TrySpawn()
         {
             if (!IsRunning || Ground == null || ActiveCount >= CurrentWave.populationLimit) return false;
-            var definition = CurrentWave.fastEvery > 0 && (spawnCount + 1) % CurrentWave.fastEvery == 0 ? FastSettings : Settings;
+            var phase = CurrentWave;
+            int sequence = spawnCount + 1;
+            EnemySettings definition = Settings;
+            if (AmbusherSettings != null && phase.ambusherEvery > 0 && sequence % phase.ambusherEvery == 0)
+                definition = AmbusherSettings;
+            else if (BruteSettings != null && phase.bruteEvery > 0 && sequence % phase.bruteEvery == 0)
+                definition = BruteSettings;
+            else if (FastSettings != null && phase.fastEvery > 0 && sequence % phase.fastEvery == 0)
+                definition = FastSettings;
             var planes = GeometryUtility.CalculateFrustumPlanes(ArenaCamera);
             for (int attempt = 0; attempt < 128; attempt++)
             {
@@ -275,7 +286,8 @@ namespace ZombieSurvivor
                 if (Weapons != null)
                 {
                     var weapon = Weapons.ActiveWeapon;
-                    GUI.Box(PrototypeGUI.SwitchButton, $"{weapon.displayName}\nRange {weapon.range:g}\nSwitch (Space)", GUI.skin.button);
+                    GUI.Box(PrototypeGUI.SwitchButton,
+                        $"{weapon.displayName}  {Weapons.ActiveSlot + 1}/{Weapons.SlotCount}\nRange {weapon.range:g}\nSwitch (Space)", GUI.skin.button);
                 }
             }
             if (!IsRunning)
@@ -299,6 +311,7 @@ namespace ZombieSurvivor
                 string following = camera.Mode == FollowCamera.CameraMode.FollowFacing ? "Follow Facing  (Selected)" : "Follow Facing";
                 if (GUI.Button(new Rect(left, top + 36, 256, 48), orbit)) camera.SetMode(FollowCamera.CameraMode.Orbit);
                 if (GUI.Button(new Rect(left, top + 90, 256, 48), following)) camera.SetMode(FollowCamera.CameraMode.FollowFacing);
+                GUI.Label(new Rect(left + 8, top + 139, 240, 22), "Follow Facing tracks your turn input.");
             }
             if (GUI.Button(new Rect(left + 42, top + 163, 172, 42), State == SessionState.Playing ? "Resume" : "Back"))
                 CloseSettings();

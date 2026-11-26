@@ -73,9 +73,9 @@ namespace ZombieSurvivor
             if (mouse != null && mouse.rightButton.isPressed) look += mouse.delta.ReadValue() * .22f;
             if (look.x != 0)
             {
-                yaw = Mathf.Repeat(yaw + look.x, 360);
                 if (Mode == CameraMode.FollowFacing)
-                    target.rotation = Quaternion.AngleAxis(look.x, Vector3.up) * target.rotation;
+                    player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
+                else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
             pitch = Mathf.Clamp(pitch - look.y, 6, 52);
         }
@@ -116,8 +116,12 @@ namespace ZombieSurvivor
             if (Time.deltaTime > 0)
             {
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
-                if (Mode == CameraMode.FollowFacing)
-                    yaw = Mathf.SmoothDampAngle(yaw, target.eulerAngles.y, ref yawVelocity, .12f);
+                if (Mode == CameraMode.FollowFacing && player != null)
+                {
+                    Vector3 facing = player.TravelFacing;
+                    float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+                    yaw = Mathf.SmoothDampAngle(yaw, desiredYaw, ref yawVelocity, .12f);
+                }
             }
             PlaceCamera();
         }
