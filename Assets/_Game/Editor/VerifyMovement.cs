@@ -80,14 +80,14 @@ namespace ZombieSurvivor.Editor
             start = player.transform.position;
             yield return new WaitForSeconds(.2f);
             Check(Vector3.Distance(start, player.transform.position) < .01f, "release must stop movement");
+            yield return VerifyRoll(player, camera, session);
             player.transform.position = new Vector3(23.9f, 1, 23.9f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.D));
             yield return new WaitForSeconds(.2f);
             Check(player.transform.position.x <= 24 && player.transform.position.z <= 24, "arena bounds");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return null;
-            yield return null;
-            Check(Vector3.Distance(camera.transform.position - player.transform.position, new Vector3(0, 18, -12)) < .01f, "camera must follow");
+            yield return new WaitForSeconds(.85f);
+            Check(Vector3.Distance(camera.transform.position - player.transform.position, FollowCamera.Offset) < .01f, "camera must settle on player");
             InputSystem.RemoveDevice(keyboard);
             if (session == null) { Check(false, "encounter missing"); EditorApplication.Exit(1); yield break; }
             var weapons = session.Weapons;
@@ -237,7 +237,6 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.2f);
             Check(session.State == EncounterSession.SessionState.Ready && session.Elapsed == 0 && session.ActiveCount == 0 && !player.enabled && weapons.ActiveProjectiles == 0, "return to title clears and stops battle");
             session.Restart();
-            session.enabled = false;
             var screen = InputSystem.AddDevice<Touchscreen>();
             Vector2 pressedAt = new Vector2(Screen.width * .3f, Screen.height * .3f);
             Vector2 draggedTo = new Vector2(Screen.width * .1f, pressedAt.y);
@@ -246,9 +245,23 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = draggedTo });
             yield return new WaitForSeconds(.2f);
             Check(player.transform.position.x < beforeTouch.x, "same-frame press and drag must use original touch position");
+
+            Rect safeArea = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            float scale = safeArea.width / PrototypeGUI.Width;
+            Vector2 rollPoint = PrototypeGUI.RollButton.center;
+            Vector2 switchPoint = PrototypeGUI.SwitchButton.center;
+            Vector2 rollPress = new Vector2(safeArea.x + rollPoint.x * scale, safeArea.yMax - rollPoint.y * scale);
+            Vector2 switchPress = new Vector2(safeArea.x + switchPoint.x * scale, safeArea.yMax - switchPoint.y * scale);
+            Vector3 beforeTouchRoll = player.transform.position;
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = rollPress });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Began, position = switchPress });
+            yield return new WaitForSeconds(.2f);
+            Check(player.transform.position.x < beforeTouchRoll.x - 2f && player.RollCooldownRemaining > 0, "two-finger actions preserve the joystick roll direction");
+            Check(weapons.ActiveSlot == 1, "switch press toggles once while joystick and roll touches are held");
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = draggedTo });
-            yield return null;
-            yield return null;
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = rollPress });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = switchPress });
+            yield return new WaitForSeconds(.15f);
             Vector3 afterRelease = player.transform.position;
             yield return new WaitForSeconds(.1f);
             Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
@@ -259,6 +272,36 @@ namespace ZombieSurvivor.Editor
             Debug.Log(failed ? "ENCOUNTER VERIFICATION FAILED" : "ENCOUNTER VERIFICATION PASSED");
             Debug.Log(failed ? "MOVEMENT VERIFICATION FAILED" : "MOVEMENT VERIFICATION PASSED");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyRoll(PlayerController player, Camera camera, EncounterSession session)
+        {
+            Vector3 start = player.transform.position;
+            Vector3 screenUp = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            yield return null;
+            yield return null;
+            Check(player.RollCooldownRemaining > 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) > 0,
+                "Shift starts an animated roll");
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.3f);
+            Check(Vector3.Distance(player.transform.position - start, screenUp * 4.5f) < .3f,
+                "roll travels in the initial camera-relative direction even if movement changes");
+            Check(Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) < .1f, "roll ends upright");
+
+            start = player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            yield return null;
+            yield return null;
+            Check(Vector3.Distance(player.transform.position, start) < .01f, "roll cooldown blocks repeats");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            session.Restart();
+            Check(player.RollCooldownRemaining == 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) < .1f,
+                "restart resets roll cooldown and animation");
         }
     }
 }

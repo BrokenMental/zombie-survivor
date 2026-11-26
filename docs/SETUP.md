@@ -10,8 +10,8 @@
 1. Unity Hub에서 로그인하고 무료 Personal 등 자격에 맞는 라이선스를 활성화한다. 무료 버전도 활성화가 필요하다. https://docs.unity.com/en-us/hub/manage-license
 2. Hub에서 이 프로젝트 폴더를 추가하고 6000.3.27f2로 연다.
 3. 패키지 복원과 컴파일 결과를 확인한다. Input System 활성화 요청이 나타나면 적용하고 재시작한다.
-4. `Zombie Survivor > Create Movement Prototype` 메뉴를 실행한다. 기존 열린 씬을 교체하므로 저장할 변경이 없는 상태에서 실행한다.
-5. 생성된 Arena 씬에서 Play를 실행해 WASD/방향키 이동과 추적 카메라를 확인한다. 모바일은 화면 왼쪽 드래그 이동을 사용한다.
+4. Project 창에서 `Assets/_Game/Scenes/Arena.unity`를 연다.
+5. Play를 누른 뒤 Start/Enter로 시작한다. WASD/방향키로 화면 기준 이동, Shift로 구르기, Space로 무기 교체를 한다. 모바일은 왼쪽 드래그로 이동하고 오른쪽 구르기·무기 교체 버튼을 사용한다.
 6. Android 기기를 선정하고 세로 화면·터치 입력을 빌드로 검증한다.
 
 ## 현재 검증 한계

@@ -80,11 +80,5 @@ namespace ZombieSurvivor
         {
             if (GunVisual != null) GunVisual.rotation = Quaternion.LookRotation(aim);
         }
-        private void OnGUI()
-        {
-            if (Session == null || !Session.IsRunning) return;
-            using (new PrototypeGUI(true))
-                if (GUI.Button(new Rect(PrototypeGUI.Width - 190, PrototypeGUI.Height - 100, 175, 70), ActiveWeapon.displayName + "\nSwitch (Space)")) SwitchWeapon();
-        }
     }
 }

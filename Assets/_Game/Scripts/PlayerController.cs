@@ -6,9 +6,18 @@ namespace ZombieSurvivor
     public sealed class PlayerController : MonoBehaviour
     {
         [SerializeField] private float speed = 6f;
+        [SerializeField] private float rollSpeed = 18f;
+        [SerializeField] private float rollDuration = .25f;
+        [SerializeField] private float rollCooldown = .9f;
+        public Transform BodyVisual;
         private InputAction move;
+        private Transform view;
         private Vector2 origin;
         private int touchId = -1;
+        private Vector3 rollDirection;
+        private float rollRemaining;
+        private bool rollRequested;
+        public float RollCooldownRemaining { get; private set; }
 
         private void Awake()
         {
@@ -18,14 +27,38 @@ namespace ZombieSurvivor
                 .With("Down", "<Keyboard>/s").With("Down", "<Keyboard>/downArrow")
                 .With("Left", "<Keyboard>/a").With("Left", "<Keyboard>/leftArrow")
                 .With("Right", "<Keyboard>/d").With("Right", "<Keyboard>/rightArrow");
+            var mainCamera = Camera.main;
+            if (mainCamera != null) view = mainCamera.transform;
         }
 
         private void OnEnable() => move.Enable();
-        private void OnDisable() { move.Disable(); touchId = -1; }
+        private void OnDisable()
+        {
+            move.Disable();
+            ResetMovement();
+        }
         private void OnDestroy() => move.Dispose();
+
+        public void ResetMovement()
+        {
+            touchId = -1;
+            rollRequested = false;
+            rollRemaining = 0;
+            RollCooldownRemaining = 0;
+            if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+        }
+
+        public void RequestRoll()
+        {
+            if (isActiveAndEnabled && rollRemaining <= 0 && RollCooldownRemaining <= 0)
+                rollRequested = true;
+        }
 
         private void Update()
         {
+            float dt = Time.deltaTime;
+            if (dt <= 0) return;
+            RollCooldownRemaining = Mathf.Max(0, RollCooldownRemaining - dt);
             Vector2 input = move.ReadValue<Vector2>();
             var screen = Touchscreen.current;
             if (screen != null)
@@ -45,11 +78,37 @@ namespace ZombieSurvivor
                 }
                 if (!found) touchId = -1;
             }
-            Vector3 direction = new Vector3(input.x, 0, input.y);
-            transform.position += Vector3.ClampMagnitude(direction, 1f) * (speed * Time.deltaTime);
+
+            Vector3 forward = view == null ? Vector3.forward : Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+            Vector3 right = Vector3.Cross(Vector3.up, forward);
+            Vector3 direction = Vector3.ClampMagnitude(input.x * right + input.y * forward, 1f);
+            var keyboard = Keyboard.current;
+            if (keyboard != null && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame))
+                RequestRoll();
+            if (rollRequested)
+            {
+                rollRequested = false;
+                rollDirection = direction.sqrMagnitude > .01f ? direction.normalized : transform.forward;
+                transform.forward = rollDirection;
+                rollRemaining = rollDuration;
+                RollCooldownRemaining = Mathf.Max(rollCooldown, rollDuration);
+            }
+
+            float rollingTime = Mathf.Min(dt, rollRemaining);
+            if (rollingTime > 0)
+            {
+                rollRemaining -= rollingTime;
+                if (BodyVisual != null)
+                    BodyVisual.localRotation = Quaternion.AngleAxis(360f * (1f - rollRemaining / rollDuration), Vector3.right);
+            }
+            else if (direction.sqrMagnitude > .01f)
+            {
+                transform.forward = direction;
+            }
+
+            transform.position += rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
             Vector3 p = transform.position;
             transform.position = new Vector3(Mathf.Clamp(p.x, -24, 24), p.y, Mathf.Clamp(p.z, -24, 24));
-            if (direction.sqrMagnitude > .01f) transform.forward = direction;
         }
 
         private void OnGUI()

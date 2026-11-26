@@ -8,6 +8,8 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
+        private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
+        private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
         public Camera ArenaCamera;
         public EnemyController EnemyPrefab;
@@ -54,6 +56,8 @@ namespace ZombieSurvivor
         {
             foreach (var enemy in enemies) enemy.gameObject.SetActive(false);
             Player.transform.SetPositionAndRotation(Vector3.up, Quaternion.identity);
+            Player.ResetMovement();
+            if (ArenaCamera.TryGetComponent<FollowCamera>(out var followCamera)) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
             Player.enabled = play;
             Elapsed = 0;
@@ -75,7 +79,34 @@ namespace ZombieSurvivor
                 }
                 return;
             }
+            ReadActionButtons();
             Advance(Time.deltaTime);
+        }
+
+        private void ReadActionButtons()
+        {
+            bool touchPressed = false;
+            var touchscreen = Touchscreen.current;
+            if (touchscreen != null)
+            {
+                foreach (var touch in touchscreen.touches)
+                {
+                    if (!touch.press.wasPressedThisFrame) continue;
+                    touchPressed = true;
+                    PressActionButton(touch.startPosition.ReadValue());
+                }
+            }
+
+            var mouse = Mouse.current;
+            if (!touchPressed && mouse != null && mouse.leftButton.wasPressedThisFrame)
+                PressActionButton(mouse.position.ReadValue());
+        }
+
+        private void PressActionButton(Vector2 screenPoint)
+        {
+            Vector2 point = PrototypeGUI.FromScreen(screenPoint);
+            if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
+            else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
         }
 
         public void Advance(float deltaTime)
@@ -125,7 +156,34 @@ namespace ZombieSurvivor
         {
             if (PlayerHealth == null) return;
             using (new PrototypeGUI(true))
+            {
+                if (IsRunning && Event.current.type == EventType.Repaint) DrawEnemyHealthBars();
                 DrawHUD();
+            }
+        }
+
+        private void DrawEnemyHealthBars()
+        {
+            const float width = 28f;
+            const float height = 6f;
+            var previousColor = GUI.color;
+            foreach (var enemy in enemies)
+            {
+                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
+                Vector3 screen = ArenaCamera.WorldToScreenPoint(enemy.transform.position + Vector3.up * 1.22f);
+                if (screen.z <= 0) continue;
+                Vector2 point = PrototypeGUI.FromScreen(screen);
+                if (point.x < 0 || point.x > PrototypeGUI.Width || point.y < 0 || point.y > PrototypeGUI.Height)
+                    continue;
+
+                var bar = new Rect(point.x - width / 2f, point.y - height, width, height);
+                GUI.color = HealthTrack;
+                GUI.DrawTexture(bar, Texture2D.whiteTexture);
+                GUI.color = HealthFill;
+                float fraction = (float)enemy.Health.Current / enemy.Health.Maximum;
+                GUI.DrawTexture(new Rect(bar.x + 1, bar.y + 1, (width - 2) * fraction, height - 2), Texture2D.whiteTexture);
+            }
+            GUI.color = previousColor;
         }
 
         private void DrawHUD()
@@ -134,11 +192,20 @@ namespace ZombieSurvivor
             float height = PrototypeGUI.Height;
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nSwitch weapon: Space / right button");
+                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nRoll: Shift   Switch: Space");
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
                 return;
             }
             GUI.Label(new Rect(16, 50, 448, 50), $"HP {PlayerHealth.Current}/{PlayerHealth.Maximum}   Time {Elapsed:F0}/180\nEnemies {ActiveCount}   Kills {Kills}");
+            if (IsRunning)
+            {
+                string rollLabel = Player.RollCooldownRemaining > 0
+                    ? $"Roll\n{Player.RollCooldownRemaining:F1}s"
+                    : "Roll (Shift)";
+                GUI.Box(PrototypeGUI.RollButton, rollLabel, GUI.skin.button);
+                if (Weapons != null)
+                    GUI.Box(PrototypeGUI.SwitchButton, Weapons.ActiveWeapon.displayName + "\nSwitch (Space)", GUI.skin.button);
+            }
             if (!IsRunning)
             {
                 string result = State == SessionState.Won ? "Survived!" : "Defeated";

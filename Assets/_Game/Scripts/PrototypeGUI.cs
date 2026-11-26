@@ -8,9 +8,11 @@ namespace ZombieSurvivor
     {
         private readonly Matrix4x4 previous;
         private static Rect Safe => Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-        private static float Scale => Safe.width / 480f;
-        public static float Width => 480;
+        private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
+        public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
+        public static Rect SwitchButton => new Rect(Width - 132, Height - 94, 116, 64);
+        public static Rect RollButton => new Rect(Width - 132, Height - 170, 116, 64);
         public PrototypeGUI(bool apply = true)
         {
             previous = GUI.matrix;
