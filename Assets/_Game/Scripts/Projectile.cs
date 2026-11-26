@@ -6,6 +6,7 @@ namespace ZombieSurvivor
     {
         internal const float HitRadius = .6f;
         private EncounterSession session;
+        private Vector3 firedFrom;
         private Vector3 direction;
         private float speed;
         private float remaining;
@@ -23,6 +24,7 @@ namespace ZombieSurvivor
         public void Launch(EncounterSession owner, Vector3 origin, Vector3 heading, WeaponSettings settings)
         {
             session = owner;
+            firedFrom = origin;
             transform.position = origin;
             direction = heading.normalized;
             speed = settings.projectileSpeed;
@@ -49,7 +51,7 @@ namespace ZombieSurvivor
             if (closest != null)
             {
                 transform.position = start + direction * closestDistance;
-                closest.Health.TakeDamage(damage);
+                closest.TakeHit(damage, firedFrom);
                 gameObject.SetActive(false);
                 return;
             }

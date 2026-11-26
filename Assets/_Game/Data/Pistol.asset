@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: Pistol
   damage: 15
   interval: 0.45
-  range: 14
+  range: 10.5
   projectileSpeed: 25
   pellets: 1
   spread: 0

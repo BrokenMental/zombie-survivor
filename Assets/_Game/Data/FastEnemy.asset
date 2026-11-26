@@ -17,6 +17,6 @@ MonoBehaviour:
   contactDamage: 10
   contactRadius: 1
   minimumSpawnDistance: 8
-  sightDistance: 23
+  sightDistance: 11.5
   fieldOfView: 135
   color: {r: 0.85, g: 0.35, b: 0.15, a: 1}

@@ -15,7 +15,7 @@ MonoBehaviour:
   displayName: Shotgun
   damage: 10
   interval: 1
-  range: 8
+  range: 6
   projectileSpeed: 20
   pellets: 5
   spread: 40

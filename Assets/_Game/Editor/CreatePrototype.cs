@@ -99,7 +99,7 @@ namespace ZombieSurvivor.Editor
                 fast.health = 20;
                 fast.speed = 3.5f;
                 fast.color = new Color(.85f, .35f, .15f);
-                fast.sightDistance = 23;
+                fast.sightDistance = 11.5f;
                 fast.fieldOfView = 135;
                 AssetDatabase.CreateAsset(fast, "Assets/_Game/Data/FastEnemy.asset");
             }
@@ -124,7 +124,7 @@ namespace ZombieSurvivor.Editor
                 shotgun.displayName = "Shotgun";
                 shotgun.damage = 10;
                 shotgun.interval = 1;
-                shotgun.range = 8;
+                shotgun.range = 6;
                 shotgun.projectileSpeed = 20;
                 shotgun.pellets = 5;
                 shotgun.spread = 40;

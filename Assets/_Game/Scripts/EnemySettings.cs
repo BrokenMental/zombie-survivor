@@ -10,7 +10,7 @@ namespace ZombieSurvivor
         [Min(1)] public int contactDamage = 10;
         [Min(.1f)] public float contactRadius = 1f;
         [Min(1)] public float minimumSpawnDistance = 8f;
-        [Min(1)] public float sightDistance = 20f;
+        [Min(1)] public float sightDistance = 10f;
         [Range(1, 180)] public float fieldOfView = 120f;
         public Color color = new Color(.25f, .55f, .2f);
     }

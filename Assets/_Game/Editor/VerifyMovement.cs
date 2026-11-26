@@ -108,6 +108,8 @@ namespace ZombieSurvivor.Editor
             InputSystem.RemoveDevice(keyboard);
             if (session == null) { Check(false, "encounter missing"); EditorApplication.Exit(1); yield break; }
             var weapons = session.Weapons;
+            Check(weapons.Pistol.range == 10.5f && weapons.Shotgun.range == 6f, "weapon range is 75 percent of the previous values");
+            Check(session.Settings.sightDistance == 10f && session.FastSettings.sightDistance == 11.5f, "both zombie sight ranges are halved");
             Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Survivor armor", "survivor model is installed");
             Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
                 && weapons.Pistol.shotSound != weapons.Shotgun.shotSound, "both weapons have distinct firing clips");
@@ -229,20 +231,26 @@ namespace ZombieSurvivor.Editor
             Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "restart resets weapon model and hides flash");
             yield return VerifyCoverShot(session);
             session.Restart();
+            yield return VerifyHitDirection(session);
+            session.Restart();
             session.TrySpawn();
             session.Enemies[0].enabled = false;
-            session.Enemies[0].transform.position = new Vector3(0, 1, 20);
+            session.Enemies[0].transform.position = new Vector3(0, 1, 10.65f);
             yield return new WaitForSeconds(.2f);
-            Check(weapons.ShotsFired == 0, "out-of-range targets must not trigger fire");
+            Check(weapons.ShotsFired == 0, "pistol does not fire beyond its reduced range");
+            weapons.SwitchWeapon();
+            session.Enemies[0].transform.position = new Vector3(0, 1, 6.15f);
+            yield return new WaitForSeconds(.2f);
+            Check(weapons.ShotsFired == 0, "shotgun does not fire beyond its reduced range");
             session.Restart();
             session.TrySpawn();
             var distantTarget = session.Enemies[0];
             distantTarget.enabled = false;
-            distantTarget.transform.position = new Vector3(0, 1, 13);
+            distantTarget.transform.position = new Vector3(0, 1, 10.25f);
             player.transform.forward = Vector3.left;
-            yield return new WaitForSeconds(.65f);
+            yield return new WaitForSeconds(.52f);
             Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 15,
-                "pistol turns toward and hits a target near its 14-unit range limit");
+                "pistol turns toward and hits a target near its 10.5-unit range limit");
             session.Restart();
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "empty arena must not fire");
@@ -253,7 +261,7 @@ namespace ZombieSurvivor.Editor
             Vector3 movingStart = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
             yield return new WaitForSeconds(.05f);
-            // Scan may be up to 150ms away.
+            // Scan may be up to 80 ms away.
             yield return new WaitForSeconds(.15f);
             Check(weapons.ActiveProjectiles > 0, "projectile must remain in flight before reset");
             Check(player.transform.position.x < movingStart.x && weapons.ShotsFired > 0, "movement and automatic fire work together");
@@ -285,8 +293,8 @@ namespace ZombieSurvivor.Editor
             Check(runner.GetComponent<MeshFilter>().sharedMesh != session.Enemies[0].GetComponent<MeshFilter>().sharedMesh,
                 "pooled runner and walker use different models");
             var walker = session.Enemies[0];
-            walker.transform.position = new Vector3(-2.5f, 1, 11);
-            runner.transform.position = new Vector3(2.5f, 1, 11);
+            walker.transform.position = new Vector3(-2.5f, 1, 9);
+            runner.transform.position = new Vector3(2.5f, 1, 9);
             yield return FaceUntilDetected(player, walker, runner);
             float normalBefore = Vector3.Distance(walker.transform.position, player.transform.position);
             float fastBefore = Vector3.Distance(runner.transform.position, player.transform.position);
@@ -379,6 +387,32 @@ namespace ZombieSurvivor.Editor
             Check(!bullet.gameObject.activeSelf && enemy.Health.Current == enemy.Health.Maximum,
                 "projectile stops on the cover without hitting the enemy");
             Destroy(bullet.gameObject);
+        }
+
+        private IEnumerator VerifyHitDirection(EncounterSession session)
+        {
+            session.Weapons.enabled = false;
+            Check(session.TrySpawn(), "spawn enemy for hit direction");
+            var enemy = session.Enemies[0];
+            enemy.enabled = false;
+            enemy.transform.SetPositionAndRotation(new Vector3(0, 1, 10.25f), Quaternion.identity);
+            var bullet = Instantiate(session.Weapons.ProjectilePrefab);
+            bullet.Launch(session, Vector3.up, Vector3.forward, session.Weapons.Pistol);
+            session.Player.transform.position = new Vector3(7, 1, -4);
+            yield return new WaitForSeconds(.44f);
+            Check(enemy.Health.Current == 15 && Vector3.Dot(enemy.transform.forward, Vector3.back) > .99f,
+                "hit from behind turns surviving enemy toward the launch point");
+            Check(!enemy.CanSee(Vector3.up), "looking toward a hit does not extend sight range");
+
+            enemy.enabled = true;
+            yield return new WaitForSeconds(.18f);
+            Check(!enemy.IsChasing && Vector3.Dot(enemy.transform.forward, Vector3.back) > .99f,
+                "enemy keeps looking toward the shot while the shooter is out of sight");
+            session.Player.transform.position = new Vector3(0, 1, 2);
+            yield return new WaitForSeconds(.2f);
+            Check(enemy.IsChasing, "enemy chases when the shooter enters its sight");
+            Destroy(bullet.gameObject);
+            session.Weapons.enabled = true;
         }
 
         private IEnumerator FaceUntilDetected(PlayerController player, params EnemyController[] enemies)

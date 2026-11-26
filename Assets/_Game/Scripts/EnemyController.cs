@@ -15,9 +15,11 @@ namespace ZombieSurvivor
         private Renderer modelRenderer;
         private bool alive;
         private const float SightInterval = .16f;
+        private const float HitLookDuration = .65f;
         private float sightDot;
         private float nextSight;
         private float nextWanderTurn;
+        private float lookTowardHitUntil;
         private Vector3 lastSeenPlayer;
         private Vector3 wanderHeading;
         public bool IsChasing { get; private set; }
@@ -42,6 +44,7 @@ namespace ZombieSurvivor
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             wanderHeading = transform.forward;
             nextWanderTurn = Time.time + Random.Range(1.2f, 2.6f);
+            lookTowardHitUntil = 0;
             nextSight = Time.time + Random.Range(0f, SightInterval);
             sightDot = Mathf.Cos(data.fieldOfView * .5f * Mathf.Deg2Rad);
             if (appearance == null) appearance = new MaterialPropertyBlock();
@@ -66,7 +69,7 @@ namespace ZombieSurvivor
                 nextSight = Time.time + SightInterval;
                 bool visible = CanSee(playerPosition);
                 if (visible) lastSeenPlayer = playerPosition;
-                if (IsChasing && !visible) nextWanderTurn = 0;
+                if (IsChasing && !visible) nextWanderTurn = lookTowardHitUntil;
                 IsChasing = visible;
             }
 
@@ -82,7 +85,7 @@ namespace ZombieSurvivor
                 Vector3 direction = Vector3.ClampMagnitude(transform.forward + Separation(position), 1);
                 Vector3 moved = ArenaCover.Move(position, direction * distance);
                 transform.position = moved;
-                if (!IsChasing && Vector3.Dot(transform.forward, wanderHeading) > .98f
+                if (!IsChasing && Time.time >= lookTowardHitUntil && Vector3.Dot(transform.forward, wanderHeading) > .98f
                     && (moved - position).sqrMagnitude < distance * distance * .12f)
                     ChooseWanderHeading();
             }
@@ -91,6 +94,18 @@ namespace ZombieSurvivor
             {
                 if (!ArenaCover.Blocks(position, playerPosition)) session.PlayerHealth.TakeDamage(settings.contactDamage);
             }
+        }
+
+        internal void TakeHit(int damage, Vector3 source)
+        {
+            if (!alive || !Health.TakeDamage(damage) || Health.IsDead) return;
+            Vector3 towardSource = Vector3.ProjectOnPlane(source - transform.position, Vector3.up);
+            if (towardSource.sqrMagnitude < .0001f) return;
+            wanderHeading = towardSource.normalized;
+            transform.forward = wanderHeading;
+            lookTowardHitUntil = Time.time + HitLookDuration;
+            nextWanderTurn = lookTowardHitUntil;
+            nextSight = 0;
         }
 
         public bool CanSee(Vector3 point)
