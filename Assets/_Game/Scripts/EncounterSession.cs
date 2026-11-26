@@ -13,12 +13,14 @@ namespace ZombieSurvivor
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
         public Camera ArenaCamera;
+        public Collider Ground;
         public EnemyController EnemyPrefab;
         public EnemySettings Settings;
         public EnemySettings FastSettings;
         public WaveSettings Waves;
         public WeaponController Weapons;
         public Health PlayerHealth { get; private set; }
+        public Bounds GroundBounds { get; private set; }
         public SessionState State { get; private set; }
         public bool IsRunning => State == SessionState.Playing;
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
@@ -36,11 +38,24 @@ namespace ZombieSurvivor
         private void Awake()
         {
             if (!TryGetComponent<BattleRangeOverlay>(out _)) gameObject.AddComponent<BattleRangeOverlay>();
+            if (Ground == null)
+            {
+                var arena = GameObject.Find("Arena");
+                if (arena != null) Ground = arena.GetComponent<Collider>();
+            }
+            GroundBounds = Ground != null
+                ? Ground.bounds : new Bounds(Vector3.zero, new Vector3(ArenaHalfSize * 2, 0, ArenaHalfSize * 2));
         }
 
         private void Start()
         {
             Application.targetFrameRate = 60;
+            Player.SetGroundBounds(GroundBounds);
+            if (Ground != null && Player.BodyVisual != null && Player.BodyVisual.TryGetComponent<Renderer>(out var body))
+            {
+                gameObject.AddComponent<ArenaDistrict>().Build(GroundBounds, body.sharedMaterial);
+                Physics.SyncTransforms();
+            }
             PlayerHealth = Player.GetComponent<Health>();
             PlayerHealth.Died += OnPlayerDeath;
             ResetEncounter(false);
@@ -62,7 +77,8 @@ namespace ZombieSurvivor
         private void ResetEncounter(bool play)
         {
             foreach (var enemy in enemies) enemy.gameObject.SetActive(false);
-            Player.transform.SetPositionAndRotation(Vector3.up, Quaternion.identity);
+            var center = GroundBounds.center;
+            Player.transform.SetPositionAndRotation(new Vector3(center.x, GroundBounds.max.y + 1, center.z), Quaternion.identity);
             Player.ResetMovement();
             if (ArenaCamera.TryGetComponent<FollowCamera>(out var followCamera)) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
@@ -134,13 +150,18 @@ namespace ZombieSurvivor
 
         public bool TrySpawn()
         {
-            if (!IsRunning || ActiveCount >= CurrentWave.populationLimit) return false;
+            if (!IsRunning || Ground == null || ActiveCount >= CurrentWave.populationLimit) return false;
             var definition = CurrentWave.fastEvery > 0 && (spawnCount + 1) % CurrentWave.fastEvery == 0 ? FastSettings : Settings;
             var planes = GeometryUtility.CalculateFrustumPlanes(ArenaCamera);
             for (int attempt = 0; attempt < 128; attempt++)
             {
-                const float limit = ArenaCover.MovementLimit;
-                Vector3 point = new Vector3(Random.Range(-limit, limit), 1, Random.Range(-limit, limit));
+                Vector2 sample = Random.insideUnitCircle * 30f;
+                Vector3 point = ArenaDistrict.SnapToStreet(Player.transform.position + new Vector3(sample.x, 0, sample.y), GroundBounds);
+                if (point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
+                    || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) continue;
+                var ray = new Ray(new Vector3(point.x, GroundBounds.max.y + 2, point.z), Vector3.down);
+                if (!Ground.Raycast(ray, out var groundHit, GroundBounds.size.y + 3)) continue;
+                point = groundHit.point + Vector3.up;
                 if ((point - Player.transform.position).sqrMagnitude < definition.minimumSpawnDistance * definition.minimumSpawnDistance) continue;
                 if (ArenaCover.Occupies(point)) continue;
                 // Check the complete capsule, including a margin, against camera frustum planes.
@@ -179,11 +200,13 @@ namespace ZombieSurvivor
             foreach (var enemy in enemies)
             {
                 if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
-                Vector3 screen = ArenaCamera.WorldToScreenPoint(enemy.transform.position + Vector3.up * 1.35f);
+                Vector3 head = enemy.transform.position + Vector3.up * 1.35f;
+                Vector3 screen = ArenaCamera.WorldToScreenPoint(head);
                 if (screen.z <= 0) continue;
                 Vector2 point = PrototypeGUI.FromScreen(screen);
                 if (point.x < 0 || point.x > PrototypeGUI.Width || point.y < 0 || point.y > PrototypeGUI.Height)
                     continue;
+                if (ArenaCover.Blocks(ArenaCamera.transform.position, head)) continue;
 
                 var bar = new Rect(point.x - width / 2f, point.y - height, width, height);
                 GUI.color = HealthTrack;
@@ -201,7 +224,7 @@ namespace ZombieSurvivor
             float height = PrototypeGUI.Height;
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nAim and fire automatically\nRoll: Shift   Switch: Space");
+                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / drag left side\nLook: Q/E / drag right side\nRoll: Shift   Switch: Space");
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
                 return;
             }

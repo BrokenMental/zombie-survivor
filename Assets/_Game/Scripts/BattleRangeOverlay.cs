@@ -10,7 +10,6 @@ namespace ZombieSurvivor
     {
         public Material RangeMaterial;
 
-        private const float FloorEdge = EncounterSession.ArenaHalfSize - .02f;
         private static readonly Color32 Border = new Color32(8, 22, 34, 201);
         private readonly Color32 rangeOutline = new Color32(64, 212, 255, 255);
         private readonly Color32 aimLine = new Color32(139, 240, 255, 255);
@@ -134,15 +133,20 @@ namespace ZombieSurvivor
             }
         }
 
-        private static bool IsOnBoard(Vector3 point) =>
-            Mathf.Abs(point.x) <= FloorEdge && Mathf.Abs(point.z) <= FloorEdge;
-
-        private static float VisibleDistance(Vector3 origin, Vector3 direction, float limit)
+        private bool IsOnBoard(Vector3 point)
         {
+            Bounds ground = session.GroundBounds;
+            return point.x >= ground.min.x && point.x <= ground.max.x
+                && point.z >= ground.min.z && point.z <= ground.max.z;
+        }
+
+        private float VisibleDistance(Vector3 origin, Vector3 direction, float limit)
+        {
+            Bounds ground = session.GroundBounds;
             if (Mathf.Abs(direction.x) > .0001f)
-                limit = Mathf.Min(limit, (Mathf.Sign(direction.x) * FloorEdge - origin.x) / direction.x);
+                limit = Mathf.Min(limit, ((direction.x > 0 ? ground.max.x : ground.min.x) - origin.x) / direction.x);
             if (Mathf.Abs(direction.z) > .0001f)
-                limit = Mathf.Min(limit, (Mathf.Sign(direction.z) * FloorEdge - origin.z) / direction.z);
+                limit = Mathf.Min(limit, ((direction.z > 0 ? ground.max.z : ground.min.z) - origin.z) / direction.z);
             return Mathf.Min(limit, ArenaCover.StopDistance(origin, direction, limit));
         }
 

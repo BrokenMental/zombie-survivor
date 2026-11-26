@@ -102,6 +102,31 @@ namespace ZombieSurvivor
             return model.Build(fast ? "Rust runner" : "Green walker");
         }
 
+        internal static Mesh Building(Vector3 size, int block)
+        {
+            var model = new ModelBuilder();
+            Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
+            Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Ink;
+            float w = size.x, h = size.y, d = size.z;
+            model.Box(0, h / 2f, 0, w, h, d, wall, .09f);
+            model.Box(0, .16f, 0, w + .06f, .32f, d + .06f, Paint.Silver, .07f);
+            model.Box(0, h - .11f, 0, w + .16f, .27f, d + .16f, trim, .10f);
+            model.Box(w * .21f, h + .24f, -d * .19f, w * .24f, .45f, d * .22f, Paint.Silver, .07f);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.Box(0, .86f, side * (d / 2f + .025f), 1.07f, 1.68f, .08f, trim, .03f);
+                model.Box(0, 1.86f, side * (d / 2f + .27f), 1.55f, .16f, .63f, Paint.Cyan, .04f);
+                for (int i = -1; i <= 1; i++)
+                {
+                    float y = h * .67f;
+                    model.Box(i * w * .28f, y, side * (d / 2f + .025f), 1.18f, .80f, .10f, Paint.Ivory, .04f);
+                    model.Box(side * (w / 2f + .025f), y, i * d * .28f, .10f, .80f, 1.18f, Paint.Ivory, .04f);
+                }
+            }
+            return model.Build("Street building");
+        }
+
         private static Mesh CreateWeapon(bool longGun)
         {
             var model = new ModelBuilder();

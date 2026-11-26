@@ -12,6 +12,8 @@ namespace ZombieSurvivor
         public Transform BodyVisual;
         private InputAction move;
         private Transform view;
+        private FollowCamera followCamera;
+        private Bounds groundBounds;
         private MeshFilter bodyModel;
         private float walkPhase;
         private Vector2 origin;
@@ -30,7 +32,12 @@ namespace ZombieSurvivor
                 .With("Left", "<Keyboard>/a").With("Left", "<Keyboard>/leftArrow")
                 .With("Right", "<Keyboard>/d").With("Right", "<Keyboard>/rightArrow");
             var mainCamera = Camera.main;
-            if (mainCamera != null) view = mainCamera.transform;
+            if (mainCamera != null)
+            {
+                view = mainCamera.transform;
+                mainCamera.TryGetComponent(out followCamera);
+            }
+            groundBounds = new Bounds(Vector3.zero, new Vector3(EncounterSession.ArenaHalfSize * 2, 0, EncounterSession.ArenaHalfSize * 2));
             if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
                 bodyModel.sharedMesh = ArenaModels.Survivor;
         }
@@ -60,6 +67,8 @@ namespace ZombieSurvivor
                 rollRequested = true;
         }
 
+        internal void SetGroundBounds(Bounds bounds) => groundBounds = bounds;
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -85,7 +94,8 @@ namespace ZombieSurvivor
                 if (!found) touchId = -1;
             }
 
-            Vector3 forward = view == null ? Vector3.forward : Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
+            Vector3 forward = followCamera != null ? followCamera.Heading
+                : view == null ? Vector3.forward : Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 direction = Vector3.ClampMagnitude(input.x * right + input.y * forward, 1f);
             var keyboard = Keyboard.current;
@@ -114,7 +124,7 @@ namespace ZombieSurvivor
 
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
             Vector3 startPosition = transform.position;
-            transform.position = ArenaCover.Move(startPosition, displacement);
+            transform.position = ArenaCover.Move(startPosition, displacement, groundBounds);
             if (bodyModel != null)
             {
                 float walked = rollingTime > 0 ? 0 : Vector3.Distance(startPosition, transform.position);
@@ -127,7 +137,7 @@ namespace ZombieSurvivor
         {
             using (new PrototypeGUI(true))
             {
-                GUI.Label(new Rect(16, 16, 448, 32), "Move: WASD / arrows | Touch: drag left");
+                GUI.Label(new Rect(16, 16, 448, 32), "Move: WASD | Look: Q/E or right drag");
                 if (touchId >= 0)
                 {
                     Vector2 point = PrototypeGUI.FromScreen(origin);

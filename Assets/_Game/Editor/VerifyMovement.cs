@@ -70,8 +70,10 @@ namespace ZombieSurvivor.Editor
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var playerIdle = body.sharedMesh;
             int coverLayer = LayerMask.NameToLayer("ArenaCover");
+            int buildingCount = 0;
             foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
-                Check(box.gameObject.layer != coverLayer, "roads arena has no fixed cover obstacles");
+                if (box.gameObject.layer == coverLayer) buildingCount++;
+            Check(buildingCount == 14, "street district contains 14 solid buildings");
             Check(Mathf.Abs(floor.bounds.size.x - 80f) < .01f && Mathf.Abs(floor.bounds.size.z - 80f) < .01f, "larger roads arena matches its movement bounds");
             foreach (float z in new[] { -20f, 0f, 20f })
             {
@@ -111,19 +113,30 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.x <= limit && player.transform.position.z <= limit, "arena bounds");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.85f);
-            Check(Vector3.Distance(camera.transform.position - player.transform.position, FollowCamera.Offset) < .01f, "camera must settle on player");
+            var follow = camera.GetComponent<FollowCamera>();
+            Check(Vector3.Dot(camera.transform.position - player.transform.position, -follow.Heading) > 5f
+                && camera.transform.position.y > player.transform.position.y + 2f, "camera must settle behind and above player");
             camera.transform.rotation = Quaternion.Euler(45, 32, 0);
             yield return null;
-            Check(Mathf.Abs(Vector3.Angle(Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up), camera.transform.forward) - 14f) < .25f,
-                "follow restores the 14 degree pitch");
-            Check(camera.orthographicSize == 17.6f, "camera covers twice its previous world span");
-            float edge = EncounterSession.ArenaHalfSize;
-            Check(camera.WorldToViewportPoint(new Vector3(-edge, 0, -edge)).z > camera.nearClipPlane,
-                "wide-angle camera does not clip the board's near edge");
+            Check(!camera.orthographic && camera.fieldOfView == FollowCamera.FieldOfView
+                && Mathf.Abs(camera.transform.eulerAngles.x - 16f) < .25f, "camera uses the third-person perspective and pitch");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+            yield return new WaitForSeconds(.25f);
+            Check(Vector3.Angle(follow.Heading, Vector3.forward) > 20f, "E turns the camera heading");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
 
             var cover = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cover.layer = coverLayer;
-            cover.transform.position = new Vector3(6, .9f, 6);
+            session.Restart();
+            cover.transform.position = new Vector3(0, 2.8f, -3);
+            cover.transform.localScale = new Vector3(3, 5.6f, 1.2f);
+            Physics.SyncTransforms();
+            yield return null;
+            yield return null;
+            Check(camera.transform.position.z > -2.4f && camera.transform.position.z < -1,
+                "camera shortens its boom when a wall is behind the player");
+
+            cover.transform.position = new Vector3(-6, .9f, 6);
             cover.transform.localScale = new Vector3(2.6f, 1.8f, 2);
             Physics.SyncTransforms();
             yield return VerifyCoverRoll(player, session);
@@ -150,8 +163,11 @@ namespace ZombieSurvivor.Editor
             Check(!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f))), "spawn must be outside view");
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) >= session.Settings.minimumSpawnDistance, "spawn minimum distance");
             Check(!Physics.CheckSphere(enemy.transform.position, .48f, LayerMask.GetMask("ArenaCover")), "spawn avoids cover");
-            player.transform.position = new Vector3(6, 1, 2);
-            enemy.transform.position = new Vector3(6, 1, 8);
+            Check(ArenaDistrict.IsOnStreet(enemy.transform.position, floor.bounds)
+                && floor.Raycast(new Ray(enemy.transform.position + Vector3.up, Vector3.down), out _, 3),
+                "enemy spawns on a street supported by the real arena floor");
+            player.transform.position = new Vector3(-6, 1, 2);
+            enemy.transform.position = new Vector3(-6, 1, 8);
             enemy.transform.forward = Vector3.back;
             Check(!enemy.CanSee(player.transform.position), "cover blocks the enemy's view");
             Vector3 wanderStart = enemy.transform.position;
@@ -173,8 +189,8 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.25f);
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) < distance, "enemy must approach player");
             Check(enemy.GetComponent<MeshFilter>().sharedMesh.name == "Green walker (walk)", "moving zombie uses a walking pose");
-            player.transform.position = new Vector3(6, 1, 2);
-            enemy.transform.position = new Vector3(6, 1, 8);
+            player.transform.position = new Vector3(-6, 1, 2);
+            enemy.transform.position = new Vector3(-6, 1, 8);
             yield return new WaitForSeconds(.23f);
             Check(!enemy.IsChasing, "enemy returns to wandering after losing sight behind cover");
             player.transform.position = Vector3.up;
@@ -192,6 +208,11 @@ namespace ZombieSurvivor.Editor
             while (session.ActiveCount < session.CurrentWave.populationLimit)
                 if (!session.TrySpawn()) { Check(false, "cannot fill population"); break; }
             Check(!session.TrySpawn() && session.ActiveCount == session.CurrentWave.populationLimit, "population cap");
+            foreach (var activeEnemy in session.Enemies)
+                if (activeEnemy.gameObject.activeSelf)
+                    Check(ArenaDistrict.IsOnStreet(activeEnemy.transform.position, floor.bounds)
+                        && floor.Raycast(new Ray(activeEnemy.transform.position + Vector3.up, Vector3.down), out _, 3),
+                        "all newly spawned enemies are on the board and streets");
             int deaths = 0;
             session.PlayerHealth.Died += () => deaths++;
             yield return new WaitForSeconds(.8f);
@@ -211,15 +232,16 @@ namespace ZombieSurvivor.Editor
             var near = session.Enemies[0];
             var far = session.Enemies[1];
             near.enabled = far.enabled = false;
-            near.transform.position = new Vector3(0, 1, 4);
-            far.transform.position = new Vector3(0, 1, 6);
-            player.transform.forward = Vector3.back;
+            near.transform.position = new Vector3(0, 1, -4);
+            far.transform.position = new Vector3(0, 1, -6);
+            player.transform.forward = Vector3.forward;
             weapons.enabled = true;
             yield return null;
             yield return null;
-            Check(weapons.ShotsFired == 1 && Vector3.Dot(player.transform.forward, Vector3.forward) > .99f
+            Check(weapons.ShotsFired == 1 && Vector3.Dot(player.transform.forward, Vector3.back) > .99f
                 && Vector3.Dot(weapons.GunVisual.forward, player.transform.forward) > .96f,
                 "target behind the player turns body and gun and triggers an immediate shot");
+            Check(Vector3.Dot(follow.Heading, Vector3.forward) > .99f, "auto aim does not swing the camera to a target behind the player");
             yield return new WaitForSeconds(.21f);
             Check(weapons.ShotsFired == 1 && near.Health.Current == 15 && far.Health.Current == 30, "pistol hits nearest enemy only");
             weapons.SwitchWeapon();
@@ -376,6 +398,14 @@ namespace ZombieSurvivor.Editor
             Vector3 afterRelease = player.transform.position;
             yield return new WaitForSeconds(.1f);
             Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
+            Vector3 headingBeforeDrag = follow.Heading;
+            Vector2 lookStart = new Vector2(Screen.width * .76f, Screen.height * .72f);
+            Vector2 lookEnd = new Vector2(Screen.width * .88f, lookStart.y);
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Began, position = lookStart });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = lookEnd });
+            yield return null;
+            yield return null;
+            Check(Vector3.Angle(headingBeforeDrag, follow.Heading) > 9f, "right-side drag orbits the third-person camera");
             InputSystem.RemoveDevice(screen);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
@@ -388,7 +418,7 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyCoverRoll(PlayerController player, EncounterSession session)
         {
             session.Restart();
-            player.transform.SetPositionAndRotation(new Vector3(6, 1, 2), Quaternion.identity);
+            player.transform.SetPositionAndRotation(new Vector3(-6, 1, 2), Quaternion.identity);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
             yield return new WaitForSeconds(.32f);
             Check(player.transform.position.z > 4f && player.transform.position.z < 4.6f,
@@ -398,11 +428,11 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyCoverShot(EncounterSession session)
         {
-            session.Player.transform.position = new Vector3(6, 1, 2);
+            session.Player.transform.position = new Vector3(-6, 1, 2);
             Check(session.TrySpawn(), "spawn target for cover shot");
             var enemy = session.Enemies[0];
             enemy.enabled = false;
-            enemy.transform.position = new Vector3(6, 1, 8);
+            enemy.transform.position = new Vector3(-6, 1, 8);
             yield return new WaitForSeconds(.2f);
             Check(session.Weapons.ShotsFired == 0, "weapon does not fire at blocked target");
 

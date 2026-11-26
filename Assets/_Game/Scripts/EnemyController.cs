@@ -87,7 +87,7 @@ namespace ZombieSurvivor
                 float distance = settings.speed * Time.deltaTime * (IsChasing ? 1f : .45f);
                 if (IsChasing) distance = Mathf.Min(distance, heading.magnitude);
                 Vector3 direction = Vector3.ClampMagnitude(transform.forward + Separation(position), 1);
-                Vector3 moved = ArenaCover.Move(position, direction * distance);
+                Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds);
                 transform.position = moved;
                 if (!IsChasing && Time.time >= lookTowardHitUntil && Vector3.Dot(transform.forward, wanderHeading) > .98f
                     && (moved - position).sqrMagnitude < distance * distance * .12f)

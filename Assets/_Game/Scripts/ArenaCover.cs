@@ -4,7 +4,6 @@ namespace ZombieSurvivor
 {
     internal static class ArenaCover
     {
-        public const float MovementLimit = EncounterSession.ArenaHalfSize - 1f;
         private static readonly int Mask = LayerMask.GetMask("ArenaCover");
         private const float BodyRadius = .48f;
         private const float Skin = .02f;
@@ -19,7 +18,17 @@ namespace ZombieSurvivor
             Physics.Raycast(origin, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
                 ? hit.distance : float.PositiveInfinity;
 
-        public static Vector3 Move(Vector3 origin, Vector3 displacement)
+        public static Vector3 CameraPosition(Vector3 anchor, Vector3 desired)
+        {
+            Vector3 offset = desired - anchor;
+            float distance = offset.magnitude;
+            if (distance < .001f) return desired;
+            Vector3 direction = offset / distance;
+            return Physics.SphereCast(anchor, .25f, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
+                ? anchor + direction * Mathf.Max(0, hit.distance - .12f) : desired;
+        }
+
+        public static Vector3 Move(Vector3 origin, Vector3 displacement, Bounds ground)
         {
             Vector3 position = origin;
             for (int pass = 0; pass < 2; pass++)
@@ -38,8 +47,8 @@ namespace ZombieSurvivor
                 Vector3 normal = Vector3.ProjectOnPlane(hit.normal, Vector3.up);
                 displacement = Vector3.ProjectOnPlane(direction * (distance - allowed), normal);
             }
-            position.x = Mathf.Clamp(position.x, -MovementLimit, MovementLimit);
-            position.z = Mathf.Clamp(position.z, -MovementLimit, MovementLimit);
+            position.x = Mathf.Clamp(position.x, ground.min.x + 1, ground.max.x - 1);
+            position.z = Mathf.Clamp(position.z, ground.min.z + 1, ground.max.z - 1);
             return position;
         }
     }

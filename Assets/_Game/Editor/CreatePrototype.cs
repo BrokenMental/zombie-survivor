@@ -51,8 +51,8 @@ namespace ZombieSurvivor.Editor
             player.AddComponent<Health>();
             var camera = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
             camera.tag = "MainCamera";
-            camera.GetComponent<Camera>().orthographic = true;
-            camera.GetComponent<Camera>().orthographicSize = FollowCamera.OrthographicSize;
+            camera.GetComponent<Camera>().fieldOfView = FollowCamera.FieldOfView;
+            camera.GetComponent<Camera>().farClipPlane = 130f;
             camera.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
             camera.GetComponent<Camera>().backgroundColor = new Color(.11f, .14f, .21f);
             camera.AddComponent<UniversalAdditionalCameraData>();
@@ -81,6 +81,7 @@ namespace ZombieSurvivor.Editor
                 AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/BattleRanges.mat");
             session.Player = player.GetComponent<PlayerController>();
             session.ArenaCamera = camera.GetComponent<Camera>();
+            session.Ground = ground.GetComponent<Collider>();
             session.EnemyPrefab = prefab.GetComponent<EnemyController>();
             session.Settings = enemySettings;
             var fast = AssetDatabase.LoadAssetAtPath<EnemySettings>("Assets/_Game/Data/FastEnemy.asset");
