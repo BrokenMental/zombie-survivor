@@ -52,21 +52,25 @@ namespace ZombieSurvivor
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0)
         {
             var model = new ModelBuilder();
-            model.Box(0, -.22f, 0, .72f, .84f, .54f, Paint.Cyan, .09f);
-            model.Box(0, -.36f, -.26f, .64f, .62f, .23f, Paint.Navy, .06f);
-            model.Box(0, -.28f, .273f, .25f, .19f, .04f, Paint.Silver);
-            model.Box(0, .47f, 0, .58f, .47f, .56f, Paint.Peach, .10f);
-            model.Box(0, .72f, -.02f, .78f, .37f, .68f, Paint.Navy, .12f);
-            model.Box(0, .64f, .24f, .73f, .10f, .44f, Paint.Cyan, .06f);
-            model.Box(0, .49f, .285f, .36f, .105f, .045f, Paint.Ink);
-            model.Box(-.11f, .5f, .313f, .09f, .035f, .024f, Paint.Silver);
+            model.Box(0, .035f, 0, .48f, .50f, .34f, Paint.Cyan, .075f);
+            model.Box(0, -.235f, 0, .36f, .19f, .30f, Paint.Jacket, .06f);
+            model.Box(0, -.348f, 0, .39f, .15f, .30f, Paint.Navy, .05f);
+            model.Box(0, .04f, -.20f, .39f, .43f, .15f, Paint.Navy, .06f);
+            model.Box(0, -.045f, .178f, .20f, .15f, .045f, Paint.Silver, .02f);
+            model.Box(0, .345f, 0, .16f, .16f, .16f, Paint.Peach, .03f);
+            model.Box(0, .54f, .015f, .34f, .35f, .33f, Paint.Peach, .085f);
+            model.Box(0, .416f, .027f, .28f, .125f, .27f, Paint.Peach, .07f);
+            model.Box(0, .69f, -.015f, .38f, .15f, .37f, Paint.Navy, .08f);
+            model.Box(0, .635f, .14f, .37f, .065f, .27f, Paint.Cyan, .055f);
+            model.Box(0, .535f, .183f, .053f, .073f, .052f, Paint.Peach, .015f);
+            model.Box(0, .457f, .175f, .091f, .025f, .025f, Paint.Ink);
             for (int side = -1; side <= 1; side += 2)
             {
-                float step = side * swing;
-                float raise = Mathf.Max(0, side * lift) * .13f;
-                model.Box(side * .20f, -.72f + raise * .4f, step * .11f, .29f, .38f, .32f,
-                    Paint.Denim, .04f, new Vector3(-step * 22f, 0, 0));
-                model.Box(side * .20f, -.91f + raise, .09f + step * .20f, .31f, .17f, .49f, Paint.Boots, .05f);
+                model.Box(side * .071f, .572f, .179f, .037f, .039f, .024f, Paint.Ink);
+                Vector3 elbow = new Vector3(side * .29f, -.008f, .20f);
+                model.Limb(new Vector3(side * .225f, .235f, 0), elbow, .15f, Paint.Cyan);
+                model.Limb(elbow, new Vector3(side * .075f, .154f, .44f), .105f, Paint.Jacket);
+                AddWalkingLeg(model, side, swing, lift, .115f);
             }
             return model.Build("Survivor armor");
         }
@@ -76,30 +80,41 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             Paint skin = fast ? Paint.OchreSkin : Paint.GreenSkin;
             Paint clothing = fast ? Paint.Rust : Paint.Jacket;
-            float headZ = fast ? .25f : .07f;
-            model.Box(0, -.29f, 0, .65f, .74f, .47f, clothing, .07f,
-                new Vector3(fast ? 21 : 9, 0, fast ? -8 : 5));
-            model.Box(.16f, -.29f, .253f, .11f, .31f, .05f, Paint.Bandage, .01f);
+            float headZ = fast ? .20f : .10f;
+            model.Box(0, -.065f, .015f, .48f, .54f, .33f, clothing, .07f,
+                new Vector3(fast ? 20 : 9, 0, fast ? -8 : 5));
+            model.Box(0, -.34f, 0, .37f, .19f, .32f, Paint.Denim, .05f);
+            model.Box(.115f, -.12f, .18f, .10f, .27f, .05f, Paint.Bandage, .015f);
             for (int side = -1; side <= 1; side += 2)
             {
-                float step = side * swing * (fast ? 1.35f : 1f);
-                float raise = Mathf.Max(0, side * lift) * .12f;
-                model.Box(side * .18f, -.72f + raise * .4f, side * .065f + step * .10f, .26f, .42f, .30f,
-                    Paint.Denim, .03f, new Vector3(side * 10f - step * 20f, 0, side * 4f));
-                model.Box(side * .19f, -.91f + raise, .075f + side * .075f + step * .18f,
-                    .30f, .17f, .40f, Paint.Boots, .045f);
+                AddWalkingLeg(model, side, swing * (fast ? 1.3f : 1f), lift, .125f);
+                Vector3 elbow = new Vector3(side * .30f, -.02f + side * swing * .06f, .27f);
+                model.Limb(new Vector3(side * .225f, .155f, .04f), elbow, .145f, clothing);
+                model.Limb(elbow, new Vector3(side * .26f, .035f + side * swing * .085f, fast ? .58f : .51f),
+                    .10f, skin);
+                model.Box(side * .088f, .537f - side * .014f, headZ + .194f, .083f, .068f, .029f, Paint.Ivory, .02f);
+                model.Box(side * .081f, .534f - side * .014f, headZ + .217f, .035f, .041f, .025f, Paint.Ink);
             }
-            model.Box(0, .48f, headZ, .73f, .62f, .64f, skin, .11f);
-            model.Box(.11f, .77f, headZ - .09f, .45f, .14f, .40f, fast ? Paint.Rust : Paint.DeepGreen, .06f);
-            model.Box(-.14f, .54f, headZ + .331f, .16f, .14f, .05f, Paint.Ivory, .02f);
-            model.Box(.14f, .49f, headZ + .331f, .14f, .12f, .05f, Paint.Ivory, .02f);
-            model.Box(-.13f, .53f, headZ + .363f, .060f, .073f, .026f, Paint.Ink);
-            model.Box(.13f, .48f, headZ + .363f, .052f, .058f, .026f, Paint.Ink);
-            model.Box(.04f, .32f, headZ + .326f, .28f, .12f, .047f, Paint.Ink, .017f);
-            model.Box(.10f, .35f, headZ + .353f, .09f, .05f, .027f, Paint.Bandage);
-            model.Box(-.38f, -.13f, .28f, .22f, .28f, .48f, skin, .045f, new Vector3(-12 - swing * 12f, -12, 0));
-            model.Box(.39f, -.06f, .33f, .23f, .25f, .53f, skin, .045f, new Vector3((fast ? -8 : -25) + swing * 12f, 10, 0));
+            model.Box(0, .285f, headZ - .025f, .18f, .19f, .18f, skin, .025f);
+            model.Box(0, .505f, headZ, .40f, .39f, .38f, skin, .085f);
+            model.Box(0, .357f, headZ + .025f, .31f, .15f, .31f, skin, .064f);
+            model.Box(.055f, .68f, headZ - .043f, .27f, .084f, .28f, fast ? Paint.Rust : Paint.DeepGreen, .055f);
+            model.Box(.022f, .403f, headZ + .197f, .162f, .067f, .045f, Paint.Ink, .014f);
+            model.Box(.054f, .422f, headZ + .225f, .055f, .025f, .026f, Paint.Bandage);
             return model.Build(fast ? "Rust runner" : "Green walker");
+        }
+
+        private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance)
+        {
+            float step = side * swing;
+            float raise = Mathf.Max(0, side * lift) * .125f;
+            float x = side * stance;
+            var hip = new Vector3(x, -.37f, 0);
+            var knee = new Vector3(x, -.62f + raise * .5f, .045f + step * .10f);
+            var ankle = new Vector3(x, -.90f + raise, step * .21f);
+            model.Limb(hip, knee, .17f, Paint.Denim);
+            model.Limb(knee, ankle, .139f, Paint.Denim);
+            model.Box(x, -.931f + raise, .065f + step * .21f, .17f, .13f, .29f, Paint.Boots, .036f);
         }
 
         internal static Mesh Building(Vector3 size, int block)
@@ -157,6 +172,14 @@ namespace ZombieSurvivor
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly List<Vector2> uv = new List<Vector2>();
             private readonly List<int> triangles = new List<int>();
+
+            public void Limb(Vector3 from, Vector3 to, float width, Paint paint)
+            {
+                Vector3 offset = to - from;
+                Vector3 center = (from + to) * .5f;
+                Vector3 rotation = Quaternion.FromToRotation(Vector3.up, offset).eulerAngles;
+                Box(center.x, center.y, center.z, width, offset.magnitude + width * .30f, width, paint, width * .19f, rotation);
+            }
 
             public void Box(float x, float y, float z, float width, float height, float depth,
                 Paint paint, float bevel = .005f, Vector3 rotation = default)

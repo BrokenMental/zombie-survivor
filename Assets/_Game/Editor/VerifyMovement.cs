@@ -61,6 +61,8 @@ namespace ZombieSurvivor.Editor
             var camera = Camera.main;
             if (player == null || camera == null) { EditorApplication.Exit(1); yield break; }
             camera.aspect = 16f / 9f;
+            var follow = camera.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             yield return null;
             var session = FindFirstObjectByType<EncounterSession>();
             if (session == null) { EditorApplication.Exit(1); yield break; }
@@ -74,7 +76,10 @@ namespace ZombieSurvivor.Editor
             foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
                 if (box.gameObject.layer == coverLayer) buildingCount++;
             Check(buildingCount == 14, "street district contains 14 solid buildings");
-            Check(Mathf.Abs(floor.bounds.size.x - 80f) < .01f && Mathf.Abs(floor.bounds.size.z - 80f) < .01f, "larger roads arena matches its movement bounds");
+            Check(Mathf.Abs(floor.bounds.size.x - 96f) < .01f && Mathf.Abs(floor.bounds.size.z - 96f) < .01f,
+                "larger roads arena matches its movement bounds");
+            Check(playerIdle.bounds.size.y < 1.82f && playerIdle.bounds.size.y > 1.6f && playerIdle.bounds.size.x < .77f,
+                "survivor has the narrower, smaller human proportions");
             foreach (float z in new[] { -20f, 0f, 20f })
             {
                 bool hits = floor.Raycast(new Ray(new Vector3(0, 4, z), Vector3.down), out var hit, 8);
@@ -82,6 +87,9 @@ namespace ZombieSurvivor.Editor
             }
             Check(session.State == EncounterSession.SessionState.Ready && !player.enabled && session.ActiveCount == 0, "title waits for start");
             Check(!weaponRange.enabled && !zombieSight.enabled, "range markers are hidden at the title");
+            session.OpenSettings();
+            Check(session.SettingsOpen && Time.timeScale == 1, "settings are available at the title");
+            session.CloseSettings();
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
@@ -90,6 +98,7 @@ namespace ZombieSurvivor.Editor
             Check(session.IsRunning && player.enabled, "Enter starts play");
             Check(weaponRange.enabled && weaponRange.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
                 "weapon range marker is visible during play");
+            yield return VerifyCameraSettings(session, follow, player);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Vector3 start = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
@@ -113,7 +122,6 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.x <= limit && player.transform.position.z <= limit, "arena bounds");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.85f);
-            var follow = camera.GetComponent<FollowCamera>();
             Check(Vector3.Dot(camera.transform.position - player.transform.position, -follow.Heading) > 5f
                 && camera.transform.position.y > player.transform.position.y + 2f, "camera must settle behind and above player");
             camera.transform.rotation = Quaternion.Euler(45, 32, 0);
@@ -159,6 +167,7 @@ namespace ZombieSurvivor.Editor
             Check(session.TrySpawn(), "spawn should find offscreen location");
             var enemy = session.Enemies[0];
             Check(enemy.GetComponent<MeshFilter>().sharedMesh.name == "Green walker", "walker model is installed");
+            Check(enemy.GetComponent<MeshFilter>().sharedMesh.bounds.size.y < 1.82f, "zombie uses smaller human proportions");
             var planes = GeometryUtility.CalculateFrustumPlanes(camera);
             Check(!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f))), "spawn must be outside view");
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) >= session.Settings.minimumSpawnDistance, "spawn minimum distance");
@@ -399,13 +408,15 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.1f);
             Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
             Vector3 headingBeforeDrag = follow.Heading;
+            float pitchBeforeDrag = camera.transform.eulerAngles.x;
             Vector2 lookStart = new Vector2(Screen.width * .76f, Screen.height * .72f);
-            Vector2 lookEnd = new Vector2(Screen.width * .88f, lookStart.y);
+            Vector2 lookEnd = new Vector2(Screen.width * .88f, Screen.height * .78f);
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Began, position = lookStart });
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = lookEnd });
             yield return null;
             yield return null;
             Check(Vector3.Angle(headingBeforeDrag, follow.Heading) > 9f, "right-side drag orbits the third-person camera");
+            Check(pitchBeforeDrag - camera.transform.eulerAngles.x > 3f, "vertical right-side drag adjusts camera pitch");
             InputSystem.RemoveDevice(screen);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
@@ -413,6 +424,39 @@ namespace ZombieSurvivor.Editor
             Debug.Log(failed ? "ENCOUNTER VERIFICATION FAILED" : "ENCOUNTER VERIFICATION PASSED");
             Debug.Log(failed ? "MOVEMENT VERIFICATION FAILED" : "MOVEMENT VERIFICATION PASSED");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyCameraSettings(EncounterSession session, FollowCamera camera, PlayerController player)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            yield return null;
+            Check(session.SettingsOpen && !session.IsRunning && Time.timeScale == 0, "Escape opens settings and pauses play");
+            float elapsed = session.Elapsed;
+            Vector3 position = player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSecondsRealtime(.08f);
+            Check(session.Elapsed == elapsed && player.transform.position == position && session.Weapons.ShotsFired == 0,
+                "settings pause timer, movement and firing");
+            camera.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            yield return null;
+            Check(!session.SettingsOpen && session.IsRunning && Time.timeScale == 1, "closing settings resumes play");
+
+            player.transform.forward = Vector3.right;
+            yield return new WaitForSeconds(.48f);
+            Check(Vector3.Dot(camera.Heading, Vector3.right) > .99f, "follow mode turns behind the character");
+            Vector3 facing = player.transform.forward;
+            position = player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
+            yield return new WaitForSeconds(.18f);
+            Check(Vector3.Distance(player.transform.position, position) > .5f && Vector3.Dot(player.transform.forward, facing) > .99f
+                && Vector3.Dot(camera.Heading, facing) > .99f, "follow mode strafes without rotating indefinitely");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            session.Restart();
+            Check(camera.Mode == FollowCamera.CameraMode.FollowFacing, "camera selection survives restart");
+            camera.SetMode(FollowCamera.CameraMode.Orbit, false);
         }
 
         private IEnumerator VerifyCoverRoll(PlayerController player, EncounterSession session)

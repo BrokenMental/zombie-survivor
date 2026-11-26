@@ -139,7 +139,8 @@ namespace ZombieSurvivor.Editor
             barrel.name = "Barrel";
             Object.DestroyImmediate(barrel.GetComponent<Collider>());
             barrel.transform.SetParent(gun.transform, false);
-            barrel.transform.localPosition = new Vector3(0, .22f, .48f);
+            barrel.transform.localPosition = new Vector3(0, .22f, .43f);
+            barrel.transform.localScale = Vector3.one * .9f;
             barrel.GetComponent<Renderer>().sharedMaterial = actorMaterial;
             var weapons = player.AddComponent<WeaponController>();
             weapons.Session = session;

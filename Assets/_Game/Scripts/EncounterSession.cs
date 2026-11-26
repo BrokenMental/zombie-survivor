@@ -8,7 +8,7 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
-        public const float ArenaHalfSize = 40f;
+        public const float ArenaHalfSize = 48f;
         private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
@@ -22,7 +22,8 @@ namespace ZombieSurvivor
         public Health PlayerHealth { get; private set; }
         public Bounds GroundBounds { get; private set; }
         public SessionState State { get; private set; }
-        public bool IsRunning => State == SessionState.Playing;
+        public bool SettingsOpen { get; private set; }
+        public bool IsRunning => State == SessionState.Playing && !SettingsOpen;
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
         public float Elapsed { get; private set; }
         public int Kills { get; private set; }
@@ -34,6 +35,25 @@ namespace ZombieSurvivor
         private readonly List<EnemyController> enemies = new List<EnemyController>();
         private float nextSpawn;
         private int spawnCount;
+        private float resumeTimeScale;
+
+        public void OpenSettings()
+        {
+            if (SettingsOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
+            SettingsOpen = true;
+            if (State == SessionState.Playing)
+            {
+                resumeTimeScale = Time.timeScale;
+                Time.timeScale = 0;
+            }
+        }
+
+        public void CloseSettings()
+        {
+            if (!SettingsOpen) return;
+            if (State == SessionState.Playing) Time.timeScale = resumeTimeScale;
+            SettingsOpen = false;
+        }
 
         private void Awake()
         {
@@ -61,6 +81,7 @@ namespace ZombieSurvivor
             ResetEncounter(false);
         }
         private void OnDestroy() { if (PlayerHealth != null) PlayerHealth.Died -= OnPlayerDeath; }
+        private void OnDisable() => CloseSettings();
         private void OnPlayerDeath() => Finish(SessionState.Lost);
 
         private void Finish(SessionState result)
@@ -76,6 +97,7 @@ namespace ZombieSurvivor
 
         private void ResetEncounter(bool play)
         {
+            CloseSettings();
             foreach (var enemy in enemies) enemy.gameObject.SetActive(false);
             var center = GroundBounds.center;
             Player.transform.SetPositionAndRotation(new Vector3(center.x, GroundBounds.max.y + 1, center.z), Quaternion.identity);
@@ -93,12 +115,20 @@ namespace ZombieSurvivor
 
         private void Update()
         {
+            var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+            {
+                if (SettingsOpen) CloseSettings();
+                else OpenSettings();
+                return;
+            }
+            if (SettingsOpen) return;
             if (!IsRunning)
             {
-                if (Keyboard.current != null)
+                if (keyboard != null)
                 {
-                    if (State == SessionState.Ready && Keyboard.current.enterKey.wasPressedThisFrame) Restart();
-                    else if (State != SessionState.Ready && Keyboard.current.rKey.wasPressedThisFrame) Restart();
+                    if (State == SessionState.Ready && keyboard.enterKey.wasPressedThisFrame) Restart();
+                    else if (State != SessionState.Ready && keyboard.rKey.wasPressedThisFrame) Restart();
                 }
                 return;
             }
@@ -222,15 +252,22 @@ namespace ZombieSurvivor
         {
             float width = PrototypeGUI.Width;
             float height = PrototypeGUI.Height;
+            if (SettingsOpen)
+            {
+                DrawSettings(width, height);
+                return;
+            }
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / drag left side\nLook: Q/E / drag right side\nRoll: Shift   Switch: Space");
+                GUI.Box(new Rect(width / 2f - 140, height / 2f - 125, 280, 250), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / drag left side\nLook: Q/E / drag right side\nRoll: Shift   Switch: Space");
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
+                if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 76, 200, 35), "Settings")) OpenSettings();
                 return;
             }
             GUI.Label(new Rect(16, 50, 448, 50), $"HP {PlayerHealth.Current}/{PlayerHealth.Maximum}   Time {Elapsed:F0}/180\nEnemies {ActiveCount}   Kills {Kills}");
             if (IsRunning)
             {
+                if (GUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
                 string rollLabel = Player.RollCooldownRemaining > 0
                     ? $"Roll\n{Player.RollCooldownRemaining:F1}s"
                     : "Roll (Shift)";
@@ -248,6 +285,23 @@ namespace ZombieSurvivor
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f - 25, 200, 45), "Restart (R)")) Restart();
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 35, 200, 45), "Title")) ReturnToTitle();
             }
+        }
+
+        private void DrawSettings(float width, float height)
+        {
+            float left = width * .5f - 128;
+            float top = height * .5f - 114;
+            GUI.Box(new Rect(left - 12, top, 280, 228), "Camera Settings");
+            var camera = ArenaCamera.GetComponent<FollowCamera>();
+            if (camera != null)
+            {
+                string orbit = camera.Mode == FollowCamera.CameraMode.Orbit ? "Free Orbit  (Selected)" : "Free Orbit";
+                string following = camera.Mode == FollowCamera.CameraMode.FollowFacing ? "Follow Facing  (Selected)" : "Follow Facing";
+                if (GUI.Button(new Rect(left, top + 36, 256, 48), orbit)) camera.SetMode(FollowCamera.CameraMode.Orbit);
+                if (GUI.Button(new Rect(left, top + 90, 256, 48), following)) camera.SetMode(FollowCamera.CameraMode.FollowFacing);
+            }
+            if (GUI.Button(new Rect(left + 42, top + 163, 172, 42), State == SessionState.Playing ? "Resume" : "Back"))
+                CloseSettings();
         }
     }
 }
