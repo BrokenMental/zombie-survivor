@@ -10,6 +10,16 @@ namespace ZombieSurvivor
         private float remaining;
         private int damage;
 
+        internal static float HitDistance(Vector3 relative, Vector3 heading)
+        {
+            const float radius = .6f;
+            float projection = Vector3.Dot(relative, heading);
+            float perpendicular = relative.sqrMagnitude - projection * projection;
+            if (perpendicular > radius * radius) return float.PositiveInfinity;
+            float halfChord = Mathf.Sqrt(Mathf.Max(0, radius * radius - perpendicular));
+            return projection + halfChord < 0 ? float.PositiveInfinity : Mathf.Max(0, projection - halfChord);
+        }
+
         public void Launch(EncounterSession owner, Vector3 origin, Vector3 heading, WeaponSettings settings)
         {
             session = owner;
@@ -27,19 +37,12 @@ namespace ZombieSurvivor
             Vector3 start = transform.position;
             float travel = Mathf.Min(remaining, speed * Time.deltaTime);
             EnemyController closest = null;
-            float closestDistance = travel + 1;
+            float closestDistance = ArenaCover.StopDistance(start, direction, travel);
             foreach (var enemy in session.Enemies)
             {
                 if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
                 // Swept sphere test: fast bullets cannot skip enemies between frames.
-                Vector3 relative = enemy.transform.position - start;
-                float projection = Vector3.Dot(relative, direction);
-                float perpendicular = relative.sqrMagnitude - projection * projection;
-                const float radius = .6f;
-                if (perpendicular > radius * radius) continue;
-                float halfChord = Mathf.Sqrt(Mathf.Max(0, radius * radius - perpendicular));
-                if (projection + halfChord < 0) continue;
-                float hitDistance = Mathf.Max(0, projection - halfChord);
+                float hitDistance = HitDistance(enemy.transform.position - start, direction);
                 if (hitDistance <= travel && hitDistance < closestDistance)
                 { closest = enemy; closestDistance = hitDistance; }
             }
@@ -47,6 +50,12 @@ namespace ZombieSurvivor
             {
                 transform.position = start + direction * closestDistance;
                 closest.Health.TakeDamage(damage);
+                gameObject.SetActive(false);
+                return;
+            }
+            if (closestDistance <= travel)
+            {
+                transform.position = start + direction * closestDistance;
                 gameObject.SetActive(false);
                 return;
             }

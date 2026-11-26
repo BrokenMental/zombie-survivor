@@ -108,9 +108,8 @@ namespace ZombieSurvivor
                 transform.forward = direction;
             }
 
-            transform.position += rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
-            Vector3 p = transform.position;
-            transform.position = new Vector3(Mathf.Clamp(p.x, -24, 24), p.y, Mathf.Clamp(p.z, -24, 24));
+            Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
+            transform.position = ArenaCover.Move(transform.position, displacement);
         }
 
         private void OnGUI()

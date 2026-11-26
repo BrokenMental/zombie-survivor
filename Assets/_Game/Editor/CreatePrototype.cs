@@ -39,6 +39,15 @@ namespace ZombieSurvivor.Editor
             baseBoard.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ArenaBase.mat");
             Object.DestroyImmediate(baseBoard.GetComponent<Collider>());
 
+            var coverMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/CoverMaterial.mat");
+            CreateCover("Supply crate", new Vector3(6, 0, 6), new Vector3(2.6f, 1.8f, 2), coverMaterial);
+            CreateCover("Low barricade", new Vector3(-4, 0, -3), new Vector3(3.4f, 1.6f, 1.55f), coverMaterial);
+            CreateCover("East crate", new Vector3(9, 0, -6), new Vector3(2.2f, 1.9f, 2.3f), coverMaterial);
+            CreateCover("West barricade", new Vector3(-8, 0, 6), new Vector3(1.9f, 1.7f, 3.2f), coverMaterial);
+            CreateCover("West crates", new Vector3(-12, 0, -10), new Vector3(3.1f, 1.85f, 2.2f), coverMaterial);
+            CreateCover("Far barricade", new Vector3(13, 0, 12), new Vector3(3.8f, 1.65f, 1.65f), coverMaterial);
+            CreateCover("Far crate", new Vector3(4, 0, 15), new Vector3(2.2f, 1.9f, 2.2f), coverMaterial);
+
             var player = new GameObject("Player", typeof(CapsuleCollider));
             player.transform.position = Vector3.up;
             var actorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ActorPalette.mat");
@@ -52,7 +61,7 @@ namespace ZombieSurvivor.Editor
             var camera = new GameObject("Main Camera", typeof(Camera), typeof(AudioListener));
             camera.tag = "MainCamera";
             camera.GetComponent<Camera>().orthographic = true;
-            camera.GetComponent<Camera>().orthographicSize = 10.5f;
+            camera.GetComponent<Camera>().orthographicSize = 8.8f;
             camera.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
             camera.GetComponent<Camera>().backgroundColor = new Color(.11f, .14f, .21f);
             camera.AddComponent<UniversalAdditionalCameraData>();
@@ -88,6 +97,8 @@ namespace ZombieSurvivor.Editor
                 fast.health = 20;
                 fast.speed = 3.5f;
                 fast.color = new Color(.85f, .35f, .15f);
+                fast.sightDistance = 23;
+                fast.fieldOfView = 135;
                 AssetDatabase.CreateAsset(fast, "Assets/_Game/Data/FastEnemy.asset");
             }
             var waves = AssetDatabase.LoadAssetAtPath<WaveSettings>("Assets/_Game/Data/PrototypeWaves.asset");
@@ -149,6 +160,16 @@ namespace ZombieSurvivor.Editor
             EditorSceneManager.SaveScene(scene, "Assets/_Game/Scenes/Arena.unity");
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/_Game/Scenes/Arena.unity", true) };
             AssetDatabase.SaveAssets();
+        }
+
+        private static void CreateCover(string name, Vector3 position, Vector3 size, Material material)
+        {
+            var block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.name = name;
+            block.layer = LayerMask.NameToLayer("ArenaCover");
+            block.transform.position = position + Vector3.up * (size.y * .5f);
+            block.transform.localScale = size;
+            block.GetComponent<Renderer>().sharedMaterial = material;
         }
     }
 }

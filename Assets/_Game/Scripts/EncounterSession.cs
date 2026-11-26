@@ -135,6 +135,7 @@ namespace ZombieSurvivor
             {
                 Vector3 point = new Vector3(Random.Range(-24f, 24f), 1, Random.Range(-24f, 24f));
                 if ((point - Player.transform.position).sqrMagnitude < definition.minimumSpawnDistance * definition.minimumSpawnDistance) continue;
+                if (ArenaCover.Occupies(point)) continue;
                 // Check the complete capsule, including a margin, against camera frustum planes.
                 var bounds = new Bounds(point, new Vector3(1.5f, 2.5f, 1.5f));
                 if (GeometryUtility.TestPlanesAABB(planes, bounds)) continue;
@@ -193,7 +194,7 @@ namespace ZombieSurvivor
             float height = PrototypeGUI.Height;
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nRoll: Shift   Switch: Space");
+                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 190), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / left touch drag\nFace enemies to fire\nRoll: Shift   Switch: Space");
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
                 return;
             }
