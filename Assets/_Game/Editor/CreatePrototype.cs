@@ -157,7 +157,11 @@ namespace ZombieSurvivor.Editor
             weapons.GunVisual = gun.transform;
             session.Weapons = weapons;
             var light = new GameObject("Sun", typeof(Light));
-            light.GetComponent<Light>().type = LightType.Directional;
+            var sun = light.GetComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = new Color(1, .94f, .84f);
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = .72f;
             light.transform.rotation = Quaternion.Euler(50, -30, 0);
             EditorSceneManager.SaveScene(scene, "Assets/_Game/Scenes/Arena.unity");
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/_Game/Scenes/Arena.unity", true) };

@@ -62,8 +62,10 @@ namespace ZombieSurvivor
             model.Box(0, -.348f, 0, .39f, .15f, .30f, Paint.Navy, .05f);
             model.RoundedBox(0, .065f, -.285f, .43f, .45f, .28f, Paint.Peach, .045f);
             model.Box(0, .067f, -.43f, .079f, .45f, .025f, Paint.Amber, .008f);
+            model.Box(0, .13f, -.433f, .38f, .044f, .022f, Paint.Amber, .009f);
             model.Box(.108f, .125f, -.43f, .113f, .109f, .031f, Paint.Ivory, .008f);
             model.Box(.108f, .125f, -.448f, .079f, .033f, .013f, Paint.Ink);
+            model.Box(.108f, .089f, -.448f, .068f, .012f, .012f, Paint.Steel);
             model.Box(-.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
             model.Box(.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
             model.Box(0, .13f, .181f, .103f, .052f, .033f, Paint.Ivory, .01f);
@@ -80,6 +82,7 @@ namespace ZombieSurvivor
                 Vector3 elbow = new Vector3(side * .29f, -.008f, .20f);
                 model.Limb(new Vector3(side * .225f, .235f, 0), elbow, .15f, Paint.Cyan);
                 model.Limb(elbow, new Vector3(side * .075f, .154f, .44f), .105f, Paint.Jacket);
+                model.RoundedBox(elbow.x, elbow.y, elbow.z, .118f, .065f, .104f, Paint.Navy, .03f);
                 AddWalkingLeg(model, side, swing, lift, .115f);
             }
             return model.Build("Delivery courier");
@@ -152,21 +155,33 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Ink;
+            Paint awning = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
             float w = size.x, h = size.y, d = size.z;
             model.RoundedBox(0, h / 2f, 0, w, h, d, wall, .66f);
             model.RoundedBox(0, .16f, 0, w + .06f, .32f, d + .06f, Paint.Silver, .66f);
             model.RoundedBox(0, h - .11f, 0, w + .16f, .27f, d + .16f, trim, .71f);
             model.Box(w * .21f, h + .24f, -d * .19f, w * .24f, .45f, d * .22f, Paint.Silver, .07f);
+            model.RoundedBox(0, h * .51f, 0, w + .045f, .105f, d + .045f, trim, .65f);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                model.Box(0, .86f, side * (d / 2f + .025f), 1.07f, 1.68f, .08f, trim, .03f);
-                model.Box(0, 1.86f, side * (d / 2f + .27f), 1.55f, .16f, .63f, Paint.Cyan, .04f);
+                float facade = side * (d / 2f);
+                model.RoundedBox(0, .95f, facade + side * .035f, 1.43f, 1.86f, .095f, trim, .09f);
+                model.Box(0, 1.17f, facade + side * .09f, .82f, .94f, .05f, Paint.Steel, .032f);
+                model.Box(side * .26f, .77f, facade + side * .124f, .09f, .23f, .055f, Paint.Amber, .021f);
+                model.RoundedBox(0, 1.99f, facade + side * .31f, 1.93f, .20f, .76f, awning, .093f);
                 for (int i = -1; i <= 1; i++)
                 {
-                    float y = h * .67f;
-                    model.Box(i * w * .28f, y, side * (d / 2f + .025f), 1.18f, .80f, .10f, Paint.Ivory, .04f);
-                    model.Box(side * (w / 2f + .025f), y, i * d * .28f, .10f, .80f, 1.18f, Paint.Ivory, .04f);
+                    float y = h * .72f;
+                    float frontX = i * w * .28f;
+                    float sideZ = i * d * .28f;
+                    model.RoundedBox(frontX, y, facade + side * .032f, 1.45f, .84f, .105f, trim, .045f);
+                    model.Box(frontX, y + .02f, facade + side * .092f, 1.23f, .64f, .045f, Paint.Silver, .04f);
+                    model.Box(frontX + .13f, y, facade + side * .122f, .055f, .64f, .032f, trim);
+                    model.Box(frontX, y - .39f, facade + side * .08f, 1.56f, .115f, .19f, Paint.Denim, .028f);
+                    model.RoundedBox(side * (w / 2f + .032f), y, sideZ, .105f, .84f, 1.45f, trim, .045f);
+                    model.Box(side * (w / 2f + .092f), y + .02f, sideZ, .045f, .64f, 1.23f, Paint.Silver, .04f);
+                    model.Box(side * (w / 2f + .122f), y, sideZ + .13f, .032f, .64f, .055f, trim);
                 }
             }
             return model.Build("Street building");
