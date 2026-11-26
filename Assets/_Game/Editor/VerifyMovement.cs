@@ -88,9 +88,17 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.85f);
             Check(Vector3.Distance(camera.transform.position - player.transform.position, FollowCamera.Offset) < .01f, "camera must settle on player");
+            Check(Mathf.Abs(Vector3.Angle(Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up), camera.transform.forward) - 30f) < .25f,
+                "camera looks down at 30 degrees");
             InputSystem.RemoveDevice(keyboard);
             if (session == null) { Check(false, "encounter missing"); EditorApplication.Exit(1); yield break; }
             var weapons = session.Weapons;
+            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Survivor armor", "survivor model is installed");
+            Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
+                && weapons.Pistol.shotSound != weapons.Shotgun.shotSound, "both weapons have distinct firing clips");
+            var weaponMesh = weapons.GunVisual.GetComponentInChildren<MeshFilter>();
+            var flash = weaponMesh.transform.Find("Muzzle Flash").GetComponent<Renderer>();
+            Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "pistol model and idle flash");
             weapons.enabled = false; // Isolate contact-damage checks from automatic fire.
             session.Restart();
             session.enabled = false; // Keep spawns under test control; enemies still run normally.
@@ -98,6 +106,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(session.TrySpawn(), "spawn should find offscreen location");
             var enemy = session.Enemies[0];
+            Check(enemy.GetComponent<MeshFilter>().sharedMesh.name == "Green walker", "walker model is installed");
             var planes = GeometryUtility.CalculateFrustumPlanes(camera);
             Check(!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f))), "spawn must be outside view");
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) >= session.Settings.minimumSpawnDistance, "spawn minimum distance");
@@ -143,6 +152,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.28f);
             Check(weapons.ShotsFired == 1 && near.Health.Current == 15 && far.Health.Current == 30, "pistol hits nearest enemy only");
             weapons.SwitchWeapon();
+            Check(weaponMesh.sharedMesh.name == "Shotgun", "weapon switch updates model");
             yield return new WaitForSeconds(.03f);
             Check(weapons.ShotsFired == 1, "switch must preserve shared fire interval");
             weapons.SwitchWeapon();
@@ -162,11 +172,15 @@ namespace ZombieSurvivor.Editor
             }
             weapons.SwitchWeapon();
             weapons.enabled = true;
+            yield return new WaitUntil(() => weapons.ShotsFired > 0);
+            Check(flash.enabled, "actual shot activates the muzzle flash");
             yield return new WaitForSeconds(.05f);
             Check(weapons.ActiveSlot == 1 && weapons.ShotsFired == 1 && weapons.ActiveProjectiles == 5, "shotgun emits five pellets");
             yield return new WaitForSeconds(.3f);
+            Check(!flash.enabled, "muzzle flash turns off between shots");
             Check(session.Enemies[0].Health.Current < 30 && session.Enemies[1].Health.Current < 30 && session.Enemies[2].Health.Current < 30, "shotgun spread hits multiple enemies");
             session.Restart();
+            Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "restart resets weapon model and hides flash");
             session.TrySpawn();
             session.Enemies[0].enabled = false;
             session.Enemies[0].transform.position = new Vector3(0, 1, 20);
@@ -209,6 +223,8 @@ namespace ZombieSurvivor.Editor
                 if (!session.TrySpawn()) { Check(false, "cannot spawn wave mixture"); EditorApplication.Exit(1); yield break; }
             var runner = session.Enemies[2];
             Check(runner.Definition == session.FastSettings && runner.Health.Current == 20, "wave mixes fast zombies");
+            Check(runner.GetComponent<MeshFilter>().sharedMesh != session.Enemies[0].GetComponent<MeshFilter>().sharedMesh,
+                "pooled runner and walker use different models");
             session.Enemies[0].transform.position = new Vector3(6, 1, 12);
             runner.transform.position = new Vector3(0, 1, 12);
             float normalBefore = Vector3.Distance(session.Enemies[0].transform.position, player.transform.position);

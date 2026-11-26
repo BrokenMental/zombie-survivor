@@ -47,6 +47,7 @@ namespace ZombieSurvivor
             if (!IsRunning) return;
             State = result;
             Player.enabled = false;
+            if (Weapons != null) Weapons.StopShotEffects();
         }
 
         public void Restart() => ResetEncounter(true);
@@ -170,7 +171,7 @@ namespace ZombieSurvivor
             foreach (var enemy in enemies)
             {
                 if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
-                Vector3 screen = ArenaCamera.WorldToScreenPoint(enemy.transform.position + Vector3.up * 1.22f);
+                Vector3 screen = ArenaCamera.WorldToScreenPoint(enemy.transform.position + Vector3.up * 1.35f);
                 if (screen.z <= 0) continue;
                 Vector2 point = PrototypeGUI.FromScreen(screen);
                 if (point.x < 0 || point.x > PrototypeGUI.Width || point.y < 0 || point.y > PrototypeGUI.Height)

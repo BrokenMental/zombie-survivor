@@ -10,12 +10,17 @@ namespace ZombieSurvivor
         private EnemySettings settings;
         public EnemySettings Definition => settings;
         private MaterialPropertyBlock appearance;
+        [SerializeField] private bool useCharacterModel;
+        private MeshFilter model;
+        private Renderer modelRenderer;
         private bool alive;
 
         private void Awake()
         {
             Health = GetComponent<Health>();
             Health.Died += OnDeath;
+            model = GetComponent<MeshFilter>();
+            modelRenderer = GetComponent<Renderer>();
         }
         private void OnDestroy() { if (Health != null) Health.Died -= OnDeath; }
 
@@ -27,8 +32,13 @@ namespace ZombieSurvivor
             Health.ResetHealth(data.health, 0);
             alive = true;
             if (appearance == null) appearance = new MaterialPropertyBlock();
-            appearance.SetColor("_BaseColor", data.color);
-            GetComponent<Renderer>().SetPropertyBlock(appearance);
+            if (useCharacterModel)
+            {
+                model.sharedMesh = data == owner.FastSettings ? ArenaModels.Runner : ArenaModels.Walker;
+                appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, .2f));
+            }
+            else appearance.SetColor("_BaseColor", data.color);
+            modelRenderer.SetPropertyBlock(appearance);
             gameObject.SetActive(true);
         }
 

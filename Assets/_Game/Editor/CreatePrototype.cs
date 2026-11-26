@@ -41,10 +41,11 @@ namespace ZombieSurvivor.Editor
 
             var player = new GameObject("Player", typeof(CapsuleCollider));
             player.transform.position = Vector3.up;
+            var actorMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ActorPalette.mat");
             var body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             body.name = "Body";
             body.transform.SetParent(player.transform, false);
-            body.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/PlayerBody.mat");
+            body.GetComponent<Renderer>().sharedMaterial = actorMaterial;
             Object.DestroyImmediate(body.GetComponent<Collider>());
             player.AddComponent<PlayerController>().BodyVisual = body.transform;
             player.AddComponent<Health>();
@@ -69,14 +70,10 @@ namespace ZombieSurvivor.Editor
             var enemyObject = GameObject.CreatePrimitive(PrimitiveType.Capsule);
             enemyObject.name = "NormalZombie";
             var enemy = enemyObject.AddComponent<EnemyController>();
-            var material = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ZombieMaterial.mat");
-            if (material == null)
-            {
-                material = new Material(Shader.Find("Universal Render Pipeline/Lit"));
-                material.color = new Color(.25f, .55f, .2f);
-                AssetDatabase.CreateAsset(material, "Assets/_Game/Data/ZombieMaterial.mat");
-            }
-            enemyObject.GetComponent<Renderer>().sharedMaterial = material;
+            var enemyVisual = new SerializedObject(enemy);
+            enemyVisual.FindProperty("useCharacterModel").boolValue = true;
+            enemyVisual.ApplyModifiedPropertiesWithoutUndo();
+            enemyObject.GetComponent<Renderer>().sharedMaterial = actorMaterial;
             var prefab = PrefabUtility.SaveAsPrefabAsset(enemyObject, "Assets/_Game/Prefabs/NormalZombie.prefab");
             Object.DestroyImmediate(enemyObject);
             var session = new GameObject("Encounter").AddComponent<EncounterSession>();
@@ -120,6 +117,10 @@ namespace ZombieSurvivor.Editor
                 shotgun.spread = 40;
                 AssetDatabase.CreateAsset(shotgun, "Assets/_Game/Data/Shotgun.asset");
             }
+            pistol.shotSound = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Game/Audio/PistolShot.wav");
+            shotgun.shotSound = AssetDatabase.LoadAssetAtPath<AudioClip>("Assets/_Game/Audio/ShotgunShot.wav");
+            EditorUtility.SetDirty(pistol);
+            EditorUtility.SetDirty(shotgun);
             var bulletObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             bulletObject.name = "Bullet";
             bulletObject.transform.localScale = Vector3.one * .2f;
@@ -133,9 +134,8 @@ namespace ZombieSurvivor.Editor
             barrel.name = "Barrel";
             Object.DestroyImmediate(barrel.GetComponent<Collider>());
             barrel.transform.SetParent(gun.transform, false);
-            barrel.transform.localPosition = new Vector3(0, .2f, .6f);
-            barrel.transform.localScale = new Vector3(.18f, .18f, 1);
-            barrel.GetComponent<Renderer>().sharedMaterial = baseBoard.GetComponent<Renderer>().sharedMaterial;
+            barrel.transform.localPosition = new Vector3(0, .22f, .48f);
+            barrel.GetComponent<Renderer>().sharedMaterial = actorMaterial;
             var weapons = player.AddComponent<WeaponController>();
             weapons.Session = session;
             weapons.Pistol = pistol;

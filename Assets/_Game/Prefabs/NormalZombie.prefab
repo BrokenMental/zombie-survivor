@@ -92,7 +92,7 @@ MeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: 02bd0feaa963cdc489abe04e8b1f8025, type: 2}
+  - {fileID: 2100000, guid: 5bbd7ed7f11742768ecd916a2577c81a, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -140,3 +140,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7865a67c7f1572848ab06f9b92014a4c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.EnemyController
+  useCharacterModel: 1

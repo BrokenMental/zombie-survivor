@@ -5,7 +5,7 @@ namespace ZombieSurvivor
     public sealed class FollowCamera : MonoBehaviour
     {
         public Transform target;
-        public static readonly Vector3 Offset = new Vector3(-10, 14, -16);
+        public static readonly Vector3 Offset = new Vector3(-10, 10.9f, -16);
         private Vector3 velocity;
 
         public void SnapToTarget()

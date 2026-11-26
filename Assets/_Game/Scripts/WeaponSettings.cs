@@ -12,5 +12,6 @@ namespace ZombieSurvivor
         [Min(.1f)] public float projectileSpeed = 25;
         [Min(1)] public int pellets = 1;
         [Range(0, 180)] public float spread = 0;
+        public AudioClip shotSound;
     }
 }

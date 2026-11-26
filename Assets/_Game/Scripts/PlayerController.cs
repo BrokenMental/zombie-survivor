@@ -29,6 +29,8 @@ namespace ZombieSurvivor
                 .With("Right", "<Keyboard>/d").With("Right", "<Keyboard>/rightArrow");
             var mainCamera = Camera.main;
             if (mainCamera != null) view = mainCamera.transform;
+            if (BodyVisual != null && BodyVisual.TryGetComponent<MeshFilter>(out var body))
+                body.sharedMesh = ArenaModels.Survivor;
         }
 
         private void OnEnable() => move.Enable();

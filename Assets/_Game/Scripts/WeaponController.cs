@@ -24,6 +24,48 @@ namespace ZombieSurvivor
         private float nextScan;
         private EnemyController target;
         private Vector3 aim = Vector3.forward;
+        private MeshFilter gunModel;
+        private Renderer muzzleFlash;
+        private AudioSource shotAudio;
+        private float lastVisualShot = float.NegativeInfinity;
+
+        private void Awake()
+        {
+            shotAudio = gameObject.AddComponent<AudioSource>();
+            shotAudio.playOnAwake = false;
+            shotAudio.spatialBlend = 0;
+            shotAudio.volume = .65f;
+            if (GunVisual == null) return;
+            gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
+            if (gunModel == null) return;
+
+            var flash = new GameObject("Muzzle Flash", typeof(MeshFilter), typeof(MeshRenderer));
+            flash.transform.SetParent(gunModel.transform, false);
+            flash.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Flash;
+            muzzleFlash = flash.GetComponent<Renderer>();
+            muzzleFlash.sharedMaterial = gunModel.GetComponent<Renderer>().sharedMaterial;
+            muzzleFlash.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            RefreshWeaponModel();
+        }
+
+        private void RefreshWeaponModel()
+        {
+            if (gunModel == null) return;
+            bool longGun = ActiveSlot == 1;
+            gunModel.sharedMesh = ArenaModels.Weapon(longGun);
+            muzzleFlash.transform.localPosition = Vector3.forward * (longGun ? .79f : .44f);
+            muzzleFlash.enabled = false;
+            lastVisualShot = float.NegativeInfinity;
+        }
+
+        public void StopShotEffects()
+        {
+            lastVisualShot = float.NegativeInfinity;
+            if (muzzleFlash != null) muzzleFlash.enabled = false;
+            if (shotAudio != null) shotAudio.Stop();
+        }
+
+        private void OnDisable() => StopShotEffects();
 
         public void ResetWeapons()
         {
@@ -33,6 +75,8 @@ namespace ZombieSurvivor
             readyAt[0] = readyAt[1] = nextShot = nextScan = 0;
             target = null;
             aim = Vector3.forward;
+            StopShotEffects();
+            RefreshWeaponModel();
         }
         public void SwitchWeapon()
         {
@@ -40,6 +84,7 @@ namespace ZombieSurvivor
             ActiveSlot = 1 - ActiveSlot;
             target = null;
             nextScan = 0;
+            RefreshWeaponModel();
             // Both the fired weapon's cooldown and the shared fire gate survive switching.
         }
         private void Update()
@@ -75,10 +120,18 @@ namespace ZombieSurvivor
             }
             ShotsFired++;
             nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
+            lastVisualShot = Time.time;
+            if (muzzleFlash != null) muzzleFlash.enabled = true;
+            if (settings.shotSound != null) shotAudio.PlayOneShot(settings.shotSound);
         }
         private void LateUpdate()
         {
-            if (GunVisual != null) GunVisual.rotation = Quaternion.LookRotation(aim);
+            if (GunVisual == null) return;
+            float age = Time.time - lastVisualShot;
+            float kick = Mathf.Clamp01(1 - age / .14f);
+            GunVisual.SetPositionAndRotation(transform.position - aim * (.18f * kick),
+                Quaternion.LookRotation(aim) * Quaternion.Euler(-12f * kick, 0, 0));
+            if (muzzleFlash != null) muzzleFlash.enabled = age < .075f;
         }
     }
 }
