@@ -127,7 +127,7 @@ namespace ZombieSurvivor
             return false;
         }
 
-        private static Vector3 PelletDirection(WeaponSettings settings, Vector3 forward, int pellet)
+        internal static Vector3 PelletDirection(WeaponSettings settings, Vector3 forward, int pellet)
         {
             if (settings.pellets == 1) return forward;
             float angle = Mathf.Lerp(-settings.spread / 2, settings.spread / 2, (float)pellet / (settings.pellets - 1));

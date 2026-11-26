@@ -393,6 +393,7 @@ GameObject:
   m_Component:
   - component: {fileID: 769580292}
   - component: {fileID: 769580291}
+  - component: {fileID: 769580293}
   m_Layer: 0
   m_Name: Encounter
   m_TagString: Untagged
@@ -419,6 +420,19 @@ MonoBehaviour:
   FastSettings: {fileID: 11400000, guid: 1a67578ac66e81a4ab4e9629c56f22ce, type: 2}
   Waves: {fileID: 11400000, guid: c4bafb218c08a01468c015f33feb5636, type: 2}
   Weapons: {fileID: 1249583143}
+--- !u!114 &769580293
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 769580290}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 836accff038a471f9389648736d1554f, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.BattleRangeOverlay
+  RangeMaterial: {fileID: 2100000, guid: 889420dc19014c4e876410b3cee35d10, type: 2}
 --- !u!4 &769580292
 Transform:
   m_ObjectHideFlags: 0
@@ -876,7 +890,7 @@ Transform:
   m_GameObject: {fileID: 1940000001}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: -0.54, z: 0}
+  m_LocalPosition: {x: 0, y: -0.51, z: 0}
   m_LocalScale: {x: 50, y: 1, z: 50}
   m_ConstrainProportionsScale: 0
   m_Children: []

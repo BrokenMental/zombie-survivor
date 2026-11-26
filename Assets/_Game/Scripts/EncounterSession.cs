@@ -206,7 +206,10 @@ namespace ZombieSurvivor
                     : "Roll (Shift)";
                 GUI.Box(PrototypeGUI.RollButton, rollLabel, GUI.skin.button);
                 if (Weapons != null)
-                    GUI.Box(PrototypeGUI.SwitchButton, Weapons.ActiveWeapon.displayName + "\nSwitch (Space)", GUI.skin.button);
+                {
+                    var weapon = Weapons.ActiveWeapon;
+                    GUI.Box(PrototypeGUI.SwitchButton, $"{weapon.displayName}\nRange {weapon.range:g}\nSwitch (Space)", GUI.skin.button);
+                }
             }
             if (!IsRunning)
             {

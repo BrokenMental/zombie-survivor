@@ -63,13 +63,24 @@ namespace ZombieSurvivor.Editor
             yield return null;
             var session = FindFirstObjectByType<EncounterSession>();
             if (session == null) { EditorApplication.Exit(1); yield break; }
+            var weaponRange = session.transform.Find("Weapon Range").GetComponent<MeshRenderer>();
+            var zombieSight = session.transform.Find("Zombie Sight").GetComponent<MeshRenderer>();
+            var floor = GameObject.Find("Arena").GetComponent<MeshCollider>();
+            foreach (float z in new[] { -20f, 0f, 20f })
+            {
+                bool hits = floor.Raycast(new Ray(new Vector3(0, 4, z), Vector3.down), out var hit, 8);
+                Check(hits && Mathf.Abs(hit.point.y) < .001f, "arena ground has the same height at front, center and back");
+            }
             Check(session.State == EncounterSession.SessionState.Ready && !player.enabled && session.ActiveCount == 0, "title waits for start");
+            Check(!weaponRange.enabled && !zombieSight.enabled, "range markers are hidden at the title");
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
             Check(session.IsRunning && player.enabled, "Enter starts play");
+            Check(weaponRange.enabled && weaponRange.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
+                "weapon range marker is visible during play");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Vector3 start = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
@@ -131,6 +142,9 @@ namespace ZombieSurvivor.Editor
             Check(!enemy.CanSee(new Vector3(0, 1, -24)), "enemy sight has a range limit");
             Check(enemy.CanSee(player.transform.position), "unobstructed target inside the cone is visible");
             yield return FaceUntilDetected(player, enemy);
+            yield return new WaitForSeconds(.14f);
+            Check(zombieSight.enabled && zombieSight.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
+                "visible enemy has a ground sight marker");
             float distance = Vector3.Distance(enemy.transform.position, player.transform.position);
             yield return new WaitForSeconds(.25f);
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) < distance, "enemy must approach player");
@@ -221,6 +235,14 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0, "out-of-range targets must not trigger fire");
             session.Restart();
+            session.TrySpawn();
+            var distantTarget = session.Enemies[0];
+            distantTarget.enabled = false;
+            distantTarget.transform.position = new Vector3(0, 1, 13);
+            yield return new WaitForSeconds(.65f);
+            Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 15,
+                "pistol hits an aligned target near its 14-unit range limit");
+            session.Restart();
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "empty arena must not fire");
             session.TrySpawn();
@@ -289,6 +311,7 @@ namespace ZombieSurvivor.Editor
             session.enabled = true;
             yield return new WaitForSeconds(.2f);
             Check(session.State == EncounterSession.SessionState.Ready && session.Elapsed == 0 && session.ActiveCount == 0 && !player.enabled && weapons.ActiveProjectiles == 0, "return to title clears and stops battle");
+            Check(!weaponRange.enabled && !zombieSight.enabled, "return to title hides both range markers");
             session.Restart();
             var screen = InputSystem.AddDevice<Touchscreen>();
             Vector2 pressedAt = new Vector2(Screen.width * .3f, Screen.height * .3f);

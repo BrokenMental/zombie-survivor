@@ -34,7 +34,7 @@ namespace ZombieSurvivor.Editor
             ground.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ArenaFloor.mat");
             var baseBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
             baseBoard.name = "Board Base";
-            baseBoard.transform.localPosition = new Vector3(0, -.54f, 0);
+            baseBoard.transform.localPosition = new Vector3(0, -.51f, 0);
             baseBoard.transform.localScale = new Vector3(50, 1, 50);
             baseBoard.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ArenaBase.mat");
             Object.DestroyImmediate(baseBoard.GetComponent<Collider>());
@@ -86,6 +86,8 @@ namespace ZombieSurvivor.Editor
             var prefab = PrefabUtility.SaveAsPrefabAsset(enemyObject, "Assets/_Game/Prefabs/NormalZombie.prefab");
             Object.DestroyImmediate(enemyObject);
             var session = new GameObject("Encounter").AddComponent<EncounterSession>();
+            session.gameObject.AddComponent<BattleRangeOverlay>().RangeMaterial =
+                AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/BattleRanges.mat");
             session.Player = player.GetComponent<PlayerController>();
             session.ArenaCamera = camera.GetComponent<Camera>();
             session.EnemyPrefab = prefab.GetComponent<EnemyController>();

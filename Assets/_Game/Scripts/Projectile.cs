@@ -4,6 +4,7 @@ namespace ZombieSurvivor
 {
     public sealed class Projectile : MonoBehaviour
     {
+        internal const float HitRadius = .6f;
         private EncounterSession session;
         private Vector3 direction;
         private float speed;
@@ -12,11 +13,10 @@ namespace ZombieSurvivor
 
         internal static float HitDistance(Vector3 relative, Vector3 heading)
         {
-            const float radius = .6f;
             float projection = Vector3.Dot(relative, heading);
             float perpendicular = relative.sqrMagnitude - projection * projection;
-            if (perpendicular > radius * radius) return float.PositiveInfinity;
-            float halfChord = Mathf.Sqrt(Mathf.Max(0, radius * radius - perpendicular));
+            if (perpendicular > HitRadius * HitRadius) return float.PositiveInfinity;
+            float halfChord = Mathf.Sqrt(Mathf.Max(0, HitRadius * HitRadius - perpendicular));
             return projection + halfChord < 0 ? float.PositiveInfinity : Mathf.Max(0, projection - halfChord);
         }
 
