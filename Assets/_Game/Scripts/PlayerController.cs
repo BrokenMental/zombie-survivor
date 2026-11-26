@@ -9,6 +9,8 @@ namespace ZombieSurvivor
         [SerializeField] private float rollSpeed = 18f;
         [SerializeField] private float rollDuration = .25f;
         [SerializeField] private float rollCooldown = .9f;
+        private const float JumpSpeed = 7f;
+        private const float Gravity = 18f;
         public Transform BodyVisual;
         private InputAction move;
         private Transform view;
@@ -21,6 +23,9 @@ namespace ZombieSurvivor
         private Vector3 rollDirection;
         private float rollRemaining;
         private bool rollRequested;
+        private bool jumpRequested;
+        private float verticalSpeed;
+        public bool IsGrounded { get; private set; } = true;
         public float RollCooldownRemaining { get; private set; }
         public Vector3 TravelFacing { get; private set; } = Vector3.forward;
 
@@ -55,6 +60,9 @@ namespace ZombieSurvivor
         {
             touchId = -1;
             rollRequested = false;
+            jumpRequested = false;
+            verticalSpeed = 0;
+            IsGrounded = true;
             rollRemaining = 0;
             RollCooldownRemaining = 0;
             walkPhase = 0;
@@ -64,8 +72,13 @@ namespace ZombieSurvivor
 
         public void RequestRoll()
         {
-            if (isActiveAndEnabled && rollRemaining <= 0 && RollCooldownRemaining <= 0)
+            if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
                 rollRequested = true;
+        }
+
+        public void RequestJump()
+        {
+            if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0) jumpRequested = true;
         }
 
         internal void FaceTravel(Vector3 direction)
@@ -108,6 +121,14 @@ namespace ZombieSurvivor
             var keyboard = Keyboard.current;
             if (keyboard != null && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame))
                 RequestRoll();
+            if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
+            if (jumpRequested)
+            {
+                jumpRequested = false;
+                rollRequested = false;
+                IsGrounded = false;
+                verticalSpeed = JumpSpeed;
+            }
             if (rollRequested)
             {
                 rollRequested = false;
@@ -125,7 +146,7 @@ namespace ZombieSurvivor
                     BodyVisual.localRotation = Quaternion.AngleAxis(360f * (1f - rollRemaining / rollDuration), Vector3.right);
             }
             else if (direction.sqrMagnitude > .01f
-                && (followCamera == null || followCamera.Mode == FollowCamera.CameraMode.Orbit))
+                && (followCamera == null || followCamera.Mode != FollowCamera.CameraMode.FollowFacing))
             {
                 FaceTravel(direction);
             }
@@ -133,20 +154,34 @@ namespace ZombieSurvivor
 
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
             Vector3 startPosition = transform.position;
-            transform.position = ArenaCover.Move(startPosition, displacement, groundBounds);
+            Vector3 nextPosition = startPosition;
+            float rise = (verticalSpeed - Gravity * dt * .5f) * dt;
+            verticalSpeed -= Gravity * dt;
+            if (rise > 0) ApplyVerticalMove(ref nextPosition, rise);
+            nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds);
+            if (rise <= 0) ApplyVerticalMove(ref nextPosition, rise);
+            transform.position = nextPosition;
+
             if (bodyModel != null)
             {
-                float walked = rollingTime > 0 ? 0 : Vector3.Distance(startPosition, transform.position);
-                Mesh pose = ArenaModels.SurvivorPose(walked, ref walkPhase);
+                float walked = rollingTime > 0 ? 0 : Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up).magnitude;
+                Mesh pose = IsGrounded ? ArenaModels.SurvivorPose(walked, ref walkPhase) : ArenaModels.SurvivorAir;
                 if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
             }
+        }
+
+        private void ApplyVerticalMove(ref Vector3 position, float displacement)
+        {
+            position.y = ArenaCover.MoveVertically(position, displacement, groundBounds.max.y + 1, out bool blocked);
+            IsGrounded = displacement <= 0 && blocked;
+            if (blocked) verticalSpeed = 0;
         }
 
         private void OnGUI()
         {
             using (new PrototypeGUI(true))
             {
-                GUI.Label(new Rect(16, 16, 448, 32), "Move: WASD | Look: Q/E or right drag");
+                GUI.Label(new Rect(16, 16, 360, 32), "Move: WASD   Jump: X   Look: Q/E");
                 if (touchId >= 0)
                 {
                     Vector2 point = PrototypeGUI.FromScreen(origin);

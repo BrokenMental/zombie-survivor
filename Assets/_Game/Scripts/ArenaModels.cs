@@ -15,9 +15,10 @@ namespace ZombieSurvivor
         private const int WalkFrames = 8;
         private static readonly Mesh[,] walkMeshes = new Mesh[5, WalkFrames];
         private static readonly Mesh[] zombieIdle = new Mesh[4];
-        private static Mesh survivor, pistol, shotgun, smg, rifle, flash;
+        private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
+        public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
         {
             WeaponSettings.WeaponModel.Shotgun => shotgun != null ? shotgun : shotgun = CreateWeapon(true),
@@ -56,10 +57,10 @@ namespace ZombieSurvivor
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0)
         {
             var model = new ModelBuilder();
-            model.Box(0, .035f, 0, .48f, .50f, .34f, Paint.Cyan, .075f);
+            model.RoundedBox(0, .035f, 0, .48f, .50f, .34f, Paint.Cyan, .10f);
             model.Box(0, -.235f, 0, .36f, .19f, .30f, Paint.Jacket, .06f);
             model.Box(0, -.348f, 0, .39f, .15f, .30f, Paint.Navy, .05f);
-            model.Box(0, .065f, -.285f, .43f, .45f, .28f, Paint.Peach, .025f);
+            model.RoundedBox(0, .065f, -.285f, .43f, .45f, .28f, Paint.Peach, .045f);
             model.Box(0, .067f, -.43f, .079f, .45f, .025f, Paint.Amber, .008f);
             model.Box(.108f, .125f, -.43f, .113f, .109f, .031f, Paint.Ivory, .008f);
             model.Box(.108f, .125f, -.448f, .079f, .033f, .013f, Paint.Ink);
@@ -67,9 +68,9 @@ namespace ZombieSurvivor
             model.Box(.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
             model.Box(0, .13f, .181f, .103f, .052f, .033f, Paint.Ivory, .01f);
             model.Box(0, .345f, 0, .16f, .16f, .16f, Paint.Peach, .03f);
-            model.Box(0, .54f, .015f, .34f, .35f, .33f, Paint.Peach, .085f);
+            model.RoundedBox(0, .54f, .015f, .34f, .35f, .33f, Paint.Peach, .105f);
             model.Box(0, .416f, .027f, .28f, .125f, .27f, Paint.Peach, .07f);
-            model.Box(0, .69f, -.015f, .38f, .15f, .37f, Paint.Amber, .08f);
+            model.RoundedBox(0, .69f, -.015f, .38f, .15f, .37f, Paint.Amber, .11f);
             model.Box(0, .635f, .14f, .37f, .065f, .27f, Paint.Navy, .055f);
             model.Box(0, .535f, .183f, .053f, .073f, .052f, Paint.Peach, .015f);
             model.Box(0, .457f, .175f, .091f, .025f, .025f, Paint.Ink);
@@ -112,7 +113,7 @@ namespace ZombieSurvivor
                 model.Box(side * .081f, .534f - side * .014f, headZ + .217f, .035f, .041f, .025f, Paint.Ink);
             }
             model.Box(0, .285f, headZ - .025f, .18f, .19f, .18f, skin, .025f);
-            model.Box(0, .505f, headZ, .40f, .39f, .38f, skin, .085f);
+            model.RoundedBox(0, .505f, headZ, .40f, .39f, .38f, skin, .105f);
             model.Box(0, .357f, headZ + .025f, .31f, .15f, .31f, skin, .064f);
             model.Box(.055f, .68f, headZ - .043f, .27f, .084f, .28f, fast ? Paint.Rust : Paint.DeepGreen, .055f);
             model.Box(.022f, .403f, headZ + .197f, .162f, .067f, .045f, Paint.Ink, .014f);
@@ -120,7 +121,7 @@ namespace ZombieSurvivor
             if (brute) model.Box(0, .02f, .265f, .46f, .29f, .078f, Paint.Steel, .04f);
             if (ambusher)
             {
-                model.Box(0, .595f, headZ - .08f, .45f, .27f, .39f, Paint.Ink, .075f);
+                model.RoundedBox(0, .595f, headZ - .08f, .45f, .27f, .39f, Paint.Ink, .115f);
                 model.Box(0, .455f, headZ + .229f, .20f, .085f, .045f, Paint.Ivory, .02f);
             }
             string name = kind switch
@@ -152,9 +153,9 @@ namespace ZombieSurvivor
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Ink;
             float w = size.x, h = size.y, d = size.z;
-            model.Box(0, h / 2f, 0, w, h, d, wall, .09f);
-            model.Box(0, .16f, 0, w + .06f, .32f, d + .06f, Paint.Silver, .07f);
-            model.Box(0, h - .11f, 0, w + .16f, .27f, d + .16f, trim, .10f);
+            model.RoundedBox(0, h / 2f, 0, w, h, d, wall, .66f);
+            model.RoundedBox(0, .16f, 0, w + .06f, .32f, d + .06f, Paint.Silver, .66f);
+            model.RoundedBox(0, h - .11f, 0, w + .16f, .27f, d + .16f, trim, .71f);
             model.Box(w * .21f, h + .24f, -d * .19f, w * .24f, .45f, d * .22f, Paint.Silver, .07f);
 
             for (int side = -1; side <= 1; side += 2)
@@ -169,6 +170,43 @@ namespace ZombieSurvivor
                 }
             }
             return model.Build("Street building");
+        }
+
+        internal static Mesh Planter()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0, .29f, 0, 3.4f, .58f, 2.7f, Paint.Silver, .48f);
+            model.RoundedBox(0, .58f, 0, 3.13f, .12f, 2.43f, Paint.Jacket, .43f);
+            return model.Build("Raised garden");
+        }
+
+        internal static Mesh ParkTree()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0, 1.16f, 0, .33f, 2.32f, .33f, Paint.Rust, .15f);
+            model.RoundedBox(0, 2.30f, 0, 1.78f, 1.68f, 1.66f, Paint.Jacket, .76f);
+            model.RoundedBox(.47f, 2.72f, .15f, 1.22f, 1.28f, 1.19f, Paint.GreenSkin, .53f);
+            model.RoundedBox(-.35f, 2.80f, -.19f, 1.31f, 1.24f, 1.18f, Paint.Jacket, .54f);
+            return model.Build("Park tree");
+        }
+
+        internal static Mesh Bench()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0, .44f, 0, 1.85f, .12f, .62f, Paint.Rust, .10f);
+            model.RoundedBox(0, .71f, -.25f, 1.85f, .35f, .13f, Paint.Peach, .055f);
+            model.Box(-.67f, .22f, 0, .12f, .44f, .45f, Paint.Steel, .03f);
+            model.Box(.67f, .22f, 0, .12f, .44f, .45f, Paint.Steel, .03f);
+            return model.Build("Park bench");
+        }
+
+        internal static Mesh StreetLight()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0, 1.28f, 0, .19f, 2.56f, .19f, Paint.Steel, .08f);
+            model.RoundedBox(0, 2.64f, .17f, .36f, .20f, .59f, Paint.Ivory, .09f);
+            model.RoundedBox(0, 2.755f, .17f, .42f, .09f, .66f, Paint.Steel, .11f);
+            return model.Build("Street lamp");
         }
 
         private static Mesh CreateWeapon(bool longGun)
@@ -221,6 +259,49 @@ namespace ZombieSurvivor
                 Vector3 center = (from + to) * .5f;
                 Vector3 rotation = Quaternion.FromToRotation(Vector3.up, offset).eulerAngles;
                 Box(center.x, center.y, center.z, width, offset.magnitude + width * .30f, width, paint, width * .19f, rotation);
+            }
+
+            public void RoundedBox(float x, float y, float z, float width, float height, float depth, Paint paint, float radius)
+            {
+                const int sides = 16;
+                float w = width * .5f, h = height * .5f, d = depth * .5f;
+                radius = Mathf.Min(radius, Mathf.Min(w, d) * .98f);
+                float bevel = Mathf.Min(radius * .45f, h * .6f);
+                int first = vertices.Count;
+                var swatch = new Vector2(((int)paint + .5f) / 16, .5f);
+                float[] levels = { -h, -h + bevel, h - bevel, h };
+                var bottom = new Vector3[sides];
+                var top = new Vector3[sides];
+                for (int ring = 0; ring < levels.Length; ring++)
+                {
+                    float r = ring == 0 || ring == 3 ? radius - bevel : radius;
+                    for (int corner = 0; corner < 4; corner++)
+                    {
+                        float centerX = corner < 2 ? w - radius : radius - w;
+                        float centerZ = corner == 1 || corner == 2 ? d - radius : radius - d;
+                        for (int step = 0; step < 4; step++)
+                        {
+                            float angle = (corner * 90f - 90f + step * 30f) * Mathf.Deg2Rad;
+                            var point = new Vector3(x + centerX + Mathf.Cos(angle) * r, y + levels[ring], z + centerZ + Mathf.Sin(angle) * r);
+                            vertices.Add(point);
+                            uv.Add(swatch);
+                            int edge = corner * 4 + step;
+                            if (ring == 0) bottom[edge] = point;
+                            if (ring == 3) top[sides - 1 - edge] = point;
+                            if (ring == 0) continue;
+                            int a = first + (ring - 1) * sides + edge;
+                            int b = first + (ring - 1) * sides + (edge + 1) % sides;
+                            triangles.Add(a);
+                            triangles.Add(a + sides);
+                            triangles.Add(b + sides);
+                            triangles.Add(a);
+                            triangles.Add(b + sides);
+                            triangles.Add(b);
+                        }
+                    }
+                }
+                Face(paint, bottom);
+                Face(paint, top);
             }
 
             public void Box(float x, float y, float z, float width, float height, float depth,

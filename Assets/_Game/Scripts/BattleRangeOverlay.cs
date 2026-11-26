@@ -84,7 +84,7 @@ namespace ZombieSurvivor
             }
             for (int i = 0; i < settings.pellets; i++)
             {
-                Vector3 direction = WeaponController.PelletDirection(settings, player.forward, i);
+                Vector3 direction = WeaponController.PelletDirection(settings, session.Weapons.AimDirection, i);
                 float distance = VisibleDistance(origin, direction, settings.range);
                 Vector3 end = origin + direction * distance;
                 if (settings.pellets == 1)

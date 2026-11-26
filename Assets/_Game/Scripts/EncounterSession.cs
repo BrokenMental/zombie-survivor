@@ -8,7 +8,7 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
-        public const float ArenaHalfSize = 60f;
+        public const float ArenaHalfSize = 80f;
         private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
@@ -162,6 +162,7 @@ namespace ZombieSurvivor
         {
             Vector2 point = PrototypeGUI.FromScreen(screenPoint);
             if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
+            else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
         }
 
@@ -196,7 +197,8 @@ namespace ZombieSurvivor
             var planes = GeometryUtility.CalculateFrustumPlanes(ArenaCamera);
             for (int attempt = 0; attempt < 128; attempt++)
             {
-                Vector2 sample = Random.insideUnitCircle * 30f;
+                float sampleRadius = attempt < 64 ? 30f : Mathf.Max(GroundBounds.extents.x, GroundBounds.extents.z);
+                Vector2 sample = Random.insideUnitCircle * sampleRadius;
                 Vector3 point = ArenaDistrict.SnapToStreet(Player.transform.position + new Vector3(sample.x, 0, sample.y), GroundBounds);
                 if (point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
                     || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) continue;
@@ -270,7 +272,7 @@ namespace ZombieSurvivor
             }
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 125, 280, 250), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / drag left side\nLook: Q/E / drag right side\nRoll: Shift   Switch: Space");
+                GUI.Box(new Rect(width / 2f - 140, height / 2f - 125, 280, 250), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / drag left side\nLook: Q/E / drag right side\nJump: X   Roll: Shift   Switch: Space");
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 76, 200, 35), "Settings")) OpenSettings();
                 return;
@@ -279,6 +281,7 @@ namespace ZombieSurvivor
             if (IsRunning)
             {
                 if (GUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
+                GUI.Box(PrototypeGUI.JumpButton, "Jump (X)", GUI.skin.button);
                 string rollLabel = Player.RollCooldownRemaining > 0
                     ? $"Roll\n{Player.RollCooldownRemaining:F1}s"
                     : "Roll (Shift)";
@@ -302,8 +305,8 @@ namespace ZombieSurvivor
         private void DrawSettings(float width, float height)
         {
             float left = width * .5f - 128;
-            float top = height * .5f - 114;
-            GUI.Box(new Rect(left - 12, top, 280, 228), "Camera Settings");
+            float top = height * .5f - 134;
+            GUI.Box(new Rect(left - 12, top, 280, 268), "Camera Settings");
             var camera = ArenaCamera.GetComponent<FollowCamera>();
             if (camera != null)
             {
@@ -311,9 +314,10 @@ namespace ZombieSurvivor
                 string following = camera.Mode == FollowCamera.CameraMode.FollowFacing ? "Follow Facing  (Selected)" : "Follow Facing";
                 if (GUI.Button(new Rect(left, top + 36, 256, 48), orbit)) camera.SetMode(FollowCamera.CameraMode.Orbit);
                 if (GUI.Button(new Rect(left, top + 90, 256, 48), following)) camera.SetMode(FollowCamera.CameraMode.FollowFacing);
-                GUI.Label(new Rect(left + 8, top + 139, 240, 22), "Follow Facing tracks your turn input.");
+                string overview = camera.Mode == FollowCamera.CameraMode.Overview ? "Overview 24°  (Selected)" : "Overview 24°";
+                if (GUI.Button(new Rect(left, top + 144, 256, 48), overview)) camera.SetMode(FollowCamera.CameraMode.Overview);
             }
-            if (GUI.Button(new Rect(left + 42, top + 163, 172, 42), State == SessionState.Playing ? "Resume" : "Back"))
+            if (GUI.Button(new Rect(left + 42, top + 208, 172, 42), State == SessionState.Playing ? "Resume" : "Back"))
                 CloseSettings();
         }
     }

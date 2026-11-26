@@ -7,12 +7,14 @@ namespace ZombieSurvivor
         private static readonly int Mask = LayerMask.GetMask("ArenaCover");
         private const float BodyRadius = .48f;
         private const float Skin = .02f;
+        private static readonly Vector3 Feet = Vector3.down * (1f - BodyRadius);
+        private static readonly Vector3 Shoulders = Vector3.up * .41f;
 
         public static bool Blocks(Vector3 from, Vector3 to) =>
             Physics.Linecast(from, to, Mask, QueryTriggerInteraction.Ignore);
 
         public static bool Occupies(Vector3 point) =>
-            Physics.CheckSphere(point, BodyRadius, Mask, QueryTriggerInteraction.Ignore);
+            Physics.CheckCapsule(point + Feet, point + Shoulders, BodyRadius, Mask, QueryTriggerInteraction.Ignore);
 
         public static float StopDistance(Vector3 origin, Vector3 direction, float distance) =>
             Physics.Raycast(origin, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
@@ -36,8 +38,7 @@ namespace ZombieSurvivor
                 float distance = displacement.magnitude;
                 if (distance < .0001f) break;
                 Vector3 direction = displacement / distance;
-                if (!Physics.SphereCast(position, BodyRadius, direction, out var hit, distance + Skin, Mask,
-                        QueryTriggerInteraction.Ignore))
+                if (!CastBody(position, direction, distance + Skin, out var hit))
                 {
                     position += displacement;
                     break;
@@ -51,5 +52,21 @@ namespace ZombieSurvivor
             position.z = Mathf.Clamp(position.z, ground.min.z + 1, ground.max.z - 1);
             return position;
         }
+
+        public static float MoveVertically(Vector3 position, float displacement, float floor, out bool blocked)
+        {
+            bool rising = displacement > 0;
+            float distance = Mathf.Abs(displacement);
+            blocked = CastBody(position, rising ? Vector3.up : Vector3.down, distance + Skin, out var hit);
+            if (blocked) distance = Mathf.Clamp(hit.distance - Skin, 0, distance);
+            float height = position.y + (rising ? distance : -distance);
+            if (height > floor) return height;
+            blocked = true;
+            return floor;
+        }
+
+        private static bool CastBody(Vector3 position, Vector3 direction, float distance, out RaycastHit hit) =>
+            Physics.CapsuleCast(position + Feet, position + Shoulders, BodyRadius, direction, out hit, distance,
+                Mask, QueryTriggerInteraction.Ignore);
     }
 }

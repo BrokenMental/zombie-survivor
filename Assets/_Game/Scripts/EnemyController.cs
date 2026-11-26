@@ -102,7 +102,7 @@ namespace ZombieSurvivor
                 if (model.sharedMesh != pose) model.sharedMesh = pose;
             }
 
-            if (delta.sqrMagnitude <= settings.contactRadius * settings.contactRadius)
+            if (delta.sqrMagnitude <= settings.contactRadius * settings.contactRadius && Mathf.Abs(playerPosition.y - position.y) < .95f)
             {
                 if (!ArenaCover.Blocks(position, playerPosition)) session.PlayerHealth.TakeDamage(settings.contactDamage);
             }

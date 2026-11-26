@@ -74,9 +74,11 @@ namespace ZombieSurvivor.Editor
             int coverLayer = LayerMask.NameToLayer("ArenaCover");
             int buildingCount = 0;
             foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
-                if (box.gameObject.layer == coverLayer) buildingCount++;
+                if (box.gameObject.layer == coverLayer && box.name.StartsWith("Building ")) buildingCount++;
             Check(buildingCount == 14, "street district contains 14 solid buildings");
-            Check(Mathf.Abs(floor.bounds.size.x - 120f) < .01f && Mathf.Abs(floor.bounds.size.z - 120f) < .01f,
+            Check(GameObject.Find("Raised garden") != null && GameObject.Find("Park tree") != null
+                && GameObject.Find("Park bench") != null && GameObject.Find("Street lamp") != null, "district includes park and street scenery");
+            Check(Mathf.Abs(floor.bounds.size.x - 160f) < .01f && Mathf.Abs(floor.bounds.size.z - 160f) < .01f,
                 "larger roads arena matches its movement bounds");
             Check(playerIdle.bounds.size.y < 1.82f && playerIdle.bounds.size.y > 1.6f && playerIdle.bounds.size.x < .77f,
                 "survivor has the narrower, smaller human proportions");
@@ -99,6 +101,7 @@ namespace ZombieSurvivor.Editor
             Check(weaponRange.enabled && weaponRange.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
                 "weapon range marker is visible during play");
             yield return VerifyCameraSettings(session, follow, player);
+            yield return VerifyJump(session, player, coverLayer);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Vector3 start = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
@@ -445,6 +448,12 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(Vector3.Angle(headingBeforeDrag, follow.Heading) > 9f, "right-side drag orbits the third-person camera");
             Check(pitchBeforeDrag - camera.transform.eulerAngles.x > 3f, "vertical right-side drag adjusts camera pitch");
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = lookEnd });
+            Vector2 jumpPoint = PrototypeGUI.JumpButton.center;
+            Vector2 jumpPress = new Vector2(safeArea.x + jumpPoint.x * scale, safeArea.yMax - jumpPoint.y * scale);
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Began, position = jumpPress });
+            yield return new WaitForSeconds(.15f);
+            Check(!player.IsGrounded && player.transform.position.y > 1.5f, "right jump button starts a jump without orbiting the camera");
             InputSystem.RemoveDevice(screen);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
@@ -496,6 +505,11 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSecondsRealtime(.08f);
             Check(session.Elapsed == elapsed && player.transform.position == position && session.Weapons.ShotsFired == 0,
                 "settings pause timer, movement and firing");
+            camera.SetMode(FollowCamera.CameraMode.Overview, false);
+            var lens = camera.GetComponent<Camera>();
+            Check(lens.orthographic && Mathf.Abs(camera.transform.eulerAngles.x - 24f) < .1f
+                && Vector3.Angle(camera.Heading, Vector3.forward) > 25f,
+                "overview switches to a diagonal 24 degree orthographic view in settings");
             camera.SetMode(FollowCamera.CameraMode.FollowFacing, false);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
@@ -517,7 +531,47 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             session.Restart();
             Check(camera.Mode == FollowCamera.CameraMode.FollowFacing, "camera selection survives restart");
+            camera.SetMode(FollowCamera.CameraMode.Overview, false);
+            lens.aspect = 32f / 9f;
+            Check(session.TrySpawn(), "overview retains offscreen spawn space on ultrawide displays");
+            lens.aspect = 16f / 9f;
             camera.SetMode(FollowCamera.CameraMode.Orbit, false);
+            session.Restart();
+        }
+
+        private IEnumerator VerifyJump(EncounterSession session, PlayerController player, int coverLayer)
+        {
+            session.enabled = false;
+            var obstacle = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            obstacle.layer = coverLayer;
+            obstacle.transform.position = new Vector3(0, .3f, 2.2f);
+            obstacle.transform.localScale = new Vector3(2.4f, .6f, 1.15f);
+            Physics.SyncTransforms();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.3f);
+            Check(player.transform.position.z < 1.22f && player.IsGrounded, "walking is blocked by a low obstacle");
+
+            session.Restart();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+            yield return new WaitForSeconds(.25f);
+            Check(!player.IsGrounded && player.transform.position.y > 2f, "X starts an airborne jump");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.08f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+            yield return new WaitForSeconds(.04f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.53f);
+            Check(player.IsGrounded && player.transform.position.y > 1.58f && player.transform.position.y < 1.67f,
+                "player lands on the low obstacle without a second airborne jump");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.49f);
+            Check(player.IsGrounded && Mathf.Abs(player.transform.position.y - 1) < .02f && player.transform.position.z > 4,
+                "walking off a raised surface returns to the road height");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            obstacle.SetActive(false);
+            Destroy(obstacle);
+            session.enabled = true;
+            session.Restart();
         }
 
         private IEnumerator VerifyCoverRoll(PlayerController player, EncounterSession session)

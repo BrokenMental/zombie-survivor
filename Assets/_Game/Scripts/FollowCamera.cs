@@ -7,13 +7,16 @@ namespace ZombieSurvivor
     [DefaultExecutionOrder(-20)]
     public sealed class FollowCamera : MonoBehaviour
     {
-        public enum CameraMode { Orbit, FollowFacing }
+        public enum CameraMode { Orbit, FollowFacing, Overview }
 
         public Transform target;
         public const float FieldOfView = 60f;
         private const string ModePreference = "CameraMode";
         private const float DefaultPitch = 16f;
         private const float BoomLength = 11.2f;
+        public const float OverviewPitch = 24f;
+        private const float OverviewYawOffset = 32f;
+        private const float OverviewDistance = 61f;
         private PlayerController player;
         private Vector3 focus;
         private Vector3 velocity;
@@ -27,15 +30,22 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
-            Mode = PlayerPrefs.GetInt(ModePreference) == (int)CameraMode.FollowFacing
-                ? CameraMode.FollowFacing : CameraMode.Orbit;
+            int saved = PlayerPrefs.GetInt(ModePreference);
+            Mode = saved >= 0 && saved <= (int)CameraMode.Overview ? (CameraMode)saved : CameraMode.Orbit;
         }
 
         public void SetMode(CameraMode mode, bool save = true)
         {
+            if (mode != Mode)
+            {
+                if (mode == CameraMode.Overview) yaw += OverviewYawOffset;
+                else if (Mode == CameraMode.Overview) yaw -= OverviewYawOffset;
+            }
             Mode = mode;
             yawVelocity = 0;
             lookTouch = -1;
+            ApplyProjection();
+            if (target != null) PlaceCamera();
             if (!save) return;
             PlayerPrefs.SetInt(ModePreference, (int)mode);
             PlayerPrefs.Save();
@@ -44,16 +54,23 @@ namespace ZombieSurvivor
         public void SnapToTarget()
         {
             if (target == null) return;
-            var view = GetComponent<Camera>();
-            view.orthographic = false;
-            view.fieldOfView = FieldOfView;
-            view.nearClipPlane = .12f;
-            yaw = target.eulerAngles.y;
+            ApplyProjection();
+            yaw = target.eulerAngles.y + (Mode == CameraMode.Overview ? OverviewYawOffset : 0);
             yawVelocity = 0;
             lookTouch = -1;
             velocity = Vector3.zero;
             focus = target.position;
             PlaceCamera();
+        }
+
+        private void ApplyProjection()
+        {
+            var view = GetComponent<Camera>();
+            view.orthographic = Mode == CameraMode.Overview;
+            view.orthographicSize = 15f;
+            view.fieldOfView = FieldOfView;
+            view.nearClipPlane = .12f;
+            view.farClipPlane = view.orthographic ? 230f : 130f;
         }
 
         private void Update()
@@ -77,7 +94,7 @@ namespace ZombieSurvivor
                     player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
                 else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
-            pitch = Mathf.Clamp(pitch - look.y, 6, 52);
+            if (Mode != CameraMode.Overview) pitch = Mathf.Clamp(pitch - look.y, 6, 52);
         }
 
         private Vector2 ReadLookTouch()
@@ -94,7 +111,7 @@ namespace ZombieSurvivor
                 {
                     Vector2 point = PrototypeGUI.FromScreen(start);
                     if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point)
-                        && !PrototypeGUI.SettingsButton.Contains(point))
+                        && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.SettingsButton.Contains(point))
                     {
                         lookTouch = id;
                         lastLookPosition = start;
@@ -128,6 +145,12 @@ namespace ZombieSurvivor
 
         private void PlaceCamera()
         {
+            if (Mode == CameraMode.Overview)
+            {
+                var overview = Quaternion.Euler(OverviewPitch, yaw, 0);
+                transform.SetPositionAndRotation(focus - overview * Vector3.forward * OverviewDistance, overview);
+                return;
+            }
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             Vector3 aimPoint = focus + Heading * 3.5f + Vector3.up * .55f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;

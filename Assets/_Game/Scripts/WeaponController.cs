@@ -15,6 +15,7 @@ namespace ZombieSurvivor
         public Transform GunVisual;
         public int ActiveSlot { get; private set; }
         public int ShotsFired { get; private set; }
+        public Vector3 AimDirection { get; private set; } = Vector3.forward;
         public int ActiveProjectiles
         {
             get { int count = 0; foreach (var bullet in bullets) if (bullet.gameObject.activeSelf) count++; return count; }
@@ -92,6 +93,7 @@ namespace ZombieSurvivor
             System.Array.Clear(readyAt, 0, readyAt.Length);
             nextShot = nextScan = 0;
             target = null;
+            AimDirection = transform.forward;
             StopShotEffects();
             RefreshWeaponModel();
         }
@@ -111,20 +113,21 @@ namespace ZombieSurvivor
             var settings = ActiveWeapon;
             Vector3 origin = transform.position;
             UpdateTarget(origin, settings.range);
+            AimDirection = transform.forward;
             if (target == null) return;
 
             Vector3 towardTarget = target.transform.position - origin;
-            towardTarget.y = 0;
-            if (towardTarget.sqrMagnitude > .0001f) transform.forward = towardTarget;
+            Vector3 horizontal = Vector3.ProjectOnPlane(towardTarget, Vector3.up);
+            if (horizontal.sqrMagnitude > .0001f) transform.forward = horizontal;
+            if (towardTarget.sqrMagnitude > .0001f) AimDirection = towardTarget.normalized;
             if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
-            Vector3 forward = transform.forward;
 
             for (int i = 0; i < settings.pellets; i++)
             {
                 Projectile bullet = null;
                 foreach (var candidate in bullets) if (!candidate.gameObject.activeSelf) { bullet = candidate; break; }
                 if (bullet == null) { bullet = Instantiate(ProjectilePrefab, Session.transform); bullets.Add(bullet); }
-                bullet.Launch(Session, origin, PelletDirection(settings, forward, i), settings);
+                bullet.Launch(Session, origin, PelletDirection(settings, AimDirection, i), settings);
             }
             ShotsFired++;
             nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
@@ -176,7 +179,8 @@ namespace ZombieSurvivor
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
             GunVisual.localPosition = Vector3.back * (.18f * kick);
-            GunVisual.localRotation = Quaternion.Euler(-12f * kick, 0, 0);
+            float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
+            GunVisual.localRotation = Quaternion.Euler(pitch - 12f * kick, 0, 0);
             if (muzzleFlash != null) muzzleFlash.enabled = age < .075f;
         }
     }
