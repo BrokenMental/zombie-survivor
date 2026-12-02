@@ -7,8 +7,13 @@ namespace ZombieSurvivor
     public sealed class PlayerVision : MonoBehaviour
     {
         public const float SightRadius = 32f;
+        public const float FieldOfView = 120f;
         private const int RayCount = 256;
+        private static readonly float SightCosHalfAngle = Mathf.Cos(FieldOfView * .5f * Mathf.Deg2Rad);
+        private static readonly float ConeInnerCos = Mathf.Cos((FieldOfView * .5f - 6f) * Mathf.Deg2Rad);
+        private static readonly float ConeOuterCos = Mathf.Cos((FieldOfView * .5f + 2f) * Mathf.Deg2Rad);
         private static readonly int SightOrigin = Shader.PropertyToID("_SurvivorSightOrigin");
+        private static readonly int SightForward = Shader.PropertyToID("_SurvivorSightForward");
         private static readonly int SightRays = Shader.PropertyToID("_SurvivorSightRays");
 
         private readonly Color32[] rayLengths = new Color32[RayCount];
@@ -20,6 +25,16 @@ namespace ZombieSurvivor
         private bool hasSample;
 
         private Vector3 Eye => session.Player.transform.position + Vector3.up * .55f;
+
+        public Vector3 Facing
+        {
+            get
+            {
+                Vector3 facing = session != null && session.Player != null ? session.Player.TravelFacing : Vector3.forward;
+                facing.y = 0;
+                return facing.sqrMagnitude > .0001f ? facing.normalized : Vector3.forward;
+            }
+        }
 
         private void Awake()
         {
@@ -41,7 +56,12 @@ namespace ZombieSurvivor
         {
             Vector3 eye = Eye;
             point.y = eye.y;
-            return (point - eye).sqrMagnitude <= SightRadius * SightRadius && !ArenaCover.Blocks(eye, point);
+            Vector3 delta = point - eye;
+            float sqrDistance = delta.sqrMagnitude;
+            if (sqrDistance > SightRadius * SightRadius) return false;
+            if (sqrDistance > .01f && Vector3.Dot(Facing, delta / Mathf.Sqrt(sqrDistance)) < SightCosHalfAngle)
+                return false;
+            return !ArenaCover.Blocks(eye, point);
         }
 
         internal void ResetSight()
@@ -55,6 +75,7 @@ namespace ZombieSurvivor
             if (session.State == EncounterSession.SessionState.Ready)
             {
                 Shader.SetGlobalVector(SightOrigin, Vector4.zero);
+                Shader.SetGlobalVector(SightForward, Vector4.zero);
                 return;
             }
 
@@ -75,6 +96,9 @@ namespace ZombieSurvivor
                 Shader.SetGlobalVector(SightOrigin, new Vector4(eye.x, eye.z, SightRadius, 1));
             }
 
+            Vector3 facing = Facing;
+            Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, ConeInnerCos, ConeOuterCos));
+
             foreach (var enemy in session.Enemies)
                 if (enemy.gameObject.activeSelf) enemy.SetPlayerVisibility(CanSee(enemy.transform.position));
         }
@@ -82,6 +106,7 @@ namespace ZombieSurvivor
         private void OnDestroy()
         {
             Shader.SetGlobalVector(SightOrigin, Vector4.zero);
+            Shader.SetGlobalVector(SightForward, Vector4.zero);
             if (rayTexture != null) Destroy(rayTexture);
         }
     }

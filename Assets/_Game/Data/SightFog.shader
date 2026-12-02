@@ -19,6 +19,7 @@ Shader "ZombieSurvivor/SightFog"
 
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin;
+            float4 _SurvivorSightForward;
 
             half4 Frag(Varyings input) : SV_Target
             {
@@ -43,7 +44,10 @@ Shader "ZombieSurvivor/SightFog"
                 float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * radius;
                 float radiusShade = smoothstep(radius - 5, radius, distance);
                 float wallShade = smoothstep(wall + .05, wall + .65, distance);
-                return half4(.016, .025, .046, max(radiusShade, wallShade));
+                float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
+                float coneShade = (1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot))
+                    * smoothstep(.75, 1.45, distance);
+                return half4(.016, .025, .046, max(max(radiusShade, wallShade), coneShade));
             }
             ENDHLSL
         }

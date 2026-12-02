@@ -257,23 +257,30 @@ namespace ZombieSurvivor.Editor
             Check(session.ActiveCount == 0 && session.Kills == 0 && session.Elapsed == 0 && session.PlayerHealth.Current == 100 && player.enabled, "restart clears encounter state");
             Check(session.PlayerHealth.TakeDamage(1), "restart clears immunity");
             session.Restart();
+            yield return VerifyDirectionalSight(session, follow, player, weapons);
+            session.Restart();
             session.TrySpawn();
             session.TrySpawn();
             var near = session.Enemies[0];
             var far = session.Enemies[1];
             near.enabled = far.enabled = false;
-            near.transform.position = new Vector3(0, 1, -4);
-            far.transform.position = new Vector3(0, 1, -6);
+            near.transform.position = new Vector3(2.5f, 1, 4);
+            far.transform.position = new Vector3(3.75f, 1, 6);
             player.transform.forward = Vector3.forward;
             follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
             weapons.enabled = true;
             yield return null;
             yield return null;
-            Check(weapons.ShotsFired == 1 && Vector3.Dot(player.transform.forward, Vector3.back) > .99f
+            Vector3 towardNear = Vector3.ProjectOnPlane(near.transform.position - player.transform.position, Vector3.up).normalized;
+            Check(weapons.ShotsFired == 1 && Vector3.Dot(player.transform.forward, towardNear) > .99f
                 && Vector3.Dot(weapons.GunVisual.forward, player.transform.forward) > .96f,
-                "target behind the player turns body and gun and triggers an immediate shot");
+                "visible off-center target turns body and gun and triggers an immediate shot");
+            Vector4 sightForward = Shader.GetGlobalVector("_SurvivorSightForward");
+            Check(Vector3.Dot(session.Vision.Facing, Vector3.forward) > .99f
+                && Vector2.Dot(new Vector2(sightForward.x, sightForward.y), Vector2.up) > .99f,
+                "auto aim keeps the player sight cone aligned with travel facing");
             yield return new WaitForSeconds(.21f);
-            Check(Vector3.Dot(follow.Heading, Vector3.forward) > .99f && Vector3.Dot(player.transform.forward, Vector3.back) > .99f,
+            Check(Vector3.Dot(follow.Heading, Vector3.forward) > .99f && Vector3.Dot(player.transform.forward, towardNear) > .99f,
                 "follow camera stays behind the steering direction when auto aim turns the character");
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             Check(weapons.ShotsFired == 1 && near.Health.Current == 15 && far.Health.Current == 30, "pistol hits nearest enemy only");
@@ -342,6 +349,7 @@ namespace ZombieSurvivor.Editor
             session.TrySpawn();
             session.Enemies[0].enabled = false;
             session.Enemies[0].transform.position = new Vector3(0, 1, 7.4f);
+            follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
             keyboard = InputSystem.AddDevice<Keyboard>();
             Vector3 movingStart = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
@@ -358,6 +366,7 @@ namespace ZombieSurvivor.Editor
             Check(weapons.ActiveSlot == 1, "Space input switches weapon");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             InputSystem.RemoveDevice(keyboard);
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             session.PlayerHealth.TakeDamage(1000);
             int shotsAtDeath = weapons.ShotsFired;
             yield return new WaitForSeconds(.2f);
@@ -471,6 +480,50 @@ namespace ZombieSurvivor.Editor
             Debug.Log(failed ? "ENCOUNTER VERIFICATION FAILED" : "ENCOUNTER VERIFICATION PASSED");
             Debug.Log(failed ? "MOVEMENT VERIFICATION FAILED" : "MOVEMENT VERIFICATION PASSED");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyDirectionalSight(EncounterSession session, FollowCamera follow, PlayerController player, WeaponController weapons)
+        {
+            var vision = session.Vision;
+            Vector3 origin = player.transform.position;
+            Check(vision.CanSee(origin + Vector3.forward * 10f), "directional sight sees straight ahead");
+            Check(vision.CanSee(origin + Quaternion.Euler(0, 50f, 0) * Vector3.forward * 10f), "directional sight includes targets inside the cone");
+            Check(!vision.CanSee(origin + Quaternion.Euler(0, 70f, 0) * Vector3.forward * 10f), "directional sight hides targets beyond the cone edge");
+            Check(!vision.CanSee(origin + Vector3.right * 10f) && !vision.CanSee(origin + Vector3.left * 10f), "directional sight hides both sides");
+            Check(!vision.CanSee(origin + Vector3.back * 10f), "directional sight hides behind the player");
+
+            session.TrySpawn();
+            session.TrySpawn();
+            var sideEnemy = session.Enemies[0];
+            var backEnemy = session.Enemies[1];
+            sideEnemy.enabled = backEnemy.enabled = false;
+            sideEnemy.transform.position = origin + Vector3.right * 5f;
+            backEnemy.transform.position = origin + Vector3.back * 5f;
+            weapons.enabled = true;
+            yield return new WaitForSeconds(.14f);
+            Check(!sideEnemy.VisibleToPlayer && sideEnemy.GetComponent<Renderer>().forceRenderingOff
+                && !backEnemy.VisibleToPlayer && backEnemy.GetComponent<Renderer>().forceRenderingOff,
+                "side and rear enemies stay hidden outside the player sight cone");
+            Check(weapons.ShotsFired == 0, "auto aim does not fire at enemies outside the sight cone");
+
+            weapons.enabled = false;
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            var turnKeyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState(Key.D));
+            yield return new WaitForSeconds(.14f);
+            InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState());
+            yield return null;
+            yield return null;
+            InputSystem.RemoveDevice(turnKeyboard);
+
+            Vector4 turnedForward = Shader.GetGlobalVector("_SurvivorSightForward");
+            Check(Vector3.Dot(vision.Facing, Vector3.right) > .95f
+                && Vector2.Dot(new Vector2(turnedForward.x, turnedForward.y), Vector2.right) > .95f,
+                "turning the character rotates the bright sight cone");
+            Check(sideEnemy.VisibleToPlayer && !sideEnemy.GetComponent<Renderer>().forceRenderingOff,
+                "enemy enters visibility when the character turns toward it");
+            Check(!vision.CanSee(player.transform.position + Vector3.forward * 10f),
+                "previous front becomes dark after turning sideways");
         }
 
         private IEnumerator VerifyExtraWeapons(EncounterSession session)
