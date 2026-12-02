@@ -154,9 +154,11 @@ namespace ZombieSurvivor
             nextScan = Time.time + .08f;
             target = null;
             float bestDistance = rangeSquared;
-            foreach (var enemy in Session.Enemies)
+            var active = Session.ActiveEnemies;
+            for (int i = 0; i < active.Count; i++)
             {
-                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
+                var enemy = active[i];
+                if (enemy.Health.IsDead) continue;
                 Vector3 position = enemy.transform.position;
                 float distance = (position - origin).sqrMagnitude;
                 if (distance > bestDistance || (target != null && distance == bestDistance) || ArenaCover.Blocks(origin, position)

@@ -52,14 +52,15 @@ namespace ZombieSurvivor
             }
         }
 
-        public bool CanSee(Vector3 point)
+        public bool CanSee(Vector3 point) => CanSeeFrom(Eye, Facing, point);
+
+        private static bool CanSeeFrom(Vector3 eye, Vector3 facing, Vector3 point)
         {
-            Vector3 eye = Eye;
             point.y = eye.y;
             Vector3 delta = point - eye;
             float sqrDistance = delta.sqrMagnitude;
             if (sqrDistance > SightRadius * SightRadius) return false;
-            if (sqrDistance > .01f && Vector3.Dot(Facing, delta / Mathf.Sqrt(sqrDistance)) < SightCosHalfAngle)
+            if (sqrDistance > .01f && Vector3.Dot(facing, delta / Mathf.Sqrt(sqrDistance)) < SightCosHalfAngle)
                 return false;
             return !ArenaCover.Blocks(eye, point);
         }
@@ -99,8 +100,12 @@ namespace ZombieSurvivor
             Vector3 facing = Facing;
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, ConeInnerCos, ConeOuterCos));
 
-            foreach (var enemy in session.Enemies)
-                if (enemy.gameObject.activeSelf) enemy.SetPlayerVisibility(CanSee(enemy.transform.position));
+            var active = session.ActiveEnemies;
+            for (int i = 0; i < active.Count; i++)
+            {
+                var enemy = active[i];
+                enemy.SetPlayerVisibility(CanSeeFrom(eye, facing, enemy.transform.position));
+            }
         }
 
         private void OnDestroy()

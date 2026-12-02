@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 
 namespace ZombieSurvivor
 {
+    [DefaultExecutionOrder(-5)]
     public sealed class EncounterSession : MonoBehaviour
     {
         public enum SessionState { Ready, Playing, Won, Lost }
@@ -33,11 +34,30 @@ namespace ZombieSurvivor
         public int SpawnedCount => spawnCount;
         public int DeferredSpawns { get; private set; }
         public IReadOnlyList<EnemyController> Enemies => enemies;
-        public int ActiveCount
-        {
-            get { int count = 0; foreach (var enemy in enemies) if (enemy.gameObject.activeSelf) count++; return count; }
-        }
+        internal List<EnemyController> ActiveEnemies => activeEnemies;
+        public int ActiveCount => activeEnemies.Count;
         private readonly List<EnemyController> enemies = new List<EnemyController>();
+        private readonly List<EnemyController> activeEnemies = new List<EnemyController>(128);
+        private const float GridCellSize = 2f;
+        private const float InvGridCellSize = 1f / GridCellSize;
+        private const int GridResolution = 84;
+        private const float GridOriginOffset = ArenaHalfSize + 4f;
+        private readonly int[] gridHead = new int[GridResolution * GridResolution];
+        private int[] gridNext = new int[128];
+        private Vector3[] gridPositions = new Vector3[128];
+        private int gridCount;
+        private int gridFrame = -1;
+        private bool gridDirty = true;
+        private int hudHp = -1;
+        private int hudMaxHp = -1;
+        private int hudTime = -1;
+        private int hudActive = -1;
+        private int hudKills = -1;
+        private string hudStatsText = string.Empty;
+        private int hudRollTenths = -1;
+        private string hudRollText = "Roll (Shift)";
+        private int hudWeaponSlot = -1;
+        private string hudWeaponText = string.Empty;
         private float nextSpawn;
         private int spawnCount;
         private float resumeTimeScale;
@@ -105,7 +125,15 @@ namespace ZombieSurvivor
         private void ResetEncounter(bool play)
         {
             CloseSettings();
-            foreach (var enemy in enemies) enemy.gameObject.SetActive(false);
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                enemies[i].ActiveIndex = -1;
+                enemies[i].gameObject.SetActive(false);
+            }
+            activeEnemies.Clear();
+            gridCount = 0;
+            gridFrame = -1;
+            gridDirty = true;
             var center = GroundBounds.center;
             Player.transform.SetPositionAndRotation(new Vector3(center.x, GroundBounds.max.y + 1, center.z), Quaternion.identity);
             Player.ResetMovement();
@@ -144,6 +172,93 @@ namespace ZombieSurvivor
             }
             ReadActionButtons();
             Advance(Time.deltaTime);
+        }
+
+        internal void RegisterActiveEnemy(EnemyController enemy)
+        {
+            if (enemy.ActiveIndex >= 0) return;
+            enemy.ActiveIndex = activeEnemies.Count;
+            activeEnemies.Add(enemy);
+            gridDirty = true;
+        }
+
+        internal void UnregisterActiveEnemy(EnemyController enemy)
+        {
+            int index = enemy.ActiveIndex;
+            if (index < 0 || index >= activeEnemies.Count) return;
+            int last = activeEnemies.Count - 1;
+            if (index != last)
+            {
+                var moved = activeEnemies[last];
+                activeEnemies[index] = moved;
+                moved.ActiveIndex = index;
+            }
+            activeEnemies.RemoveAt(last);
+            enemy.ActiveIndex = -1;
+            gridDirty = true;
+        }
+
+        private void RebuildSpatialGrid()
+        {
+            int count = activeEnemies.Count;
+            gridCount = count;
+            gridFrame = Time.frameCount;
+            gridDirty = false;
+            if (count == 0) return;
+            if (gridNext.Length < count)
+            {
+                int capacity = Mathf.NextPowerOfTwo(count);
+                gridNext = new int[capacity];
+                gridPositions = new Vector3[capacity];
+            }
+            System.Array.Fill(gridHead, -1);
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 pos = activeEnemies[i].transform.position;
+                gridPositions[i] = pos;
+                int cx = Mathf.Clamp((int)((pos.x + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
+                int cz = Mathf.Clamp((int)((pos.z + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
+                int cell = cz * GridResolution + cx;
+                gridNext[i] = gridHead[cell];
+                gridHead[cell] = i;
+            }
+        }
+
+        internal Vector3 ComputeSeparation(EnemyController self, Vector3 position)
+        {
+            if (gridDirty || gridFrame != Time.frameCount) RebuildSpatialGrid();
+            if (gridCount <= 1) return Vector3.zero;
+            int selfIndex = self.ActiveIndex;
+            int cx = Mathf.Clamp((int)((position.x + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
+            int cz = Mathf.Clamp((int)((position.z + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
+            int minX = cx > 0 ? cx - 1 : 0;
+            int maxX = cx < GridResolution - 1 ? cx + 1 : GridResolution - 1;
+            int minZ = cz > 0 ? cz - 1 : 0;
+            int maxZ = cz < GridResolution - 1 ? cz + 1 : GridResolution - 1;
+            Vector3 separation = Vector3.zero;
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                int row = z * GridResolution;
+                for (int x = minX; x <= maxX; x++)
+                {
+                    for (int idx = gridHead[row + x]; idx >= 0; idx = gridNext[idx])
+                    {
+                        if (idx == selfIndex) continue;
+                        Vector3 other = gridPositions[idx];
+                        float dx = position.x - other.x;
+                        float dz = position.z - other.z;
+                        float sqrDist = dx * dx + dz * dz;
+                        if (sqrDist > .001f && sqrDist < 1f)
+                        {
+                            float invDist = 1f / Mathf.Sqrt(sqrDist);
+                            float weight = (1f - sqrDist) * invDist;
+                            separation.x += dx * weight;
+                            separation.z += dz * weight;
+                        }
+                    }
+                }
+            }
+            return separation;
         }
 
         private void ReadActionButtons()
@@ -226,7 +341,8 @@ namespace ZombieSurvivor
                 var bounds = new Bounds(point, new Vector3(1.5f, 2.5f, 1.5f));
                 if (GeometryUtility.TestPlanesAABB(planes, bounds) && (attempt < 24 || Vision.CanSee(point))) continue;
                 EnemyController available = null;
-                foreach (var enemy in enemies) if (!enemy.gameObject.activeSelf) { available = enemy; break; }
+                for (int i = 0; i < enemies.Count; i++)
+                    if (!enemies[i].gameObject.activeSelf) { available = enemies[i]; break; }
                 if (available == null)
                 {
                     available = Instantiate(EnemyPrefab, transform);
@@ -256,16 +372,18 @@ namespace ZombieSurvivor
             const float width = 28f;
             const float height = 6f;
             var previousColor = GUI.color;
-            foreach (var enemy in enemies)
+            Vector3 cameraPos = ArenaCamera.transform.position;
+            for (int i = 0; i < activeEnemies.Count; i++)
             {
-                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
+                var enemy = activeEnemies[i];
+                if (enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
                 Vector3 head = enemy.transform.position + Vector3.up * 1.35f;
                 Vector3 screen = ArenaCamera.WorldToScreenPoint(head);
                 if (screen.z <= 0) continue;
                 Vector2 point = PrototypeGUI.FromScreen(screen);
                 if (point.x < 0 || point.x > PrototypeGUI.Width || point.y < 0 || point.y > PrototypeGUI.Height)
                     continue;
-                if (ArenaCover.Blocks(ArenaCamera.transform.position, head)) continue;
+                if (ArenaCover.Blocks(cameraPos, head)) continue;
 
                 var bar = new Rect(point.x - width / 2f, point.y - height, width, height);
                 GUI.color = HealthTrack;
@@ -293,20 +411,40 @@ namespace ZombieSurvivor
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 76, 200, 35), "Settings")) OpenSettings();
                 return;
             }
-            GUI.Label(new Rect(16, 50, 448, 50), $"HP {PlayerHealth.Current}/{PlayerHealth.Maximum}   Time {Elapsed:F0}/180\nEnemies {ActiveCount}   Kills {Kills}");
+            int currentHp = PlayerHealth.Current;
+            int maxHp = PlayerHealth.Maximum;
+            int elapsedSec = Mathf.RoundToInt(Elapsed);
+            int activeCount = ActiveCount;
+            if (currentHp != hudHp || maxHp != hudMaxHp || elapsedSec != hudTime || activeCount != hudActive || Kills != hudKills)
+            {
+                hudHp = currentHp;
+                hudMaxHp = maxHp;
+                hudTime = elapsedSec;
+                hudActive = activeCount;
+                hudKills = Kills;
+                hudStatsText = $"HP {currentHp}/{maxHp}   Time {elapsedSec}/180\nEnemies {activeCount}   Kills {Kills}";
+            }
+            GUI.Label(new Rect(16, 50, 448, 50), hudStatsText);
             if (IsRunning)
             {
                 if (GUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
                 GUI.Box(PrototypeGUI.JumpButton, "Jump (X)", GUI.skin.button);
-                string rollLabel = Player.RollCooldownRemaining > 0
-                    ? $"Roll\n{Player.RollCooldownRemaining:F1}s"
-                    : "Roll (Shift)";
-                GUI.Box(PrototypeGUI.RollButton, rollLabel, GUI.skin.button);
+                int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
+                if (rollTenths != hudRollTenths)
+                {
+                    hudRollTenths = rollTenths;
+                    hudRollText = rollTenths > 0 ? $"Roll\n{rollTenths * .1f:F1}s" : "Roll (Shift)";
+                }
+                GUI.Box(PrototypeGUI.RollButton, hudRollText, GUI.skin.button);
                 if (Weapons != null)
                 {
-                    var weapon = Weapons.ActiveWeapon;
-                    GUI.Box(PrototypeGUI.SwitchButton,
-                        $"{weapon.displayName}  {Weapons.ActiveSlot + 1}/{Weapons.SlotCount}\nRange {weapon.range:g}\nSwitch (Space)", GUI.skin.button);
+                    if (Weapons.ActiveSlot != hudWeaponSlot)
+                    {
+                        hudWeaponSlot = Weapons.ActiveSlot;
+                        var weapon = Weapons.ActiveWeapon;
+                        hudWeaponText = $"{weapon.displayName}  {Weapons.ActiveSlot + 1}/{Weapons.SlotCount}\nRange {weapon.range:g}\nSwitch (Space)";
+                    }
+                    GUI.Box(PrototypeGUI.SwitchButton, hudWeaponText, GUI.skin.button);
                 }
             }
             if (!IsRunning)

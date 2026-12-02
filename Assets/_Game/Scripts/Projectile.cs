@@ -41,9 +41,11 @@ namespace ZombieSurvivor
             float travel = Mathf.Min(remaining, speed * Time.deltaTime);
             EnemyController closest = null;
             float closestDistance = ArenaCover.StopDistance(start, direction, travel);
-            foreach (var enemy in session.Enemies)
+            var active = session.ActiveEnemies;
+            for (int i = 0; i < active.Count; i++)
             {
-                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead) continue;
+                var enemy = active[i];
+                if (enemy.Health.IsDead) continue;
                 // Swept sphere test: fast bullets cannot skip enemies between frames.
                 float hitDistance = HitDistance(enemy.transform.position - start, direction);
                 if (hitDistance <= travel && hitDistance < closestDistance)

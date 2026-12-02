@@ -26,6 +26,7 @@ namespace ZombieSurvivor
         private Vector3 wanderHeading;
         public bool IsChasing { get; private set; }
         public bool VisibleToPlayer { get; private set; }
+        internal int ActiveIndex = -1;
 
         private void Awake()
         {
@@ -63,6 +64,7 @@ namespace ZombieSurvivor
             modelRenderer.SetPropertyBlock(appearance);
             SetPlayerVisibility(owner.Vision == null || owner.Vision.CanSee(position));
             gameObject.SetActive(true);
+            owner.RegisterActiveEnemy(this);
         }
 
         internal void SetPlayerVisibility(bool visible)
@@ -105,17 +107,24 @@ namespace ZombieSurvivor
                 if (IsChasing && delta.sqrMagnitude <= settings.sprintDistance * settings.sprintDistance)
                     distance *= settings.sprintMultiplier;
                 if (IsChasing) distance = Mathf.Min(distance, heading.magnitude);
-                Vector3 direction = Vector3.ClampMagnitude(transform.forward + Separation(position), 1);
+                Vector3 forward = transform.forward;
+                Vector3 direction = Vector3.ClampMagnitude(forward + session.ComputeSeparation(this, position), 1);
                 Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds);
                 transform.position = moved;
-                if (!IsChasing && Time.time >= lookTowardHitUntil && Vector3.Dot(transform.forward, wanderHeading) > .98f
-                    && (moved - position).sqrMagnitude < distance * distance * .12f)
+                float movedSqr = (moved - position).sqrMagnitude;
+                if (!IsChasing && Time.time >= lookTowardHitUntil && Vector3.Dot(forward, wanderHeading) > .98f
+                    && movedSqr < distance * distance * .12f)
                     ChooseWanderHeading();
+                if (useCharacterModel)
+                {
+                    float step = movedSqr > 0 ? Mathf.Sqrt(movedSqr) : 0;
+                    Mesh pose = ArenaModels.ZombiePose(modelKind, step, ref walkPhase);
+                    if (model.sharedMesh != pose) model.sharedMesh = pose;
+                }
             }
-
-            if (useCharacterModel)
+            else if (useCharacterModel)
             {
-                Mesh pose = ArenaModels.ZombiePose(modelKind, Vector3.Distance(position, transform.position), ref walkPhase);
+                Mesh pose = ArenaModels.ZombiePose(modelKind, 0, ref walkPhase);
                 if (model.sharedMesh != pose) model.sharedMesh = pose;
             }
 
@@ -153,25 +162,12 @@ namespace ZombieSurvivor
             wanderHeading = Quaternion.Euler(0, turn, 0) * wanderHeading;
         }
 
-        private Vector3 Separation(Vector3 position)
-        {
-            Vector3 separation = Vector3.zero;
-            foreach (var other in session.Enemies)
-            {
-                if (other == this || !other.gameObject.activeSelf) continue;
-                Vector3 away = position - other.transform.position;
-                away.y = 0;
-                float distance = away.sqrMagnitude;
-                if (distance > .001f && distance < 1f) separation += away.normalized * (1f - distance);
-            }
-            return separation;
-        }
-
         private void OnDeath()
         {
             if (!alive) return;
             alive = false;
             IsChasing = false;
+            session.UnregisterActiveEnemy(this);
             session.RegisterKill();
             gameObject.SetActive(false);
         }

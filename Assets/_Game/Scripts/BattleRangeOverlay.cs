@@ -10,7 +10,22 @@ namespace ZombieSurvivor
     {
         public Material RangeMaterial;
 
+        private const int DashCount = 48;
+        private static readonly Vector3[] DashFrom = BuildDashOffsets(0f);
+        private static readonly Vector3[] DashTo = BuildDashOffsets(.65f);
         private static readonly Color32 Border = new Color32(8, 22, 34, 201);
+
+        private static Vector3[] BuildDashOffsets(float fraction)
+        {
+            var offsets = new Vector3[DashCount];
+            const float step = 2f * Mathf.PI / DashCount;
+            for (int i = 0; i < DashCount; i++)
+            {
+                float angle = (i + fraction) * step;
+                offsets[i] = new Vector3(Mathf.Sin(angle), 0, Mathf.Cos(angle));
+            }
+            return offsets;
+        }
         private readonly Color32 rangeOutline = new Color32(64, 212, 255, 255);
         private readonly Color32 aimLine = new Color32(139, 240, 255, 255);
         private readonly Color32 aimArea = new Color32(75, 195, 255, 49);
@@ -74,12 +89,11 @@ namespace ZombieSurvivor
             var settings = session.Weapons.ActiveWeapon;
             var player = session.Player.transform;
             Vector3 origin = player.position;
-            const int dashCount = 48;
-            for (int i = 0; i < dashCount; i++)
+            float range = settings.range;
+            for (int i = 0; i < DashCount; i++)
             {
-                const float step = 360f / dashCount;
-                Vector3 from = origin + Quaternion.AngleAxis(i * step, Vector3.up) * Vector3.forward * settings.range;
-                Vector3 to = origin + Quaternion.AngleAxis((i + .65f) * step, Vector3.up) * Vector3.forward * settings.range;
+                Vector3 from = origin + DashFrom[i] * range;
+                Vector3 to = origin + DashTo[i] * range;
                 if (IsOnBoard(from) && IsOnBoard(to)) weaponRange.Stroke(from, to, .12f, rangeOutline);
             }
             for (int i = 0; i < settings.pellets; i++)
@@ -98,9 +112,11 @@ namespace ZombieSurvivor
         {
             var camera = session.ArenaCamera;
             zombieSight.Begin(camera.transform.forward);
-            foreach (var enemy in session.Enemies)
+            var active = session.ActiveEnemies;
+            for (int i = 0; i < active.Count; i++)
             {
-                if (!enemy.gameObject.activeSelf || enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
+                var enemy = active[i];
+                if (enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
                 Vector3 origin = enemy.transform.position;
                 Vector3 viewport = camera.WorldToViewportPoint(origin);
                 if (viewport.z <= 0 || viewport.x < -.1f || viewport.x > 1.1f || viewport.y < -.1f || viewport.y > 1.1f)
@@ -117,11 +133,17 @@ namespace ZombieSurvivor
             var settings = enemy.Definition;
             Color32 fill = enemy.IsChasing ? chaseArea : wanderArea;
             Color32 outline = enemy.IsChasing ? chaseOutline : wanderOutline;
+            float halfRad = settings.fieldOfView * .5f * Mathf.Deg2Rad;
+            float stepRad = settings.fieldOfView * Mathf.Deg2Rad / segments;
+            float startSin = Mathf.Sin(-halfRad);
+            float startCos = Mathf.Cos(-halfRad);
+            float stepSin = Mathf.Sin(stepRad);
+            float stepCos = Mathf.Cos(stepRad);
+            Vector3 forward = enemy.transform.forward;
+            Vector3 heading = new Vector3(forward.x * startCos + forward.z * startSin, 0, -forward.x * startSin + forward.z * startCos);
             Vector3 previous = origin;
             for (int i = 0; i <= segments; i++)
             {
-                float angle = (i / (float)segments - .5f) * settings.fieldOfView;
-                Vector3 heading = Quaternion.AngleAxis(angle, Vector3.up) * enemy.transform.forward;
                 Vector3 point = origin + heading * VisibleDistance(origin, heading, settings.sightDistance);
                 if (i > 0)
                 {
@@ -130,6 +152,7 @@ namespace ZombieSurvivor
                 }
                 if (i == 0 || i == segments) zombieSight.Stroke(origin, point, .095f, outline);
                 previous = point;
+                heading = new Vector3(heading.x * stepCos + heading.z * stepSin, 0, -heading.x * stepSin + heading.z * stepCos);
             }
         }
 
