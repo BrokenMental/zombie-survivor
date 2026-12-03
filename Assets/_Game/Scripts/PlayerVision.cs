@@ -8,6 +8,7 @@ namespace ZombieSurvivor
     {
         public const float SightRadius = 32f;
         public const float FieldOfView = 120f;
+        private const float ConeFrontOffset = .36f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
         private const float MorningEnd = 30f;
@@ -97,11 +98,11 @@ namespace ZombieSurvivor
         private static bool CanSeeFrom(Vector3 eye, Vector3 facing, Vector3 point, float sqrRadius, float coneCos)
         {
             point.y = eye.y;
-            Vector3 delta = point - eye;
+            Vector3 delta = point - (eye + facing * ConeFrontOffset);
             float sqrDistance = delta.sqrMagnitude;
             if (sqrDistance > sqrRadius) return false;
-            if (sqrDistance > .01f && Vector3.Dot(facing, delta / Mathf.Sqrt(sqrDistance)) < coneCos)
-                return false;
+            float forward = Vector3.Dot(facing, delta);
+            if (forward <= 0 || forward < coneCos * Mathf.Sqrt(sqrDistance)) return false;
             return !ArenaCover.Blocks(eye, point);
         }
 
@@ -142,7 +143,8 @@ namespace ZombieSurvivor
             GetSightLimits(night, out float radius, out float halfAngle);
             Shader.SetGlobalVector(SightOrigin, new Vector4(sampledEye.x, sampledEye.z, SightRadius, 1));
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
-            Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, eye.x, eye.z));
+            Vector3 coneApex = eye + facing * ConeFrontOffset;
+            Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, coneApex.x, coneApex.z));
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 

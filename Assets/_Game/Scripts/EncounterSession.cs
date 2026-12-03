@@ -75,6 +75,7 @@ namespace ZombieSurvivor
         private int spawnCount;
         private float resumeTimeScale;
         private ArenaDistrict district;
+        private FollowCamera followCamera;
         private BattleRangeOverlay rangeOverlay;
         private readonly Plane[] spawnPlanes = new Plane[6];
         private Vector3 lastFootstepPosition;
@@ -101,6 +102,7 @@ namespace ZombieSurvivor
         private void Awake()
         {
             if (!TryGetComponent(out rangeOverlay)) rangeOverlay = gameObject.AddComponent<BattleRangeOverlay>();
+            if (ArenaCamera != null) ArenaCamera.TryGetComponent(out followCamera);
             Vision = GetComponent<PlayerVision>();
             if (Vision == null) Vision = gameObject.AddComponent<PlayerVision>();
             if (Ground == null)
@@ -169,13 +171,14 @@ namespace ZombieSurvivor
             gridCount = 0;
             gridFrame = -1;
             gridDirty = true;
-            var center = GroundBounds.center;
-            Player.transform.SetPositionAndRotation(new Vector3(center.x, GroundBounds.max.y + 1, center.z), Quaternion.identity);
+            Vector3 start = district != null ? district.StartPosition
+                : new Vector3(GroundBounds.center.x, GroundBounds.max.y + 1, GroundBounds.center.z);
+            Player.transform.SetPositionAndRotation(start, Quaternion.identity);
             lastFootstepPosition = Player.transform.position;
             footstepDistance = 0;
             Player.ResetMovement();
             Player.FaceTravel(Vector3.forward);
-            if (ArenaCamera.TryGetComponent<FollowCamera>(out var followCamera)) followCamera.SnapToTarget();
+            if (followCamera != null) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
             Player.enabled = play;
             Elapsed = 0;
@@ -524,7 +527,7 @@ namespace ZombieSurvivor
                     }
                     PrototypeGUI.Control(PrototypeGUI.SwitchButton, hudWeaponText, true);
                 }
-                if (ArenaCamera.TryGetComponent<FollowCamera>(out var camera) && camera.Mode == FollowCamera.CameraMode.FirstPerson)
+                if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
             }
             if (!IsRunning)
@@ -539,6 +542,12 @@ namespace ZombieSurvivor
                 if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "Restart  [R]")) Restart();
                 if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "Title")) ReturnToTitle();
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (district != null && followCamera != null)
+                district.UpdateStartingHouseRoof(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
         }
 
         private void DrawStatus(int currentHp, int maxHp)

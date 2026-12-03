@@ -100,6 +100,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             Check(session.IsRunning && player.enabled, "Enter starts play");
+            yield return VerifyStartingHouse(session, player, keyboard);
             Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
             var traceProbe = Instantiate(session.Weapons.ProjectilePrefab);
             traceProbe.Launch(session, player.transform.position, Vector3.forward, session.Weapons.Pistol);
@@ -153,7 +154,7 @@ namespace ZombieSurvivor.Editor
 
             var cover = GameObject.CreatePrimitive(PrimitiveType.Cube);
             cover.layer = coverLayer;
-            session.Restart();
+            RestartInStreet(session);
             cover.transform.position = new Vector3(0, 2.8f, -3);
             cover.transform.localScale = new Vector3(3, 5.6f, 1.2f);
             Physics.SyncTransforms();
@@ -179,7 +180,7 @@ namespace ZombieSurvivor.Editor
             var flash = weaponMesh.transform.Find("Muzzle Flash").GetComponent<Renderer>();
             Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "pistol model and idle flash");
             weapons.enabled = false; // Isolate contact-damage checks from automatic fire.
-            session.Restart();
+            RestartInStreet(session);
             session.enabled = false; // Keep spawns under test control; enemies still run normally.
             yield return null;
             yield return null;
@@ -268,12 +269,12 @@ namespace ZombieSurvivor.Editor
             float elapsed = session.Elapsed;
             yield return new WaitForSeconds(.2f);
             Check(enemy.transform.position == stopped && session.Elapsed == elapsed, "death freezes enemies and timer");
-            session.Restart();
+            RestartInStreet(session);
             Check(session.ActiveCount == 0 && session.Kills == 0 && session.Elapsed == 0 && session.PlayerHealth.Current == 100 && player.enabled, "restart clears encounter state");
             Check(session.PlayerHealth.TakeDamage(1), "restart clears immunity");
-            session.Restart();
+            RestartInStreet(session);
             yield return VerifyDirectionalSight(session, follow, player, weapons);
-            session.Restart();
+            RestartInStreet(session);
             session.TrySpawn();
             session.TrySpawn();
             var near = session.Enemies[0];
@@ -313,7 +314,7 @@ namespace ZombieSurvivor.Editor
             Check(weapons.ShotsFired == 1, "repeated switches must not bypass cooldown");
             yield return new WaitForSeconds(.35f);
             Check(near.Health.IsDead && session.Kills == 1 && far.Health.Current == 30, "pistol second hit kills without piercing");
-            session.Restart();
+            RestartInStreet(session);
             weapons.enabled = false;
             for (int i = 0; i < 3; i++)
             {
@@ -330,14 +331,14 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.3f);
             Check(!flash.enabled, "muzzle flash turns off between shots");
             Check(session.Enemies[0].Health.Current < 30 && session.Enemies[1].Health.Current < 30 && session.Enemies[2].Health.Current < 30, "shotgun spread hits multiple enemies");
-            session.Restart();
+            RestartInStreet(session);
             Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "restart resets weapon model and hides flash");
             yield return VerifyCoverShot(session);
             cover.SetActive(false);
             Destroy(cover);
-            session.Restart();
+            RestartInStreet(session);
             yield return VerifyHitDirection(session);
-            session.Restart();
+            RestartInStreet(session);
             session.TrySpawn();
             session.Enemies[0].enabled = false;
             session.Enemies[0].transform.position = new Vector3(0, 1, 21.15f);
@@ -347,7 +348,7 @@ namespace ZombieSurvivor.Editor
             session.Enemies[0].transform.position = new Vector3(0, 1, 12.15f);
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0, "shotgun does not fire beyond its extended range");
-            session.Restart();
+            RestartInStreet(session);
             session.TrySpawn();
             var distantTarget = session.Enemies[0];
             distantTarget.enabled = false;
@@ -356,9 +357,9 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.96f);
             Check(weapons.ShotsFired > 0 && distantTarget.Health.Current == 22,
                 "pistol hits near its 21-unit range limit with reduced damage");
-            session.Restart();
+            RestartInStreet(session);
             yield return VerifyExtraWeapons(session);
-            session.Restart();
+            RestartInStreet(session);
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "empty arena must not fire");
             session.TrySpawn();
@@ -386,7 +387,7 @@ namespace ZombieSurvivor.Editor
             int shotsAtDeath = weapons.ShotsFired;
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == shotsAtDeath, "death stops firing");
-            session.Restart();
+            RestartInStreet(session);
             Check(weapons.ActiveSlot == 0 && weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "restart clears weapon and projectile state");
             weapons.enabled = false;
             foreach (var pooled in session.Enemies) pooled.enabled = true;
@@ -436,14 +437,14 @@ namespace ZombieSurvivor.Editor
             Check(session.Elapsed == 180 && runner.transform.position == frozen && session.ActiveCount == countAtWin && !session.TrySpawn(), "victory freezes time enemies and spawns");
             session.PlayerHealth.TakeDamage(1000);
             Check(session.State == EncounterSession.SessionState.Won, "result cannot change after victory");
-            session.Restart();
+            RestartInStreet(session);
             Check(session.IsRunning && session.Elapsed == 0 && session.Kills == 0 && session.ActiveCount == 0 && session.CurrentWave.fastEvery == 0, "restart after win resets wave and battle");
             session.ReturnToTitle();
             session.enabled = true;
             yield return new WaitForSeconds(.2f);
             Check(session.State == EncounterSession.SessionState.Ready && session.Elapsed == 0 && session.ActiveCount == 0 && !player.enabled && weapons.ActiveProjectiles == 0, "return to title clears and stops battle");
             Check(!weaponRange.enabled && !zombieSight.enabled, "return to title hides both range markers");
-            session.Restart();
+            RestartInStreet(session);
             var screen = InputSystem.AddDevice<Touchscreen>();
             Vector2 pressedAt = new Vector2(Screen.width * .3f, Screen.height * .3f);
             Vector2 draggedTo = new Vector2(Screen.width * .1f, pressedAt.y);
@@ -500,6 +501,46 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
+        private static void RestartInStreet(EncounterSession session)
+        {
+            session.Restart();
+            Bounds ground = session.GroundBounds;
+            session.Player.transform.position = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
+            session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
+        }
+
+        private IEnumerator VerifyStartingHouse(EncounterSession session, PlayerController player, Keyboard input)
+        {
+            Vector3 start = player.transform.position;
+            Check(InsideStartingHouse(start), "starting the first map places the traveler inside the house");
+            var follow = session.ArenaCamera.GetComponent<FollowCamera>();
+            var roof = GameObject.Find("Starting house roof").GetComponent<Renderer>();
+            follow.SetMode(FollowCamera.CameraMode.Overview, false);
+            yield return null;
+            yield return null;
+            Check(roof.forceRenderingOff && InsideStartingHouse(start), "overview exposes the interior while physical roof cover stays in place");
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            yield return null;
+            yield return null;
+            Check(!roof.forceRenderingOff, "the roof is visible from the close third-person camera");
+            session.enabled = false;
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.95f);
+            Check(player.transform.position.z > start.z + 3.8f && !InsideStartingHouse(player.transform.position),
+                "walking through the front door leaves the house");
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
+            yield return new WaitForSeconds(.95f);
+            Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            session.enabled = true;
+            session.Restart();
+            Check(InsideStartingHouse(player.transform.position), "restarting the first map returns to the house");
+            RestartInStreet(session);
+        }
+
+        private static bool InsideStartingHouse(Vector3 point) =>
+            Physics.Raycast(point, Vector3.up, out var roof, 6f) && roof.collider.name.EndsWith("Starting house");
+
         private IEnumerator VerifyDirectionalSight(EncounterSession session, FollowCamera follow, PlayerController player, WeaponController weapons)
         {
             var vision = session.Vision;
@@ -509,6 +550,9 @@ namespace ZombieSurvivor.Editor
             Check(!vision.CanSee(origin + Quaternion.Euler(0, 70f, 0) * Vector3.forward * 10f), "directional sight hides targets beyond the cone edge");
             Check(!vision.CanSee(origin + Vector3.right * 10f) && !vision.CanSee(origin + Vector3.left * 10f), "directional sight hides both sides");
             Check(!vision.CanSee(origin + Vector3.back * 10f), "directional sight hides behind the player");
+            Check(vision.CanSee(origin + Vector3.forward * .75f)
+                && !vision.CanSee(origin + Vector3.right * .75f) && !vision.CanSee(origin + Vector3.back * .75f),
+                "the daylight cone begins in front of the player's feet");
 
             session.TrySpawn();
             session.TrySpawn();
@@ -546,7 +590,7 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifySprint(EncounterSession session, PlayerController player, FollowCamera follow)
         {
-            session.Restart();
+            RestartInStreet(session);
             var runKeyboard = InputSystem.AddDevice<Keyboard>();
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
             yield return null;
@@ -567,7 +611,7 @@ namespace ZombieSurvivor.Editor
             Check(!player.IsSprinting, "releasing Ctrl resumes walking");
             InputSystem.RemoveDevice(runKeyboard);
 
-            session.Restart();
+            RestartInStreet(session);
             var touch = InputSystem.AddDevice<Touchscreen>();
             Vector2 moveStart = new Vector2(Screen.width * .22f, Screen.height * .24f);
             Vector2 moveEnd = moveStart + Vector2.right * (Screen.width * .20f);
@@ -596,12 +640,12 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!player.IsSprinting, "releasing Run keeps the movement touch independent");
             InputSystem.RemoveDevice(touch);
-            session.Restart();
+            RestartInStreet(session);
         }
 
         private IEnumerator VerifyDaylightCycle(EncounterSession session, PlayerController player)
         {
-            session.Restart();
+            RestartInStreet(session);
             yield return null;
             Vector3 origin = player.transform.position;
             Vector3 distant = origin + Vector3.forward * 22f;
@@ -635,6 +679,9 @@ namespace ZombieSurvivor.Editor
                 && night.x == 18f && night.y == 1f, "night enables the flashlight and cuts sunlight");
             Check(session.Vision.CanSee(origin + Vector3.forward * 8f) && !session.Vision.CanSee(distant)
                 && !session.Vision.CanSee(outsideBeam), "night visibility follows both the beam width and range");
+            Check(session.Vision.CanSee(origin + Vector3.forward * .75f)
+                && !session.Vision.CanSee(origin + Vector3.right * .75f) && !session.Vision.CanSee(origin + Vector3.back * .75f),
+                "the flashlight cone begins in front of the player's feet");
             var turnKeyboard = InputSystem.AddDevice<Keyboard>();
             InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState(Key.D));
             yield return null;
@@ -651,7 +698,7 @@ namespace ZombieSurvivor.Editor
             Physics.SyncTransforms();
             Check(!session.Vision.CanSee(origin + Vector3.right * 8f), "cover blocks the flashlight sightline");
             Destroy(blocker);
-            session.Restart();
+            RestartInStreet(session);
             yield return null;
             Check(session.Vision.TimeOfDay == "Morning" && session.Sun.enabled && !flashlight.enabled,
                 "restart restores sunrise and turns the flashlight off");
@@ -667,7 +714,7 @@ namespace ZombieSurvivor.Editor
             var tunnelBarrier = GameObject.Find("Tunnel barrier").GetComponent<BoxCollider>();
             Check(tunnelBarrier.bounds.min.z < session.GroundBounds.max.z && tunnelBarrier.bounds.size.x >= 12f
                 && GameObject.Find("Coastal water").GetComponent<Collider>() == null, "tunnel blocks travel and sea stays outside combat");
-            session.Restart();
+            RestartInStreet(session);
             session.AdvanceToNextMap();
             Check(!session.CanAdvance && session.CurrentTheme == ArenaDistrict.Theme.SeasidePromenade, "next map is locked until victory");
             session.Advance(EncounterSession.SurvivalDuration);
@@ -681,7 +728,7 @@ namespace ZombieSurvivor.Editor
             var stall = GameObject.Find("Harbor market stall");
             Check(stall != null && stall.TryGetComponent<BoxCollider>(out _) && GameObject.Find("Greenhouse") == null,
                 "harbor market includes solid stalls");
-            session.Restart();
+            RestartInStreet(session);
             Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket && GameObject.Find("Harbor market stall") == stall,
                 "restart retains the current map and its layout");
             session.Advance(EncounterSession.SurvivalDuration);
@@ -723,7 +770,7 @@ namespace ZombieSurvivor.Editor
             Check(weapons.ActiveWeapon.model == WeaponSettings.WeaponModel.Smg && weapons.ShotsFired >= 2
                 && enemy.Health.Current <= 16, "SMG delivers repeated low-damage shots");
 
-            session.Restart();
+            RestartInStreet(session);
             weapons.enabled = false;
             Check(session.TrySpawn(), "spawn a rifle target");
             enemy = session.Enemies[0];
@@ -740,7 +787,7 @@ namespace ZombieSurvivor.Editor
 
         private void VerifySpawnsWithEntireArenaOnScreen(EncounterSession session, Camera camera)
         {
-            session.Restart();
+            RestartInStreet(session);
             var originalPosition = camera.transform.position;
             var originalRotation = camera.transform.rotation;
             bool originalProjection = camera.orthographic;
@@ -773,7 +820,7 @@ namespace ZombieSurvivor.Editor
             camera.aspect = originalAspect;
             camera.farClipPlane = originalFar;
             camera.transform.SetPositionAndRotation(originalPosition, originalRotation);
-            session.Restart();
+            RestartInStreet(session);
         }
 
         private IEnumerator VerifyCameraSettings(EncounterSession session, FollowCamera camera, PlayerController player)
@@ -820,21 +867,21 @@ namespace ZombieSurvivor.Editor
             Check(Vector3.Distance(player.transform.position, position) > .5f && Vector3.Dot(player.transform.forward, facing) > .99f
                 && Vector3.Dot(camera.Heading, facing) > .99f, "follow mode strafes without rotating indefinitely");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            session.Restart();
+            RestartInStreet(session);
             Check(camera.Mode == FollowCamera.CameraMode.FollowFacing, "camera selection survives restart");
             camera.SetMode(FollowCamera.CameraMode.Overview, false);
             lens.aspect = 32f / 9f;
             Check(session.TrySpawn(), "overview retains offscreen spawn space on ultrawide displays");
             lens.aspect = 16f / 9f;
             camera.SetMode(FollowCamera.CameraMode.Orbit, false);
-            session.Restart();
+            RestartInStreet(session);
         }
 
         private IEnumerator VerifyShopAndNoise(EncounterSession session, PlayerController player, FollowCamera camera)
         {
             var shop = GameObject.Find("Building 1");
             float halfDepth = shop.GetComponents<BoxCollider>().Max(part => part.size.z) * .5f;
-            session.Restart();
+            RestartInStreet(session);
             session.enabled = false;
             player.transform.position = shop.transform.position + new Vector3(0, 1, -halfDepth - 1.4f);
             camera.SnapToTarget();
@@ -843,7 +890,7 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.z > shop.transform.position.z - halfDepth + .6f, "player can walk through a shop entrance");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             session.enabled = true;
-            session.Restart();
+            RestartInStreet(session);
             var weapons = session.Weapons;
             weapons.enabled = false;
             EnemyController listener = null;
@@ -874,7 +921,7 @@ namespace ZombieSurvivor.Editor
             }
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             weapons.enabled = true;
-            session.Restart();
+            RestartInStreet(session);
         }
 
         private IEnumerator VerifyJump(EncounterSession session, PlayerController player, int coverLayer)
@@ -889,7 +936,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.3f);
             Check(player.transform.position.z < 1.22f && player.IsGrounded, "walking is blocked by a low obstacle");
 
-            session.Restart();
+            RestartInStreet(session);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
             yield return new WaitForSeconds(.25f);
             Check(!player.IsGrounded && player.transform.position.y > 2f, "X starts an airborne jump");
@@ -909,12 +956,12 @@ namespace ZombieSurvivor.Editor
             obstacle.SetActive(false);
             Destroy(obstacle);
             session.enabled = true;
-            session.Restart();
+            RestartInStreet(session);
         }
 
         private IEnumerator VerifyCoverRoll(PlayerController player, EncounterSession session)
         {
-            session.Restart();
+            RestartInStreet(session);
             player.transform.SetPositionAndRotation(new Vector3(-6, 1, 2), Quaternion.identity);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
             yield return new WaitForSeconds(.32f);
@@ -1009,7 +1056,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(Vector3.Distance(player.transform.position, start) < .01f, "roll cooldown blocks repeats");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            session.Restart();
+            RestartInStreet(session);
             Check(player.RollCooldownRemaining == 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) < .1f,
                 "restart resets roll cooldown and animation");
         }

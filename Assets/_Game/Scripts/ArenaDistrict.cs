@@ -24,6 +24,7 @@ namespace ZombieSurvivor
 
         private const int BlocksPerSide = 6;
         private const float StreetSpacing = 34.4f;
+        private const int StartingHouseBlock = 21;
         private readonly List<Mesh> ownedMeshes = new List<Mesh>();
         private readonly List<Mesh> districtMeshes = new List<Mesh>();
         private readonly List<Shelter> shelters = new List<Shelter>();
@@ -34,8 +35,11 @@ namespace ZombieSurvivor
         private Material palette;
         private int coverLayer;
         private Mesh lamp, tree, planter, bench, parasol, shrub;
+        private Renderer startingHouseRoof;
+        private Bounds startingHouseInterior;
 
         internal IReadOnlyList<Shelter> Shelters => shelters;
+        internal Vector3 StartPosition { get; private set; }
 
         public static string ThemeName(Theme theme) => theme switch
         {
@@ -74,6 +78,8 @@ namespace ZombieSurvivor
             }
 
             activeTheme = theme;
+            StartPosition = At(0, 1f, 0);
+            startingHouseRoof = null;
             shelters.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
@@ -139,9 +145,11 @@ namespace ZombieSurvivor
 
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
         {
+            bool isStartingHouse = activeTheme == Theme.SeasidePromenade && block == StartingHouseBlock;
             buildingCover.Clear();
-            var mesh = ArenaModels.Building(size, block, buildingCover);
+            var mesh = ArenaModels.Building(size, block, buildingCover, isStartingHouse, out var roof);
             districtMeshes.Add(mesh);
+            if (isStartingHouse) suffix = " - Starting house";
             var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
             building.layer = coverLayer;
             foreach (var part in buildingCover)
@@ -150,6 +158,14 @@ namespace ZombieSurvivor
                 box.center = part.center;
                 box.size = part.size;
             }
+            if (isStartingHouse)
+            {
+                StartPosition = position + new Vector3(0, 1f, size.z * .5f - 3.4f);
+                startingHouseInterior = new Bounds(position + Vector3.up * (size.y * .5f), size);
+                districtMeshes.Add(roof);
+                startingHouseRoof = Place(districtRoot, roof, position).GetComponent<Renderer>();
+                return;
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 center = position + new Vector3(0, 1f, side * size.z * .20f);
@@ -157,6 +173,12 @@ namespace ZombieSurvivor
                 Vector3 doorApproach = position + new Vector3(0, 1f, side * (size.z * .5f - 2.1f));
                 shelters.Add(new Shelter(center, exit, true, doorApproach));
             }
+        }
+
+        internal void UpdateStartingHouseRoof(Vector3 playerPosition, bool overview)
+        {
+            if (startingHouseRoof != null)
+                startingHouseRoof.forceRenderingOff = overview && startingHouseInterior.Contains(playerPosition);
         }
 
         private void BuildPark(Vector3 center)

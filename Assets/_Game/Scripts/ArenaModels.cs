@@ -158,9 +158,10 @@ namespace ZombieSurvivor
             model.Box(x, -.931f + raise, .065f + step * .21f, .17f, .13f, .29f, Paint.Boots, .036f);
         }
 
-        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover)
+        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, out Mesh removableRoof)
         {
             var model = new ModelBuilder();
+            var roof = isHouse ? new ModelBuilder() : model;
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Boots;
             Paint canopy = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
@@ -169,12 +170,13 @@ namespace ZombieSurvivor
             const float door = 2.45f;
             const float doorHeight = 2.5f;
             float wing = (w - door) * .5f;
-            Part(new Vector3(0, h - .15f, 0), new Vector3(w + .29f, .30f, d + .29f), trim);
+            roof.Box(0, h - .15f, 0, w + .29f, .30f, d + .29f, trim, .045f);
+            cover.Add(new Bounds(new Vector3(0, h - .15f, 0), new Vector3(w + .29f, .30f, d + .29f)));
             model.Box(0, .023f, 0, w, .046f, d, Paint.Silver, .02f);
             model.Box(0, .052f, 0, door + .25f, .018f, d - .18f, Paint.OchreSkin, .008f);
             model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
             model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
-            model.Box(w * .20f, h + .09f, -d * .18f, w * .22f, .24f, d * .19f, Paint.Silver, .075f);
+            roof.Box(w * .20f, h + .09f, -d * .18f, w * .22f, .24f, d * .19f, Paint.Silver, .075f);
 
             for (int side = -1; side <= 1; side += 2)
             {
@@ -207,6 +209,7 @@ namespace ZombieSurvivor
                     model.Box(x + side * .046f, 1.65f, z, .042f, 1.12f, 1.46f, Paint.Steel, .029f);
                     model.Box(x + side * .071f, 1.66f, z, .02f, 1.12f, .061f, Paint.Ivory, .006f);
                 }
+                if (isHouse) continue;
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
                 model.Box(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .045f);
@@ -214,7 +217,18 @@ namespace ZombieSurvivor
                     model.Box(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
                         i == 0 ? Paint.Amber : Paint.Jacket, .045f);
             }
-            return model.Build("Walk-in street shop");
+            if (isHouse)
+            {
+                Part(new Vector3(-2.9f, .29f, 2.2f), new Vector3(2.1f, .58f, 3.25f), Paint.Boots);
+                model.Box(-2.9f, .63f, 2.2f, 1.98f, .17f, 3.1f, Paint.Ivory, .085f);
+                model.Box(-2.9f, .74f, 1.85f, 1.94f, .09f, 2.27f, Paint.Denim, .04f);
+                model.Box(-2.9f, .75f, 3.31f, 1.41f, .12f, .57f, Paint.Ivory, .055f);
+                Part(new Vector3(2.75f, .41f, 3.1f), new Vector3(1.55f, .82f, 2f), Paint.Rust);
+                model.Box(2.75f, .84f, 3.1f, 1.63f, .11f, 2.08f, Paint.Peach, .085f);
+                model.Box(2.75f, .94f, 3.38f, .38f, .15f, .53f, Paint.Navy, .025f);
+            }
+            removableRoof = isHouse ? roof.Build("Starting house roof") : null;
+            return model.Build(isHouse ? "Starting house" : "Walk-in street shop");
 
             void Part(Vector3 center, Vector3 extent, Paint paint)
             {

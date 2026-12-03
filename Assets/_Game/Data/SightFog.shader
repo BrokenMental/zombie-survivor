@@ -20,7 +20,7 @@ Shader "ZombieSurvivor/SightFog"
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin;
             float4 _SurvivorSightForward;
-            float4 _SurvivorSightLighting; // Visible radius, night blend, current eye XZ
+            float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
             float4 _SurvivorArenaEdges; // Arena center and extents on XZ
 
@@ -68,8 +68,6 @@ Shader "ZombieSurvivor/SightFog"
                 float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta));
                 float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
-                float nearPlayer = smoothstep(.75, 1.45, distance);
-                coneShade *= lerp(nearPlayer, 1, night);
                 float shade = max(max(radiusShade, wallShade), coneShade);
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
