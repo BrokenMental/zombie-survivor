@@ -119,7 +119,7 @@ namespace ZombieSurvivor
                 if (lookTouch < 0 && touch.press.wasPressedThisFrame && start.x >= Screen.width * .5f)
                 {
                     Vector2 point = PrototypeGUI.FromScreen(start);
-                    if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point)
+                    if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point) && !PrototypeGUI.SprintButton.Contains(point)
                         && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.SettingsButton.Contains(point))
                     {
                         lookTouch = id;

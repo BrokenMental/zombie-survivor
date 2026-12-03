@@ -222,7 +222,7 @@ namespace ZombieSurvivor
             footstepDistance += Vector3.ProjectOnPlane(movement, Vector3.up).magnitude;
             if (footstepDistance < 1.55f) return;
             footstepDistance = 0;
-            EmitNoise(position, Player.RollCooldownRemaining > .64f ? 30f : 23f);
+            EmitNoise(position, Player.IsSprinting || Player.RollCooldownRemaining > .64f ? 30f : 23f);
         }
 
         internal void EmitNoise(Vector3 source, float range)
@@ -506,6 +506,7 @@ namespace ZombieSurvivor
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
                 PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump  [X]");
+                PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run  [Ctrl]", Player.IsSprinting);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
@@ -568,7 +569,7 @@ namespace ZombieSurvivor
                 + "You call the embassy for help.\n"
                 + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
             GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
-                "Survive each district. Reach the rescue pier.\nWASD / drag to move. Q/E / drag to look.\nX to jump, Shift to roll, Space to switch weapons.", openingText);
+                "Survive each district. Reach the rescue pier.\nWASD / drag to move. Q/E / drag to look.\nX: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape  [Enter]", true)) Restart();
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
         }

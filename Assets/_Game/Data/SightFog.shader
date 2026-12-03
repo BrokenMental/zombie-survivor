@@ -76,8 +76,6 @@ Shader "ZombieSurvivor/SightFog"
                 float haze = lerp(.12, .58, smoothstep(18, 135, distance));
                 // Background mountains and water remain visible in daylight without extending combat vision.
                 shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
-                // Keep the player's silhouette legible, even when looking away from the beam.
-                shade *= lerp(1, lerp(.84, 1, nearPlayer), night);
                 half3 fog = lerp(half3(.016, .025, .046), half3(.004, .007, .015), night);
                 return half4(fog, shade);
             }

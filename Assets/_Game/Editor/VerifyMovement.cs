@@ -489,6 +489,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.15f);
             Check(!player.IsGrounded && player.transform.position.y > 1.5f, "right jump button starts a jump without orbiting the camera");
             InputSystem.RemoveDevice(screen);
+            yield return VerifySprint(session, player, follow);
             yield return VerifyDaylightCycle(session, player);
             yield return VerifyMapProgression(session);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
@@ -541,6 +542,61 @@ namespace ZombieSurvivor.Editor
                 "enemy enters visibility when the character turns toward it");
             Check(!vision.CanSee(player.transform.position + Vector3.forward * 10f),
                 "previous front becomes dark after turning sideways");
+        }
+
+        private IEnumerator VerifySprint(EncounterSession session, PlayerController player, FollowCamera follow)
+        {
+            session.Restart();
+            var runKeyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
+            yield return null;
+            Vector3 start = player.transform.position;
+            float started = Time.time;
+            yield return new WaitForSeconds(.25f);
+            float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
+            Check(walk > 4.5f && walk < 5.5f && !player.IsSprinting, "ordinary keyboard movement walks at five units per second");
+            InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return null;
+            start = player.transform.position;
+            started = Time.time;
+            yield return new WaitForSeconds(.25f);
+            float run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
+            Check(run > 7.4f && run < 8.6f && player.IsSprinting, "holding Ctrl runs at eight units per second");
+            InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
+            yield return null;
+            Check(!player.IsSprinting, "releasing Ctrl resumes walking");
+            InputSystem.RemoveDevice(runKeyboard);
+
+            session.Restart();
+            var touch = InputSystem.AddDevice<Touchscreen>();
+            Vector2 moveStart = new Vector2(Screen.width * .22f, Screen.height * .24f);
+            Vector2 moveEnd = moveStart + Vector2.right * (Screen.width * .20f);
+            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            float scale = Mathf.Min(safe.width / 480f, safe.height / 360f);
+            Vector2 control = PrototypeGUI.SprintButton.center;
+            Vector2 sprint = new Vector2(safe.x + control.x * scale, safe.yMax - control.y * scale);
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = moveStart });
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = moveEnd });
+            yield return null;
+            start = player.transform.position;
+            started = Time.time;
+            yield return new WaitForSeconds(.22f);
+            walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
+            Vector3 heading = follow.Heading;
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = sprint });
+            yield return null;
+            start = player.transform.position;
+            started = Time.time;
+            yield return new WaitForSeconds(.22f);
+            run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
+            Check(walk > .5f && run > walk * 1.35f && player.IsSprinting && Vector3.Dot(heading, follow.Heading) > .99f,
+                "holding Run speeds up the joystick without turning the camera");
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = sprint });
+            yield return null;
+            yield return null;
+            Check(!player.IsSprinting, "releasing Run keeps the movement touch independent");
+            InputSystem.RemoveDevice(touch);
+            session.Restart();
         }
 
         private IEnumerator VerifyDaylightCycle(EncounterSession session, PlayerController player)

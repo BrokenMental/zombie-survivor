@@ -11,7 +11,7 @@
 2. Hub에서 이 프로젝트 폴더를 추가하고 6000.3.27f2로 연다.
 3. 패키지 복원과 컴파일 결과를 확인한다. Input System 활성화 요청이 나타나면 적용하고 재시작한다.
 4. Project 창에서 `Assets/_Game/Scenes/Arena.unity`를 연다.
-5. Play를 누른 뒤 Start/Enter로 시작한다. WASD/방향키로 이동, X로 점프, Shift로 구르기, Space로 무기를 교체한다. Q/E로 카메라를 좌우로 돌리고 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고 오른쪽 빈 공간 드래그로 시점을 조절한다. 오른쪽 아래에는 점프·구르기·무기 교체 버튼이 있다.
+5. Play를 누른 뒤 Start/Enter로 시작한다. WASD/방향키로 이동하며 Ctrl을 누른 동안 달린다. X로 점프, Shift로 구르기, Space로 무기를 교체한다. Q/E 또는 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고, 이동 중 오른쪽의 Run 버튼을 누르면 달린다. 오른쪽 빈 공간 드래그로 시점을 조절한다.
 6. Settings에서 Close Orbit, Close Follow Facing, First Person, Overview 24°를 선택한다. 전투 중에는 상단 Settings 또는 Esc를 눌러 멈춘 뒤 모드를 바꿀 수 있다. Resume 또는 Esc로 돌아오며 카메라 선택은 다시 실행해도 유지된다.
 7. Android 기기를 선정하고 세로 화면·터치 입력을 빌드로 검증한다.
 

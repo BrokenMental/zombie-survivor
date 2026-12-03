@@ -5,7 +5,8 @@ namespace ZombieSurvivor
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float speed = 6f;
+        [SerializeField] private float speed = 5f;
+        [SerializeField] private float sprintSpeed = 8f;
         [SerializeField] private float rollSpeed = 18f;
         [SerializeField] private float rollDuration = .25f;
         [SerializeField] private float rollCooldown = .9f;
@@ -20,12 +21,15 @@ namespace ZombieSurvivor
         private float walkPhase;
         private Vector2 origin;
         private int touchId = -1;
+        private int sprintTouchId = -1;
+        private bool sprintMouseHeld;
         private Vector3 rollDirection;
         private float rollRemaining;
         private bool rollRequested;
         private bool jumpRequested;
         private float verticalSpeed;
         public bool IsGrounded { get; private set; } = true;
+        public bool IsSprinting { get; private set; }
         public float RollCooldownRemaining { get; private set; }
         public Vector3 TravelFacing { get; private set; } = Vector3.forward;
 
@@ -59,6 +63,9 @@ namespace ZombieSurvivor
         public void ResetMovement()
         {
             touchId = -1;
+            sprintTouchId = -1;
+            sprintMouseHeld = false;
+            IsSprinting = false;
             rollRequested = false;
             jumpRequested = false;
             verticalSpeed = 0;
@@ -95,6 +102,7 @@ namespace ZombieSurvivor
             if (dt <= 0) return;
             RollCooldownRemaining = Mathf.Max(0, RollCooldownRemaining - dt);
             Vector2 input = move.ReadValue<Vector2>();
+            bool sprintTouchHeld = false;
             var screen = Touchscreen.current;
             if (screen != null)
             {
@@ -105,6 +113,13 @@ namespace ZombieSurvivor
                     Vector2 position = touch.position.ReadValue();
                     Vector2 pressedAt = touch.startPosition.ReadValue();
                     int id = touch.touchId.ReadValue();
+                    if (touch.press.wasPressedThisFrame && PrototypeGUI.SprintButton.Contains(PrototypeGUI.FromScreen(pressedAt)))
+                        sprintTouchId = id;
+                    if (id == sprintTouchId)
+                    {
+                        sprintTouchHeld = true;
+                        continue;
+                    }
                     if (touchId < 0 && touch.press.wasPressedThisFrame && pressedAt.x < Screen.width * .5f)
                     { touchId = id; origin = pressedAt; }
                     if (id != touchId) continue;
@@ -113,6 +128,11 @@ namespace ZombieSurvivor
                 }
                 if (!found) touchId = -1;
             }
+            if (!sprintTouchHeld) sprintTouchId = -1;
+            var mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.isPressed) sprintMouseHeld = false;
+            else if (mouse.leftButton.wasPressedThisFrame)
+                sprintMouseHeld = PrototypeGUI.SprintButton.Contains(PrototypeGUI.FromScreen(mouse.position.ReadValue()));
 
             Vector3 forward = followCamera != null ? followCamera.Heading
                 : view == null ? Vector3.forward : Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
@@ -152,7 +172,10 @@ namespace ZombieSurvivor
             }
             else transform.forward = TravelFacing;
 
-            Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (speed * (dt - rollingTime));
+            bool sprintKeyHeld = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+            IsSprinting = rollingTime <= 0 && direction.sqrMagnitude > .01f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
+            float moveSpeed = IsSprinting ? sprintSpeed : speed;
+            Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (moveSpeed * (dt - rollingTime));
             Vector3 startPosition = transform.position;
             Vector3 nextPosition = startPosition;
             float rise = (verticalSpeed - Gravity * dt * .5f) * dt;
@@ -179,16 +202,13 @@ namespace ZombieSurvivor
 
         private void OnGUI()
         {
+            if (touchId < 0) return;
             using (new PrototypeGUI(true))
             {
-                GUI.Label(new Rect(16, 16, 360, 32), "Move: WASD   Jump: X   Look: Q/E");
-                if (touchId >= 0)
-                {
-                    Vector2 point = PrototypeGUI.FromScreen(origin);
-                    point.x = Mathf.Clamp(point.x, 35, PrototypeGUI.Width - 35);
-                    point.y = Mathf.Clamp(point.y, 35, PrototypeGUI.Height - 35);
-                    GUI.Box(new Rect(point.x - 35, point.y - 35, 70, 70), "Move");
-                }
+                Vector2 point = PrototypeGUI.FromScreen(origin);
+                point.x = Mathf.Clamp(point.x, 35, PrototypeGUI.Width - 35);
+                point.y = Mathf.Clamp(point.y, 35, PrototypeGUI.Height - 35);
+                PrototypeGUI.Control(new Rect(point.x - 35, point.y - 35, 70, 70), "Move");
             }
         }
     }
