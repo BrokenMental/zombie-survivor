@@ -17,7 +17,7 @@ namespace ZombieSurvivor
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
         public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
-        public static Rect SwitchButton => new Rect(Width - 132, Height - 94, 116, 64);
+        public static Rect SwitchButton => new Rect(Width - 190, Height - 94, 174, 78);
         public static Rect RollButton => new Rect(Width - 132, Height - 170, 116, 64);
         public static Rect SprintButton => new Rect(Width - 236, Height - 170, 92, 64);
         public static Rect JumpButton => new Rect(Width - 132, Height - 246, 116, 64);

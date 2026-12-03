@@ -315,14 +315,18 @@ namespace ZombieSurvivor.Editor
                 "follow camera stays behind the steering direction when auto aim turns the character");
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             Check(weapons.ShotsFired == 1 && near.Health.Current == 15 && far.Health.Current == 30, "pistol hits nearest enemy only");
+            Check(weapons.NextWeapon == weapons.Shotgun, "pistol previews the shotgun as the next weapon");
             weapons.SwitchWeapon();
-            Check(weaponMesh.sharedMesh.name == "Shotgun", "weapon switch updates model");
+            Check(weaponMesh.sharedMesh.name == "Shotgun" && weapons.NextWeapon == weapons.ExtraWeapons[0],
+                "shotgun is equipped and the next weapon is the SMG");
             yield return new WaitForSeconds(.03f);
             Check(weapons.ShotsFired == 1, "switch must preserve shared fire interval");
             weapons.SwitchWeapon();
-            Check(weaponMesh.sharedMesh.name == "SMG", "third slot selects SMG");
+            Check(weaponMesh.sharedMesh.name == "SMG" && weapons.NextWeapon == weapons.ExtraWeapons[1],
+                "third slot selects the SMG and previews the rifle");
             weapons.SwitchWeapon();
-            Check(weaponMesh.sharedMesh.name == "Rifle", "fourth slot selects rifle");
+            Check(weaponMesh.sharedMesh.name == "Rifle" && weapons.NextWeapon == weapons.Pistol,
+                "fourth slot selects the rifle and previews the pistol");
             weapons.SwitchWeapon();
             Check(weapons.ActiveSlot == 0, "weapon slots wrap to the pistol");
             yield return new WaitForSeconds(.03f);
@@ -902,8 +906,19 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(session.Weapons.GunVisual.localPosition.x > .2f && session.Weapons.GunVisual.localPosition.y < -.1f,
                 "first-person weapon is lowered to one side of the view");
+            var hands = session.Weapons.GunVisual.GetComponentInChildren<MeshFilter>().transform
+                .Find("Weapon Hands").GetComponent<MeshRenderer>();
+            Check(hands.enabled, "first person shows the hands holding the weapon");
+            float wideAspect = lens.aspect;
+            lens.aspect = .5f;
+            yield return null;
+            Check(session.Weapons.GunVisual.localPosition.x < .16f && session.Weapons.GunVisual.localPosition.z > .18f,
+                "portrait first person brings the hands and weapon into the narrower view");
+            lens.aspect = wideAspect;
             camera.SetMode(FollowCamera.CameraMode.FollowFacing, false);
             Check(!player.BodyVisual.GetComponent<Renderer>().forceRenderingOff, "leaving first person restores the traveler model");
+            yield return null;
+            Check(!hands.enabled, "third person uses the traveler's own hands");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
             yield return null;

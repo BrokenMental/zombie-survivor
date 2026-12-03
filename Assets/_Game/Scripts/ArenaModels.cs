@@ -17,6 +17,7 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieIdle = new Mesh[4];
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
+        private static readonly Mesh[] weaponHands = new Mesh[5];
         private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
@@ -29,6 +30,34 @@ namespace ZombieSurvivor
             _ => pistol != null ? pistol : pistol = CreateWeapon(false)
         };
         public static Mesh Flash => flash != null ? flash : flash = CreateFlash();
+
+        public static Mesh WeaponHands(WeaponSettings.WeaponModel weapon)
+        {
+            int slot = (int)weapon;
+            if (weaponHands[slot] != null) return weaponHands[slot];
+            var model = new ModelBuilder();
+            Vector3 rightHand = new Vector3(.076f, -.12f, .01f);
+            Vector3 leftHand = new Vector3(-.077f, -.10f, weapon switch
+            {
+                WeaponSettings.WeaponModel.Shotgun => .38f,
+                WeaponSettings.WeaponModel.Smg => .36f,
+                WeaponSettings.WeaponModel.Rifle => .47f,
+                _ => .07f
+            });
+            AddHand(rightHand, new Vector3(.27f, -.43f, -.21f), -15f);
+            AddHand(leftHand, new Vector3(-.32f, -.42f, -.14f), 25f);
+            return weaponHands[slot] = model.Build("First-person hands");
+
+            void AddHand(Vector3 hand, Vector3 elbow, float yaw)
+            {
+                Vector3 wrist = Vector3.Lerp(hand, elbow, .18f);
+                model.Limb(elbow, wrist, .132f, Paint.Jacket);
+                model.Limb(Vector3.Lerp(wrist, elbow, .21f), wrist, .139f, Paint.DeepGreen);
+                model.RoundedBox(hand.x, hand.y, hand.z, .117f, .127f, .192f, Paint.Peach, .045f);
+                model.Box(hand.x - Mathf.Sign(hand.x) * .038f, hand.y + .046f, hand.z + .035f,
+                    .057f, .058f, .109f, Paint.Peach, .018f, new Vector3(0, yaw, 0));
+            }
+        }
 
         public static Mesh SurvivorPose(float distance, ref float phase) =>
             distance > .001f ? WalkPose(Actor.Survivor, distance, ref phase) : Survivor;
@@ -79,20 +108,27 @@ namespace ZombieSurvivor
             model.RoundedBox(0, -.34f, 0, .325f, .16f, .255f, Paint.Denim, .065f);
             model.Box(0, -.26f, .126f, .32f, .048f, .026f, Paint.Boots, .009f);
             model.Box(0, .155f, .139f, .085f, .265f, .025f, Paint.Ivory, .012f);
-            model.Box(0, .05f, .155f, .014f, .29f, .015f, Paint.Silver);
+            model.Box(0, .05f, .155f, .012f, .29f, .015f, Paint.Steel);
+            model.Box(0, .189f, .167f, .023f, .031f, .012f, Paint.Silver, .004f);
             model.RoundedBox(0, .05f, -.228f, .33f, .40f, .22f, Paint.Rust, .045f);
-            model.RoundedBox(.015f, -.007f, -.34f, .23f, .185f, .082f, Paint.Boots, .035f);
-            model.Box(.015f, .045f, -.386f, .19f, .021f, .016f, Paint.Amber, .007f);
-            model.Box(.056f, .033f, -.395f, .019f, .044f, .014f, Paint.Silver, .005f);
+            model.RoundedBox(0, .09f, -.262f, .318f, .325f, .176f, Paint.OchreSkin, .058f);
+            model.RoundedBox(0, -.028f, -.336f, .247f, .17f, .079f, Paint.Rust, .033f);
+            model.Box(0, .025f, -.377f, .19f, .014f, .014f, Paint.Boots, .004f);
+            model.Box(.056f, .014f, -.387f, .017f, .030f, .012f, Paint.Silver, .004f);
+            model.Box(-.061f, .139f, -.351f, .077f, .047f, .015f, Paint.Bandage, .010f);
+            model.Box(-.061f, .14f, -.360f, .038f, .014f, .008f, Paint.Rust, .003f);
             model.Box(0, .23f, -.233f, .13f, .075f, .04f, Paint.Boots, .012f);
             model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
+            model.Box(.15f, .067f, -.252f, .053f, .031f, .063f, Paint.Steel, .009f);
             model.RoundedBox(0, .354f, .008f, .119f, .137f, .119f, Paint.Peach, .037f);
             model.RoundedBox(0, .526f, .016f, .255f, .293f, .263f, Paint.Peach, .093f);
             model.RoundedBox(0, .427f, .034f, .205f, .128f, .211f, Paint.Peach, .052f);
             model.RoundedBox(0, .637f, -.005f, .271f, .118f, .266f, Paint.Boots, .086f);
             model.RoundedBox(.055f, .604f, .085f, .169f, .076f, .118f, Paint.Boots, .043f);
             model.RoundedBox(0, .561f, -.104f, .231f, .126f, .069f, Paint.Boots, .026f);
-            model.Box(.039f, .679f, .018f, .11f, .026f, .139f, Paint.Navy, .013f, new Vector3(0, -20f, 0));
+            model.RoundedBox(.033f, .656f, .062f, .128f, .070f, .149f, Paint.Boots, .031f);
+            model.Box(.032f, .686f, .031f, .035f, .018f, .127f, Paint.Steel, .008f, new Vector3(0, -19f, -6f));
+            model.Box(.072f, .675f, .025f, .024f, .016f, .104f, Paint.Navy, .006f, new Vector3(0, -19f, -11f));
             model.Box(0, .505f, .148f, .035f, .048f, .036f, Paint.Peach, .013f);
             model.Box(0, .456f, .141f, .064f, .012f, .011f, Paint.Rust, .004f);
             for (int side = -1; side <= 1; side += 2)
@@ -101,14 +137,21 @@ namespace ZombieSurvivor
                 model.Box(side * .057f, .553f, .142f, .040f, .011f, .013f, Paint.Boots, .004f);
                 model.Box(side * .056f, .531f, .148f, .040f, .018f, .013f, Paint.Ivory, .005f);
                 model.Box(side * .053f, .531f, .156f, .016f, .016f, .006f, Paint.Ink, .003f);
+                model.Box(side * .051f, .535f, .160f, .006f, .005f, .004f, Paint.Ivory, .001f);
+                model.Box(side * .116f, .231f, .114f, .106f, .058f, .040f, Paint.DeepGreen, .010f,
+                    new Vector3(0, 0, side * 23f));
+                model.Box(side * .119f, -.062f, .142f, .065f, .013f, .017f, Paint.DeepGreen, .004f,
+                    new Vector3(0, 0, side * 30f));
                 model.Limb(new Vector3(side * .127f, .266f, .108f), new Vector3(side * .116f, -.168f, .152f), .035f, Paint.Boots);
+                model.Limb(new Vector3(side * .128f, .256f, -.092f), new Vector3(side * .143f, -.123f, -.238f), .034f, Paint.Boots);
+                model.Box(side * .119f, .097f, .16f, .039f, .046f, .017f, Paint.Steel, .005f);
                 Vector3 elbow = new Vector3(side * .245f, -.049f, side == -1 ? .19f : .13f);
                 var wrist = new Vector3(side * .066f, side == -1 ? .106f : .14f, side == -1 ? .38f : .315f);
                 model.Limb(new Vector3(side * .191f, .218f, 0), elbow, .126f, Paint.Jacket);
                 model.Limb(elbow, wrist, .091f, Paint.Jacket);
                 model.Limb(Vector3.Lerp(elbow, wrist, .82f), wrist, .10f, Paint.DeepGreen);
                 model.RoundedBox(wrist.x, wrist.y, wrist.z + .025f, .075f, .077f, .105f, Paint.Peach, .024f);
-                AddWalkingLeg(model, side, swing, lift, .09f);
+                AddWalkingLeg(model, side, swing, lift, .09f, traveler: true);
             }
             return model.Build("Traveler");
         }
@@ -164,7 +207,7 @@ namespace ZombieSurvivor
             return model.Build(name);
         }
 
-        private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance)
+        private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance, bool traveler = false)
         {
             float step = side * swing;
             float raise = Mathf.Max(0, side * lift) * .125f;
@@ -175,6 +218,13 @@ namespace ZombieSurvivor
             model.Limb(hip, knee, .17f, Paint.Denim);
             model.Limb(knee, ankle, .139f, Paint.Denim);
             model.Box(x, -.931f + raise, .065f + step * .21f, .17f, .13f, .29f, Paint.Boots, .036f);
+            if (traveler)
+            {
+                model.Box(x, -.982f + raise, .065f + step * .21f, .18f, .027f, .305f, Paint.Steel, .011f);
+                model.Box(x, -.855f + raise, .009f + step * .21f, .153f, .067f, .15f, Paint.Boots, .018f);
+                model.Box(x, -.866f + raise, .106f + step * .21f, .076f, .010f, .042f, Paint.Bandage, .003f,
+                    new Vector3(12f, 0, 0));
+            }
         }
 
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, out Mesh removableRoof)
@@ -442,20 +492,38 @@ namespace ZombieSurvivor
             return model.Build("Mountain tunnel");
         }
 
-        private static Mesh CreateWeapon(bool longGun)
+        private static Mesh CreateWeapon(bool shotgun)
         {
             var model = new ModelBuilder();
-            model.Box(0, -.08f, .03f, .24f, .22f, .32f, Paint.Peach, .04f);
-            model.Box(0, .015f, .16f, longGun ? .33f : .25f, .20f, .49f, Paint.Steel, .03f);
-            model.Box(0, .10f, longGun ? .37f : .20f, longGun ? .25f : .21f, .13f,
-                longGun ? .79f : .42f, Paint.Silver, .027f);
-            if (longGun)
+            model.Box(0, -.088f, -.005f, .145f, .245f, .174f, Paint.Boots, .027f, new Vector3(14f, 0, 0));
+            if (shotgun)
             {
-                model.Box(0, -.03f, .48f, .35f, .17f, .39f, Paint.Rust, .04f);
-                model.Box(0, .02f, .50f, .39f, .23f, .23f, Paint.Peach, .045f);
+                model.RoundedBox(0, -.024f, -.174f, .184f, .194f, .366f, Paint.Rust, .062f);
+                model.Box(0, -.027f, -.36f, .184f, .21f, .042f, Paint.Boots, .012f);
+                model.Box(0, .047f, .146f, .218f, .166f, .322f, Paint.Steel, .024f);
+                model.Box(0, .10f, .464f, .135f, .117f, .632f, Paint.Steel, .028f);
+                model.Box(0, .144f, .513f, .078f, .03f, .488f, Paint.Silver, .008f);
+                model.RoundedBox(0, -.004f, .437f, .246f, .145f, .287f, Paint.Rust, .040f);
+                for (int i = 0; i < 4; i++)
+                    model.Box(0, -.004f, .352f + i * .053f, .249f, .102f, .013f, Paint.Boots, .005f);
+                model.Box(0, .10f, .778f, .084f, .066f, .02f, Paint.Ink, .008f);
+                model.Box(0, .17f, .72f, .037f, .035f, .034f, Paint.Amber, .008f);
             }
-            model.Box(0, .10f, longGun ? .772f : .418f, longGun ? .19f : .14f, .09f, .03f, Paint.Ink, .01f);
-            return model.Build(longGun ? "Shotgun" : "Pistol");
+            else
+            {
+                model.Box(0, .021f, .132f, .194f, .111f, .432f, Paint.Steel, .020f);
+                model.Box(0, .105f, .154f, .185f, .112f, .551f, Paint.Silver, .025f);
+                model.Box(0, .10f, .432f, .121f, .073f, .016f, Paint.Ink, .007f);
+                model.Box(0, .171f, .355f, .039f, .034f, .042f, Paint.Amber, .006f);
+                model.Box(0, .169f, -.081f, .095f, .034f, .048f, Paint.Boots, .007f);
+                for (int i = 0; i < 4; i++)
+                    model.Box(0, .102f, -.060f + i * .035f, .191f, .058f, .009f, Paint.Steel, .003f,
+                        new Vector3(13f, 0, 0));
+                model.Box(0, -.11f, .129f, .132f, .031f, .153f, Paint.Boots, .008f);
+                model.Box(0, -.056f, .204f, .130f, .116f, .034f, Paint.Boots, .008f,
+                    new Vector3(-13f, 0, 0));
+            }
+            return model.Build(shotgun ? "Shotgun" : "Pistol");
         }
 
         private static Mesh CreateFlash()
@@ -471,12 +539,33 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             float muzzle = compact ? .66f : 1f;
-            model.Box(0, -.072f, .04f, .18f, .20f, .28f, Paint.Peach, .035f);
-            model.Box(0, .035f, .24f, compact ? .22f : .19f, .15f, .58f, Paint.Steel, .028f);
-            model.Box(0, .095f, muzzle - .15f, .102f, .10f, .30f, Paint.Silver, .018f);
-            model.Box(0, -.12f, compact ? .28f : .15f, .12f, .25f, .15f, Paint.Ink, .022f);
-            model.Box(0, .08f, -.085f, .15f, .15f, .23f, compact ? Paint.Navy : Paint.Rust, .025f);
-            if (!compact) model.Box(0, .182f, .23f, .12f, .09f, .26f, Paint.Ink, .028f);
+            model.Box(0, -.076f, .012f, .148f, .227f, .137f, Paint.Boots, .024f, new Vector3(17f, 0, 0));
+            model.Box(0, .048f, .216f, compact ? .224f : .183f, .151f, .548f, Paint.Steel, .025f);
+            model.Box(0, .099f, .206f, .183f, .074f, .523f, Paint.Silver, .022f);
+            model.Box(0, .099f, muzzle - .23f, .093f, .086f, .436f, Paint.Silver, .018f);
+            model.Box(0, .10f, muzzle - .035f, .127f, .109f, .070f, Paint.Ink, .014f);
+            model.Box(0, -.123f, compact ? .28f : .189f, .127f, compact ? .296f : .222f,
+                compact ? .105f : .165f, Paint.Ink, .016f, new Vector3(compact ? -5f : -16f, 0, 0));
+            float stock = compact ? -.188f : -.249f;
+            model.RoundedBox(0, .046f, stock, .155f, compact ? .104f : .143f, compact ? .286f : .402f,
+                compact ? Paint.Navy : Paint.Rust, .042f);
+            model.Box(0, .021f, stock * 1.76f, .153f, .149f, .049f, Paint.Boots, .012f);
+            model.Box(0, .046f, compact ? .424f : .511f, compact ? .226f : .185f, .133f,
+                compact ? .172f : .283f, compact ? Paint.Navy : Paint.Rust, .018f);
+            for (int i = 0; i < 3; i++)
+                model.Box(0, .064f, (compact ? .37f : .442f) + i * .058f,
+                    compact ? .229f : .189f, .031f, .017f, Paint.Ink, .005f);
+            if (compact)
+            {
+                model.Box(0, .154f, .103f, .10f, .045f, .081f, Paint.Boots, .009f);
+                model.Box(0, .158f, .475f, .055f, .062f, .056f, Paint.Steel, .009f);
+            }
+            else
+            {
+                model.Box(0, .145f, .23f, .115f, .061f, .182f, Paint.Steel, .012f);
+                model.RoundedBox(0, .207f, .221f, .123f, .105f, .284f, Paint.Ink, .042f);
+                model.Box(0, .206f, .368f, .093f, .077f, .018f, Paint.Cyan, .008f);
+            }
             return model.Build(compact ? "SMG" : "Rifle");
         }
 

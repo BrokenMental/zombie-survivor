@@ -65,8 +65,7 @@ namespace ZombieSurvivor
         private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
         private string hudRollText = "Roll (Shift)";
-        private int hudWeaponSlot = -1;
-        private string hudWeaponText = string.Empty;
+        private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private GUIStyle openingText;
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
@@ -163,6 +162,7 @@ namespace ZombieSurvivor
             }
             playerHit?.Dispose();
             explorationMap?.Dispose();
+            weaponSwitchDisplay.Dispose();
         }
 
         private void OnDisable()
@@ -585,16 +585,7 @@ namespace ZombieSurvivor
                     hudRollText = rollTenths > 0 ? $"Roll\n{rollTenths * .1f:F1}s" : "Roll (Shift)";
                 }
                 PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText);
-                if (Weapons != null)
-                {
-                    if (Weapons.ActiveSlot != hudWeaponSlot)
-                    {
-                        hudWeaponSlot = Weapons.ActiveSlot;
-                        var weapon = Weapons.ActiveWeapon;
-                        hudWeaponText = $"{weapon.displayName}  {Weapons.ActiveSlot + 1}/{Weapons.SlotCount}\nSwitch  [Space]";
-                    }
-                    PrototypeGUI.Control(PrototypeGUI.SwitchButton, hudWeaponText, true);
-                }
+                if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
             }

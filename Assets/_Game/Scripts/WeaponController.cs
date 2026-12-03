@@ -21,7 +21,12 @@ namespace ZombieSurvivor
             get { int count = 0; foreach (var bullet in bullets) if (bullet.gameObject.activeSelf) count++; return count; }
         }
         public WeaponSettings ActiveWeapon => loadout[ActiveSlot];
+        public WeaponSettings NextWeapon => loadout[NextSlot];
         public int SlotCount => loadout.Length;
+        private int NextSlot => (ActiveSlot + 1) % SlotCount;
+        internal WeaponSettings.WeaponModel ActiveModel => ModelForSlot(ActiveSlot);
+        internal WeaponSettings.WeaponModel NextModel => ModelForSlot(NextSlot);
+        internal Texture2D ModelPalette { get; private set; }
         private readonly List<Projectile> bullets = new List<Projectile>();
         private WeaponSettings[] loadout;
         private float[] readyAt;
@@ -29,6 +34,8 @@ namespace ZombieSurvivor
         private float nextScan;
         private EnemyController target;
         private MeshFilter gunModel;
+        private MeshFilter handsModel;
+        private MeshRenderer handsRenderer;
         private Renderer muzzleFlash;
         private AudioSource shotAudio;
         private FollowCamera view;
@@ -49,12 +56,22 @@ namespace ZombieSurvivor
             if (GunVisual == null) return;
             gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
             if (gunModel == null) return;
+            Material modelMaterial = gunModel.GetComponent<Renderer>().sharedMaterial;
+            ModelPalette = modelMaterial.mainTexture as Texture2D;
+
+            var hands = new GameObject("Weapon Hands", typeof(MeshFilter), typeof(MeshRenderer));
+            hands.transform.SetParent(gunModel.transform, false);
+            handsModel = hands.GetComponent<MeshFilter>();
+            handsRenderer = hands.GetComponent<MeshRenderer>();
+            handsRenderer.sharedMaterial = modelMaterial;
+            handsRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            handsRenderer.enabled = false;
 
             var flash = new GameObject("Muzzle Flash", typeof(MeshFilter), typeof(MeshRenderer));
             flash.transform.SetParent(gunModel.transform, false);
             flash.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Flash;
             muzzleFlash = flash.GetComponent<Renderer>();
-            muzzleFlash.sharedMaterial = gunModel.GetComponent<Renderer>().sharedMaterial;
+            muzzleFlash.sharedMaterial = modelMaterial;
             muzzleFlash.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             RefreshWeaponModel();
         }
@@ -62,10 +79,9 @@ namespace ZombieSurvivor
         private void RefreshWeaponModel()
         {
             if (gunModel == null) return;
-            var model = ActiveWeapon.model;
-            if (model == WeaponSettings.WeaponModel.Default)
-                model = ActiveSlot == 1 ? WeaponSettings.WeaponModel.Shotgun : WeaponSettings.WeaponModel.Pistol;
+            var model = ActiveModel;
             gunModel.sharedMesh = ArenaModels.Weapon(model);
+            handsModel.sharedMesh = ArenaModels.WeaponHands(model);
             float muzzle = model switch
             {
                 WeaponSettings.WeaponModel.Shotgun => .79f,
@@ -77,6 +93,15 @@ namespace ZombieSurvivor
             muzzleFlash.enabled = false;
             lastVisualShot = float.NegativeInfinity;
         }
+
+        private WeaponSettings.WeaponModel ModelForSlot(int slot) => loadout[slot].model switch
+        {
+            WeaponSettings.WeaponModel.Pistol => WeaponSettings.WeaponModel.Pistol,
+            WeaponSettings.WeaponModel.Shotgun => WeaponSettings.WeaponModel.Shotgun,
+            WeaponSettings.WeaponModel.Smg => WeaponSettings.WeaponModel.Smg,
+            WeaponSettings.WeaponModel.Rifle => WeaponSettings.WeaponModel.Rifle,
+            _ => slot == 1 ? WeaponSettings.WeaponModel.Shotgun : WeaponSettings.WeaponModel.Pistol
+        };
 
         public void StopShotEffects()
         {
@@ -102,7 +127,7 @@ namespace ZombieSurvivor
         public void SwitchWeapon()
         {
             if (!Session.IsRunning) return;
-            ActiveSlot = (ActiveSlot + 1) % loadout.Length;
+            ActiveSlot = NextSlot;
             target = null;
             nextScan = 0;
             RefreshWeaponModel();
@@ -184,8 +209,14 @@ namespace ZombieSurvivor
             if (GunVisual == null) return;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            var carryOffset = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson
-                ? new Vector3(.25f, -.16f, .04f) : Vector3.zero;
+            bool firstPerson = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
+            Vector3 carryOffset = Vector3.zero;
+            if (firstPerson)
+            {
+                float wide = Mathf.InverseLerp(.5f, 1.3f, Session.ArenaCamera.aspect);
+                carryOffset = Vector3.Lerp(new Vector3(.11f, -.105f, .25f), new Vector3(.25f, -.16f, .04f), wide);
+            }
+            if (handsRenderer != null) handsRenderer.enabled = firstPerson;
             GunVisual.localPosition = carryOffset + Vector3.back * (.18f * kick);
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
             GunVisual.localRotation = Quaternion.Euler(pitch - 12f * kick, 0, 0);
