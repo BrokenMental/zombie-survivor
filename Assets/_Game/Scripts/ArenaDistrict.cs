@@ -5,7 +5,7 @@ namespace ZombieSurvivor
 {
     public sealed class ArenaDistrict : MonoBehaviour
     {
-        public enum Theme { CoastalCity, FreightYard, Greenhouse }
+        public enum Theme { SeasidePromenade, HarborMarket, BotanicalGarden }
         private const int BlocksPerSide = 6;
         private const float StreetSpacing = 34.4f;
         private const float RoadHalfWidth = 5f;
@@ -16,14 +16,16 @@ namespace ZombieSurvivor
         private Bounds bounds;
         private Material palette;
         private int coverLayer;
-        private Mesh lamp, tree, planter, bench;
+        private Mesh lamp, tree, planter, bench, parasol;
 
         public static string ThemeName(Theme theme) => theme switch
         {
-            Theme.FreightYard => "2 / Freight Yard",
-            Theme.Greenhouse => "3 / Greenhouse District",
-            _ => "1 / Coastal City"
+            Theme.HarborMarket => "2 / Harbor Market",
+            Theme.BotanicalGarden => "3 / Botanical Garden",
+            _ => "1 / Seaside Promenade"
         };
+
+        public static Vector3 RescuePoint(Bounds ground) => new Vector3(ground.max.x - 6f, ground.max.y, ground.center.z);
 
         private static float CenterOfStreet(float coordinate) =>
             Mathf.Clamp(Mathf.Round(coordinate / StreetSpacing), -BlocksPerSide / 2, BlocksPerSide / 2) * StreetSpacing;
@@ -54,6 +56,7 @@ namespace ZombieSurvivor
             tree = Keep(ArenaModels.ParkTree());
             planter = Keep(ArenaModels.Planter());
             bench = Keep(ArenaModels.Bench());
+            parasol = Keep(ArenaModels.PromenadeParasol());
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
@@ -74,7 +77,7 @@ namespace ZombieSurvivor
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
-            if (theme != Theme.CoastalCity)
+            if (theme != Theme.SeasidePromenade)
             {
                 obstacle = ArenaModels.LotObstacle(theme);
                 districtMeshes.Add(obstacle);
@@ -91,7 +94,7 @@ namespace ZombieSurvivor
                     if ((row + column) % 2 == 0)
                         Place(districtRoot, lamp, lampPosition, new Vector3(.24f, 2.6f, .24f));
                     if ((row + column == BlocksPerSide - 1 && row > 0 && row < BlocksPerSide - 1)
-                        || (theme == Theme.Greenhouse && row == column && row % 2 == 0))
+                        || (theme == Theme.BotanicalGarden && row == column && row % 2 == 0))
                     {
                         BuildPark(center);
                         continue;
@@ -99,7 +102,7 @@ namespace ZombieSurvivor
 
                     if (obstacle != null && (row + column) % 3 != 1)
                     {
-                        var size = new Vector3(7.6f, 2.5f, 3f);
+                        var size = new Vector3(7.6f, theme == Theme.BotanicalGarden ? 2.96f : 2.6f, 3f);
                         float angle = row % 2 == 0 ? 0f : 90f;
                         Quaternion rotation = Quaternion.Euler(0, angle, 0);
                         Vector3 offset = rotation * new Vector3(0, 0, 3.5f + column % 2);
@@ -120,6 +123,15 @@ namespace ZombieSurvivor
                     else PlaceBuilding(center, footprint, block, string.Empty);
                 }
             }
+            if (theme == Theme.SeasidePromenade)
+            {
+                Mesh crack = ArenaModels.EarthquakeCrack();
+                districtMeshes.Add(crack);
+                Place(districtRoot, crack, At(0, 0, 5f));
+                Place(districtRoot, crack, At(0, 0, 19f)).transform.rotation = Quaternion.Euler(0, 18f, 0);
+                Place(districtRoot, crack, At(0, 0, bounds.extents.z - 10f));
+            }
+            if (theme == Theme.BotanicalGarden) BuildRescuePier();
             Physics.SyncTransforms();
         }
 
@@ -140,6 +152,18 @@ namespace ZombieSurvivor
             var back = parkBench.AddComponent<BoxCollider>();
             back.center = new Vector3(0, .69f, -.25f);
             back.size = new Vector3(1.85f, .39f, .15f);
+            if (activeTheme != Theme.BotanicalGarden)
+                Place(districtRoot, parasol, center + new Vector3(0, 0, -2.3f), new Vector3(.48f, 2.1f, .48f));
+        }
+
+        private void BuildRescuePier()
+        {
+            Mesh marker = ArenaModels.RescuePoint();
+            Mesh pier = ArenaModels.RescuePier();
+            districtMeshes.Add(marker);
+            districtMeshes.Add(pier);
+            Place(districtRoot, marker, RescuePoint(bounds)).transform.rotation = Quaternion.Euler(0, 90f, 0);
+            Place(districtRoot, pier, At(bounds.extents.x + 10.5f, -.42f, 0));
         }
 
         private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y, bounds.center.z + z);
@@ -162,6 +186,13 @@ namespace ZombieSurvivor
             var easternWall = new Vector3(bounds.size.z, .82f, .66f);
             Place(scenery, Keep(ArenaModels.BorderWall(easternWall, true)), At(x - 1.1f, 0, 0), easternWall)
                 .transform.rotation = Quaternion.Euler(0, 90f, 0);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Place(scenery, parasol, At(x - 5f, 0, side * 13f), new Vector3(.48f, 2.1f, .48f));
+                Place(scenery, bench, At(x - 5f, 0, side * 15.1f), new Vector3(1.85f, .5f, .62f))
+                    .transform.rotation = Quaternion.Euler(0, 90f, 0);
+                Place(scenery, parasol, At(side * 15f, 0, -z + 5f), new Vector3(.48f, 2.1f, .48f));
+            }
             var westernBank = new Vector3(bounds.size.z, 2.3f, 2.4f);
             Place(scenery, Keep(ArenaModels.BorderWall(westernBank, false)), At(-x + .6f, 0, 0), westernBank)
                 .transform.rotation = Quaternion.Euler(0, 90f, 0);

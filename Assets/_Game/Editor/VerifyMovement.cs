@@ -158,7 +158,7 @@ namespace ZombieSurvivor.Editor
             var weapons = session.Weapons;
             Check(weapons.Pistol.range == 21f && weapons.Shotgun.range == 12f, "weapon ranges double");
             Check(session.Settings.sightDistance == 10f && session.FastSettings.sightDistance == 11.5f, "both zombie sight ranges are halved");
-            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Delivery courier", "courier model is installed");
+            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Traveler", "traveler model is installed");
             Check(weapons.SlotCount == 4, "all four weapons are in the loadout");
             Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
                 && weapons.Pistol.shotSound != weapons.Shotgun.shotSound, "both weapons have distinct firing clips");
@@ -590,39 +590,51 @@ namespace ZombieSurvivor.Editor
         {
             session.ReturnToTitle();
             Check(GameObject.Find("Faceted mountain") != null && GameObject.Find("Mountain tunnel") != null
-                && GameObject.Find("Seawall") != null && GameObject.Find("Coastal water") != null,
-                "city edges include mountains, tunnel and coastline");
+                && GameObject.Find("Seawall") != null && GameObject.Find("Coastal water") != null
+                && GameObject.Find("Beach parasol") != null && GameObject.Find("Earthquake fissure") != null,
+                "promenade includes tourism scenery and earthquake damage");
             var tunnelBarrier = GameObject.Find("Tunnel barrier").GetComponent<BoxCollider>();
             Check(tunnelBarrier.bounds.min.z < session.GroundBounds.max.z && tunnelBarrier.bounds.size.x >= 12f
                 && GameObject.Find("Coastal water").GetComponent<Collider>() == null, "tunnel blocks travel and sea stays outside combat");
             session.Restart();
             session.AdvanceToNextMap();
-            Check(!session.CanAdvance && session.CurrentTheme == ArenaDistrict.Theme.CoastalCity, "next map is locked until victory");
+            Check(!session.CanAdvance && session.CurrentTheme == ArenaDistrict.Theme.SeasidePromenade, "next map is locked until victory");
             session.Advance(EncounterSession.SurvivalDuration);
             var nextKey = InputSystem.AddDevice<Keyboard>();
             InputSystem.QueueStateEvent(nextKey, new KeyboardState(Key.Enter));
             yield return null;
             InputSystem.RemoveDevice(nextKey);
-            Check(session.IsRunning && session.CurrentTheme == ArenaDistrict.Theme.FreightYard
+            Check(session.IsRunning && session.CurrentTheme == ArenaDistrict.Theme.HarborMarket
                 && session.Elapsed < 1f && session.ActiveCount == 0 && session.Kills == 0 && session.PlayerHealth.Current == 100,
-                "Enter after victory starts the freight yard with a fresh encounter");
-            var container = GameObject.Find("Cargo container");
-            Check(container != null && container.TryGetComponent<BoxCollider>(out _) && GameObject.Find("Greenhouse") == null,
-                "freight yard includes solid containers");
+                "Enter after victory starts the harbor market with a fresh encounter");
+            var stall = GameObject.Find("Harbor market stall");
+            Check(stall != null && stall.TryGetComponent<BoxCollider>(out _) && GameObject.Find("Greenhouse") == null,
+                "harbor market includes solid stalls");
             session.Restart();
-            Check(session.CurrentTheme == ArenaDistrict.Theme.FreightYard && GameObject.Find("Cargo container") == container,
+            Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket && GameObject.Find("Harbor market stall") == stall,
                 "restart retains the current map and its layout");
             session.Advance(EncounterSession.SurvivalDuration);
             session.AdvanceToNextMap();
-            Check(session.CurrentTheme == ArenaDistrict.Theme.Greenhouse && GameObject.Find("Greenhouse") != null
-                && GameObject.Find("Cargo container") == null, "second victory swaps containers for greenhouse obstacles");
-            session.Advance(EncounterSession.SurvivalDuration);
+            Check(session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden && GameObject.Find("Greenhouse") != null
+                && GameObject.Find("Harbor market stall") == null && GameObject.Find("Embassy rescue marker") != null,
+                "second victory opens the botanical garden and rescue pier");
+            Vector3 start = session.Player.transform.position;
+            Vector3 pickup = session.RescuePoint + Vector3.up;
+            session.Player.transform.position = pickup;
+            session.Advance(60f);
+            Check(session.IsRunning, "early arrival does not trigger rescue before the pickup window");
+            session.Player.transform.position = start;
+            session.Advance(EncounterSession.SurvivalDuration - session.Elapsed + 2f);
+            Check(session.IsRunning && session.Elapsed > EncounterSession.SurvivalDuration
+                && session.TrySpawn(), "surviving away from the pier keeps the final encounter running");
+            session.Player.transform.position = pickup;
+            session.Advance(.1f);
             session.AdvanceToNextMap();
             Check(!session.CanAdvance && session.State == EncounterSession.SessionState.Won
-                && session.CurrentTheme == ArenaDistrict.Theme.Greenhouse, "final victory ends the map sequence");
+                && session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden, "arriving at the pier finishes the escape");
             session.ReturnToTitle();
-            Check(session.State == EncounterSession.SessionState.Ready && session.CurrentTheme == ArenaDistrict.Theme.CoastalCity
-                && GameObject.Find("Greenhouse") == null, "title restores the first map");
+            Check(session.State == EncounterSession.SessionState.Ready && session.CurrentTheme == ArenaDistrict.Theme.SeasidePromenade
+                && GameObject.Find("Embassy rescue marker") == null, "title restores the first map");
         }
 
         private IEnumerator VerifyExtraWeapons(EncounterSession session)

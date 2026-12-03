@@ -30,7 +30,8 @@ namespace ZombieSurvivor
         public bool SettingsOpen { get; private set; }
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen;
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
-        public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.Greenhouse;
+        public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
+        public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
         public float Elapsed { get; private set; }
         public int Kills { get; private set; }
@@ -62,6 +63,11 @@ namespace ZombieSurvivor
         private string hudRollText = "Roll (Shift)";
         private int hudWeaponSlot = -1;
         private string hudWeaponText = string.Empty;
+        private GUIStyle openingText;
+        private int shownRescueDistance = -1;
+        private string shownRescueDirection;
+        private string rescueHudText;
+        private bool shownRescueReady;
         private float nextSpawn;
         private int spawnCount;
         private float resumeTimeScale;
@@ -132,7 +138,7 @@ namespace ZombieSurvivor
         public void Restart() => ResetEncounter(true);
         public void ReturnToTitle()
         {
-            CurrentTheme = ArenaDistrict.Theme.CoastalCity;
+            CurrentTheme = ArenaDistrict.Theme.SeasidePromenade;
             ResetEncounter(false);
         }
 
@@ -318,9 +324,15 @@ namespace ZombieSurvivor
         {
             if (!IsRunning || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
             var previousWave = CurrentWave;
-            Elapsed = Mathf.Min(SurvivalDuration, Elapsed + deltaTime);
+            bool requiresRescue = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden;
+            Elapsed += deltaTime;
+            if (!requiresRescue) Elapsed = Mathf.Min(SurvivalDuration, Elapsed);
             if (PlayerHealth.IsDead) { Finish(SessionState.Lost); return; }
-            if (Elapsed >= SurvivalDuration) { Finish(SessionState.Won); return; }
+            if (Elapsed >= SurvivalDuration && (!requiresRescue || IsAtRescuePoint(Player.transform.position - RescuePoint)))
+            {
+                Finish(SessionState.Won);
+                return;
+            }
             nextSpawn -= deltaTime;
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
             if (nextSpawn <= 0)
@@ -329,6 +341,10 @@ namespace ZombieSurvivor
                 nextSpawn = Mathf.Max(.1f, CurrentWave.spawnInterval);
             }
         }
+
+        // The pad is 8 units east to west and 9 units north to south.
+        private static bool IsAtRescuePoint(Vector3 offset) =>
+            Mathf.Abs(offset.x) <= 4f && Mathf.Abs(offset.z) <= 4.5f && Mathf.Abs(offset.y) <= 2f;
 
         public bool TrySpawn()
         {
@@ -432,9 +448,7 @@ namespace ZombieSurvivor
             }
             if (State == SessionState.Ready)
             {
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 125, 280, 250), "Zombie Survivor\nSurvive for 3 minutes\nMove: WASD / drag left side\nLook: Q/E / drag right side\nJump: X   Roll: Shift   Switch: Space");
-                if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 25, 200, 45), "Start (Enter)")) Restart();
-                if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 76, 200, 35), "Settings")) OpenSettings();
+                DrawOpening(width, height);
                 return;
             }
             int currentHp = PlayerHealth.Current;
@@ -448,12 +462,14 @@ namespace ZombieSurvivor
                 hudTime = elapsedSec;
                 hudActive = activeCount;
                 hudKills = Kills;
-                hudStatsText = $"HP {currentHp}/{maxHp}   Time {elapsedSec}/180\nEnemies {activeCount}   Kills {Kills}   {Vision.TimeOfDay}";
+                string time = elapsedSec > SurvivalDuration ? $"{elapsedSec}s" : $"{elapsedSec}/180";
+                hudStatsText = $"HP {currentHp}/{maxHp}   Time {time}\nEnemies {activeCount}   Kills {Kills}   {Vision.TimeOfDay}";
             }
             GUI.Label(new Rect(16, 50, 448, 50), hudStatsText);
             GUI.Label(new Rect(16, 89, 240, 24), ArenaDistrict.ThemeName(CurrentTheme));
             if (IsRunning)
             {
+                if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (GUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
                 GUI.Box(PrototypeGUI.JumpButton, "Jump (X)", GUI.skin.button);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
@@ -476,12 +492,49 @@ namespace ZombieSurvivor
             }
             if (!IsRunning)
             {
-                string result = State == SessionState.Won ? (CanAdvance ? "Survived!" : "All maps cleared!") : "Defeated";
+                string result = State == SessionState.Won ? (CanAdvance ? "Route cleared" : "Rescued by the embassy") : "Defeated";
                 GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 210), $"{result}\nTime {Elapsed:F1}s   Kills {Kills}");
                 if (CanAdvance && GUI.Button(new Rect(width / 2f - 100, height / 2f - 66, 200, 35), "Next Map (Enter)")) AdvanceToNextMap();
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f - 25, 200, 45), "Restart (R)")) Restart();
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 35, 200, 45), "Title")) ReturnToTitle();
             }
+        }
+
+        private void DrawOpening(float width, float height)
+        {
+            const float panelWidth = 408f;
+            float left = (width - panelWidth) * .5f;
+            float top = height * .5f - 168f;
+            openingText ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14 };
+            GUI.Box(new Rect(left, top, panelWidth, 336f), "Zombie Survivor");
+            GUI.Label(new Rect(left + 20f, top + 35f, panelWidth - 40f, 155f),
+                "You came to the coast on holiday. Then an earthquake cut the roads, and a virus turned everyone around you into zombies.\n\n"
+                + "You call the embassy for help.\n"
+                + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
+            GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
+                "Survive each district. Reach the rescue pier.\nWASD / drag to move. Q/E / drag to look.\nX to jump, Shift to roll, Space to switch weapons.", openingText);
+            if (GUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape (Enter)")) Restart();
+            if (GUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
+        }
+
+        private void DrawRescueObjective()
+        {
+            Vector3 offset = RescuePoint - Player.transform.position;
+            Vector3 flatOffset = Vector3.ProjectOnPlane(offset, Vector3.up);
+            int distance = Mathf.CeilToInt(flatOffset.magnitude);
+            bool ready = Elapsed >= SurvivalDuration;
+            Vector3 forward = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up);
+            float angle = Vector3.SignedAngle(forward, flatOffset, Vector3.up);
+            string direction = IsAtRescuePoint(offset) ? "Here" : Mathf.Abs(angle) < 35f ? "Ahead"
+                : Mathf.Abs(angle) > 145f ? "Behind" : angle > 0f ? "Right" : "Left";
+            if (distance != shownRescueDistance || direction != shownRescueDirection || ready != shownRescueReady)
+            {
+                shownRescueDistance = distance;
+                shownRescueDirection = direction;
+                shownRescueReady = ready;
+                rescueHudText = $"Rescue pier  {direction}  {distance} m\n{(ready ? "Get to the marked area" : "Pick-up opens at 3:00")}";
+            }
+            GUI.Label(new Rect(16, 112, 240, 42), rescueHudText);
         }
 
         private void DrawSettings(float width, float height)

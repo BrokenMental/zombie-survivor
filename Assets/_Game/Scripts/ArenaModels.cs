@@ -57,35 +57,40 @@ namespace ZombieSurvivor
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0)
         {
             var model = new ModelBuilder();
-            model.RoundedBox(0, .035f, 0, .48f, .50f, .34f, Paint.Cyan, .10f);
-            model.Box(0, -.235f, 0, .36f, .19f, .30f, Paint.Jacket, .06f);
-            model.Box(0, -.348f, 0, .39f, .15f, .30f, Paint.Navy, .05f);
-            model.RoundedBox(0, .065f, -.285f, .43f, .45f, .28f, Paint.Peach, .045f);
-            model.Box(0, .067f, -.43f, .079f, .45f, .025f, Paint.Amber, .008f);
-            model.Box(0, .13f, -.433f, .38f, .044f, .022f, Paint.Amber, .009f);
-            model.Box(.108f, .125f, -.43f, .113f, .109f, .031f, Paint.Ivory, .008f);
-            model.Box(.108f, .125f, -.448f, .079f, .033f, .013f, Paint.Ink);
-            model.Box(.108f, .089f, -.448f, .068f, .012f, .012f, Paint.Steel);
-            model.Box(-.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
-            model.Box(.122f, .07f, .178f, .04f, .45f, .035f, Paint.Navy);
-            model.Box(0, .13f, .181f, .103f, .052f, .033f, Paint.Ivory, .01f);
-            model.Box(0, .345f, 0, .16f, .16f, .16f, Paint.Peach, .03f);
-            model.RoundedBox(0, .54f, .015f, .34f, .35f, .33f, Paint.Peach, .105f);
-            model.Box(0, .416f, .027f, .28f, .125f, .27f, Paint.Peach, .07f);
-            model.RoundedBox(0, .69f, -.015f, .38f, .15f, .37f, Paint.Amber, .11f);
-            model.Box(0, .635f, .14f, .37f, .065f, .27f, Paint.Navy, .055f);
-            model.Box(0, .535f, .183f, .053f, .073f, .052f, Paint.Peach, .015f);
-            model.Box(0, .457f, .175f, .091f, .025f, .025f, Paint.Ink);
+            model.RoundedBox(0, .065f, 0, .405f, .49f, .285f, Paint.Jacket, .105f);
+            model.RoundedBox(0, -.202f, 0, .33f, .18f, .25f, Paint.Jacket, .05f);
+            model.RoundedBox(0, -.34f, 0, .325f, .16f, .255f, Paint.Denim, .065f);
+            model.Box(0, -.26f, .126f, .32f, .048f, .026f, Paint.Boots, .009f);
+            model.Box(0, .155f, .139f, .085f, .265f, .025f, Paint.Ivory, .012f);
+            model.Box(0, .05f, .155f, .014f, .29f, .015f, Paint.Silver);
+            model.RoundedBox(0, .05f, -.228f, .33f, .40f, .22f, Paint.Rust, .045f);
+            model.RoundedBox(.015f, -.007f, -.34f, .23f, .185f, .082f, Paint.Boots, .035f);
+            model.Box(.015f, .045f, -.386f, .19f, .021f, .016f, Paint.Amber, .007f);
+            model.Box(0, .23f, -.233f, .13f, .075f, .04f, Paint.Boots, .012f);
+            model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
+            model.RoundedBox(0, .354f, .008f, .119f, .137f, .119f, Paint.Peach, .037f);
+            model.RoundedBox(0, .526f, .016f, .255f, .293f, .263f, Paint.Peach, .093f);
+            model.RoundedBox(0, .427f, .034f, .205f, .128f, .211f, Paint.Peach, .052f);
+            model.RoundedBox(0, .637f, -.005f, .271f, .118f, .266f, Paint.Boots, .086f);
+            model.RoundedBox(.055f, .604f, .085f, .169f, .076f, .118f, Paint.Boots, .043f);
+            model.RoundedBox(0, .561f, -.104f, .231f, .126f, .069f, Paint.Boots, .026f);
+            model.Box(0, .505f, .148f, .035f, .048f, .036f, Paint.Peach, .013f);
+            model.Box(0, .456f, .141f, .064f, .012f, .011f, Paint.Rust, .004f);
             for (int side = -1; side <= 1; side += 2)
             {
-                model.Box(side * .071f, .572f, .179f, .037f, .039f, .024f, Paint.Ink);
-                Vector3 elbow = new Vector3(side * .29f, -.008f, .20f);
-                model.Limb(new Vector3(side * .225f, .235f, 0), elbow, .15f, Paint.Cyan);
-                model.Limb(elbow, new Vector3(side * .075f, .154f, .44f), .105f, Paint.Jacket);
-                model.RoundedBox(elbow.x, elbow.y, elbow.z, .118f, .065f, .104f, Paint.Navy, .03f);
-                AddWalkingLeg(model, side, swing, lift, .115f);
+                model.RoundedBox(side * .126f, .507f, .01f, .046f, .077f, .053f, Paint.Peach, .019f);
+                model.Box(side * .057f, .553f, .142f, .040f, .011f, .013f, Paint.Boots, .004f);
+                model.Box(side * .056f, .531f, .148f, .040f, .018f, .013f, Paint.Ivory, .005f);
+                model.Box(side * .053f, .531f, .156f, .016f, .016f, .006f, Paint.Ink, .003f);
+                model.Limb(new Vector3(side * .127f, .266f, .108f), new Vector3(side * .116f, -.168f, .152f), .035f, Paint.Boots);
+                Vector3 elbow = new Vector3(side * .245f, -.049f, side == -1 ? .19f : .13f);
+                var wrist = new Vector3(side * .066f, side == -1 ? .106f : .14f, side == -1 ? .38f : .315f);
+                model.Limb(new Vector3(side * .191f, .218f, 0), elbow, .126f, Paint.Jacket);
+                model.Limb(elbow, wrist, .091f, Paint.Jacket);
+                model.RoundedBox(wrist.x, wrist.y, wrist.z + .025f, .075f, .077f, .105f, Paint.Peach, .024f);
+                AddWalkingLeg(model, side, swing, lift, .09f);
             }
-            return model.Build("Delivery courier");
+            return model.Build("Traveler");
         }
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float swing = 0, float lift = 0)
@@ -227,12 +232,26 @@ namespace ZombieSurvivor
         internal static Mesh LotObstacle(ArenaDistrict.Theme theme)
         {
             var model = new ModelBuilder();
-            if (theme == ArenaDistrict.Theme.FreightYard)
+            if (theme == ArenaDistrict.Theme.HarborMarket)
             {
-                model.Box(0, 1.25f, 0, 7.6f, 2.5f, 3f, Paint.Rust, .08f);
-                for (int i = -5; i <= 5; i++)
-                    model.Box(i * .62f, 1.28f, 0, .08f, 2.05f, 3.06f, Paint.Steel, .025f);
-                model.Box(0, 2.48f, 0, 7.65f, .15f, 3.08f, Paint.Navy, .05f);
+                model.Box(0, .56f, 0, 7.6f, 1.12f, 3f, Paint.Rust, .08f);
+                model.Box(0, 1.14f, .89f, 7.52f, .15f, .83f, Paint.Peach, .045f);
+                model.Box(0, 1.14f, -.89f, 7.52f, .15f, .83f, Paint.Peach, .045f);
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    model.Box(end * 3.63f, 1.73f, 1.34f, .16f, 1.65f, .16f, Paint.Boots, .04f);
+                    model.Box(end * 3.63f, 1.73f, -1.34f, .16f, 1.65f, .16f, Paint.Boots, .04f);
+                }
+                for (int i = -4; i <= 4; i++)
+                {
+                    Paint stripe = i % 2 == 0 ? Paint.Rust : Paint.Ivory;
+                    model.Box(i * .86f, 2.55f, 0, .86f, .14f, 3.92f, stripe, .055f);
+                    model.Box(i * .86f, 2.4f, 1.92f, .86f, .24f, .11f, stripe, .035f);
+                    model.Box(i * .86f, 2.4f, -1.92f, .86f, .24f, .11f, stripe, .035f);
+                }
+                for (int i = -2; i <= 2; i++)
+                    model.Box(i * 1.12f, 1.37f, .74f, .54f, .33f, .48f,
+                        i % 2 == 0 ? Paint.Amber : Paint.Jacket, .075f);
             }
             else
             {
@@ -240,9 +259,63 @@ namespace ZombieSurvivor
                 model.Box(0, 1.35f, 0, 7.4f, 1.82f, 2.86f, Paint.Cyan, .13f);
                 for (int i = -3; i <= 3; i++)
                     model.Box(i * 1.07f, 1.37f, 0, .09f, 1.94f, 2.98f, Paint.DeepGreen, .02f);
-                model.Box(0, 2.3f, 0, 7.65f, .24f, 3.02f, Paint.Jacket, .08f);
+                for (int side = -1; side <= 1; side += 2)
+                    model.Box(0, 2.56f, .78f * side, 7.65f, .14f, 1.82f, Paint.Jacket, .055f,
+                        new Vector3(25f * side, 0, 0));
+                model.Box(0, 2.96f, 0, 7.65f, .12f, .15f, Paint.DeepGreen, .036f);
             }
-            return model.Build(theme == ArenaDistrict.Theme.FreightYard ? "Cargo container" : "Greenhouse");
+            return model.Build(theme == ArenaDistrict.Theme.HarborMarket ? "Harbor market stall" : "Greenhouse");
+        }
+
+        internal static Mesh PromenadeParasol()
+        {
+            var model = new ModelBuilder();
+            model.Box(0, 1.04f, 0, .105f, 2.08f, .105f, Paint.Silver, .028f);
+            model.Box(0, .1f, 0, .49f, .20f, .49f, Paint.Steel, .085f);
+            model.ParasolCanopy();
+            return model.Build("Beach parasol");
+        }
+
+        internal static Mesh EarthquakeCrack()
+        {
+            var model = new ModelBuilder();
+            var points = new[] { new Vector3(-5f, .04f, -1f), new Vector3(-2.9f, .04f, .18f),
+                new Vector3(-1.7f, .04f, -.42f), new Vector3(.65f, .04f, .67f),
+                new Vector3(2.6f, .04f, .31f), new Vector3(5f, .04f, 1.2f) };
+            for (int i = 1; i < points.Length; i++)
+                model.Limb(points[i - 1], points[i], .061f, Paint.Ink);
+            model.Limb(points[3], new Vector3(1.3f, .04f, 2.05f), .047f, Paint.Ink);
+            model.Limb(points[1], new Vector3(-3.4f, .04f, 1.1f), .034f, Paint.Ink);
+            return model.Build("Earthquake fissure");
+        }
+
+        internal static Mesh RescuePoint()
+        {
+            var model = new ModelBuilder();
+            model.Box(0, .015f, 0, 9f, .03f, 8f, Paint.Navy, .05f);
+            model.Box(0, .043f, 0, 4.8f, .037f, .48f, Paint.Ivory, .085f);
+            model.Box(0, .043f, 0, .48f, .037f, 4.8f, Paint.Ivory, .085f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * 4f;
+                model.Box(x, 1.15f, 3.25f, .22f, 2.3f, .26f, Paint.Silver, .06f);
+                model.Box(x, 2.32f, 3.25f, .57f, .45f, .58f, Paint.Amber, .09f);
+            }
+            model.Box(0, 2.63f, 3.25f, 8.6f, .38f, .18f, Paint.Amber, .055f);
+            return model.Build("Embassy rescue marker");
+        }
+
+        internal static Mesh RescuePier()
+        {
+            var model = new ModelBuilder();
+            model.Box(0, .20f, 0, 21f, .4f, 7f, Paint.Rust, .075f);
+            for (int i = -4; i <= 4; i++)
+                model.Box(i * 2.25f, .42f, 0, .055f, .05f, 7f, Paint.Boots, .011f);
+            model.Box(5.6f, .28f, 6.35f, 10.5f, 1.1f, 3.4f, Paint.Ivory, .27f);
+            model.Box(5.6f, .47f, 6.35f, 10.6f, .25f, 3.45f, Paint.Rust, .10f);
+            model.Box(6.6f, 1.18f, 6.35f, 3.8f, .87f, 2.35f, Paint.Silver, .19f);
+            model.Box(7.6f, 1.32f, 6.35f, 1.7f, .37f, 2.40f, Paint.Navy, .11f);
+            return model.Build("Rescue pier and boat");
         }
 
         internal static Mesh TerrainSlab(float width, float depth, int shoreline = 0)
@@ -340,6 +413,22 @@ namespace ZombieSurvivor
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly List<Vector2> uv = new List<Vector2>();
             private readonly List<int> triangles = new List<int>();
+
+            public void ParasolCanopy()
+            {
+                const int sides = 12;
+                Vector3 peak = Vector3.up * 2.42f;
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = i * 2f * Mathf.PI / sides;
+                    float b = (i + 1) * 2f * Mathf.PI / sides;
+                    var left = new Vector3(Mathf.Cos(a) * 1.55f, 1.92f, Mathf.Sin(a) * 1.55f);
+                    var right = new Vector3(Mathf.Cos(b) * 1.55f, 1.92f, Mathf.Sin(b) * 1.55f);
+                    Paint color = i % 2 == 0 ? Paint.Ivory : Paint.Rust;
+                    Face(color, left, peak, right);
+                    Face(color, right, peak - Vector3.up * .04f, left);
+                }
+            }
 
             public void Peak(Vector3 size)
             {
