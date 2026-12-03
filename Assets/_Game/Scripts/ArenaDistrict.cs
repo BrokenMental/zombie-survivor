@@ -45,9 +45,9 @@ namespace ZombieSurvivor
 
         public static string ThemeName(Theme theme) => theme switch
         {
-            Theme.HarborMarket => "2 / Harbor Market",
-            Theme.BotanicalGarden => "3 / Botanical Garden",
-            _ => "1 / Seaside Promenade"
+            Theme.HarborMarket => "Harbor Market",
+            Theme.BotanicalGarden => "Botanical Garden",
+            _ => "Seaside Promenade"
         };
 
         public static Vector3 RescuePoint(Bounds ground) => new Vector3(ground.max.x - 6f, ground.max.y, ground.center.z);

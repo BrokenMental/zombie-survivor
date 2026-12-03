@@ -202,7 +202,7 @@ namespace ZombieSurvivor
 
         private void OnGUI()
         {
-            if (touchId < 0) return;
+            if (touchId < 0 || Time.timeScale <= 0f) return;
             using (new PrototypeGUI(true))
             {
                 Vector2 point = PrototypeGUI.FromScreen(origin);

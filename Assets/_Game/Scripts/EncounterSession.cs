@@ -10,8 +10,8 @@ namespace ZombieSurvivor
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
         public const float ArenaHalfSize = 120f;
-        private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
-        private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
+        private static readonly Color HealthTrack = new Color(.13f, .18f, .24f);
+        private static readonly Color HealthFill = new Color(.98f, .40f, .43f);
         public PlayerController Player;
         public Camera ArenaCamera;
         public Light Sun;
@@ -227,6 +227,7 @@ namespace ZombieSurvivor
             DeferredSpawns = 0;
             Vision.ResetSight();
             State = play ? SessionState.Playing : SessionState.Ready;
+            weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
         }
 
@@ -605,7 +606,11 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
-            if (IsRunning) explorationMap.Track(Player.transform.position);
+            if (IsRunning)
+            {
+                explorationMap.Track(Player.transform.position);
+                if (Weapons != null) weaponSwitchDisplay.Advance(Weapons.SwitchSequence, Time.unscaledDeltaTime);
+            }
             if (district != null && followCamera != null)
                 district.UpdateStartingHouseRoof(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
         }
@@ -614,10 +619,10 @@ namespace ZombieSurvivor
         {
             float size = PrototypeGUI.FullMapSize;
             var map = new Rect((width - size) * .5f, (height - size) * .5f, size, size);
-            PrototypeGUI.Fill(new Rect(0, 0, width, height), new Color(.02f, .04f, .06f, .85f));
-            PrototypeGUI.Panel(new Rect(map.x - 6, map.y - 39, size + 12, size + 100), true);
-            GUI.Label(new Rect(map.x + 6, map.y - 33, size - 44, 24), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Heading);
-            GUI.Label(new Rect(map.xMax - 24, map.y - 33, 24, 24), "N ↑", PrototypeGUI.Caption);
+            PrototypeGUI.Fill(new Rect(0, 0, width, height), PrototypeGUI.Background);
+            PrototypeGUI.Panel(new Rect(map.x - 5, map.y - 31, size + 10, size + 75), true);
+            GUI.Label(new Rect(map.x + 4, map.y - 25, size - 43, 20), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.SmallHeading);
+            GUI.Label(new Rect(map.xMax - 26, map.y - 25, 24, 20), "N ↑", PrototypeGUI.Caption);
             explorationMap.Draw(map, Player.transform.position, Player.TravelFacing, true);
             PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close  [M / Esc]", true);
         }
@@ -626,13 +631,13 @@ namespace ZombieSurvivor
         {
             Rect mini = PrototypeGUI.MiniMap;
             bool compact = PrototypeGUI.CompactMiniMap;
-            float size = compact ? 44 : 96;
+            float size = compact ? 44 : 124;
             PrototypeGUI.Panel(mini);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, Player.TravelFacing, false);
-            Rect label = compact ? new Rect(mini.x + 50, mini.y + 4, 58, 44)
-                : new Rect(mini.x + 4, mini.y + 100, 96, 24);
-            PrototypeGUI.Control(label, "Map [M]");
+            Rect label = compact ? new Rect(mini.x + 56, mini.y + 4, 65, 44)
+                : new Rect(mini.x + 9, mini.y + 127, 114, 23);
+            GUI.Label(label, "Map  [M]", PrototypeGUI.SmallHeading);
         }
 
         private void DrawStatus(int currentHp, int maxHp)
@@ -642,10 +647,11 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(27, 39, 125, 23), hudHealthText, PrototypeGUI.Heading);
             PrototypeGUI.Fill(new Rect(27, 69, 125, 5), HealthTrack);
             PrototypeGUI.Fill(new Rect(27, 69, 125f * currentHp / maxHp, 5), HealthFill);
+            PrototypeGUI.Fill(new Rect(160, 26, 1, 43), HealthTrack);
             GUI.Label(new Rect(170, 21, 77, 19), "SURVIVED", PrototypeGUI.Caption);
             GUI.Label(new Rect(170, 40, 75, 28), hudTimeText, PrototypeGUI.Heading);
             PrototypeGUI.Panel(new Rect(16, 94, 239, 51));
-            GUI.Label(new Rect(27, 98, 225, 23), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Heading);
+            GUI.Label(new Rect(27, 98, 225, 23), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.SmallHeading);
             GUI.Label(new Rect(27, 121, 225, 19), hudStatsText, PrototypeGUI.Caption);
         }
 

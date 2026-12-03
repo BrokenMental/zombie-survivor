@@ -101,6 +101,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(session.IsRunning && player.enabled, "Enter starts play");
             yield return VerifyMapControls(session, player);
+            yield return VerifyWeaponCarousel(session);
             yield return VerifyStartingHouse(session, player, keyboard);
             Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
             var traceProbe = Instantiate(session.Weapons.ProjectilePrefab);
@@ -530,6 +531,9 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
         {
+            Check(!PrototypeGUI.MiniMap.Overlaps(PrototypeGUI.JumpButton)
+                && PrototypeGUI.MapCloseButton.yMax <= PrototypeGUI.Height,
+                "the enlarged minimap clears Jump and the map close control stays inside the safe area");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
             yield return null;
             yield return null;
@@ -566,6 +570,54 @@ namespace ZombieSurvivor.Editor
             InputSystem.RemoveDevice(screen);
             // Recover even if a map assertion failed, so subsequent checks can still run.
             session.Restart();
+        }
+
+        private IEnumerator VerifyWeaponCarousel(EncounterSession session)
+        {
+            const System.Reflection.BindingFlags members =
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object display = typeof(EncounterSession).GetField("weaponSwitchDisplay", members).GetValue(session);
+            var displayType = display.GetType();
+            var rotation = displayType.GetField("rotation", members);
+            var arrange = displayType.GetMethod("ArrangeIcons", members);
+            var iconsField = displayType.GetField("icons", members);
+            var weapons = session.Weapons;
+
+            CheckLayout(weapons.SlotCount, 0);
+            CheckLayout(2, 0);
+            weapons.SwitchWeapon();
+            yield return null;
+            yield return null;
+            float step = (float)rotation.GetValue(display);
+            Check(step > 0 && step < 1 && weapons.ActiveSlot == 1,
+                "a switch equips immediately and animates the carousel toward the next slot");
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            yield return new WaitForSeconds(.56f);
+            Check(weapons.ActiveSlot == 0 && Mathf.Approximately((float)rotation.GetValue(display), 4f),
+                "quick switches finish one forward turn through all four slots");
+            CheckLayout(weapons.SlotCount, 0);
+            weapons.SwitchWeapon();
+            session.Restart();
+            Check((float)rotation.GetValue(display) == 0f && weapons.ActiveSlot == 0,
+                "restart resets the carousel to the pistol");
+
+            void CheckLayout(int count, int frontSlot)
+            {
+                Rect button = PrototypeGUI.SwitchButton;
+                arrange.Invoke(display, new object[] { button, count });
+                var icons = ((int slot, float depth, Rect rect)[])iconsField.GetValue(display);
+                var front = icons[icons.Length - 1];
+                var rear = icons[0];
+                Check(icons.Length == count && front.slot == frontSlot && front.depth > rear.depth
+                    && front.rect.width > rear.rect.width && front.rect.center.y > rear.rect.center.y,
+                    "the current weapon is larger and in front of the smaller rear weapons");
+                foreach (var icon in icons)
+                    Check(icon.rect.xMin >= button.xMin && icon.rect.xMax <= button.xMax
+                        && icon.rect.yMin >= button.yMin && icon.rect.yMax <= button.yMax,
+                        "weapon icons stay within the switch button");
+            }
         }
 
         private IEnumerator VerifyStartingHouse(EncounterSession session, PlayerController player, Keyboard input)

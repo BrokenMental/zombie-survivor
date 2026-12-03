@@ -9,40 +9,82 @@ namespace ZombieSurvivor
         private const int PreviewHeight = 64;
         private static readonly Quaternion PreviewAngle = Quaternion.Euler(12f, 74f, 0f);
         private static readonly Vector3 PreviewLight = new Vector3(-.33f, .74f, .58f).normalized;
-        private static readonly Color CurrentTile = new Color(.16f, .24f, .25f, 1);
-        private static readonly Color NextTile = new Color(.09f, .15f, .17f, 1);
+        private static readonly Color RearTint = new Color(.60f, .71f, .78f, .86f);
         private readonly Texture2D[] previews = new Texture2D[5];
+        private (int slot, float depth, Rect rect)[] icons;
         private GUIStyle caption;
         private GUIStyle name;
-        private GUIStyle highlighted;
+        private float rotation;
+        private float velocity;
+
+        internal void Reset()
+        {
+            rotation = 0f;
+            velocity = 0f;
+        }
+
+        internal void Advance(int sequence, float deltaTime)
+        {
+            if (sequence == 0)
+            {
+                Reset();
+                return;
+            }
+            if (rotation == sequence || deltaTime <= 0f) return;
+
+            rotation = Mathf.SmoothDamp(rotation, sequence, ref velocity, .105f, Mathf.Infinity, deltaTime);
+            if (sequence - rotation < .005f)
+            {
+                rotation = sequence;
+                velocity = 0f;
+            }
+        }
 
         internal void Draw(Rect button, WeaponController weapons)
         {
             if (Event.current.type != EventType.Repaint) return;
-            caption ??= new GUIStyle(PrototypeGUI.Caption) { alignment = TextAnchor.MiddleCenter, fontSize = 11 };
-            name ??= new GUIStyle(PrototypeGUI.Heading) { alignment = TextAnchor.MiddleCenter, fontSize = 13 };
-            if (highlighted == null)
-            {
-                highlighted = new GUIStyle(caption);
-                highlighted.normal.textColor = PrototypeGUI.Accent;
-            }
-
             PrototypeGUI.Panel(button, true);
-            const float tileWidth = 72f;
-            var current = new Rect(button.x + 6f, button.y + 4f, tileWidth, 55f);
-            var next = new Rect(button.xMax - tileWidth - 6f, current.y, tileWidth, current.height);
-            DrawTile(current, "Current", weapons.ActiveWeapon.displayName, GetPreview(weapons.ActiveModel, weapons.ModelPalette), true);
-            DrawTile(next, "Next", weapons.NextWeapon.displayName, GetPreview(weapons.NextModel, weapons.ModelPalette), false);
-            GUI.Label(new Rect(current.xMax, current.y, next.xMin - current.xMax, current.height), "›", name);
-            GUI.Label(new Rect(button.x, button.yMax - 18f, button.width, 15f), "Switch  [Space]", caption);
+            int count = weapons.SlotCount;
+            ArrangeIcons(button, count);
+            Color originalColor = GUI.color;
+            foreach (var icon in icons)
+            {
+                GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth);
+                GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelForSlot(icon.slot), weapons.ModelPalette), ScaleMode.ScaleToFit);
+            }
+            GUI.color = originalColor;
+
+            int front = Mathf.RoundToInt(rotation) % count;
+            caption ??= new GUIStyle(PrototypeGUI.Caption) { alignment = TextAnchor.MiddleRight, fontSize = 11 };
+            name ??= new GUIStyle(PrototypeGUI.SmallHeading);
+            float footer = button.yMax - 19f;
+            GUI.Label(new Rect(button.x + 9f, footer, 83f, 15f), weapons.WeaponAt(front).displayName, name);
+            GUI.Label(new Rect(button.xMax - 84f, footer, 75f, 15f), "Switch  [Space]", caption);
         }
 
-        private void DrawTile(Rect tile, string label, string weaponName, Texture2D preview, bool current)
+        private void ArrangeIcons(Rect button, int count)
         {
-            PrototypeGUI.Fill(tile, current ? CurrentTile : NextTile);
-            GUI.Label(new Rect(tile.x, tile.y, tile.width, 13f), label, current ? highlighted : caption);
-            GUI.DrawTexture(new Rect(tile.x + 2f, tile.y + 12f, tile.width - 4f, 30f), preview, ScaleMode.ScaleToFit);
-            GUI.Label(new Rect(tile.x, tile.y + 39f, tile.width, 15f), weaponName, name);
+            if (icons == null || icons.Length != count) icons = new (int, float, Rect)[count];
+            float phase = Mathf.Repeat(rotation, count);
+            for (int slot = 0; slot < count; slot++)
+            {
+                float angle = (slot - phase) * (2f * Mathf.PI / count);
+                float z = Mathf.Cos(angle);
+                float depth = (z + 1f) * .5f;
+                float size = Mathf.Lerp(43f, 91f, depth);
+                float height = size * PreviewHeight / PreviewWidth;
+                float x = button.center.x + Mathf.Sin(angle) * 50f;
+                float y = button.y + 27f + z * 13f;
+                var rect = new Rect(x - size * .5f, y - height * .5f, size, height);
+                // Back-to-front ordering lets the larger, nearer models cover the smaller ones.
+                int index = slot;
+                while (index > 0 && icons[index - 1].depth > depth)
+                {
+                    icons[index] = icons[index - 1];
+                    index--;
+                }
+                icons[index] = (slot, depth, rect);
+            }
         }
 
         private Texture2D GetPreview(WeaponSettings.WeaponModel model, Texture2D palette)

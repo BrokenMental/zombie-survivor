@@ -24,9 +24,9 @@ namespace ZombieSurvivor
         public WeaponSettings NextWeapon => loadout[NextSlot];
         public int SlotCount => loadout.Length;
         private int NextSlot => (ActiveSlot + 1) % SlotCount;
-        internal WeaponSettings.WeaponModel ActiveModel => ModelForSlot(ActiveSlot);
-        internal WeaponSettings.WeaponModel NextModel => ModelForSlot(NextSlot);
+        internal int SwitchSequence { get; private set; }
         internal Texture2D ModelPalette { get; private set; }
+        internal WeaponSettings WeaponAt(int slot) => loadout[slot];
         private readonly List<Projectile> bullets = new List<Projectile>();
         private WeaponSettings[] loadout;
         private float[] readyAt;
@@ -79,7 +79,7 @@ namespace ZombieSurvivor
         private void RefreshWeaponModel()
         {
             if (gunModel == null) return;
-            var model = ActiveModel;
+            var model = ModelForSlot(ActiveSlot);
             gunModel.sharedMesh = ArenaModels.Weapon(model);
             handsModel.sharedMesh = ArenaModels.WeaponHands(model);
             float muzzle = model switch
@@ -94,7 +94,7 @@ namespace ZombieSurvivor
             lastVisualShot = float.NegativeInfinity;
         }
 
-        private WeaponSettings.WeaponModel ModelForSlot(int slot) => loadout[slot].model switch
+        internal WeaponSettings.WeaponModel ModelForSlot(int slot) => loadout[slot].model switch
         {
             WeaponSettings.WeaponModel.Pistol => WeaponSettings.WeaponModel.Pistol,
             WeaponSettings.WeaponModel.Shotgun => WeaponSettings.WeaponModel.Shotgun,
@@ -116,6 +116,7 @@ namespace ZombieSurvivor
         {
             foreach (var bullet in bullets) bullet.gameObject.SetActive(false);
             ActiveSlot = 0;
+            SwitchSequence = 0;
             ShotsFired = 0;
             System.Array.Clear(readyAt, 0, readyAt.Length);
             nextShot = nextScan = 0;
@@ -128,6 +129,7 @@ namespace ZombieSurvivor
         {
             if (!Session.IsRunning) return;
             ActiveSlot = NextSlot;
+            SwitchSequence++;
             target = null;
             nextScan = 0;
             RefreshWeaponModel();
