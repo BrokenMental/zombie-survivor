@@ -11,6 +11,7 @@ namespace ZombieSurvivor
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
         private static GUIStyle action;
+        private static GUIStyle compactAction;
         internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .46f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
         private static readonly Color Surface = new Color(.043f, .070f, .105f, .77f);
@@ -24,9 +25,10 @@ namespace ZombieSurvivor
         public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
         public static Rect SwitchButton => new Rect(Width - 190, Height - 94, 174, 78);
-        public static Rect RollButton => new Rect(Width - 132, Height - 170, 116, 64);
-        public static Rect SprintButton => new Rect(Width - 236, Height - 170, 92, 64);
-        public static Rect JumpButton => new Rect(Width - 132, Height - 246, 116, 64);
+        public static Rect RollButton => ActionButton(0);
+        public static Rect SprintButton => ActionButton(1);
+        public static Rect JumpButton => ActionButton(2);
+        private static Rect ActionButton(int fromRight) => new Rect(Width - 86f - fromRight * 76f, SwitchButton.y - 50f, 70f, 42f);
         public static Rect SettingsButton => new Rect(Width - 112, 16, 96, 35);
         internal static bool CompactMiniMap => Height < 460f;
         public static Rect MiniMap => CompactMiniMap
@@ -85,10 +87,13 @@ namespace ZombieSurvivor
             return GUI.Button(rect, text, Action);
         }
 
-        internal static void Control(Rect rect, string text, bool accent = false)
+        internal static void Control(Rect rect, string text, bool accent = false, bool compact = false)
         {
             DrawSurface(rect, accent ? ActiveSurface : ControlSurface, accent ? AccentBorder : Border);
-            GUI.Label(rect, text, Action);
+            GUIStyle style = compact
+                ? compactAction ??= MakeStyle(12, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter)
+                : Action;
+            GUI.Label(rect, text, style);
         }
     }
 }

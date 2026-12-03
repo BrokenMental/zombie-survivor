@@ -64,7 +64,7 @@ namespace ZombieSurvivor
         private string hudHealthText = string.Empty;
         private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
-        private string hudRollText = "Roll (Shift)";
+        private string hudRollText = "Roll\n[Shift]";
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private GUIStyle openingText;
         private int shownRescueDistance = -1;
@@ -577,15 +577,15 @@ namespace ZombieSurvivor
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
                 DrawMiniMap();
-                PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump  [X]");
-                PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run  [Ctrl]", Player.IsSprinting);
+                PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump\n[X]", compact: true);
+                PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run\n[Ctrl]", Player.IsSprinting, compact: true);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
-                    hudRollText = rollTenths > 0 ? $"Roll\n{rollTenths * .1f:F1}s" : "Roll (Shift)";
+                    hudRollText = rollTenths > 0 ? $"Roll\n{rollTenths * .1f:F1}s" : "Roll\n[Shift]";
                 }
-                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText);
+                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true);
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);

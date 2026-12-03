@@ -531,7 +531,13 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
         {
-            Check(!PrototypeGUI.MiniMap.Overlaps(PrototypeGUI.JumpButton)
+            Rect jump = PrototypeGUI.JumpButton;
+            Rect run = PrototypeGUI.SprintButton;
+            Rect roll = PrototypeGUI.RollButton;
+            Check(jump.y == run.y && run.y == roll.y && jump.xMax < run.xMin && run.xMax < roll.xMin
+                && jump.xMin >= PrototypeGUI.Width * .5f && roll.yMax < PrototypeGUI.SwitchButton.yMin,
+                "jump, run and roll share a row separate from movement and weapon switching");
+            Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MapCloseButton.yMax <= PrototypeGUI.Height,
                 "the enlarged minimap clears Jump and the map close control stays inside the safe area");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
@@ -585,6 +591,7 @@ namespace ZombieSurvivor.Editor
 
             CheckLayout(weapons.SlotCount, 0);
             CheckLayout(2, 0);
+            CheckLayout(6, 0);
             weapons.SwitchWeapon();
             yield return null;
             yield return null;
@@ -611,8 +618,10 @@ namespace ZombieSurvivor.Editor
                 var front = icons[icons.Length - 1];
                 var rear = icons[0];
                 Check(icons.Length == count && front.slot == frontSlot && front.depth > rear.depth
-                    && front.rect.width > rear.rect.width && front.rect.center.y > rear.rect.center.y,
+                    && front.rect.width >= 110f && rear.rect.width <= 32f && front.rect.center.y > rear.rect.center.y,
                     "the current weapon is larger and in front of the smaller rear weapons");
+                for (int i = 0; i < icons.Length - 1; i++)
+                    Check(icons[i].rect.width < front.rect.width * .5f, "waiting weapons stay smaller than half the current preview");
                 foreach (var icon in icons)
                     Check(icon.rect.xMin >= button.xMin && icon.rect.xMax <= button.xMax
                         && icon.rect.yMin >= button.yMin && icon.rect.yMax <= button.yMax,
