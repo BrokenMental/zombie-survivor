@@ -5,8 +5,8 @@ namespace ZombieSurvivor
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float speed = 5f;
-        [SerializeField] private float sprintSpeed = 8f;
+        [SerializeField] private float speed = 4f;
+        [SerializeField] private float sprintSpeed = 6.5f;
         [SerializeField] private float rollSpeed = 18f;
         [SerializeField] private float rollDuration = .25f;
         [SerializeField] private float rollCooldown = .9f;

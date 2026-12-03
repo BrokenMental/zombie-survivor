@@ -657,14 +657,14 @@ namespace ZombieSurvivor.Editor
             float started = Time.time;
             yield return new WaitForSeconds(.25f);
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Check(walk > 4.5f && walk < 5.5f && !player.IsSprinting, "ordinary keyboard movement walks at five units per second");
+            Check(walk > 3.6f && walk < 4.4f && !player.IsSprinting, "ordinary keyboard movement walks at four units per second");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return null;
             start = player.transform.position;
             started = Time.time;
             yield return new WaitForSeconds(.25f);
             float run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Check(run > 7.4f && run < 8.6f && player.IsSprinting, "holding Ctrl runs at eight units per second");
+            Check(run > 6f && run < 7f && player.IsSprinting, "holding Ctrl runs at six and a half units per second");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
             yield return null;
             Check(!player.IsSprinting, "releasing Ctrl resumes walking");
@@ -1019,7 +1019,7 @@ namespace ZombieSurvivor.Editor
             Check(player.IsGrounded && player.transform.position.y > 1.58f && player.transform.position.y < 1.67f,
                 "player lands on the low obstacle without a second airborne jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(.49f);
+            yield return new WaitForSeconds(.72f);
             Check(player.IsGrounded && Mathf.Abs(player.transform.position.y - 1) < .02f && player.transform.position.z > 4,
                 "walking off a raised surface returns to the road height");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
