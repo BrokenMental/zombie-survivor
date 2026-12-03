@@ -15,6 +15,8 @@ namespace ZombieSurvivor
         private const int WalkFrames = 8;
         private static readonly Mesh[,] walkMeshes = new Mesh[5, WalkFrames];
         private static readonly Mesh[] zombieIdle = new Mesh[4];
+        private const int AttackFrames = 9;
+        private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
         private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
@@ -36,6 +38,21 @@ namespace ZombieSurvivor
             if (distance > .001f) return WalkPose((Actor)kind, distance, ref phase);
             int slot = (int)kind;
             return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind);
+        }
+
+        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress)
+        {
+            int frame = Mathf.Clamp(Mathf.RoundToInt(progress * (AttackFrames - 1)), 0, AttackFrames - 1);
+            int slot = (int)kind;
+            if (zombieAttack[slot, frame] != null) return zombieAttack[slot, frame];
+
+            float phase = frame / (float)(AttackFrames - 1);
+            float raised = phase < .375f ? Mathf.Sin(phase / .375f * Mathf.PI * .5f)
+                : 1f - Mathf.InverseLerp(.375f, .75f, phase);
+            float reach = 1f - Mathf.Clamp01(Mathf.Abs(phase - .5f) / .375f);
+            var mesh = CreateZombie(kind, raised: raised, reach: reach);
+            mesh.name += " (attack)";
+            return zombieAttack[slot, frame] = mesh;
         }
 
         private static Mesh WalkPose(Actor actor, float distance, ref float phase)
@@ -96,7 +113,8 @@ namespace ZombieSurvivor
             return model.Build("Traveler");
         }
 
-        private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float swing = 0, float lift = 0)
+        private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float swing = 0, float lift = 0,
+            float raised = 0, float reach = 0)
         {
             var model = new ModelBuilder();
             bool fast = kind == EnemySettings.EnemyKind.Runner;
@@ -116,9 +134,10 @@ namespace ZombieSurvivor
             for (int side = -1; side <= 1; side += 2)
             {
                 AddWalkingLeg(model, side, swing * (fast || ambusher ? 1.3f : brute ? .75f : 1f), lift, brute ? .16f : .125f);
-                Vector3 elbow = new Vector3(side * (shoulder + .075f), -.02f + side * swing * .06f, .27f);
+                Vector3 elbow = new Vector3(side * (shoulder + .075f), -.02f + side * swing * .06f + raised * .28f, .27f + reach * .13f);
                 model.Limb(new Vector3(side * shoulder, brute ? .23f : .155f, .04f), elbow, brute ? .23f : .145f, clothing);
-                model.Limb(elbow, new Vector3(side * (shoulder + .035f), .035f + side * swing * .085f, fast || ambusher ? .58f : .51f),
+                model.Limb(elbow, new Vector3(side * (shoulder + .035f), .035f + side * swing * .085f + raised * .58f,
+                    (fast || ambusher ? .58f : .51f) + reach * .22f),
                     brute ? .195f : .10f, skin);
                 model.Box(side * .088f, .537f - side * .014f, headZ + .194f, .083f, .068f, .029f, Paint.Ivory, .02f);
                 model.Box(side * .081f, .534f - side * .014f, headZ + .217f, .035f, .041f, .025f, Paint.Ink);

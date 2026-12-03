@@ -29,7 +29,8 @@ namespace ZombieSurvivor
         public bool ShowCombatDiagnostics => rangeOverlay != null && rangeOverlay.DiagnosticsVisible;
         public SessionState State { get; private set; }
         public bool SettingsOpen { get; private set; }
-        public bool IsRunning => State == SessionState.Playing && !SettingsOpen;
+        public bool MapOpen { get; private set; }
+        public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen;
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
@@ -80,10 +81,12 @@ namespace ZombieSurvivor
         private readonly Plane[] spawnPlanes = new Plane[6];
         private Vector3 lastFootstepPosition;
         private float footstepDistance;
+        private ExplorationMap explorationMap;
+        private PlayerHitFeedback playerHit;
 
         public void OpenSettings()
         {
-            if (SettingsOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
+            if (SettingsOpen || MapOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
             SettingsOpen = true;
             if (State == SessionState.Playing)
             {
@@ -97,6 +100,21 @@ namespace ZombieSurvivor
             if (!SettingsOpen) return;
             if (State == SessionState.Playing) Time.timeScale = resumeTimeScale;
             SettingsOpen = false;
+        }
+
+        private void OpenMap()
+        {
+            if (!IsRunning) return;
+            MapOpen = true;
+            resumeTimeScale = Time.timeScale;
+            Time.timeScale = 0;
+        }
+
+        private void CloseMap()
+        {
+            if (!MapOpen) return;
+            Time.timeScale = resumeTimeScale;
+            MapOpen = false;
         }
 
         private void Awake()
@@ -130,10 +148,28 @@ namespace ZombieSurvivor
             }
             PlayerHealth = Player.GetComponent<Health>();
             PlayerHealth.Died += OnPlayerDeath;
+            explorationMap = new ExplorationMap();
+            playerHit = new PlayerHitFeedback(gameObject);
+            PlayerHealth.Damaged += playerHit.Play;
             ResetEncounter(false);
         }
-        private void OnDestroy() { if (PlayerHealth != null) PlayerHealth.Died -= OnPlayerDeath; }
-        private void OnDisable() => CloseSettings();
+
+        private void OnDestroy()
+        {
+            if (PlayerHealth != null)
+            {
+                PlayerHealth.Died -= OnPlayerDeath;
+                PlayerHealth.Damaged -= playerHit.Play;
+            }
+            playerHit?.Dispose();
+            explorationMap?.Dispose();
+        }
+
+        private void OnDisable()
+        {
+            CloseSettings();
+            CloseMap();
+        }
         private void OnPlayerDeath() => Finish(SessionState.Lost);
 
         private void Finish(SessionState result)
@@ -161,6 +197,7 @@ namespace ZombieSurvivor
         private void ResetEncounter(bool play)
         {
             CloseSettings();
+            CloseMap();
             for (int i = 0; i < enemies.Count; i++)
             {
                 enemies[i].ActiveIndex = -1;
@@ -180,6 +217,8 @@ namespace ZombieSurvivor
             Player.FaceTravel(Vector3.forward);
             if (followCamera != null) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
+            playerHit.Reset();
+            explorationMap.Reset(GroundBounds, district, start);
             Player.enabled = play;
             Elapsed = 0;
             Kills = 0;
@@ -194,6 +233,14 @@ namespace ZombieSurvivor
         private void Update()
         {
             var keyboard = Keyboard.current;
+            if (MapOpen)
+            {
+                if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.mKey.wasPressedThisFrame))
+                    CloseMap();
+                else
+                    ReadActionButtons();
+                return;
+            }
             if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
             {
                 if (SettingsOpen) CloseSettings();
@@ -211,7 +258,13 @@ namespace ZombieSurvivor
                 }
                 return;
             }
+            if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
+            {
+                OpenMap();
+                return;
+            }
             ReadActionButtons();
+            if (!IsRunning) return;
             ListenToMovement();
             Advance(Time.deltaTime);
         }
@@ -325,6 +378,7 @@ namespace ZombieSurvivor
 
         private void ReadActionButtons()
         {
+            bool mapWasOpen = MapOpen;
             bool touchPressed = false;
             var touchscreen = Touchscreen.current;
             if (touchscreen != null)
@@ -334,6 +388,7 @@ namespace ZombieSurvivor
                     if (!touch.press.wasPressedThisFrame) continue;
                     touchPressed = true;
                     PressActionButton(touch.startPosition.ReadValue());
+                    if (mapWasOpen != MapOpen) return;
                 }
             }
 
@@ -345,7 +400,13 @@ namespace ZombieSurvivor
         private void PressActionButton(Vector2 screenPoint)
         {
             Vector2 point = PrototypeGUI.FromScreen(screenPoint);
-            if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
+            if (MapOpen)
+            {
+                if (PrototypeGUI.MapCloseButton.Contains(point)) CloseMap();
+                return;
+            }
+            if (PrototypeGUI.MiniMap.Contains(point)) OpenMap();
+            else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
         }
@@ -439,6 +500,7 @@ namespace ZombieSurvivor
         private void OnGUI()
         {
             if (PlayerHealth == null) return;
+            playerHit.Draw();
             using (new PrototypeGUI(true))
             {
                 if (IsRunning && Event.current.type == EventType.Repaint) DrawEnemyHealthBars();
@@ -483,6 +545,11 @@ namespace ZombieSurvivor
                 DrawSettings(width, height);
                 return;
             }
+            if (MapOpen)
+            {
+                DrawFullMap(width, height);
+                return;
+            }
             if (State == SessionState.Ready)
             {
                 DrawOpening(width, height);
@@ -508,6 +575,7 @@ namespace ZombieSurvivor
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
+                DrawMiniMap();
                 PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump  [X]");
                 PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run  [Ctrl]", Player.IsSprinting);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
@@ -546,8 +614,34 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            if (IsRunning) explorationMap.Track(Player.transform.position);
             if (district != null && followCamera != null)
                 district.UpdateStartingHouseRoof(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
+        }
+
+        private void DrawFullMap(float width, float height)
+        {
+            float size = PrototypeGUI.FullMapSize;
+            var map = new Rect((width - size) * .5f, (height - size) * .5f, size, size);
+            PrototypeGUI.Fill(new Rect(0, 0, width, height), new Color(.02f, .04f, .06f, .85f));
+            PrototypeGUI.Panel(new Rect(map.x - 6, map.y - 39, size + 12, size + 100), true);
+            GUI.Label(new Rect(map.x + 6, map.y - 33, size - 44, 24), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Heading);
+            GUI.Label(new Rect(map.xMax - 24, map.y - 33, 24, 24), "N ↑", PrototypeGUI.Caption);
+            explorationMap.Draw(map, Player.transform.position, Player.TravelFacing, true);
+            PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close  [M / Esc]", true);
+        }
+
+        private void DrawMiniMap()
+        {
+            Rect mini = PrototypeGUI.MiniMap;
+            bool compact = PrototypeGUI.CompactMiniMap;
+            float size = compact ? 44 : 96;
+            PrototypeGUI.Panel(mini);
+            explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
+                Player.transform.position, Player.TravelFacing, false);
+            Rect label = compact ? new Rect(mini.x + 50, mini.y + 4, 58, 44)
+                : new Rect(mini.x + 4, mini.y + 100, 96, 24);
+            PrototypeGUI.Control(label, "Map [M]");
         }
 
         private void DrawStatus(int currentHp, int maxHp)

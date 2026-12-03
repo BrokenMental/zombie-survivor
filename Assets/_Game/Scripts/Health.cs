@@ -9,6 +9,7 @@ namespace ZombieSurvivor
         public int Maximum { get; private set; }
         public bool IsDead => Current <= 0;
         public event Action Died;
+        public event Action Damaged;
         private float invulnerability;
         private float nextDamageTime;
 
@@ -25,6 +26,7 @@ namespace ZombieSurvivor
             if (damage <= 0 || IsDead || Time.time < nextDamageTime) return false;
             Current = Mathf.Max(0, Current - damage);
             nextDamageTime = Time.time + invulnerability;
+            Damaged?.Invoke();
             if (IsDead) Died?.Invoke();
             return true;
         }

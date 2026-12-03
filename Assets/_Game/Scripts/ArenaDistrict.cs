@@ -29,6 +29,8 @@ namespace ZombieSurvivor
         private readonly List<Mesh> districtMeshes = new List<Mesh>();
         private readonly List<Shelter> shelters = new List<Shelter>();
         private readonly List<Bounds> buildingCover = new List<Bounds>();
+        private readonly List<Bounds> mapStructures = new List<Bounds>();
+        private readonly List<Bounds> mapParks = new List<Bounds>();
         private Transform districtRoot;
         private Theme activeTheme;
         private Bounds bounds;
@@ -81,6 +83,8 @@ namespace ZombieSurvivor
             StartPosition = At(0, 1f, 0);
             startingHouseRoof = null;
             shelters.Clear();
+            mapStructures.Clear();
+            mapParks.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -115,6 +119,9 @@ namespace ZombieSurvivor
                         Vector3 offset = rotation * new Vector3(0, 0, 3.5f + column % 2);
                         Place(districtRoot, obstacle, center - offset, size).transform.rotation = rotation;
                         Place(districtRoot, obstacle, center + offset, size).transform.rotation = rotation;
+                        Vector3 footprintSize = angle == 0 ? size : new Vector3(size.z, size.y, size.x);
+                        mapStructures.Add(new Bounds(center - offset, footprintSize));
+                        mapStructures.Add(new Bounds(center + offset, footprintSize));
                         continue;
                     }
 
@@ -145,6 +152,7 @@ namespace ZombieSurvivor
 
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
         {
+            mapStructures.Add(new Bounds(position, size));
             bool isStartingHouse = activeTheme == Theme.SeasidePromenade && block == StartingHouseBlock;
             buildingCover.Clear();
             var mesh = ArenaModels.Building(size, block, buildingCover, isStartingHouse, out var roof);
@@ -183,6 +191,7 @@ namespace ZombieSurvivor
 
         private void BuildPark(Vector3 center)
         {
+            mapParks.Add(new Bounds(center, new Vector3(16f, 1f, 16f)));
             Place(districtRoot, tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f));
             Place(districtRoot, tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
             Place(districtRoot, planter, center + new Vector3(-3.7f, 0, 1.4f), new Vector3(3.4f, .64f, 2.7f));
@@ -195,6 +204,18 @@ namespace ZombieSurvivor
                 Place(districtRoot, parasol, center + new Vector3(0, 0, -2.3f), new Vector3(.48f, 2.1f, .48f));
             BuildShrubShelter(center + new Vector3(-3.8f, 0, 6.1f), Vector3.forward);
             BuildShrubShelter(center + new Vector3(3.8f, 0, -6.1f), Vector3.back);
+        }
+
+        internal Color MapTerrainAt(Vector3 position)
+        {
+            foreach (Bounds structure in mapStructures)
+                if (structure.Contains(position)) return new Color(.50f, .42f, .32f);
+            foreach (Bounds park in mapParks)
+                if (park.Contains(position)) return new Color(.25f, .49f, .34f);
+
+            float x = Mathf.Abs(Mathf.Repeat(position.x - bounds.center.x + StreetSpacing * .5f, StreetSpacing) - StreetSpacing * .5f);
+            float z = Mathf.Abs(Mathf.Repeat(position.z - bounds.center.z + StreetSpacing * .5f, StreetSpacing) - StreetSpacing * .5f);
+            return x < 4.8f || z < 4.8f ? new Color(.42f, .54f, .58f) : new Color(.29f, .36f, .34f);
         }
 
         private void BuildOutskirtShelters()

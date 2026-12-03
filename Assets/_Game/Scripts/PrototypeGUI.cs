@@ -22,6 +22,12 @@ namespace ZombieSurvivor
         public static Rect SprintButton => new Rect(Width - 236, Height - 170, 92, 64);
         public static Rect JumpButton => new Rect(Width - 132, Height - 246, 116, 64);
         public static Rect SettingsButton => new Rect(Width - 112, 16, 96, 35);
+        internal static bool CompactMiniMap => Height < 440f;
+        public static Rect MiniMap => CompactMiniMap
+            ? new Rect(Width - 128, 57, 112, 52)
+            : new Rect(Width - 120, 61, 104, 126);
+        public static Rect MapCloseButton => new Rect(Width * .5f - 82, (Height + FullMapSize) * .5f + 14, 164, 38);
+        public static float FullMapSize => Mathf.Min(Width - 48f, Height - 118f);
         public PrototypeGUI(bool apply = true)
         {
             previous = GUI.matrix;

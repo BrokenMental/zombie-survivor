@@ -100,6 +100,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             Check(session.IsRunning && player.enabled, "Enter starts play");
+            yield return VerifyMapControls(session, player);
             yield return VerifyStartingHouse(session, player, keyboard);
             Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
             var traceProbe = Instantiate(session.Weapons.ProjectilePrefab);
@@ -235,10 +236,24 @@ namespace ZombieSurvivor.Editor
             enemy.transform.position = player.transform.position;
             yield return null;
             yield return null;
+            Check(session.PlayerHealth.Current == 100 && enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (attack)"),
+                "a near enemy winds up visibly before dealing damage");
+            player.transform.position = new Vector3(0, 1, -3);
+            yield return new WaitForSeconds(.29f);
+            Check(session.PlayerHealth.Current == 100, "leaving attack range before impact avoids damage");
+            player.transform.position = enemy.transform.position;
+            int receivedHits = 0;
+            System.Action recordHit = () => receivedHits++;
+            session.PlayerHealth.Damaged += recordHit;
+            float attackDeadline = Time.time + .8f;
+            while (receivedHits == 0 && Time.time < attackDeadline) yield return null;
             Check(session.PlayerHealth.Current == 90, "contact damage once");
             Check(!session.PlayerHealth.TakeDamage(10), "immunity must block repeated damage");
-            yield return new WaitForSeconds(.8f);
-            Check(session.PlayerHealth.Current == 80, "contact damage resumes after immunity");
+            Check(receivedHits == 1, "invulnerability does not trigger hit feedback");
+            attackDeadline = Time.time + 1.15f;
+            while (receivedHits < 2 && Time.time < attackDeadline) yield return null;
+            Check(session.PlayerHealth.Current == 80 && receivedHits == 2, "contact damage resumes after immunity");
+            session.PlayerHealth.Damaged -= recordHit;
             enemy.Health.TakeDamage(100);
             enemy.Health.TakeDamage(100);
             Check(session.Kills == 1 && session.ActiveCount == 0, "enemy death counted once and pooled");
@@ -475,8 +490,8 @@ namespace ZombieSurvivor.Editor
             Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
             Vector3 headingBeforeDrag = follow.Heading;
             float pitchBeforeDrag = camera.transform.eulerAngles.x;
-            Vector2 lookStart = new Vector2(Screen.width * .76f, Screen.height * .72f);
-            Vector2 lookEnd = new Vector2(Screen.width * .88f, Screen.height * .78f);
+            Vector2 lookStart = new Vector2(Screen.width * .61f, Screen.height * .72f);
+            Vector2 lookEnd = new Vector2(Screen.width * .73f, Screen.height * .78f);
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Began, position = lookStart });
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = lookEnd });
             yield return null;
@@ -507,6 +522,46 @@ namespace ZombieSurvivor.Editor
             Bounds ground = session.GroundBounds;
             session.Player.transform.position = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
             session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
+        }
+
+        private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
+            yield return null;
+            yield return null;
+            Check(session.MapOpen && !session.IsRunning && Time.timeScale == 0, "M opens the map and pauses combat");
+            float elapsed = session.Elapsed;
+            Vector3 position = player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.Space));
+            yield return new WaitForSecondsRealtime(.1f);
+            Check(session.Elapsed == elapsed && player.transform.position == position && session.Weapons.ActiveSlot == 0,
+                "the expanded map freezes time, movement and weapon input");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            yield return null;
+            Check(!session.MapOpen && !session.SettingsOpen && session.IsRunning && Time.timeScale == 1,
+                "Escape closes the map and resumes combat");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+
+            var screen = InputSystem.AddDevice<Touchscreen>();
+            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            float scale = safe.width / PrototypeGUI.Width;
+            Vector2 mini = PrototypeGUI.MiniMap.center;
+            Vector2 close = PrototypeGUI.MapCloseButton.center;
+            Vector2 miniTouch = new Vector2(safe.x + mini.x * scale, safe.yMax - mini.y * scale);
+            Vector2 closeTouch = new Vector2(safe.x + close.x * scale, safe.yMax - close.y * scale);
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = miniTouch });
+            yield return null;
+            yield return null;
+            Check(session.MapOpen, "touching the minimap opens the expanded map");
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = miniTouch });
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = closeTouch });
+            yield return null;
+            yield return null;
+            Check(!session.MapOpen && session.IsRunning, "touching Close resumes play");
+            InputSystem.RemoveDevice(screen);
+            // Recover even if a map assertion failed, so subsequent checks can still run.
+            session.Restart();
         }
 
         private IEnumerator VerifyStartingHouse(EncounterSession session, PlayerController player, Keyboard input)

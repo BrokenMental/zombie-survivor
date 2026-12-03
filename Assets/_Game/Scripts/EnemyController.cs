@@ -31,6 +31,10 @@ namespace ZombieSurvivor
         private bool alignedWithDoor;
         private Vector3 detour;
         private bool hasDetour;
+        private const float AttackWindup = .24f;
+        private const float AttackDuration = .48f;
+        private float attackStarted;
+        private bool attackPending;
         public bool IsChasing { get; private set; }
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool VisibleToPlayer { get; private set; }
@@ -59,6 +63,8 @@ namespace ZombieSurvivor
             hasDetour = false;
             heardUntil = 0;
             walkPhase = 0;
+            attackStarted = float.NegativeInfinity;
+            attackPending = false;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             wanderHeading = transform.forward;
             nextWanderTurn = Time.time + Random.Range(1.2f, 2.6f);
@@ -106,6 +112,27 @@ namespace ZombieSurvivor
             Vector3 position = transform.position;
             Vector3 playerPosition = session.Player.transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(playerPosition - position, Vector3.up);
+            float attackAge = Time.time - attackStarted;
+            if (attackPending || attackAge < AttackDuration)
+            {
+                if (useCharacterModel)
+                    model.sharedMesh = ArenaModels.ZombieAttackPose(modelKind, attackAge / AttackDuration);
+                if (attackPending && attackAge >= AttackWindup)
+                {
+                    attackPending = false;
+                    if (InAttackRange(position, playerPosition, delta)
+                        && (delta.sqrMagnitude < .0001f || Vector3.Dot(transform.forward, delta.normalized) >= .25f))
+                        session.PlayerHealth.TakeDamage(settings.contactDamage);
+                }
+                return;
+            }
+            if (InAttackRange(position, playerPosition, delta))
+            {
+                attackStarted = Time.time;
+                attackPending = true;
+                if (delta.sqrMagnitude > .0001f) transform.forward = delta;
+                return;
+            }
             if (Time.time >= nextSight)
             {
                 nextSight = Time.time + SightInterval;
@@ -150,11 +177,11 @@ namespace ZombieSurvivor
                 if (model.sharedMesh != pose) model.sharedMesh = pose;
             }
 
-            if (delta.sqrMagnitude <= settings.contactRadius * settings.contactRadius && Mathf.Abs(playerPosition.y - position.y) < .95f)
-            {
-                if (!ArenaCover.Blocks(position, playerPosition)) session.PlayerHealth.TakeDamage(settings.contactDamage);
-            }
         }
+
+        private bool InAttackRange(Vector3 position, Vector3 playerPosition, Vector3 delta) =>
+            delta.sqrMagnitude <= settings.contactRadius * settings.contactRadius
+            && Mathf.Abs(playerPosition.y - position.y) < .95f && !ArenaCover.Blocks(position, playerPosition);
 
         private Vector3 AlertedHeading(Vector3 position)
         {
