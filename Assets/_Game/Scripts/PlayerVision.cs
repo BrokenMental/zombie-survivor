@@ -19,6 +19,7 @@ namespace ZombieSurvivor
         private static readonly int SightRays = Shader.PropertyToID("_SurvivorSightRays");
         private static readonly int SightLighting = Shader.PropertyToID("_SurvivorSightLighting");
         private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
+        private static readonly int ArenaEdges = Shader.PropertyToID("_SurvivorArenaEdges");
         private static readonly Color MorningLight = new Color(1f, .74f, .53f);
         private static readonly Color Daylight = new Color(1f, .94f, .84f);
         private static readonly Color SunsetLight = new Color(1f, .48f, .24f);
@@ -142,6 +143,8 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(SightOrigin, new Vector4(sampledEye.x, sampledEye.z, SightRadius, 1));
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
             Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, eye.x, eye.z));
+            Bounds ground = session.GroundBounds;
+            Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 
             float sqrRadius = radius * radius;
             float coneCos = CosDegrees(halfAngle);

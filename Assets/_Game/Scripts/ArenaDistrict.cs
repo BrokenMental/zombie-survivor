@@ -5,69 +5,231 @@ namespace ZombieSurvivor
 {
     public sealed class ArenaDistrict : MonoBehaviour
     {
-        public const float StreetSpacing = .43f;
+        public enum Theme { CoastalCity, FreightYard, Greenhouse }
+        private const int BlocksPerSide = 6;
+        private const float StreetSpacing = 34.4f;
+        private const float RoadHalfWidth = 5f;
         private readonly List<Mesh> ownedMeshes = new List<Mesh>();
+        private readonly List<Mesh> districtMeshes = new List<Mesh>();
+        private Transform districtRoot;
+        private Theme activeTheme;
+        private Bounds bounds;
+        private Material palette;
+        private int coverLayer;
+        private Mesh lamp, tree, planter, bench;
 
-        private static float CenterOfStreet(float coordinate, float halfSize)
+        public static string ThemeName(Theme theme) => theme switch
         {
-            float spacing = halfSize * StreetSpacing;
-            return Mathf.Clamp(Mathf.Round(coordinate / spacing), -2, 2) * spacing;
-        }
+            Theme.FreightYard => "2 / Freight Yard",
+            Theme.Greenhouse => "3 / Greenhouse District",
+            _ => "1 / Coastal City"
+        };
+
+        private static float CenterOfStreet(float coordinate) =>
+            Mathf.Clamp(Mathf.Round(coordinate / StreetSpacing), -BlocksPerSide / 2, BlocksPerSide / 2) * StreetSpacing;
 
         internal static Vector3 SnapToStreet(Vector3 point, Bounds ground)
         {
             Vector3 offset = point - ground.center;
             if (Random.value < .5f)
-                offset.x = CenterOfStreet(offset.x, ground.extents.x) + Random.Range(-1f, 1f);
+                offset.x = CenterOfStreet(offset.x) + Random.Range(-1f, 1f);
             else
-                offset.z = CenterOfStreet(offset.z, ground.extents.z) + Random.Range(-1f, 1f);
+                offset.z = CenterOfStreet(offset.z) + Random.Range(-1f, 1f);
             return ground.center + offset;
         }
 
         public static bool IsOnStreet(Vector3 point, Bounds ground)
         {
             Vector3 offset = point - ground.center;
-            return Mathf.Abs(offset.x - CenterOfStreet(offset.x, ground.extents.x)) <= ground.extents.x * .0625f
-                || Mathf.Abs(offset.z - CenterOfStreet(offset.z, ground.extents.z)) <= ground.extents.z * .0625f;
+            return Mathf.Abs(offset.x - CenterOfStreet(offset.x)) <= RoadHalfWidth
+                || Mathf.Abs(offset.z - CenterOfStreet(offset.z)) <= RoadHalfWidth;
         }
 
-        internal void Build(Bounds ground, Material material)
+        internal void Build(Collider ground, Material material)
         {
-            float blockWidth = ground.extents.x * StreetSpacing;
-            float blockDepth = ground.extents.z * StreetSpacing;
-            int layer = LayerMask.NameToLayer("ArenaCover");
-            Mesh lamp = Keep(ArenaModels.StreetLight());
-            Mesh tree = Keep(ArenaModels.ParkTree());
-            Mesh planter = Keep(ArenaModels.Planter());
-            Mesh bench = Keep(ArenaModels.Bench());
-            for (int row = 0; row < 4; row++)
+            bounds = ground.bounds;
+            palette = material;
+            coverLayer = LayerMask.NameToLayer("ArenaCover");
+            lamp = Keep(ArenaModels.StreetLight());
+            tree = Keep(ArenaModels.ParkTree());
+            planter = Keep(ArenaModels.Planter());
+            bench = Keep(ArenaModels.Bench());
+            if (ground.TryGetComponent<MeshFilter>(out var floor))
+                floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
+            BuildOutskirts();
+        }
+
+        internal void SetTheme(Theme theme)
+        {
+            if (districtRoot != null)
             {
-                for (int column = 0; column < 4; column++)
+                if (theme == activeTheme) return;
+                districtRoot.gameObject.SetActive(false);
+                Destroy(districtRoot.gameObject);
+                foreach (var mesh in districtMeshes) Destroy(mesh);
+                districtMeshes.Clear();
+            }
+
+            activeTheme = theme;
+            districtRoot = new GameObject(ThemeName(theme)).transform;
+            districtRoot.SetParent(transform, false);
+            Mesh obstacle = null;
+            if (theme != Theme.CoastalCity)
+            {
+                obstacle = ArenaModels.LotObstacle(theme);
+                districtMeshes.Add(obstacle);
+            }
+
+            float centerIndex = (BlocksPerSide - 1) * .5f;
+            for (int row = 0; row < BlocksPerSide; row++)
+            {
+                for (int column = 0; column < BlocksPerSide; column++)
                 {
-                    int block = row * 4 + column;
-                    var center = new Vector3(ground.center.x + (column - 1.5f) * blockWidth,
-                        ground.max.y, ground.center.z + (row - 1.5f) * blockDepth);
-                    Vector3 lampPosition = center - new Vector3(blockWidth * .30f * Mathf.Sign(column - 1.5f), 0,
-                        blockDepth * .30f * Mathf.Sign(row - 1.5f));
+                    int block = row * BlocksPerSide + column;
+                    Vector3 center = At((column - centerIndex) * StreetSpacing, 0, (row - centerIndex) * StreetSpacing);
+                    Vector3 lampPosition = center - new Vector3(Mathf.Sign(column - centerIndex), 0, Mathf.Sign(row - centerIndex)) * (StreetSpacing * .30f);
                     if ((row + column) % 2 == 0)
-                        Place(lamp, lampPosition, new Vector3(.24f, 2.6f, .24f), material, layer);
-                    if (block == 6 || block == 9)
+                        Place(districtRoot, lamp, lampPosition, new Vector3(.24f, 2.6f, .24f));
+                    if ((row + column == BlocksPerSide - 1 && row > 0 && row < BlocksPerSide - 1)
+                        || (theme == Theme.Greenhouse && row == column && row % 2 == 0))
                     {
-                        Place(tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f), material, layer);
-                        Place(tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f), material, layer);
-                        Place(planter, center + new Vector3(-3.7f, 0, 1.4f), new Vector3(3.4f, .64f, 2.7f), material, layer);
-                        Place(planter, center + new Vector3(3.6f, 0, -1.7f), new Vector3(3.4f, .64f, 2.7f), material, layer);
-                        var parkBench = Place(bench, center, new Vector3(1.85f, .5f, .62f), material, layer);
-                        var back = parkBench.AddComponent<BoxCollider>();
-                        back.center = new Vector3(0, .69f, -.25f);
-                        back.size = new Vector3(1.85f, .39f, .15f);
+                        BuildPark(center);
                         continue;
                     }
-                    var size = new Vector3(blockWidth * (.44f + .047f * (block % 3)),
-                        3.6f + .75f * (block % 4), blockDepth * (.44f + .04f * ((block + 1) % 3)));
-                    Place(Keep(ArenaModels.Building(size, block)), center, size, material, layer, "Building " + (block + 1));
+
+                    if (obstacle != null && (row + column) % 3 != 1)
+                    {
+                        var size = new Vector3(7.6f, 2.5f, 3f);
+                        float angle = row % 2 == 0 ? 0f : 90f;
+                        Quaternion rotation = Quaternion.Euler(0, angle, 0);
+                        Vector3 offset = rotation * new Vector3(0, 0, 3.5f + column % 2);
+                        Place(districtRoot, obstacle, center - offset, size).transform.rotation = rotation;
+                        Place(districtRoot, obstacle, center + offset, size).transform.rotation = rotation;
+                        continue;
+                    }
+
+                    var footprint = new Vector3(StreetSpacing * (.44f + .047f * (block % 3)),
+                        3.6f + .75f * (block % 4), StreetSpacing * (.44f + .04f * ((block + 1) % 3)));
+                    if (row == column % 2 + 1)
+                    {
+                        footprint.x = (footprint.x - 3.2f) * .5f;
+                        Vector3 offset = Vector3.right * (footprint.x * .5f + 1.6f);
+                        PlaceBuilding(center - offset, footprint, block, " west");
+                        PlaceBuilding(center + offset, footprint, block, " east");
+                    }
+                    else PlaceBuilding(center, footprint, block, string.Empty);
                 }
             }
+            Physics.SyncTransforms();
+        }
+
+        private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
+        {
+            var mesh = ArenaModels.Building(size, block);
+            districtMeshes.Add(mesh);
+            Place(districtRoot, mesh, position, size, "Building " + (block + 1) + suffix);
+        }
+
+        private void BuildPark(Vector3 center)
+        {
+            Place(districtRoot, tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f));
+            Place(districtRoot, tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
+            Place(districtRoot, planter, center + new Vector3(-3.7f, 0, 1.4f), new Vector3(3.4f, .64f, 2.7f));
+            Place(districtRoot, planter, center + new Vector3(3.6f, 0, -1.7f), new Vector3(3.4f, .64f, 2.7f));
+            var parkBench = Place(districtRoot, bench, center, new Vector3(1.85f, .5f, .62f));
+            var back = parkBench.AddComponent<BoxCollider>();
+            back.center = new Vector3(0, .69f, -.25f);
+            back.size = new Vector3(1.85f, .39f, .15f);
+        }
+
+        private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y, bounds.center.z + z);
+
+        private void BuildOutskirts()
+        {
+            var scenery = new GameObject("Mountains, tunnel and sea").transform;
+            scenery.SetParent(transform, false);
+            float x = bounds.extents.x;
+            float z = bounds.extents.z;
+            const float reach = 128f;
+            Place(scenery, Keep(ArenaModels.TerrainSlab(bounds.size.x + reach * 2, reach, 1)), At(0, -.65f, -z - reach * .5f));
+            Place(scenery, Keep(ArenaModels.TerrainSlab(bounds.size.z + 8f, reach, -1)), At(x + reach * .5f, -.65f, 4f))
+                .transform.rotation = Quaternion.Euler(0, 90f, 0);
+            Place(scenery, Keep(ArenaModels.TerrainSlab(bounds.size.x + reach, reach)), At(-reach * .5f, -.18f, z + reach * .5f));
+            Place(scenery, Keep(ArenaModels.TerrainSlab(reach, bounds.size.z)), At(-x - reach * .5f, -.18f, 0));
+
+            var seaWall = new Vector3(bounds.size.x, .82f, .66f);
+            Place(scenery, Keep(ArenaModels.BorderWall(seaWall, true)), At(0, 0, -z + 1.1f), seaWall);
+            var easternWall = new Vector3(bounds.size.z, .82f, .66f);
+            Place(scenery, Keep(ArenaModels.BorderWall(easternWall, true)), At(x - 1.1f, 0, 0), easternWall)
+                .transform.rotation = Quaternion.Euler(0, 90f, 0);
+            var westernBank = new Vector3(bounds.size.z, 2.3f, 2.4f);
+            Place(scenery, Keep(ArenaModels.BorderWall(westernBank, false)), At(-x + .6f, 0, 0), westernBank)
+                .transform.rotation = Quaternion.Euler(0, 90f, 0);
+
+            const float tunnelHalfWidth = 7f;
+            var bank = new Vector3(x - tunnelHalfWidth, 2.1f, 2.2f);
+            var bankMesh = Keep(ArenaModels.BorderWall(bank, false));
+            float bankCenter = (x + tunnelHalfWidth) * .5f;
+            Place(scenery, bankMesh, At(-bankCenter, 0, z - .6f), bank);
+            Place(scenery, bankMesh, At(bankCenter, 0, z - .6f), bank);
+            Place(scenery, Keep(ArenaModels.Tunnel()), At(0, 0, z + 1f));
+            var barricade = new Vector3(11f, 1.15f, .55f);
+            Place(scenery, Keep(ArenaModels.BorderWall(barricade, true)), At(0, 0, z - 1f));
+            var closure = new GameObject("Tunnel barrier", typeof(BoxCollider)) { layer = coverLayer };
+            closure.transform.SetParent(scenery, false);
+            closure.transform.position = At(0, 3.8f, z - 1f);
+            closure.GetComponent<BoxCollider>().size = new Vector3(tunnelHalfWidth * 2f, 7.6f, .7f);
+
+            for (int i = 0; i < 9; i++)
+            {
+                float across = Mathf.Lerp(-x - 12f, x - 4f, i / 8f);
+                float back = Mathf.Lerp(-z + 9f, z + 24f, i / 8f);
+                var peak = new Vector3(52f + (i % 3) * 8f, 15f + (i * 7 % 5) * 5f, 60f + (i % 4) * 10f);
+                var mesh = Keep(ArenaModels.Mountain(peak));
+                float northOffset = Mathf.Abs(across) < 36f ? 43f : 30f + i % 3 * 7f;
+                Place(scenery, mesh, At(across, -.1f, z + northOffset));
+                Place(scenery, mesh, At(-x - 29f - i % 3 * 5f, -.1f, back)).transform.rotation = Quaternion.Euler(0, 38f + i * 23f, 0);
+            }
+        }
+
+        private Mesh CityFloor(Bounds localBounds)
+        {
+            var vertices = new List<Vector3>();
+            var uvs = new List<Vector2>();
+            var indices = new List<int>();
+            // Sample the center block of ArenaTiles so roads align with all seven street centerlines.
+            const float tileStart = .5f;
+            const float tileWidth = 220f / 1024f;
+            for (int row = -BlocksPerSide / 2 - 1; row <= BlocksPerSide / 2; row++)
+            {
+                for (int column = -BlocksPerSide / 2 - 1; column <= BlocksPerSide / 2; column++)
+                {
+                    float startX = column * StreetSpacing, startZ = row * StreetSpacing;
+                    float x0 = Mathf.Max(startX, -bounds.extents.x), x1 = Mathf.Min(startX + StreetSpacing, bounds.extents.x);
+                    float z0 = Mathf.Max(startZ, -bounds.extents.z), z1 = Mathf.Min(startZ + StreetSpacing, bounds.extents.z);
+                    if (x1 <= x0 || z1 <= z0) continue;
+                    int first = vertices.Count;
+                    AddCorner(x0, z0);
+                    AddCorner(x0, z1);
+                    AddCorner(x1, z1);
+                    AddCorner(x1, z0);
+                    indices.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+
+                    void AddCorner(float x, float z)
+                    {
+                        vertices.Add(localBounds.center + new Vector3(x * localBounds.size.x / bounds.size.x, 0,
+                            z * localBounds.size.z / bounds.size.z));
+                        uvs.Add(new Vector2(tileStart + (x - startX) * tileWidth / StreetSpacing,
+                            tileStart + (z - startZ) * tileWidth / StreetSpacing));
+                    }
+                }
+            }
+            var mesh = new Mesh { name = "City street grid" };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(indices, 0);
+            mesh.RecalculateNormals();
+            return mesh;
         }
 
         private Mesh Keep(Mesh mesh)
@@ -76,23 +238,27 @@ namespace ZombieSurvivor
             return mesh;
         }
 
-        private GameObject Place(Mesh mesh, Vector3 position, Vector3 size, Material material, int layer, string name = null)
+        private GameObject Place(Transform parent, Mesh mesh, Vector3 position, Vector3 size = default, string name = null)
         {
-            var item = new GameObject(name ?? mesh.name, typeof(MeshFilter), typeof(MeshRenderer), typeof(BoxCollider));
-            item.layer = layer;
-            item.transform.SetParent(transform);
+            var item = new GameObject(name ?? mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
+            item.transform.SetParent(parent, false);
             item.transform.position = position;
             item.GetComponent<MeshFilter>().sharedMesh = mesh;
-            item.GetComponent<MeshRenderer>().sharedMaterial = material;
-            var collider = item.GetComponent<BoxCollider>();
-            collider.center = Vector3.up * (size.y * .5f);
-            collider.size = size;
+            item.GetComponent<MeshRenderer>().sharedMaterial = palette;
+            if (size != default)
+            {
+                item.layer = coverLayer;
+                var collider = item.AddComponent<BoxCollider>();
+                collider.center = Vector3.up * (size.y * .5f);
+                collider.size = size;
+            }
             return item;
         }
 
         private void OnDestroy()
         {
             foreach (var mesh in ownedMeshes) Destroy(mesh);
+            foreach (var mesh in districtMeshes) Destroy(mesh);
         }
     }
 }

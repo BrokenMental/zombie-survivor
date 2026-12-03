@@ -76,10 +76,10 @@ namespace ZombieSurvivor.Editor
             int buildingCount = 0;
             foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
                 if (box.gameObject.layer == coverLayer && box.name.StartsWith("Building ")) buildingCount++;
-            Check(buildingCount == 14, "street district contains 14 solid buildings");
+            Check(buildingCount == 36, "coastal city includes split buildings and four parks");
             Check(GameObject.Find("Raised garden") != null && GameObject.Find("Park tree") != null
                 && GameObject.Find("Park bench") != null && GameObject.Find("Street lamp") != null, "district includes park and street scenery");
-            Check(Mathf.Abs(floor.bounds.size.x - 160f) < .01f && Mathf.Abs(floor.bounds.size.z - 160f) < .01f,
+            Check(Mathf.Abs(floor.bounds.size.x - 240f) < .01f && Mathf.Abs(floor.bounds.size.z - 240f) < .01f,
                 "larger roads arena matches its movement bounds");
             Check(playerIdle.bounds.size.y < 1.82f && playerIdle.bounds.size.y > 1.6f && playerIdle.bounds.size.x < .77f,
                 "survivor has the narrower, smaller human proportions");
@@ -475,6 +475,7 @@ namespace ZombieSurvivor.Editor
             Check(!player.IsGrounded && player.transform.position.y > 1.5f, "right jump button starts a jump without orbiting the camera");
             InputSystem.RemoveDevice(screen);
             yield return VerifyDaylightCycle(session, player);
+            yield return VerifyMapProgression(session);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
             Debug.Log(failed ? "WEAPON VERIFICATION FAILED" : "WEAPON VERIFICATION PASSED");
@@ -585,6 +586,45 @@ namespace ZombieSurvivor.Editor
                 "restart restores sunrise and turns the flashlight off");
         }
 
+        private IEnumerator VerifyMapProgression(EncounterSession session)
+        {
+            session.ReturnToTitle();
+            Check(GameObject.Find("Faceted mountain") != null && GameObject.Find("Mountain tunnel") != null
+                && GameObject.Find("Seawall") != null && GameObject.Find("Coastal water") != null,
+                "city edges include mountains, tunnel and coastline");
+            var tunnelBarrier = GameObject.Find("Tunnel barrier").GetComponent<BoxCollider>();
+            Check(tunnelBarrier.bounds.min.z < session.GroundBounds.max.z && tunnelBarrier.bounds.size.x >= 12f
+                && GameObject.Find("Coastal water").GetComponent<Collider>() == null, "tunnel blocks travel and sea stays outside combat");
+            session.Restart();
+            session.AdvanceToNextMap();
+            Check(!session.CanAdvance && session.CurrentTheme == ArenaDistrict.Theme.CoastalCity, "next map is locked until victory");
+            session.Advance(EncounterSession.SurvivalDuration);
+            var nextKey = InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(nextKey, new KeyboardState(Key.Enter));
+            yield return null;
+            InputSystem.RemoveDevice(nextKey);
+            Check(session.IsRunning && session.CurrentTheme == ArenaDistrict.Theme.FreightYard
+                && session.Elapsed < 1f && session.ActiveCount == 0 && session.Kills == 0 && session.PlayerHealth.Current == 100,
+                "Enter after victory starts the freight yard with a fresh encounter");
+            var container = GameObject.Find("Cargo container");
+            Check(container != null && container.TryGetComponent<BoxCollider>(out _) && GameObject.Find("Greenhouse") == null,
+                "freight yard includes solid containers");
+            session.Restart();
+            Check(session.CurrentTheme == ArenaDistrict.Theme.FreightYard && GameObject.Find("Cargo container") == container,
+                "restart retains the current map and its layout");
+            session.Advance(EncounterSession.SurvivalDuration);
+            session.AdvanceToNextMap();
+            Check(session.CurrentTheme == ArenaDistrict.Theme.Greenhouse && GameObject.Find("Greenhouse") != null
+                && GameObject.Find("Cargo container") == null, "second victory swaps containers for greenhouse obstacles");
+            session.Advance(EncounterSession.SurvivalDuration);
+            session.AdvanceToNextMap();
+            Check(!session.CanAdvance && session.State == EncounterSession.SessionState.Won
+                && session.CurrentTheme == ArenaDistrict.Theme.Greenhouse, "final victory ends the map sequence");
+            session.ReturnToTitle();
+            Check(session.State == EncounterSession.SessionState.Ready && session.CurrentTheme == ArenaDistrict.Theme.CoastalCity
+                && GameObject.Find("Greenhouse") == null, "title restores the first map");
+        }
+
         private IEnumerator VerifyExtraWeapons(EncounterSession session)
         {
             var weapons = session.Weapons;
@@ -625,10 +665,10 @@ namespace ZombieSurvivor.Editor
             float originalAspect = camera.aspect;
             float originalFar = camera.farClipPlane;
             camera.orthographic = true;
-            camera.orthographicSize = 110;
+            camera.orthographicSize = EncounterSession.ArenaHalfSize + 20f;
             camera.aspect = 1;
-            camera.farClipPlane = 240;
-            camera.transform.SetPositionAndRotation(Vector3.up * 110, Quaternion.Euler(90, 0, 0));
+            camera.farClipPlane = 360;
+            camera.transform.SetPositionAndRotation(Vector3.up * 150, Quaternion.Euler(90, 0, 0));
             var planes = GeometryUtility.CalculateFrustumPlanes(camera);
             for (int kill = 1; kill <= 3; kill++)
             {

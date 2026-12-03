@@ -9,7 +9,7 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
-        public const float ArenaHalfSize = 80f;
+        public const float ArenaHalfSize = 120f;
         private static readonly Color HealthTrack = new Color(.06f, .09f, .12f, .92f);
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
@@ -29,6 +29,8 @@ namespace ZombieSurvivor
         public SessionState State { get; private set; }
         public bool SettingsOpen { get; private set; }
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen;
+        public ArenaDistrict.Theme CurrentTheme { get; private set; }
+        public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.Greenhouse;
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
         public float Elapsed { get; private set; }
         public int Kills { get; private set; }
@@ -41,9 +43,10 @@ namespace ZombieSurvivor
         private readonly List<EnemyController> activeEnemies = new List<EnemyController>(128);
         private const float GridCellSize = 2f;
         private const float InvGridCellSize = 1f / GridCellSize;
-        private const int GridResolution = 84;
-        private const float GridOriginOffset = ArenaHalfSize + 4f;
-        private readonly int[] gridHead = new int[GridResolution * GridResolution];
+        private int gridWidth;
+        private int gridDepth;
+        private Vector3 gridOrigin;
+        private int[] gridHead;
         private int[] gridNext = new int[128];
         private Vector3[] gridPositions = new Vector3[128];
         private int gridCount;
@@ -62,6 +65,7 @@ namespace ZombieSurvivor
         private float nextSpawn;
         private int spawnCount;
         private float resumeTimeScale;
+        private ArenaDistrict district;
 
         public void OpenSettings()
         {
@@ -93,6 +97,10 @@ namespace ZombieSurvivor
             }
             GroundBounds = Ground != null
                 ? Ground.bounds : new Bounds(Vector3.zero, new Vector3(ArenaHalfSize * 2, 0, ArenaHalfSize * 2));
+            gridOrigin = GroundBounds.min - new Vector3(4f, 0f, 4f);
+            gridWidth = Mathf.CeilToInt((GroundBounds.size.x + 8f) * InvGridCellSize);
+            gridDepth = Mathf.CeilToInt((GroundBounds.size.z + 8f) * InvGridCellSize);
+            gridHead = new int[gridWidth * gridDepth];
         }
 
         private void Start()
@@ -101,7 +109,8 @@ namespace ZombieSurvivor
             Player.SetGroundBounds(GroundBounds);
             if (Ground != null && Player.BodyVisual != null && Player.BodyVisual.TryGetComponent<Renderer>(out var body))
             {
-                gameObject.AddComponent<ArenaDistrict>().Build(GroundBounds, body.sharedMaterial);
+                district = gameObject.AddComponent<ArenaDistrict>();
+                district.Build(Ground, body.sharedMaterial);
                 Physics.SyncTransforms();
             }
             PlayerHealth = Player.GetComponent<Health>();
@@ -121,7 +130,18 @@ namespace ZombieSurvivor
         }
 
         public void Restart() => ResetEncounter(true);
-        public void ReturnToTitle() => ResetEncounter(false);
+        public void ReturnToTitle()
+        {
+            CurrentTheme = ArenaDistrict.Theme.CoastalCity;
+            ResetEncounter(false);
+        }
+
+        public void AdvanceToNextMap()
+        {
+            if (!CanAdvance) return;
+            CurrentTheme++;
+            ResetEncounter(true);
+        }
 
         private void ResetEncounter(bool play)
         {
@@ -132,6 +152,7 @@ namespace ZombieSurvivor
                 enemies[i].gameObject.SetActive(false);
             }
             activeEnemies.Clear();
+            if (district != null) district.SetTheme(CurrentTheme);
             gridCount = 0;
             gridFrame = -1;
             gridDirty = true;
@@ -167,6 +188,7 @@ namespace ZombieSurvivor
                 if (keyboard != null)
                 {
                     if (State == SessionState.Ready && keyboard.enterKey.wasPressedThisFrame) Restart();
+                    else if (CanAdvance && keyboard.enterKey.wasPressedThisFrame) AdvanceToNextMap();
                     else if (State != SessionState.Ready && keyboard.rKey.wasPressedThisFrame) Restart();
                 }
                 return;
@@ -217,29 +239,32 @@ namespace ZombieSurvivor
             {
                 Vector3 pos = activeEnemies[i].transform.position;
                 gridPositions[i] = pos;
-                int cx = Mathf.Clamp((int)((pos.x + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
-                int cz = Mathf.Clamp((int)((pos.z + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
-                int cell = cz * GridResolution + cx;
+                int cx = GridX(pos.x);
+                int cz = GridZ(pos.z);
+                int cell = cz * gridWidth + cx;
                 gridNext[i] = gridHead[cell];
                 gridHead[cell] = i;
             }
         }
+
+        private int GridX(float x) => Mathf.Clamp((int)((x - gridOrigin.x) * InvGridCellSize), 0, gridWidth - 1);
+        private int GridZ(float z) => Mathf.Clamp((int)((z - gridOrigin.z) * InvGridCellSize), 0, gridDepth - 1);
 
         internal Vector3 ComputeSeparation(EnemyController self, Vector3 position)
         {
             if (gridDirty || gridFrame != Time.frameCount) RebuildSpatialGrid();
             if (gridCount <= 1) return Vector3.zero;
             int selfIndex = self.ActiveIndex;
-            int cx = Mathf.Clamp((int)((position.x + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
-            int cz = Mathf.Clamp((int)((position.z + GridOriginOffset) * InvGridCellSize), 0, GridResolution - 1);
+            int cx = GridX(position.x);
+            int cz = GridZ(position.z);
             int minX = cx > 0 ? cx - 1 : 0;
-            int maxX = cx < GridResolution - 1 ? cx + 1 : GridResolution - 1;
+            int maxX = Mathf.Min(cx + 1, gridWidth - 1);
             int minZ = cz > 0 ? cz - 1 : 0;
-            int maxZ = cz < GridResolution - 1 ? cz + 1 : GridResolution - 1;
+            int maxZ = Mathf.Min(cz + 1, gridDepth - 1);
             Vector3 separation = Vector3.zero;
             for (int z = minZ; z <= maxZ; z++)
             {
-                int row = z * GridResolution;
+                int row = z * gridWidth;
                 for (int x = minX; x <= maxX; x++)
                 {
                     for (int idx = gridHead[row + x]; idx >= 0; idx = gridNext[idx])
@@ -426,6 +451,7 @@ namespace ZombieSurvivor
                 hudStatsText = $"HP {currentHp}/{maxHp}   Time {elapsedSec}/180\nEnemies {activeCount}   Kills {Kills}   {Vision.TimeOfDay}";
             }
             GUI.Label(new Rect(16, 50, 448, 50), hudStatsText);
+            GUI.Label(new Rect(16, 89, 240, 24), ArenaDistrict.ThemeName(CurrentTheme));
             if (IsRunning)
             {
                 if (GUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
@@ -450,8 +476,9 @@ namespace ZombieSurvivor
             }
             if (!IsRunning)
             {
-                string result = State == SessionState.Won ? "Survived!" : "Defeated";
+                string result = State == SessionState.Won ? (CanAdvance ? "Survived!" : "All maps cleared!") : "Defeated";
                 GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 210), $"{result}\nTime {Elapsed:F1}s   Kills {Kills}");
+                if (CanAdvance && GUI.Button(new Rect(width / 2f - 100, height / 2f - 66, 200, 35), "Next Map (Enter)")) AdvanceToNextMap();
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f - 25, 200, 45), "Restart (R)")) Restart();
                 if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 35, 200, 45), "Title")) ReturnToTitle();
             }

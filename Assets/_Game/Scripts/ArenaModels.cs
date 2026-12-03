@@ -224,6 +224,79 @@ namespace ZombieSurvivor
             return model.Build("Street lamp");
         }
 
+        internal static Mesh LotObstacle(ArenaDistrict.Theme theme)
+        {
+            var model = new ModelBuilder();
+            if (theme == ArenaDistrict.Theme.FreightYard)
+            {
+                model.Box(0, 1.25f, 0, 7.6f, 2.5f, 3f, Paint.Rust, .08f);
+                for (int i = -5; i <= 5; i++)
+                    model.Box(i * .62f, 1.28f, 0, .08f, 2.05f, 3.06f, Paint.Steel, .025f);
+                model.Box(0, 2.48f, 0, 7.65f, .15f, 3.08f, Paint.Navy, .05f);
+            }
+            else
+            {
+                model.Box(0, .24f, 0, 7.6f, .48f, 3f, Paint.Silver, .10f);
+                model.Box(0, 1.35f, 0, 7.4f, 1.82f, 2.86f, Paint.Cyan, .13f);
+                for (int i = -3; i <= 3; i++)
+                    model.Box(i * 1.07f, 1.37f, 0, .09f, 1.94f, 2.98f, Paint.DeepGreen, .02f);
+                model.Box(0, 2.3f, 0, 7.65f, .24f, 3.02f, Paint.Jacket, .08f);
+            }
+            return model.Build(theme == ArenaDistrict.Theme.FreightYard ? "Cargo container" : "Greenhouse");
+        }
+
+        internal static Mesh TerrainSlab(float width, float depth, int shoreline = 0)
+        {
+            var model = new ModelBuilder();
+            bool water = shoreline != 0;
+            model.Box(0, -.3f, 0, width, .6f, depth, water ? Paint.Denim : Paint.DeepGreen, .05f);
+            if (water)
+            {
+                for (int i = 0; i < 3; i++)
+                {
+                    float edge = shoreline * (depth * .5f - 1.5f - i * 2.3f);
+                    model.Box(0, .01f, edge, width - .2f, .02f, .29f - i * .05f,
+                        i == 0 ? Paint.Cyan : Paint.Steel, .045f);
+                }
+                for (int i = 0; i < 48; i++)
+                {
+                    float x = ((i * 17 % 53) / 53f - .5f) * (width - 12f);
+                    float z = ((i * 31 % 53) / 53f - .5f) * (depth - 4f);
+                    model.Box(x, .015f, z, 2f + i % 7, .03f, .13f + (i % 3) * .1f,
+                        i % 5 == 0 ? Paint.Cyan : Paint.Steel, .05f);
+                }
+            }
+            return model.Build(water ? "Coastal water" : "Foothills terrain");
+        }
+
+        internal static Mesh BorderWall(Vector3 size, bool coast)
+        {
+            var model = new ModelBuilder();
+            model.Box(0, size.y * .5f, 0, size.x, size.y, size.z, coast ? Paint.Steel : Paint.DeepGreen, .09f);
+            model.Box(0, size.y, 0, size.x, .23f, size.z + .08f, coast ? Paint.Silver : Paint.Jacket, .08f);
+            return model.Build(coast ? "Seawall" : "Rock embankment");
+        }
+
+        internal static Mesh Mountain(Vector3 size)
+        {
+            var model = new ModelBuilder();
+            model.Peak(size);
+            return model.Build("Faceted mountain");
+        }
+
+        internal static Mesh Tunnel()
+        {
+            var model = new ModelBuilder();
+            model.Box(0, .035f, 0, 12f, .07f, 14f, Paint.Steel);
+            model.Box(0, 2.7f, 4.2f, 11f, 5.4f, .55f, Paint.Ink);
+            model.Box(-6.15f, 2f, 0, 1.45f, 4f, 12f, Paint.Silver, .12f);
+            model.Box(6.15f, 2f, 0, 1.45f, 4f, 12f, Paint.Silver, .12f);
+            model.Arch();
+            for (int i = -2; i <= 2; i++)
+                model.Box(i * 2f, 1.1f, 3.85f, 1f, .30f, .20f, Paint.Amber, .04f);
+            return model.Build("Mountain tunnel");
+        }
+
         private static Mesh CreateWeapon(bool longGun)
         {
             var model = new ModelBuilder();
@@ -267,6 +340,47 @@ namespace ZombieSurvivor
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly List<Vector2> uv = new List<Vector2>();
             private readonly List<int> triangles = new List<int>();
+
+            public void Peak(Vector3 size)
+            {
+                const int sides = 9;
+                var foot = new Vector3[sides];
+                var shoulder = new Vector3[sides];
+                Vector3 top = new Vector3(size.x * .12f, size.y, -size.z * .09f);
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i * 2f * Mathf.PI / sides;
+                    float radial = .39f + (i % 3) * .062f;
+                    foot[i] = new Vector3(Mathf.Cos(angle) * size.x * radial, 0, Mathf.Sin(angle) * size.z * radial);
+                    shoulder[i] = Vector3.Lerp(foot[i], top, .46f + (i % 3) * .13f);
+                    shoulder[i].y += size.y * (i % 2 == 0 ? .09f : -.05f);
+                }
+                for (int i = 0; i < sides; i++)
+                {
+                    int next = (i + 1) % sides;
+                    Face(i % 3 == 0 ? Paint.Jacket : Paint.DeepGreen, foot[i], shoulder[i], shoulder[next], foot[next]);
+                    Face(i % 3 == 0 ? Paint.Silver : Paint.Steel, shoulder[i], top, shoulder[next]);
+                }
+            }
+
+            public void Arch()
+            {
+                const int segments = 12;
+                for (int i = 0; i < segments; i++)
+                {
+                    float a = i * Mathf.PI / segments;
+                    float b = (i + 1) * Mathf.PI / segments;
+                    Vector3 nearOuterA = new Vector3(6.9f * Mathf.Cos(a), 3.8f + 3.8f * Mathf.Sin(a), -6f);
+                    Vector3 nearOuterB = new Vector3(6.9f * Mathf.Cos(b), 3.8f + 3.8f * Mathf.Sin(b), -6f);
+                    Vector3 nearInnerA = new Vector3(5.4f * Mathf.Cos(a), 3.8f + 2.75f * Mathf.Sin(a), -6f);
+                    Vector3 nearInnerB = new Vector3(5.4f * Mathf.Cos(b), 3.8f + 2.75f * Mathf.Sin(b), -6f);
+                    Vector3 back = Vector3.forward * 12f;
+                    Paint trim = i % 2 == 0 ? Paint.Silver : Paint.Steel;
+                    Face(trim, nearInnerA, nearInnerB, nearOuterB, nearOuterA);
+                    Face(Paint.Steel, nearOuterA, nearOuterB, nearOuterB + back, nearOuterA + back);
+                    Face(Paint.Navy, nearInnerB, nearInnerA, nearInnerA + back, nearInnerB + back);
+                }
+            }
 
             public void Limb(Vector3 from, Vector3 to, float width, Paint paint)
             {

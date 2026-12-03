@@ -22,6 +22,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, current eye XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
+            float4 _SurvivorArenaEdges; // Arena center and extents on XZ
 
             half3 SkyColor(float3 viewDirection, float night)
             {
@@ -70,6 +71,11 @@ Shader "ZombieSurvivor/SightFog"
                 float nearPlayer = smoothstep(.75, 1.45, distance);
                 coneShade *= lerp(nearPlayer, 1, night);
                 float shade = max(max(radiusShade, wallShade), coneShade);
+                float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
+                float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
+                float haze = lerp(.12, .58, smoothstep(18, 135, distance));
+                // Background mountains and water remain visible in daylight without extending combat vision.
+                shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
                 // Keep the player's silhouette legible, even when looking away from the beam.
                 shade *= lerp(1, lerp(.84, 1, nearPlayer), night);
                 half3 fog = lerp(half3(.016, .025, .046), half3(.004, .007, .015), night);
