@@ -10,7 +10,7 @@ namespace ZombieSurvivor
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
         public const float ArenaHalfSize = 120f;
-        private static readonly Color HealthTrack = new Color(.13f, .18f, .24f);
+        private static readonly Color HealthTrack = new Color(.13f, .18f, .24f, .80f);
         private static readonly Color HealthFill = new Color(.98f, .40f, .43f);
         public PlayerController Player;
         public Camera ArenaCamera;
@@ -619,10 +619,10 @@ namespace ZombieSurvivor
         {
             float size = PrototypeGUI.FullMapSize;
             var map = new Rect((width - size) * .5f, (height - size) * .5f, size, size);
-            PrototypeGUI.Fill(new Rect(0, 0, width, height), PrototypeGUI.Background);
-            PrototypeGUI.Panel(new Rect(map.x - 5, map.y - 31, size + 10, size + 75), true);
-            GUI.Label(new Rect(map.x + 4, map.y - 25, size - 43, 20), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.SmallHeading);
-            GUI.Label(new Rect(map.xMax - 26, map.y - 25, 24, 20), "N ↑", PrototypeGUI.Caption);
+            PrototypeGUI.Fill(new Rect(0, 0, width, height), PrototypeGUI.Backdrop);
+            PrototypeGUI.Panel(new Rect(map.x, map.y - 28, size, 25), true);
+            GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);
+            GUI.Label(new Rect(map.xMax - 28, map.y - 26, 24, 21), "N ↑", PrototypeGUI.Caption);
             explorationMap.Draw(map, Player.transform.position, Player.TravelFacing, true);
             PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close  [M / Esc]", true);
         }
@@ -632,12 +632,11 @@ namespace ZombieSurvivor
             Rect mini = PrototypeGUI.MiniMap;
             bool compact = PrototypeGUI.CompactMiniMap;
             float size = compact ? 44 : 124;
-            PrototypeGUI.Panel(mini);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, Player.TravelFacing, false);
-            Rect label = compact ? new Rect(mini.x + 56, mini.y + 4, 65, 44)
-                : new Rect(mini.x + 9, mini.y + 127, 114, 23);
-            GUI.Label(label, "Map  [M]", PrototypeGUI.SmallHeading);
+            Rect label = compact ? new Rect(mini.x + 52, mini.y + 4, 78, 44)
+                : new Rect(mini.x + 4, mini.y + 130, 124, 22);
+            PrototypeGUI.Control(label, "Map  [M]");
         }
 
         private void DrawStatus(int currentHp, int maxHp)
@@ -650,9 +649,8 @@ namespace ZombieSurvivor
             PrototypeGUI.Fill(new Rect(160, 26, 1, 43), HealthTrack);
             GUI.Label(new Rect(170, 21, 77, 19), "SURVIVED", PrototypeGUI.Caption);
             GUI.Label(new Rect(170, 40, 75, 28), hudTimeText, PrototypeGUI.Heading);
-            PrototypeGUI.Panel(new Rect(16, 94, 239, 51));
-            GUI.Label(new Rect(27, 98, 225, 23), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.SmallHeading);
-            GUI.Label(new Rect(27, 121, 225, 19), hudStatsText, PrototypeGUI.Caption);
+            PrototypeGUI.Panel(new Rect(16, 92, 239, 27));
+            GUI.Label(new Rect(27, 96, 225, 19), hudStatsText, PrototypeGUI.Caption);
         }
 
         private void DrawOpening(float width, float height)
@@ -691,8 +689,8 @@ namespace ZombieSurvivor
                 shownRescueReady = ready;
                 rescueHudText = $"Rescue pier  {direction}  {distance} m\n{(ready ? "Get to the marked area" : "Pick-up opens at 3:00")}";
             }
-            PrototypeGUI.Panel(new Rect(16, 154, 239, 47), ready);
-            GUI.Label(new Rect(27, 157, 225, 41), rescueHudText, PrototypeGUI.Caption);
+            PrototypeGUI.Panel(new Rect(16, 126, 239, 47), ready);
+            GUI.Label(new Rect(27, 129, 225, 41), rescueHudText, PrototypeGUI.Caption);
         }
 
         private void DrawSettings(float width, float height)

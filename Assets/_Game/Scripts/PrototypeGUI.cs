@@ -11,12 +11,13 @@ namespace ZombieSurvivor
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
         private static GUIStyle action;
-        internal static readonly Color Background = new Color(.027f, .043f, .067f);
+        internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .46f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
-        private static readonly Color Surface = new Color(.063f, .092f, .136f);
-        private static readonly Color ControlSurface = new Color(.102f, .145f, .195f);
-        private static readonly Color ActiveSurface = new Color(.095f, .235f, .244f);
-        private static readonly Color Border = new Color(.185f, .251f, .312f);
+        private static readonly Color Surface = new Color(.043f, .070f, .105f, .77f);
+        private static readonly Color ControlSurface = new Color(.064f, .108f, .150f, .74f);
+        private static readonly Color ActiveSurface = new Color(.060f, .183f, .200f, .81f);
+        private static readonly Color Border = new Color(.36f, .47f, .55f, .56f);
+        private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .74f);
         private static readonly Color TextColor = new Color(.94f, .97f, 1f);
         private static Rect Safe => Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
@@ -67,27 +68,26 @@ namespace ZombieSurvivor
 
         internal static void Panel(Rect rect, bool accent = false)
         {
-            DrawSurface(rect, Surface, accent ? Accent : Border);
+            DrawSurface(rect, Surface, accent ? AccentBorder : Border);
         }
 
         private static void DrawSurface(Rect rect, Color color, Color frame)
         {
             if (Event.current.type != EventType.Repaint) return;
-            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, frame, 0f, 7f);
-            var inside = new Rect(rect.x + 1f, rect.y + 1f, rect.width - 2f, rect.height - 2f);
-            GUI.DrawTexture(inside, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, 6f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, color, 0f, 7f);
+            Fill(new Rect(rect.x + 7f, rect.y + 1f, rect.width - 14f, 1f), frame);
         }
 
         internal static bool Button(Rect rect, string text, bool accent = false)
         {
             bool hover = rect.Contains(Event.current.mousePosition);
-            DrawSurface(rect, accent || hover ? ActiveSurface : ControlSurface, accent || hover ? Accent : Border);
+            DrawSurface(rect, accent || hover ? ActiveSurface : ControlSurface, accent || hover ? AccentBorder : Border);
             return GUI.Button(rect, text, Action);
         }
 
         internal static void Control(Rect rect, string text, bool accent = false)
         {
-            DrawSurface(rect, accent ? ActiveSurface : ControlSurface, accent ? Accent : Border);
+            DrawSurface(rect, accent ? ActiveSurface : ControlSurface, accent ? AccentBorder : Border);
             GUI.Label(rect, text, Action);
         }
     }

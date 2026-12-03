@@ -85,7 +85,12 @@ namespace ZombieSurvivor
                 view = new Rect(Mathf.Clamp(point.x - margin, 0, 1 - MiniFraction),
                     Mathf.Clamp(point.y - margin, 0, 1 - MiniFraction), MiniFraction, MiniFraction);
             }
-            GUI.DrawTextureWithTexCoords(rect, texture, view, false);
+            Color previousColor = GUI.color;
+            Color mapTint = previousColor;
+            mapTint.a *= full ? .83f : .84f;
+            GUI.color = mapTint;
+            GUI.DrawTextureWithTexCoords(rect, texture, view, true);
+            GUI.color = previousColor;
             Vector2 marker = new Vector2(rect.x + rect.width * (point.x - view.x) / view.width,
                 rect.yMax - rect.height * (point.y - view.y) / view.height);
             marker.x = Mathf.Clamp(marker.x, rect.x + 9, rect.xMax - 9);
