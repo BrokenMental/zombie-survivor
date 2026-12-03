@@ -9,6 +9,9 @@ namespace ZombieSurvivor
     public sealed class BattleRangeOverlay : MonoBehaviour
     {
         public Material RangeMaterial;
+        public bool ShowDiagnostics;
+
+        internal bool DiagnosticsVisible => Debug.isDebugBuild && ShowDiagnostics;
 
         private const int DashCount = 48;
         private static readonly Vector3[] DashFrom = BuildDashOffsets(0f);
@@ -74,7 +77,7 @@ namespace ZombieSurvivor
         private void LateUpdate()
         {
             if (weaponRange == null) return;
-            if (!session.IsRunning) { Hide(); return; }
+            if (!session.IsRunning || !DiagnosticsVisible) { Hide(); return; }
 
             DrawWeapon();
             if (Time.time < nextSightRedraw) return;

@@ -20,6 +20,9 @@ namespace ZombieSurvivor
             Physics.Raycast(origin, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
                 ? hit.distance : float.PositiveInfinity;
 
+        public static bool FindObstacle(Vector3 origin, Vector3 heading, float distance, out RaycastHit hit) =>
+            Physics.SphereCast(origin, BodyRadius, heading, out hit, distance, Mask, QueryTriggerInteraction.Ignore);
+
         public static Vector3 CameraPosition(Vector3 anchor, Vector3 desired)
         {
             Vector3 offset = desired - anchor;

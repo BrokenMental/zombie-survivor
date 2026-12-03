@@ -24,7 +24,15 @@ namespace ZombieSurvivor
         private float lookTowardHitUntil;
         private Vector3 lastSeenPlayer;
         private Vector3 wanderHeading;
+        private Vector3 heardPosition;
+        private float heardUntil;
+        private ArenaDistrict.Shelter shelter;
+        private bool inShelter;
+        private bool alignedWithDoor;
+        private Vector3 detour;
+        private bool hasDetour;
         public bool IsChasing { get; private set; }
+        public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
 
@@ -46,6 +54,10 @@ namespace ZombieSurvivor
             Health.ResetHealth(data.health, 0);
             alive = true;
             IsChasing = false;
+            inShelter = false;
+            alignedWithDoor = false;
+            hasDetour = false;
+            heardUntil = 0;
             walkPhase = 0;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             wanderHeading = transform.forward;
@@ -73,12 +85,19 @@ namespace ZombieSurvivor
             modelRenderer.forceRenderingOff = !visible;
         }
 
-        internal void FaceEntrance(Vector3 point)
+        internal void HideIn(ArenaDistrict.Shelter source)
         {
-            Vector3 direction = Vector3.ProjectOnPlane(point - transform.position, Vector3.up);
-            if (direction.sqrMagnitude < .01f) return;
-            wanderHeading = direction.normalized;
-            transform.forward = wanderHeading;
+            shelter = source;
+            inShelter = true;
+        }
+
+        internal void Hear(Vector3 source, float range)
+        {
+            float distance = (source - transform.position).sqrMagnitude;
+            if (distance > range * range) return;
+            if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
+            heardPosition = source;
+            heardUntil = Time.time + 11f;
         }
 
         private void Update()
@@ -96,23 +115,26 @@ namespace ZombieSurvivor
                 IsChasing = visible;
             }
 
-            if (!IsChasing && Time.time >= nextWanderTurn) ChooseWanderHeading();
-            Vector3 heading = IsChasing
-                ? Vector3.ProjectOnPlane(lastSeenPlayer - position, Vector3.up)
-                : wanderHeading;
+            bool turningTowardImpact = Time.time < lookTowardHitUntil;
+            bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
+            if (!alerted && Time.time >= nextWanderTurn) ChooseWanderHeading();
+            Vector3 heading = alerted ? AlertedHeading(position) : wanderHeading;
+            if (!alerted && !turningTowardImpact && inShelter
+                && (position - shelter.Center).sqrMagnitude > (shelter.Indoors ? 3.3f : 1.8f))
+                heading = Vector3.ProjectOnPlane(shelter.Center - position, Vector3.up);
             if (heading.sqrMagnitude > .01f)
             {
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(heading), 540f * Time.deltaTime);
-                float distance = settings.speed * Time.deltaTime * (IsChasing ? 1f : .45f);
+                float distance = settings.speed * Time.deltaTime * (alerted ? 1f : .45f);
                 if (IsChasing && delta.sqrMagnitude <= settings.sprintDistance * settings.sprintDistance)
                     distance *= settings.sprintMultiplier;
-                if (IsChasing) distance = Mathf.Min(distance, heading.magnitude);
+                if (alerted) distance = Mathf.Min(distance, heading.magnitude);
                 Vector3 forward = transform.forward;
                 Vector3 direction = Vector3.ClampMagnitude(forward + session.ComputeSeparation(this, position), 1);
                 Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds);
                 transform.position = moved;
                 float movedSqr = (moved - position).sqrMagnitude;
-                if (!IsChasing && Time.time >= lookTowardHitUntil && Vector3.Dot(forward, wanderHeading) > .98f
+                if (!alerted && Time.time >= lookTowardHitUntil && Vector3.Dot(forward, wanderHeading) > .98f
                     && movedSqr < distance * distance * .12f)
                     ChooseWanderHeading();
                 if (useCharacterModel)
@@ -132,6 +154,46 @@ namespace ZombieSurvivor
             {
                 if (!ArenaCover.Blocks(position, playerPosition)) session.PlayerHealth.TakeDamage(settings.contactDamage);
             }
+        }
+
+        private Vector3 AlertedHeading(Vector3 position)
+        {
+            Vector3 goal = IsChasing ? lastSeenPlayer : heardPosition;
+            if (inShelter)
+            {
+                if ((position - shelter.Exit).sqrMagnitude <= .85f)
+                    inShelter = false;
+                else if (!IsChasing || ArenaCover.Blocks(position, goal))
+                {
+                    if (shelter.Indoors && (position - shelter.DoorApproach).sqrMagnitude < .45f) alignedWithDoor = true;
+                    goal = shelter.Indoors && !alignedWithDoor ? shelter.DoorApproach : shelter.Exit;
+                }
+            }
+
+            Vector3 heading = Vector3.ProjectOnPlane(goal - position, Vector3.up);
+            if (heading.sqrMagnitude <= .04f) return Vector3.zero;
+            if (!ArenaCover.FindObstacle(position, heading.normalized, Mathf.Min(heading.magnitude, 14f), out var hit))
+            {
+                hasDetour = false;
+                return heading;
+            }
+
+            if (!hasDetour || (position - detour).sqrMagnitude < .4f)
+            {
+                Vector3 side = Vector3.Cross(Vector3.up, hit.normal).normalized;
+                if (side == Vector3.zero) return heading;
+                Bounds wall = hit.collider.bounds;
+                float halfWidth = Mathf.Abs(side.x) * wall.extents.x + Mathf.Abs(side.z) * wall.extents.z;
+                Vector3 edge = hit.point + hit.normal * .85f;
+                edge += side * Vector3.Dot(wall.center - edge, side);
+                Vector3 a = edge + side * (halfWidth + .8f);
+                Vector3 b = edge - side * (halfWidth + .8f);
+                detour = (position - a).sqrMagnitude + (goal - a).sqrMagnitude
+                    <= (position - b).sqrMagnitude + (goal - b).sqrMagnitude ? a : b;
+                detour.y = position.y;
+                hasDetour = true;
+            }
+            return detour - position;
         }
 
         internal void TakeHit(int damage, Vector3 source)

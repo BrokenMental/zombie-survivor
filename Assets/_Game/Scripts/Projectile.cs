@@ -13,6 +13,10 @@ namespace ZombieSurvivor
         private float remaining;
         private int damage;
 
+        private Renderer projectileRenderer;
+
+        private void Awake() => TryGetComponent(out projectileRenderer);
+
         internal static float HitDistance(Vector3 relative, Vector3 heading)
         {
             float projection = Vector3.Dot(relative, heading);
@@ -31,6 +35,7 @@ namespace ZombieSurvivor
             speed = settings.projectileSpeed;
             range = remaining = settings.range;
             damage = settings.damage;
+            if (projectileRenderer != null) projectileRenderer.enabled = owner.ShowCombatDiagnostics;
             gameObject.SetActive(true);
         }
 

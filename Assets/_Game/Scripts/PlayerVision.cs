@@ -180,7 +180,9 @@ namespace ZombieSurvivor
             flashlight.enabled = night > 0f;
             if (!flashlight.enabled) return;
             flashlight.intensity = 32f * night;
-            flashlight.transform.SetPositionAndRotation(Eye, Quaternion.LookRotation(facing - Vector3.up * .10f));
+            Vector3 eye = Eye;
+            Vector3 lampPosition = ArenaCover.CameraPosition(eye, eye + facing * .42f);
+            flashlight.transform.SetPositionAndRotation(lampPosition, Quaternion.LookRotation(facing - Vector3.up * .10f));
         }
 
         private void OnDestroy()

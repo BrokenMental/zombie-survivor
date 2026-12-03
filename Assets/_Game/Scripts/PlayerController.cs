@@ -146,7 +146,7 @@ namespace ZombieSurvivor
                     BodyVisual.localRotation = Quaternion.AngleAxis(360f * (1f - rollRemaining / rollDuration), Vector3.right);
             }
             else if (direction.sqrMagnitude > .01f
-                && (followCamera == null || followCamera.Mode != FollowCamera.CameraMode.FollowFacing))
+                && (followCamera == null || !followCamera.UsesFacing))
             {
                 FaceTravel(direction);
             }

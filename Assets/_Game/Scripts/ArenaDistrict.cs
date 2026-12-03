@@ -6,17 +6,36 @@ namespace ZombieSurvivor
     public sealed class ArenaDistrict : MonoBehaviour
     {
         public enum Theme { SeasidePromenade, HarborMarket, BotanicalGarden }
+        internal readonly struct Shelter
+        {
+            public readonly Vector3 Center;
+            public readonly Vector3 DoorApproach;
+            public readonly Vector3 Exit;
+            public readonly bool Indoors;
+
+            public Shelter(Vector3 center, Vector3 exit, bool indoors, Vector3 doorApproach = default)
+            {
+                Center = center;
+                Exit = exit;
+                DoorApproach = doorApproach;
+                Indoors = indoors;
+            }
+        }
+
         private const int BlocksPerSide = 6;
         private const float StreetSpacing = 34.4f;
-        private const float RoadHalfWidth = 5f;
         private readonly List<Mesh> ownedMeshes = new List<Mesh>();
         private readonly List<Mesh> districtMeshes = new List<Mesh>();
+        private readonly List<Shelter> shelters = new List<Shelter>();
+        private readonly List<Bounds> buildingCover = new List<Bounds>();
         private Transform districtRoot;
         private Theme activeTheme;
         private Bounds bounds;
         private Material palette;
         private int coverLayer;
-        private Mesh lamp, tree, planter, bench, parasol;
+        private Mesh lamp, tree, planter, bench, parasol, shrub;
+
+        internal IReadOnlyList<Shelter> Shelters => shelters;
 
         public static string ThemeName(Theme theme) => theme switch
         {
@@ -26,26 +45,6 @@ namespace ZombieSurvivor
         };
 
         public static Vector3 RescuePoint(Bounds ground) => new Vector3(ground.max.x - 6f, ground.max.y, ground.center.z);
-
-        private static float CenterOfStreet(float coordinate) =>
-            Mathf.Clamp(Mathf.Round(coordinate / StreetSpacing), -BlocksPerSide / 2, BlocksPerSide / 2) * StreetSpacing;
-
-        internal static Vector3 SnapToStreet(Vector3 point, Bounds ground)
-        {
-            Vector3 offset = point - ground.center;
-            if (Random.value < .5f)
-                offset.x = CenterOfStreet(offset.x) + Random.Range(-1f, 1f);
-            else
-                offset.z = CenterOfStreet(offset.z) + Random.Range(-1f, 1f);
-            return ground.center + offset;
-        }
-
-        public static bool IsOnStreet(Vector3 point, Bounds ground)
-        {
-            Vector3 offset = point - ground.center;
-            return Mathf.Abs(offset.x - CenterOfStreet(offset.x)) <= RoadHalfWidth
-                || Mathf.Abs(offset.z - CenterOfStreet(offset.z)) <= RoadHalfWidth;
-        }
 
         internal void Build(Collider ground, Material material)
         {
@@ -57,6 +56,7 @@ namespace ZombieSurvivor
             planter = Keep(ArenaModels.Planter());
             bench = Keep(ArenaModels.Bench());
             parasol = Keep(ArenaModels.PromenadeParasol());
+            shrub = Keep(ArenaModels.Shrub());
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
@@ -74,6 +74,7 @@ namespace ZombieSurvivor
             }
 
             activeTheme = theme;
+            shelters.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -132,14 +133,30 @@ namespace ZombieSurvivor
                 Place(districtRoot, crack, At(0, 0, bounds.extents.z - 10f));
             }
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
+            BuildOutskirtShelters();
             Physics.SyncTransforms();
         }
 
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
         {
-            var mesh = ArenaModels.Building(size, block);
+            buildingCover.Clear();
+            var mesh = ArenaModels.Building(size, block, buildingCover);
             districtMeshes.Add(mesh);
-            Place(districtRoot, mesh, position, size, "Building " + (block + 1) + suffix);
+            var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
+            building.layer = coverLayer;
+            foreach (var part in buildingCover)
+            {
+                var box = building.AddComponent<BoxCollider>();
+                box.center = part.center;
+                box.size = part.size;
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 center = position + new Vector3(0, 1f, side * size.z * .20f);
+                Vector3 exit = position + new Vector3(0, 1f, side * (size.z * .5f + 1.65f));
+                Vector3 doorApproach = position + new Vector3(0, 1f, side * (size.z * .5f - 2.1f));
+                shelters.Add(new Shelter(center, exit, true, doorApproach));
+            }
         }
 
         private void BuildPark(Vector3 center)
@@ -154,6 +171,31 @@ namespace ZombieSurvivor
             back.size = new Vector3(1.85f, .39f, .15f);
             if (activeTheme != Theme.BotanicalGarden)
                 Place(districtRoot, parasol, center + new Vector3(0, 0, -2.3f), new Vector3(.48f, 2.1f, .48f));
+            BuildShrubShelter(center + new Vector3(-3.8f, 0, 6.1f), Vector3.forward);
+            BuildShrubShelter(center + new Vector3(3.8f, 0, -6.1f), Vector3.back);
+        }
+
+        private void BuildOutskirtShelters()
+        {
+            float x = bounds.extents.x - 5f;
+            float z = bounds.extents.z - 5f;
+            for (int i = -4; i <= 4; i++)
+            {
+                float offset = i * 22.5f + 8f;
+                BuildShrubShelter(At(-x, 0, offset), Vector3.left);
+                BuildShrubShelter(At(x, 0, offset), Vector3.right);
+                BuildShrubShelter(At(offset, 0, -z), Vector3.back);
+                BuildShrubShelter(At(offset, 0, z), Vector3.forward);
+            }
+        }
+
+        private void BuildShrubShelter(Vector3 position, Vector3 outward)
+        {
+            var vegetation = Place(districtRoot, shrub, position, new Vector3(3.45f, 1.9f, 1.5f));
+            vegetation.transform.rotation = Quaternion.LookRotation(outward);
+            Vector3 home = position + outward * 2.2f + Vector3.up;
+            Vector3 exit = home + Vector3.Cross(Vector3.up, outward) * 2.65f;
+            shelters.Add(new Shelter(home, exit, false));
         }
 
         private void BuildRescuePier()

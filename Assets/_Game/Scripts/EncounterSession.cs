@@ -26,6 +26,7 @@ namespace ZombieSurvivor
         public Health PlayerHealth { get; private set; }
         public PlayerVision Vision { get; private set; }
         public Bounds GroundBounds { get; private set; }
+        public bool ShowCombatDiagnostics => rangeOverlay != null && rangeOverlay.DiagnosticsVisible;
         public SessionState State { get; private set; }
         public bool SettingsOpen { get; private set; }
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen;
@@ -59,6 +60,8 @@ namespace ZombieSurvivor
         private int hudActive = -1;
         private int hudKills = -1;
         private string hudStatsText = string.Empty;
+        private string hudHealthText = string.Empty;
+        private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
         private string hudRollText = "Roll (Shift)";
         private int hudWeaponSlot = -1;
@@ -72,6 +75,10 @@ namespace ZombieSurvivor
         private int spawnCount;
         private float resumeTimeScale;
         private ArenaDistrict district;
+        private BattleRangeOverlay rangeOverlay;
+        private readonly Plane[] spawnPlanes = new Plane[6];
+        private Vector3 lastFootstepPosition;
+        private float footstepDistance;
 
         public void OpenSettings()
         {
@@ -93,7 +100,7 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
-            if (!TryGetComponent<BattleRangeOverlay>(out _)) gameObject.AddComponent<BattleRangeOverlay>();
+            if (!TryGetComponent(out rangeOverlay)) rangeOverlay = gameObject.AddComponent<BattleRangeOverlay>();
             Vision = GetComponent<PlayerVision>();
             if (Vision == null) Vision = gameObject.AddComponent<PlayerVision>();
             if (Ground == null)
@@ -164,6 +171,8 @@ namespace ZombieSurvivor
             gridDirty = true;
             var center = GroundBounds.center;
             Player.transform.SetPositionAndRotation(new Vector3(center.x, GroundBounds.max.y + 1, center.z), Quaternion.identity);
+            lastFootstepPosition = Player.transform.position;
+            footstepDistance = 0;
             Player.ResetMovement();
             Player.FaceTravel(Vector3.forward);
             if (ArenaCamera.TryGetComponent<FollowCamera>(out var followCamera)) followCamera.SnapToTarget();
@@ -200,7 +209,25 @@ namespace ZombieSurvivor
                 return;
             }
             ReadActionButtons();
+            ListenToMovement();
             Advance(Time.deltaTime);
+        }
+
+        private void ListenToMovement()
+        {
+            Vector3 position = Player.transform.position;
+            Vector3 movement = position - lastFootstepPosition;
+            lastFootstepPosition = position;
+            if (!Player.IsGrounded || movement.sqrMagnitude > 4f) return;
+            footstepDistance += Vector3.ProjectOnPlane(movement, Vector3.up).magnitude;
+            if (footstepDistance < 1.55f) return;
+            footstepDistance = 0;
+            EmitNoise(position, Player.RollCooldownRemaining > .64f ? 30f : 23f);
+        }
+
+        internal void EmitNoise(Vector3 source, float range)
+        {
+            for (int i = 0; i < activeEnemies.Count; i++) activeEnemies[i].Hear(source, range);
         }
 
         internal void RegisterActiveEnemy(EnemyController enemy)
@@ -348,7 +375,7 @@ namespace ZombieSurvivor
 
         public bool TrySpawn()
         {
-            if (!IsRunning || Ground == null || ActiveCount >= CurrentWave.populationLimit) return false;
+            if (!IsRunning || Ground == null || district == null || ActiveCount >= CurrentWave.populationLimit) return false;
             var phase = CurrentWave;
             int sequence = spawnCount + 1;
             EnemySettings definition = Settings;
@@ -358,30 +385,30 @@ namespace ZombieSurvivor
                 definition = BruteSettings;
             else if (FastSettings != null && phase.fastEvery > 0 && sequence % phase.fastEvery == 0)
                 definition = FastSettings;
-            var planes = GeometryUtility.CalculateFrustumPlanes(ArenaCamera);
-            for (int attempt = 0; attempt < 128; attempt++)
+            var shelters = district.Shelters;
+            if (shelters.Count == 0) return false;
+            GeometryUtility.CalculateFrustumPlanes(ArenaCamera, spawnPlanes);
+            int start = Random.Range(0, shelters.Count);
+            Vector3 playerPosition = Player.transform.position;
+            float minimumDistance = definition.minimumSpawnDistance * definition.minimumSpawnDistance;
+            for (int attempt = 0; attempt < shelters.Count * 2; attempt++)
             {
-                Vector3 point;
-                if (attempt < 88)
-                {
-                    Vector2 sample = Random.insideUnitCircle * (attempt < 48 ? 18f : 34f);
-                    point = Player.transform.position + new Vector3(sample.x, 0, sample.y);
-                }
-                else
-                {
-                    point = new Vector3(Random.Range(GroundBounds.min.x, GroundBounds.max.x), GroundBounds.max.y,
-                        Random.Range(GroundBounds.min.z, GroundBounds.max.z));
-                }
-                point = ArenaDistrict.SnapToStreet(point, GroundBounds);
+                var shelter = shelters[(start + attempt) % shelters.Count];
+                Vector2 offset = Random.insideUnitCircle * (shelter.Indoors ? 1.7f : 1f);
+                Vector3 point = shelter.Center + new Vector3(offset.x, 0, offset.y);
+                float distance = (point - playerPosition).sqrMagnitude;
+                if (distance < minimumDistance || (attempt < shelters.Count && distance > 43f * 43f)) continue;
                 if (point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
                     || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) continue;
                 var ray = new Ray(new Vector3(point.x, GroundBounds.max.y + 2, point.z), Vector3.down);
                 if (!Ground.Raycast(ray, out var groundHit, GroundBounds.size.y + 3)) continue;
                 point = groundHit.point + Vector3.up;
-                if ((point - Player.transform.position).sqrMagnitude < definition.minimumSpawnDistance * definition.minimumSpawnDistance) continue;
-                if (ArenaCover.Occupies(point)) continue;
+                if (Vision.CanSee(point) || ArenaCover.Occupies(point)) continue;
                 var bounds = new Bounds(point, new Vector3(1.5f, 2.5f, 1.5f));
-                if (GeometryUtility.TestPlanesAABB(planes, bounds) && (attempt < 24 || Vision.CanSee(point))) continue;
+                Vector3 cameraPosition = ArenaCamera.transform.position;
+                if (GeometryUtility.TestPlanesAABB(spawnPlanes, bounds)
+                    && (!ArenaCover.Blocks(cameraPosition, point) || !ArenaCover.Blocks(cameraPosition, point + Vector3.up * .62f))) continue;
+                if (HasNeighborAtSpawn(point)) continue;
                 EnemyController available = null;
                 for (int i = 0; i < enemies.Count; i++)
                     if (!enemies[i].gameObject.activeSelf) { available = enemies[i]; break; }
@@ -391,10 +418,17 @@ namespace ZombieSurvivor
                     enemies.Add(available);
                 }
                 available.Spawn(this, definition, point);
-                available.FaceEntrance(Player.transform.position);
+                available.HideIn(shelter);
                 spawnCount++;
                 return true;
             }
+            return false;
+        }
+
+        private bool HasNeighborAtSpawn(Vector3 point)
+        {
+            for (int i = 0; i < activeEnemies.Count; i++)
+                if ((activeEnemies[i].transform.position - point).sqrMagnitude < .65f) return true;
             return false;
         }
         public void RegisterKill() { if (IsRunning) Kills++; }
@@ -462,42 +496,62 @@ namespace ZombieSurvivor
                 hudTime = elapsedSec;
                 hudActive = activeCount;
                 hudKills = Kills;
-                string time = elapsedSec > SurvivalDuration ? $"{elapsedSec}s" : $"{elapsedSec}/180";
-                hudStatsText = $"HP {currentHp}/{maxHp}   Time {time}\nEnemies {activeCount}   Kills {Kills}   {Vision.TimeOfDay}";
+                hudHealthText = $"{currentHp} / {maxHp}";
+                hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
+                hudStatsText = $"{Vision.TimeOfDay}   Enemies {activeCount}   Kills {Kills}";
             }
-            GUI.Label(new Rect(16, 50, 448, 50), hudStatsText);
-            GUI.Label(new Rect(16, 89, 240, 24), ArenaDistrict.ThemeName(CurrentTheme));
+            DrawStatus(currentHp, maxHp);
             if (IsRunning)
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
-                if (GUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
-                GUI.Box(PrototypeGUI.JumpButton, "Jump (X)", GUI.skin.button);
+                if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
+                PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump  [X]");
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
                     hudRollText = rollTenths > 0 ? $"Roll\n{rollTenths * .1f:F1}s" : "Roll (Shift)";
                 }
-                GUI.Box(PrototypeGUI.RollButton, hudRollText, GUI.skin.button);
+                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText);
                 if (Weapons != null)
                 {
                     if (Weapons.ActiveSlot != hudWeaponSlot)
                     {
                         hudWeaponSlot = Weapons.ActiveSlot;
                         var weapon = Weapons.ActiveWeapon;
-                        hudWeaponText = $"{weapon.displayName}  {Weapons.ActiveSlot + 1}/{Weapons.SlotCount}\nRange {weapon.range:g}\nSwitch (Space)";
+                        hudWeaponText = $"{weapon.displayName}  {Weapons.ActiveSlot + 1}/{Weapons.SlotCount}\nSwitch  [Space]";
                     }
-                    GUI.Box(PrototypeGUI.SwitchButton, hudWeaponText, GUI.skin.button);
+                    PrototypeGUI.Control(PrototypeGUI.SwitchButton, hudWeaponText, true);
                 }
+                if (ArenaCamera.TryGetComponent<FollowCamera>(out var camera) && camera.Mode == FollowCamera.CameraMode.FirstPerson)
+                    PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
             }
             if (!IsRunning)
             {
                 string result = State == SessionState.Won ? (CanAdvance ? "Route cleared" : "Rescued by the embassy") : "Defeated";
-                GUI.Box(new Rect(width / 2f - 140, height / 2f - 100, 280, 210), $"{result}\nTime {Elapsed:F1}s   Kills {Kills}");
-                if (CanAdvance && GUI.Button(new Rect(width / 2f - 100, height / 2f - 66, 200, 35), "Next Map (Enter)")) AdvanceToNextMap();
-                if (GUI.Button(new Rect(width / 2f - 100, height / 2f - 25, 200, 45), "Restart (R)")) Restart();
-                if (GUI.Button(new Rect(width / 2f - 100, height / 2f + 35, 200, 45), "Title")) ReturnToTitle();
+                float left = width * .5f - 140f;
+                float top = height * .5f - 102f;
+                PrototypeGUI.Panel(new Rect(left, top, 280f, 211f), true);
+                GUI.Label(new Rect(left + 18f, top + 9f, 240f, 25f), result, PrototypeGUI.Heading);
+                GUI.Label(new Rect(left + 18f, top + 34f, 240f, 21f), $"Time {Elapsed:F1}s   Kills {Kills}", PrototypeGUI.Caption);
+                if (CanAdvance && PrototypeGUI.Button(new Rect(left + 18f, top + 61f, 244f, 35f), "Next Map  [Enter]", true)) AdvanceToNextMap();
+                if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "Restart  [R]")) Restart();
+                if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "Title")) ReturnToTitle();
             }
+        }
+
+        private void DrawStatus(int currentHp, int maxHp)
+        {
+            PrototypeGUI.Panel(new Rect(16, 16, 239, 69), true);
+            GUI.Label(new Rect(27, 21, 125, 19), "HEALTH", PrototypeGUI.Caption);
+            GUI.Label(new Rect(27, 39, 125, 23), hudHealthText, PrototypeGUI.Heading);
+            PrototypeGUI.Fill(new Rect(27, 69, 125, 5), HealthTrack);
+            PrototypeGUI.Fill(new Rect(27, 69, 125f * currentHp / maxHp, 5), HealthFill);
+            GUI.Label(new Rect(170, 21, 77, 19), "SURVIVED", PrototypeGUI.Caption);
+            GUI.Label(new Rect(170, 40, 75, 28), hudTimeText, PrototypeGUI.Heading);
+            PrototypeGUI.Panel(new Rect(16, 94, 239, 51));
+            GUI.Label(new Rect(27, 98, 225, 23), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Heading);
+            GUI.Label(new Rect(27, 121, 225, 19), hudStatsText, PrototypeGUI.Caption);
         }
 
         private void DrawOpening(float width, float height)
@@ -506,15 +560,17 @@ namespace ZombieSurvivor
             float left = (width - panelWidth) * .5f;
             float top = height * .5f - 168f;
             openingText ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14 };
-            GUI.Box(new Rect(left, top, panelWidth, 336f), "Zombie Survivor");
+            openingText.normal.textColor = PrototypeGUI.Caption.normal.textColor;
+            PrototypeGUI.Panel(new Rect(left, top, panelWidth, 336f), true);
+            GUI.Label(new Rect(left + 20f, top + 8f, panelWidth - 40f, 25f), "Zombie Survivor", PrototypeGUI.Heading);
             GUI.Label(new Rect(left + 20f, top + 35f, panelWidth - 40f, 155f),
                 "You came to the coast on holiday. Then an earthquake cut the roads, and a virus turned everyone around you into zombies.\n\n"
                 + "You call the embassy for help.\n"
                 + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
             GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
                 "Survive each district. Reach the rescue pier.\nWASD / drag to move. Q/E / drag to look.\nX to jump, Shift to roll, Space to switch weapons.", openingText);
-            if (GUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape (Enter)")) Restart();
-            if (GUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
+            if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape  [Enter]", true)) Restart();
+            if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
         }
 
         private void DrawRescueObjective()
@@ -534,26 +590,32 @@ namespace ZombieSurvivor
                 shownRescueReady = ready;
                 rescueHudText = $"Rescue pier  {direction}  {distance} m\n{(ready ? "Get to the marked area" : "Pick-up opens at 3:00")}";
             }
-            GUI.Label(new Rect(16, 112, 240, 42), rescueHudText);
+            PrototypeGUI.Panel(new Rect(16, 154, 239, 47), ready);
+            GUI.Label(new Rect(27, 157, 225, 41), rescueHudText, PrototypeGUI.Caption);
         }
 
         private void DrawSettings(float width, float height)
         {
             float left = width * .5f - 128;
-            float top = height * .5f - 134;
-            GUI.Box(new Rect(left - 12, top, 280, 268), "Camera Settings");
+            float top = height * .5f - 155;
+            PrototypeGUI.Panel(new Rect(left - 12, top, 280, 310), true);
+            GUI.Label(new Rect(left, top + 9, 256, 25), "Camera Settings", PrototypeGUI.Heading);
             var camera = ArenaCamera.GetComponent<FollowCamera>();
             if (camera != null)
             {
-                string orbit = camera.Mode == FollowCamera.CameraMode.Orbit ? "Free Orbit  (Selected)" : "Free Orbit";
-                string following = camera.Mode == FollowCamera.CameraMode.FollowFacing ? "Follow Facing  (Selected)" : "Follow Facing";
-                if (GUI.Button(new Rect(left, top + 36, 256, 48), orbit)) camera.SetMode(FollowCamera.CameraMode.Orbit);
-                if (GUI.Button(new Rect(left, top + 90, 256, 48), following)) camera.SetMode(FollowCamera.CameraMode.FollowFacing);
-                string overview = camera.Mode == FollowCamera.CameraMode.Overview ? "Overview 24°  (Selected)" : "Overview 24°";
-                if (GUI.Button(new Rect(left, top + 144, 256, 48), overview)) camera.SetMode(FollowCamera.CameraMode.Overview);
+                DrawCameraOption(camera, FollowCamera.CameraMode.Orbit, new Rect(left, top + 40, 256, 43), "Close Orbit");
+                DrawCameraOption(camera, FollowCamera.CameraMode.FollowFacing, new Rect(left, top + 92, 256, 43), "Close Follow Facing");
+                DrawCameraOption(camera, FollowCamera.CameraMode.FirstPerson, new Rect(left, top + 144, 256, 43), "First Person");
+                DrawCameraOption(camera, FollowCamera.CameraMode.Overview, new Rect(left, top + 196, 256, 43), "Overview 24°");
             }
-            if (GUI.Button(new Rect(left + 42, top + 208, 172, 42), State == SessionState.Playing ? "Resume" : "Back"))
+            if (PrototypeGUI.Button(new Rect(left + 42, top + 255, 172, 39), State == SessionState.Playing ? "Resume" : "Back"))
                 CloseSettings();
+        }
+
+        private static void DrawCameraOption(FollowCamera camera, FollowCamera.CameraMode mode, Rect rect, string text)
+        {
+            bool selected = camera.Mode == mode;
+            if (PrototypeGUI.Button(rect, selected ? text + "  (Selected)" : text, selected)) camera.SetMode(mode);
         }
     }
 }

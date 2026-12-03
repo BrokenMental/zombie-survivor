@@ -31,6 +31,7 @@ namespace ZombieSurvivor
         private MeshFilter gunModel;
         private Renderer muzzleFlash;
         private AudioSource shotAudio;
+        private FollowCamera view;
         private float lastVisualShot = float.NegativeInfinity;
 
         private void Awake()
@@ -40,6 +41,7 @@ namespace ZombieSurvivor
                 if (weapon != null) weapons.Add(weapon);
             loadout = weapons.ToArray();
             readyAt = new float[loadout.Length];
+            if (Session != null && Session.ArenaCamera != null) Session.ArenaCamera.TryGetComponent(out view);
             shotAudio = gameObject.AddComponent<AudioSource>();
             shotAudio.playOnAwake = false;
             shotAudio.spatialBlend = 0;
@@ -130,6 +132,7 @@ namespace ZombieSurvivor
                 bullet.Launch(Session, origin, PelletDirection(settings, AimDirection, i), settings);
             }
             ShotsFired++;
+            Session.EmitNoise(origin, settings.pellets > 1 ? 54f : 44f);
             nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
             lastVisualShot = Time.time;
             if (muzzleFlash != null) muzzleFlash.enabled = true;
@@ -181,7 +184,9 @@ namespace ZombieSurvivor
             if (GunVisual == null) return;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            GunVisual.localPosition = Vector3.back * (.18f * kick);
+            var carryOffset = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson
+                ? new Vector3(.25f, -.16f, .04f) : Vector3.zero;
+            GunVisual.localPosition = carryOffset + Vector3.back * (.18f * kick);
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
             GunVisual.localRotation = Quaternion.Euler(pitch - 12f * kick, 0, 0);
             if (muzzleFlash != null) muzzleFlash.enabled = age < .075f;

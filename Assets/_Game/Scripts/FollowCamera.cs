@@ -7,17 +7,18 @@ namespace ZombieSurvivor
     [DefaultExecutionOrder(-20)]
     public sealed class FollowCamera : MonoBehaviour
     {
-        public enum CameraMode { Orbit, FollowFacing, Overview }
+        public enum CameraMode { Orbit, FollowFacing, Overview, FirstPerson }
 
         public Transform target;
         public const float FieldOfView = 60f;
         private const string ModePreference = "CameraMode";
         private const float DefaultPitch = 16f;
-        private const float BoomLength = 11.2f;
+        private const float BoomLength = 4.8f;
         public const float OverviewPitch = 24f;
         private const float OverviewYawOffset = 32f;
         private const float OverviewDistance = 61f;
         private PlayerController player;
+        private Renderer bodyRenderer;
         private Vector3 focus;
         private Vector3 velocity;
         private float yaw;
@@ -26,12 +27,14 @@ namespace ZombieSurvivor
         private int lookTouch = -1;
         private Vector2 lastLookPosition;
         public CameraMode Mode { get; private set; }
+        public bool UsesFacing => Mode == CameraMode.FollowFacing || Mode == CameraMode.FirstPerson;
         public Vector3 Heading => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
 
         private void Awake()
         {
             int saved = PlayerPrefs.GetInt(ModePreference);
-            Mode = saved >= 0 && saved <= (int)CameraMode.Overview ? (CameraMode)saved : CameraMode.Orbit;
+            Mode = saved >= 0 && saved <= (int)CameraMode.FirstPerson ? (CameraMode)saved : CameraMode.Orbit;
+            if (Mode == CameraMode.FirstPerson) pitch = 0;
         }
 
         public void SetMode(CameraMode mode, bool save = true)
@@ -40,11 +43,15 @@ namespace ZombieSurvivor
             {
                 if (mode == CameraMode.Overview) yaw += OverviewYawOffset;
                 else if (Mode == CameraMode.Overview) yaw -= OverviewYawOffset;
+                if (mode == CameraMode.FirstPerson || Mode == CameraMode.FirstPerson)
+                    pitch = mode == CameraMode.FirstPerson ? 0f : DefaultPitch;
+                if (mode == CameraMode.FirstPerson && player != null) player.FaceTravel(Heading);
             }
             Mode = mode;
             yawVelocity = 0;
             lookTouch = -1;
             ApplyProjection();
+            UpdateBodyVisibility();
             if (target != null) PlaceCamera();
             if (!save) return;
             PlayerPrefs.SetInt(ModePreference, (int)mode);
@@ -60,6 +67,7 @@ namespace ZombieSurvivor
             lookTouch = -1;
             velocity = Vector3.zero;
             focus = target.position;
+            UpdateBodyVisibility();
             PlaceCamera();
         }
 
@@ -68,8 +76,8 @@ namespace ZombieSurvivor
             var view = GetComponent<Camera>();
             view.orthographic = Mode == CameraMode.Overview;
             view.orthographicSize = 15f;
-            view.fieldOfView = FieldOfView;
-            view.nearClipPlane = .12f;
+            view.fieldOfView = Mode == CameraMode.FirstPerson ? 73f : FieldOfView;
+            view.nearClipPlane = Mode == CameraMode.FirstPerson ? .035f : .12f;
             view.farClipPlane = view.orthographic ? 230f : 130f;
         }
 
@@ -90,11 +98,12 @@ namespace ZombieSurvivor
             if (mouse != null && mouse.rightButton.isPressed) look += mouse.delta.ReadValue() * .22f;
             if (look.x != 0)
             {
-                if (Mode == CameraMode.FollowFacing)
+                if (UsesFacing)
                     player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
                 else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
-            if (Mode != CameraMode.Overview) pitch = Mathf.Clamp(pitch - look.y, 6, 52);
+            if (Mode == CameraMode.FirstPerson) pitch = Mathf.Clamp(pitch - look.y, -57f, 64f);
+            else if (Mode != CameraMode.Overview) pitch = Mathf.Clamp(pitch - look.y, 6, 52);
         }
 
         private Vector2 ReadLookTouch()
@@ -133,11 +142,11 @@ namespace ZombieSurvivor
             if (Time.deltaTime > 0)
             {
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
-                if (Mode == CameraMode.FollowFacing && player != null)
+                if (UsesFacing && player != null)
                 {
                     Vector3 facing = player.TravelFacing;
                     float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
-                    yaw = Mathf.SmoothDampAngle(yaw, desiredYaw, ref yawVelocity, .12f);
+                    yaw = Mode == CameraMode.FirstPerson ? desiredYaw : Mathf.SmoothDampAngle(yaw, desiredYaw, ref yawVelocity, .12f);
                 }
             }
             PlaceCamera();
@@ -152,10 +161,30 @@ namespace ZombieSurvivor
                 return;
             }
             var rotation = Quaternion.Euler(pitch, yaw, 0);
-            Vector3 aimPoint = focus + Heading * 3.5f + Vector3.up * .55f;
+            if (Mode == CameraMode.FirstPerson)
+            {
+                Vector3 eye = target.position + Vector3.up * .59f;
+                transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
+                return;
+            }
+            Vector3 aimPoint = focus + Heading * .6f + Vector3.up * .8f + Vector3.Cross(Vector3.up, Heading) * .62f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;
             Vector3 anchor = target.position + Vector3.up * .9f;
             transform.SetPositionAndRotation(ArenaCover.CameraPosition(anchor, desired), rotation);
+        }
+
+        private void UpdateBodyVisibility()
+        {
+            if (target == null) return;
+            if (player == null) target.TryGetComponent(out player);
+            if (bodyRenderer == null && player != null && player.BodyVisual != null)
+                player.BodyVisual.TryGetComponent(out bodyRenderer);
+            if (bodyRenderer != null) bodyRenderer.forceRenderingOff = Mode == CameraMode.FirstPerson;
+        }
+
+        private void OnDisable()
+        {
+            if (bodyRenderer != null) bodyRenderer.forceRenderingOff = false;
         }
     }
 }

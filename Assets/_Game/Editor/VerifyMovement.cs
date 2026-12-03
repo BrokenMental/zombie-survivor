@@ -69,14 +69,15 @@ namespace ZombieSurvivor.Editor
             if (session == null) { EditorApplication.Exit(1); yield break; }
             var weaponRange = session.transform.Find("Weapon Range").GetComponent<MeshRenderer>();
             var zombieSight = session.transform.Find("Zombie Sight").GetComponent<MeshRenderer>();
+            var overlay = session.GetComponent<BattleRangeOverlay>();
             var floor = GameObject.Find("Arena").GetComponent<MeshCollider>();
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var playerIdle = body.sharedMesh;
             int coverLayer = LayerMask.NameToLayer("ArenaCover");
             int buildingCount = 0;
-            foreach (var box in FindObjectsByType<BoxCollider>(FindObjectsSortMode.None))
-                if (box.gameObject.layer == coverLayer && box.name.StartsWith("Building ")) buildingCount++;
-            Check(buildingCount == 36, "coastal city includes split buildings and four parks");
+            foreach (var renderer in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+                if (renderer.gameObject.layer == coverLayer && renderer.name.StartsWith("Building ")) buildingCount++;
+            Check(buildingCount == 36, "coastal city includes enterable shops and four parks");
             Check(GameObject.Find("Raised garden") != null && GameObject.Find("Park tree") != null
                 && GameObject.Find("Park bench") != null && GameObject.Find("Street lamp") != null, "district includes park and street scenery");
             Check(Mathf.Abs(floor.bounds.size.x - 240f) < .01f && Mathf.Abs(floor.bounds.size.z - 240f) < .01f,
@@ -99,10 +100,21 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             Check(session.IsRunning && player.enabled, "Enter starts play");
+            Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
+            var traceProbe = Instantiate(session.Weapons.ProjectilePrefab);
+            traceProbe.Launch(session, player.transform.position, Vector3.forward, session.Weapons.Pistol);
+            Check(!traceProbe.GetComponent<Renderer>().enabled, "ordinary play hides the moving projectile renderer");
+            overlay.ShowDiagnostics = true;
+            traceProbe.Launch(session, player.transform.position, Vector3.forward, session.Weapons.Pistol);
+            Check(traceProbe.GetComponent<Renderer>().enabled, "diagnostics show the moving projectile");
+            Destroy(traceProbe.gameObject);
+            yield return null;
+            yield return null;
             Check(weaponRange.enabled && weaponRange.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
-                "weapon range marker is visible during play");
+                "diagnostics expose the weapon range during tests");
             yield return VerifyCameraSettings(session, follow, player);
             yield return VerifyJump(session, player, coverLayer);
+            yield return VerifyShopAndNoise(session, player, follow);
             VerifySpawnsWithEntireArenaOnScreen(session, camera);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Vector3 start = player.transform.position;
@@ -127,8 +139,9 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.x <= limit && player.transform.position.z <= limit, "arena bounds");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.85f);
-            Check(Vector3.Dot(camera.transform.position - player.transform.position, -follow.Heading) > 5f
-                && camera.transform.position.y > player.transform.position.y + 2f, "camera must settle behind and above player");
+            Check(Vector3.Dot(camera.transform.position - player.transform.position, -follow.Heading) > 2.5f
+                && Vector3.Distance(camera.transform.position, player.transform.position) < 5.6f
+                && camera.transform.position.y > player.transform.position.y + 1.6f, "close camera settles behind and above the player");
             camera.transform.rotation = Quaternion.Euler(45, 32, 0);
             yield return null;
             Check(!camera.orthographic && camera.fieldOfView == FollowCamera.FieldOfView
@@ -175,13 +188,14 @@ namespace ZombieSurvivor.Editor
             Check(enemy.GetComponent<MeshFilter>().sharedMesh.name == "Green walker", "walker model is installed");
             Check(enemy.GetComponent<MeshFilter>().sharedMesh.bounds.size.y < 1.82f, "zombie uses smaller human proportions");
             var planes = GeometryUtility.CalculateFrustumPlanes(camera);
-            Check(!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f)))
-                || !session.Vision.CanSee(enemy.transform.position), "spawn must be offscreen or hidden by player sight");
+            Check(!session.Vision.CanSee(enemy.transform.position)
+                && (!GeometryUtility.TestPlanesAABB(planes, new Bounds(enemy.transform.position, new Vector3(1.5f, 2.5f, 1.5f)))
+                    || Physics.Linecast(camera.transform.position, enemy.transform.position, 1 << coverLayer)),
+                "new enemy stays out of sight and cannot pop into the camera");
             Check(Vector3.Distance(enemy.transform.position, player.transform.position) >= session.Settings.minimumSpawnDistance, "spawn minimum distance");
             Check(!Physics.CheckSphere(enemy.transform.position, .48f, LayerMask.GetMask("ArenaCover")), "spawn avoids cover");
-            Check(ArenaDistrict.IsOnStreet(enemy.transform.position, floor.bounds)
-                && floor.Raycast(new Ray(enemy.transform.position + Vector3.up, Vector3.down), out _, 3),
-                "enemy spawns on a street supported by the real arena floor");
+            Check(floor.Raycast(new Ray(enemy.transform.position + Vector3.up, Vector3.down), out _, 3),
+                "a concealed shelter is supported by the real arena floor");
             player.transform.position = new Vector3(-6, 1, 2);
             enemy.transform.position = new Vector3(-6, 1, 8);
             enemy.transform.forward = Vector3.back;
@@ -227,7 +241,9 @@ namespace ZombieSurvivor.Editor
             enemy.Health.TakeDamage(100);
             enemy.Health.TakeDamage(100);
             Check(session.Kills == 1 && session.ActiveCount == 0, "enemy death counted once and pooled");
-            Check(session.TrySpawn() && session.Enemies.Count == 1 && enemy.Health.Current == enemy.Health.Maximum, "pooled enemy health reset");
+            int poolSize = session.Enemies.Count;
+            Check(session.TrySpawn() && session.Enemies.Count == poolSize && enemy.gameObject.activeSelf
+                && enemy.Health.Current == enemy.Health.Maximum, "pooled enemy health reset");
             while (session.ActiveCount < session.CurrentWave.populationLimit)
                 if (!session.TrySpawn()) { Check(false, "cannot fill population"); break; }
             Check(!session.TrySpawn() && session.ActiveCount == session.CurrentWave.populationLimit, "population cap");
@@ -235,9 +251,8 @@ namespace ZombieSurvivor.Editor
             foreach (var activeEnemy in session.Enemies)
                 if (activeEnemy.gameObject.activeSelf)
                 {
-                    Check(ArenaDistrict.IsOnStreet(activeEnemy.transform.position, floor.bounds)
-                        && floor.Raycast(new Ray(activeEnemy.transform.position + Vector3.up, Vector3.down), out _, 3),
-                        "all newly spawned enemies are on the board and streets");
+                    Check(floor.Raycast(new Ray(activeEnemy.transform.position + Vector3.up, Vector3.down), out _, 3),
+                        "all newly spawned enemies are on supported ground");
                     if (activeEnemy.Definition == session.BruteSettings)
                         bruteSpawned |= activeEnemy.Health.Current == 85
                             && activeEnemy.GetComponent<MeshFilter>().sharedMesh.name == "Brute";
@@ -722,7 +737,15 @@ namespace ZombieSurvivor.Editor
             Check(lens.orthographic && Mathf.Abs(camera.transform.eulerAngles.x - 24f) < .1f
                 && Vector3.Angle(camera.Heading, Vector3.forward) > 25f,
                 "overview switches to a diagonal 24 degree orthographic view in settings");
+            camera.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+            Check(!lens.orthographic && lens.fieldOfView > FollowCamera.FieldOfView
+                && Vector3.Distance(lens.transform.position, position) < .8f
+                && player.BodyVisual.GetComponent<Renderer>().forceRenderingOff, "first person uses eye height and hides the local body");
+            yield return null;
+            Check(session.Weapons.GunVisual.localPosition.x > .2f && session.Weapons.GunVisual.localPosition.y < -.1f,
+                "first-person weapon is lowered to one side of the view");
             camera.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+            Check(!player.BodyVisual.GetComponent<Renderer>().forceRenderingOff, "leaving first person restores the traveler model");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
             yield return null;
@@ -748,6 +771,53 @@ namespace ZombieSurvivor.Editor
             Check(session.TrySpawn(), "overview retains offscreen spawn space on ultrawide displays");
             lens.aspect = 16f / 9f;
             camera.SetMode(FollowCamera.CameraMode.Orbit, false);
+            session.Restart();
+        }
+
+        private IEnumerator VerifyShopAndNoise(EncounterSession session, PlayerController player, FollowCamera camera)
+        {
+            var shop = GameObject.Find("Building 1");
+            float halfDepth = shop.GetComponents<BoxCollider>().Max(part => part.size.z) * .5f;
+            session.Restart();
+            session.enabled = false;
+            player.transform.position = shop.transform.position + new Vector3(0, 1, -halfDepth - 1.4f);
+            camera.SnapToTarget();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.60f);
+            Check(player.transform.position.z > shop.transform.position.z - halfDepth + .6f, "player can walk through a shop entrance");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            session.enabled = true;
+            session.Restart();
+            var weapons = session.Weapons;
+            weapons.enabled = false;
+            EnemyController listener = null;
+            for (int i = 0; i < 12 && session.TrySpawn(); i++)
+            {
+                var candidate = session.Enemies[i];
+                if (!Physics.Raycast(candidate.transform.position, Vector3.up, out var roof, 6f)
+                    || !roof.collider.name.StartsWith("Building ")) continue;
+                listener = candidate;
+                shop = roof.collider.gameObject;
+                break;
+            }
+            Check(listener != null, "zombies begin inside real buildings");
+            if (listener != null)
+            {
+                halfDepth = shop.GetComponents<BoxCollider>().Max(part => part.size.z) * .5f;
+                float exitSide = Mathf.Sign(listener.transform.position.z - shop.transform.position.z);
+                player.transform.position = shop.transform.position + new Vector3(3.6f, 1, exitSide * (halfDepth + 2.5f));
+                listener.transform.forward = Vector3.right;
+                Check(!listener.IsInvestigating && !listener.CanSee(player.transform.position), "sheltered zombie starts unaware behind a real wall");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
+                yield return new WaitForSeconds(.42f);
+                Check(listener.IsInvestigating, "movement noise alerts a zombie through a shop wall");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return new WaitForSeconds(4.1f);
+                Check((listener.transform.position.z - shop.transform.position.z) * exitSide > halfDepth,
+                    "a zombie investigating noise leaves the shop through its entrance");
+            }
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            weapons.enabled = true;
             session.Restart();
         }
 

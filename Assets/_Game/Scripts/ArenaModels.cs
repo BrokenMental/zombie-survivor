@@ -66,6 +66,7 @@ namespace ZombieSurvivor
             model.RoundedBox(0, .05f, -.228f, .33f, .40f, .22f, Paint.Rust, .045f);
             model.RoundedBox(.015f, -.007f, -.34f, .23f, .185f, .082f, Paint.Boots, .035f);
             model.Box(.015f, .045f, -.386f, .19f, .021f, .016f, Paint.Amber, .007f);
+            model.Box(.056f, .033f, -.395f, .019f, .044f, .014f, Paint.Silver, .005f);
             model.Box(0, .23f, -.233f, .13f, .075f, .04f, Paint.Boots, .012f);
             model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
             model.RoundedBox(0, .354f, .008f, .119f, .137f, .119f, Paint.Peach, .037f);
@@ -74,6 +75,7 @@ namespace ZombieSurvivor
             model.RoundedBox(0, .637f, -.005f, .271f, .118f, .266f, Paint.Boots, .086f);
             model.RoundedBox(.055f, .604f, .085f, .169f, .076f, .118f, Paint.Boots, .043f);
             model.RoundedBox(0, .561f, -.104f, .231f, .126f, .069f, Paint.Boots, .026f);
+            model.Box(.039f, .679f, .018f, .11f, .026f, .139f, Paint.Navy, .013f, new Vector3(0, -20f, 0));
             model.Box(0, .505f, .148f, .035f, .048f, .036f, Paint.Peach, .013f);
             model.Box(0, .456f, .141f, .064f, .012f, .011f, Paint.Rust, .004f);
             for (int side = -1; side <= 1; side += 2)
@@ -87,6 +89,7 @@ namespace ZombieSurvivor
                 var wrist = new Vector3(side * .066f, side == -1 ? .106f : .14f, side == -1 ? .38f : .315f);
                 model.Limb(new Vector3(side * .191f, .218f, 0), elbow, .126f, Paint.Jacket);
                 model.Limb(elbow, wrist, .091f, Paint.Jacket);
+                model.Limb(Vector3.Lerp(elbow, wrist, .82f), wrist, .10f, Paint.DeepGreen);
                 model.RoundedBox(wrist.x, wrist.y, wrist.z + .025f, .075f, .077f, .105f, Paint.Peach, .024f);
                 AddWalkingLeg(model, side, swing, lift, .09f);
             }
@@ -155,43 +158,79 @@ namespace ZombieSurvivor
             model.Box(x, -.931f + raise, .065f + step * .21f, .17f, .13f, .29f, Paint.Boots, .036f);
         }
 
-        internal static Mesh Building(Vector3 size, int block)
+        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover)
         {
             var model = new ModelBuilder();
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
-            Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Ink;
-            Paint awning = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
+            Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Boots;
+            Paint canopy = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
             float w = size.x, h = size.y, d = size.z;
-            model.RoundedBox(0, h / 2f, 0, w, h, d, wall, .66f);
-            model.RoundedBox(0, .16f, 0, w + .06f, .32f, d + .06f, Paint.Silver, .66f);
-            model.RoundedBox(0, h - .11f, 0, w + .16f, .27f, d + .16f, trim, .71f);
-            model.Box(w * .21f, h + .24f, -d * .19f, w * .24f, .45f, d * .22f, Paint.Silver, .07f);
-            model.RoundedBox(0, h * .51f, 0, w + .045f, .105f, d + .045f, trim, .65f);
+            const float thickness = .36f;
+            const float door = 2.45f;
+            const float doorHeight = 2.5f;
+            float wing = (w - door) * .5f;
+            Part(new Vector3(0, h - .15f, 0), new Vector3(w + .29f, .30f, d + .29f), trim);
+            model.Box(0, .023f, 0, w, .046f, d, Paint.Silver, .02f);
+            model.Box(0, .052f, 0, door + .25f, .018f, d - .18f, Paint.OchreSkin, .008f);
+            model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
+            model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
+            model.Box(w * .20f, h + .09f, -d * .18f, w * .22f, .24f, d * .19f, Paint.Silver, .075f);
 
             for (int side = -1; side <= 1; side += 2)
             {
-                float facade = side * (d / 2f);
-                model.RoundedBox(0, .95f, facade + side * .035f, 1.43f, 1.86f, .095f, trim, .09f);
-                model.Box(0, 1.17f, facade + side * .09f, .82f, .94f, .05f, Paint.Steel, .032f);
-                model.Box(side * .26f, .77f, facade + side * .124f, .09f, .23f, .055f, Paint.Amber, .021f);
-                model.RoundedBox(0, 1.99f, facade + side * .31f, 1.93f, .20f, .76f, awning, .093f);
-                for (int i = -1; i <= 1; i++)
+                float facade = side * (d * .5f - thickness * .5f);
+                model.Box(side * (door * .5f + .16f), .065f, 0, .085f, .022f, d - .2f, Paint.Peach, .008f);
+                Part(new Vector3(side * (w - thickness) * .5f, h * .5f, 0), new Vector3(thickness, h, d), wall);
+                Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
+                model.Box(0, 2.54f, facade + side * .24f, door + .36f, .18f, .45f, trim, .035f);
+                model.Box(0, 2.73f, facade + side * .56f, door + .65f, .15f, 1.2f, canopy, .05f);
+                model.Box(0, 2.96f, facade + side * .22f, 1.58f, .24f, .12f, Paint.Ivory, .045f);
+                for (int column = -1; column <= 1; column += 2)
                 {
-                    float y = h * .72f;
-                    float frontX = i * w * .28f;
-                    float sideZ = i * d * .28f;
-                    model.RoundedBox(frontX, y, facade + side * .032f, 1.45f, .84f, .105f, trim, .045f);
-                    model.Box(frontX, y + .02f, facade + side * .092f, 1.23f, .64f, .045f, Paint.Silver, .04f);
-                    model.Box(frontX + .13f, y, facade + side * .122f, .055f, .64f, .032f, trim);
-                    model.Box(frontX, y - .39f, facade + side * .08f, 1.56f, .115f, .19f, Paint.Denim, .028f);
-                    model.RoundedBox(side * (w / 2f + .032f), y, sideZ, .105f, .84f, 1.45f, trim, .045f);
-                    model.Box(side * (w / 2f + .092f), y + .02f, sideZ, .045f, .64f, 1.23f, Paint.Silver, .04f);
-                    model.Box(side * (w / 2f + .122f), y, sideZ + .13f, .032f, .64f, .055f, trim);
+                    float x = column * (door + wing) * .5f;
+                    Part(new Vector3(x, h * .5f, facade), new Vector3(wing, h, thickness), wall);
+                    float windowWidth = Mathf.Min(2.4f, wing * .67f);
+                    float windowZ = facade + side * .21f;
+                    model.Box(x, 1.63f, windowZ, windowWidth, 1.43f, .10f, trim, .045f);
+                    model.Box(x, 1.65f, windowZ + side * .057f, windowWidth - .18f, 1.21f, .043f, Paint.Steel, .026f);
+                    model.Box(x, 1.65f, windowZ + side * .085f, .057f, 1.23f, .026f, Paint.Ivory, .009f);
+                    model.Box(x, .89f, windowZ + side * .092f, windowWidth + .12f, .095f, .32f, Paint.Silver, .035f);
+                    model.Box(x, .45f, facade - side * .22f, wing, .81f, .075f, trim, .035f);
+                    model.Box(x, 2.11f, facade - side * .229f, windowWidth * .76f, .49f, .09f, Paint.Boots, .033f);
+                    model.Box(x, 2.11f, facade - side * .274f, windowWidth * .64f, .38f, .028f, canopy, .019f);
                 }
+                for (int pane = -1; pane <= 1; pane++)
+                {
+                    float x = side * (w * .5f + .032f);
+                    float z = pane * d * .25f;
+                    model.Box(x, 1.62f, z, .065f, 1.35f, 1.69f, trim, .025f);
+                    model.Box(x + side * .046f, 1.65f, z, .042f, 1.12f, 1.46f, Paint.Steel, .029f);
+                    model.Box(x + side * .071f, 1.66f, z, .02f, 1.12f, .061f, Paint.Ivory, .006f);
+                }
+                float interiorX = side * (w * .5f - 1.15f);
+                Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
+                model.Box(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .045f);
+                for (int i = -1; i <= 1; i++)
+                    model.Box(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
+                        i == 0 ? Paint.Amber : Paint.Jacket, .045f);
             }
-            return model.Build("Street building");
+            return model.Build("Walk-in street shop");
+
+            void Part(Vector3 center, Vector3 extent, Paint paint)
+            {
+                model.Box(center.x, center.y, center.z, extent.x, extent.y, extent.z, paint, .045f);
+                cover.Add(new Bounds(center, extent));
+            }
         }
 
+        internal static Mesh Shrub()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0, .72f, 0, 3.6f, 1.44f, 1.65f, Paint.DeepGreen, .62f);
+            model.RoundedBox(-.86f, 1.29f, 0, 1.68f, 1.15f, 1.86f, Paint.Jacket, .68f);
+            model.RoundedBox(.77f, 1.32f, .08f, 1.76f, 1.30f, 1.7f, Paint.GreenSkin, .61f);
+            return model.Build("Sheltering shrubs");
+        }
         internal static Mesh Planter()
         {
             var model = new ModelBuilder();
