@@ -167,6 +167,7 @@ namespace ZombieSurvivor.Editor
             session.Weapons = weapons;
             var light = new GameObject("Sun", typeof(Light));
             var sun = light.GetComponent<Light>();
+            session.Sun = sun;
             sun.type = LightType.Directional;
             sun.color = new Color(1, .94f, .84f);
             sun.shadows = LightShadows.Soft;

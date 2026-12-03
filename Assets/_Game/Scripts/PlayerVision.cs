@@ -8,23 +8,40 @@ namespace ZombieSurvivor
     {
         public const float SightRadius = 32f;
         public const float FieldOfView = 120f;
+        private const float FlashlightRadius = 18f;
+        private const float FlashlightFieldOfView = 50f;
+        private const float MorningEnd = 30f;
+        private const float SunsetStart = 90f;
+        private const float NightStart = 120f;
         private const int RayCount = 256;
-        private static readonly float SightCosHalfAngle = Mathf.Cos(FieldOfView * .5f * Mathf.Deg2Rad);
-        private static readonly float ConeInnerCos = Mathf.Cos((FieldOfView * .5f - 6f) * Mathf.Deg2Rad);
-        private static readonly float ConeOuterCos = Mathf.Cos((FieldOfView * .5f + 2f) * Mathf.Deg2Rad);
         private static readonly int SightOrigin = Shader.PropertyToID("_SurvivorSightOrigin");
         private static readonly int SightForward = Shader.PropertyToID("_SurvivorSightForward");
         private static readonly int SightRays = Shader.PropertyToID("_SurvivorSightRays");
+        private static readonly int SightLighting = Shader.PropertyToID("_SurvivorSightLighting");
+        private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
+        private static readonly Color MorningLight = new Color(1f, .74f, .53f);
+        private static readonly Color Daylight = new Color(1f, .94f, .84f);
+        private static readonly Color SunsetLight = new Color(1f, .48f, .24f);
 
         private readonly Color32[] rayLengths = new Color32[RayCount];
         private readonly Vector3[] directions = new Vector3[RayCount];
         private EncounterSession session;
+        private Light flashlight;
         private Texture2D rayTexture;
         private Vector3 sampledEye;
         private float nextSample;
         private bool hasSample;
 
         private Vector3 Eye => session.Player.transform.position + Vector3.up * .55f;
+        private float NightBlend => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SunsetStart, NightStart, session.Elapsed));
+
+        public string TimeOfDay => session.Elapsed switch
+        {
+            < MorningEnd => "Morning",
+            < SunsetStart => "Day",
+            < NightStart => "Sunset",
+            _ => "Night / Flashlight"
+        };
 
         public Vector3 Facing
         {
@@ -39,6 +56,16 @@ namespace ZombieSurvivor
         private void Awake()
         {
             session = GetComponent<EncounterSession>();
+            var lamp = new GameObject("Flashlight");
+            lamp.transform.SetParent(transform, false);
+            flashlight = lamp.AddComponent<Light>();
+            flashlight.type = LightType.Spot;
+            flashlight.range = FlashlightRadius;
+            flashlight.spotAngle = FlashlightFieldOfView + 8f;
+            flashlight.innerSpotAngle = FlashlightFieldOfView - 8f;
+            flashlight.color = new Color(.86f, .92f, 1f);
+            flashlight.shadows = LightShadows.None;
+            flashlight.enabled = false;
             rayTexture = new Texture2D(RayCount, 1, TextureFormat.RGBA32, false, true)
             {
                 name = "Player sight distances",
@@ -52,15 +79,27 @@ namespace ZombieSurvivor
             }
         }
 
-        public bool CanSee(Vector3 point) => CanSeeFrom(Eye, Facing, point);
+        public bool CanSee(Vector3 point)
+        {
+            GetSightLimits(NightBlend, out float radius, out float halfAngle);
+            return CanSeeFrom(Eye, Facing, point, radius * radius, CosDegrees(halfAngle));
+        }
 
-        private static bool CanSeeFrom(Vector3 eye, Vector3 facing, Vector3 point)
+        private static float CosDegrees(float degrees) => Mathf.Cos(degrees * Mathf.Deg2Rad);
+
+        private static void GetSightLimits(float night, out float radius, out float halfAngle)
+        {
+            radius = Mathf.Lerp(SightRadius, FlashlightRadius, night);
+            halfAngle = Mathf.Lerp(FieldOfView, FlashlightFieldOfView, night) * .5f;
+        }
+
+        private static bool CanSeeFrom(Vector3 eye, Vector3 facing, Vector3 point, float sqrRadius, float coneCos)
         {
             point.y = eye.y;
             Vector3 delta = point - eye;
             float sqrDistance = delta.sqrMagnitude;
-            if (sqrDistance > SightRadius * SightRadius) return false;
-            if (sqrDistance > .01f && Vector3.Dot(facing, delta / Mathf.Sqrt(sqrDistance)) < SightCosHalfAngle)
+            if (sqrDistance > sqrRadius) return false;
+            if (sqrDistance > .01f && Vector3.Dot(facing, delta / Mathf.Sqrt(sqrDistance)) < coneCos)
                 return false;
             return !ArenaCover.Blocks(eye, point);
         }
@@ -73,6 +112,9 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            float night = NightBlend;
+            Vector3 facing = Facing;
+            UpdateLighting(night, facing);
             if (session.State == EncounterSession.SessionState.Ready)
             {
                 Shader.SetGlobalVector(SightOrigin, Vector4.zero);
@@ -94,18 +136,48 @@ namespace ZombieSurvivor
                 rayTexture.SetPixels32(rayLengths);
                 rayTexture.Apply(false);
                 Shader.SetGlobalTexture(SightRays, rayTexture);
-                Shader.SetGlobalVector(SightOrigin, new Vector4(eye.x, eye.z, SightRadius, 1));
             }
 
-            Vector3 facing = Facing;
-            Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, ConeInnerCos, ConeOuterCos));
+            GetSightLimits(night, out float radius, out float halfAngle);
+            Shader.SetGlobalVector(SightOrigin, new Vector4(sampledEye.x, sampledEye.z, SightRadius, 1));
+            Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
+            Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, eye.x, eye.z));
 
+            float sqrRadius = radius * radius;
+            float coneCos = CosDegrees(halfAngle);
             var active = session.ActiveEnemies;
             for (int i = 0; i < active.Count; i++)
             {
                 var enemy = active[i];
-                enemy.SetPlayerVisibility(CanSeeFrom(eye, facing, enemy.transform.position));
+                enemy.SetPlayerVisibility(CanSeeFrom(eye, facing, enemy.transform.position, sqrRadius, coneCos));
             }
+        }
+
+        private void UpdateLighting(float night, Vector3 facing)
+        {
+            float elapsed = session.Elapsed;
+            float morning = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, MorningEnd, elapsed));
+            float descent = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MorningEnd, NightStart, elapsed));
+            float elevation = Mathf.Lerp(14f, 58f, morning) * (1f - descent);
+            elevation -= 8f * night;
+            float azimuth = Mathf.Lerp(-75f, 75f, Mathf.InverseLerp(0f, NightStart, elapsed));
+            Quaternion rotation = Quaternion.Euler(elevation, azimuth, 0f);
+            Vector3 direction = rotation * Vector3.back;
+            float warmth = Mathf.Max((1f - morning) * .55f, Mathf.InverseLerp(60f, NightStart, elapsed));
+            Shader.SetGlobalVector(SunDirection, new Vector4(direction.x, direction.y, direction.z, warmth));
+
+            if (session.Sun != null)
+            {
+                session.Sun.transform.rotation = rotation;
+                session.Sun.color = Color.Lerp(Color.Lerp(MorningLight, Daylight, morning), SunsetLight, warmth * morning);
+                session.Sun.intensity = Mathf.Lerp(.85f, 1.2f, morning) * (1f - night);
+                session.Sun.enabled = night < 1f;
+            }
+
+            flashlight.enabled = night > 0f;
+            if (!flashlight.enabled) return;
+            flashlight.intensity = 32f * night;
+            flashlight.transform.SetPositionAndRotation(Eye, Quaternion.LookRotation(facing - Vector3.up * .10f));
         }
 
         private void OnDestroy()

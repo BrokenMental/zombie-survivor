@@ -474,6 +474,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.15f);
             Check(!player.IsGrounded && player.transform.position.y > 1.5f, "right jump button starts a jump without orbiting the camera");
             InputSystem.RemoveDevice(screen);
+            yield return VerifyDaylightCycle(session, player);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
             Debug.Log(failed ? "WEAPON VERIFICATION FAILED" : "WEAPON VERIFICATION PASSED");
@@ -524,6 +525,64 @@ namespace ZombieSurvivor.Editor
                 "enemy enters visibility when the character turns toward it");
             Check(!vision.CanSee(player.transform.position + Vector3.forward * 10f),
                 "previous front becomes dark after turning sideways");
+        }
+
+        private IEnumerator VerifyDaylightCycle(EncounterSession session, PlayerController player)
+        {
+            session.Restart();
+            yield return null;
+            Vector3 origin = player.transform.position;
+            Vector3 distant = origin + Vector3.forward * 22f;
+            Vector3 outsideBeam = origin + Quaternion.Euler(0, 35f, 0) * Vector3.forward * 7f;
+            var flashlight = session.transform.Find("Flashlight").GetComponent<Light>();
+            Quaternion sunrise = session.Sun.transform.rotation;
+            Check(session.Vision.TimeOfDay == "Morning" && session.Sun.enabled && !flashlight.enabled
+                && session.Vision.CanSee(distant) && session.Vision.CanSee(outsideBeam), "morning keeps the full daylight cone");
+
+            session.Advance(30);
+            yield return null;
+            Check(session.Vision.TimeOfDay == "Day" && Quaternion.Angle(sunrise, session.Sun.transform.rotation) > 20f,
+                "sun rises across the sky");
+            session.Advance(75);
+            yield return null;
+            Vector4 dusk = Shader.GetGlobalVector("_SurvivorSightLighting");
+            Check(session.Vision.TimeOfDay == "Sunset" && session.Sun.enabled && flashlight.enabled && dusk.x > 18f && dusk.x < 32f,
+                "sunset blends sunlight into the flashlight beam");
+
+            session.OpenSettings();
+            yield return null;
+            Vector4 pausedLighting = Shader.GetGlobalVector("_SurvivorSightLighting");
+            session.Advance(20);
+            yield return null;
+            Check(Shader.GetGlobalVector("_SurvivorSightLighting") == pausedLighting, "pause freezes the lighting transition");
+            session.CloseSettings();
+            session.Advance(16);
+            yield return null;
+            Vector4 night = Shader.GetGlobalVector("_SurvivorSightLighting");
+            Check(session.Vision.TimeOfDay == "Night / Flashlight" && !session.Sun.enabled && flashlight.enabled
+                && night.x == 18f && night.y == 1f, "night enables the flashlight and cuts sunlight");
+            Check(session.Vision.CanSee(origin + Vector3.forward * 8f) && !session.Vision.CanSee(distant)
+                && !session.Vision.CanSee(outsideBeam), "night visibility follows both the beam width and range");
+            var turnKeyboard = InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState(Key.D));
+            yield return null;
+            InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState());
+            yield return null;
+            InputSystem.RemoveDevice(turnKeyboard);
+            origin = player.transform.position;
+            Check(Vector3.Dot(flashlight.transform.forward, Vector3.right) > .98f
+                && session.Vision.CanSee(origin + Vector3.right * 8f)
+                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "flashlight and visibility follow the player's turn");
+            var blocker = new GameObject("Flashlight test wall", typeof(BoxCollider));
+            blocker.layer = LayerMask.NameToLayer("ArenaCover");
+            blocker.transform.position = origin + Vector3.right * 4f + Vector3.up * .55f;
+            Physics.SyncTransforms();
+            Check(!session.Vision.CanSee(origin + Vector3.right * 8f), "cover blocks the flashlight sightline");
+            Destroy(blocker);
+            session.Restart();
+            yield return null;
+            Check(session.Vision.TimeOfDay == "Morning" && session.Sun.enabled && !flashlight.enabled,
+                "restart restores sunrise and turns the flashlight off");
         }
 
         private IEnumerator VerifyExtraWeapons(EncounterSession session)

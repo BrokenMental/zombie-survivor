@@ -14,6 +14,7 @@ namespace ZombieSurvivor
         private static readonly Color HealthFill = new Color(.98f, .36f, .28f);
         public PlayerController Player;
         public Camera ArenaCamera;
+        public Light Sun;
         public Collider Ground;
         public EnemyController EnemyPrefab;
         public EnemySettings Settings;
@@ -413,7 +414,7 @@ namespace ZombieSurvivor
             }
             int currentHp = PlayerHealth.Current;
             int maxHp = PlayerHealth.Maximum;
-            int elapsedSec = Mathf.RoundToInt(Elapsed);
+            int elapsedSec = Mathf.FloorToInt(Elapsed);
             int activeCount = ActiveCount;
             if (currentHp != hudHp || maxHp != hudMaxHp || elapsedSec != hudTime || activeCount != hudActive || Kills != hudKills)
             {
@@ -422,7 +423,7 @@ namespace ZombieSurvivor
                 hudTime = elapsedSec;
                 hudActive = activeCount;
                 hudKills = Kills;
-                hudStatsText = $"HP {currentHp}/{maxHp}   Time {elapsedSec}/180\nEnemies {activeCount}   Kills {Kills}";
+                hudStatsText = $"HP {currentHp}/{maxHp}   Time {elapsedSec}/180\nEnemies {activeCount}   Kills {Kills}   {Vision.TimeOfDay}";
             }
             GUI.Label(new Rect(16, 50, 448, 50), hudStatsText);
             if (IsRunning)

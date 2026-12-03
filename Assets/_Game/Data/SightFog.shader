@@ -20,6 +20,22 @@ Shader "ZombieSurvivor/SightFog"
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin;
             float4 _SurvivorSightForward;
+            float4 _SurvivorSightLighting; // Visible radius, night blend, current eye XZ
+            float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
+
+            half3 SkyColor(float3 viewDirection, float night)
+            {
+                float horizon = 1 - saturate(viewDirection.y * 3);
+                float warmth = _SurvivorSunDirection.w;
+                half3 zenith = lerp(half3(.16, .36, .63), half3(.16, .12, .26), warmth);
+                half3 horizonColor = lerp(half3(.56, .73, .88), half3(.92, .32, .10), warmth);
+                half3 sky = lerp(zenith, horizonColor, horizon);
+                float towardSun = dot(viewDirection, _SurvivorSunDirection.xyz);
+                float sun = smoothstep(.9988, .9994, towardSun);
+                float glow = smoothstep(.966, 1, towardSun) * .45;
+                sky += half3(1, .66, .30) * (sun + glow);
+                return lerp(sky, half3(.006, .010, .024), night);
+            }
 
             half4 Frag(Varyings input) : SV_Target
             {
@@ -30,24 +46,34 @@ Shader "ZombieSurvivor/SightFog"
                 float2 screen = input.positionCS.xy / _ScaledScreenParams.xy;
                 float depth = SampleSceneDepth(screen);
                 #if UNITY_REVERSED_Z
-                    if (depth < .00001) return half4(.016, .025, .046, 1);
+                    bool isSky = depth < .00001;
                 #else
-                    if (depth > .99999) return half4(.016, .025, .046, 1);
+                    bool isSky = depth > .99999;
                     depth = lerp(UNITY_NEAR_CLIP_VALUE, 1, depth);
                 #endif
 
                 float3 position = ComputeWorldSpacePosition(screen, depth, UNITY_MATRIX_I_VP);
-                float2 delta = position.xz - _SurvivorSightOrigin.xy;
+                float night = _SurvivorSightLighting.y;
+                if (isSky)
+                    return half4(SkyColor(-GetWorldSpaceNormalizeViewDir(position), night), 1);
+
+                float2 delta = position.xz - _SurvivorSightLighting.zw;
                 float distance = length(delta);
-                float radius = _SurvivorSightOrigin.z;
-                float azimuth = atan2(delta.y, delta.x) / TWO_PI;
-                float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * radius;
-                float radiusShade = smoothstep(radius - 5, radius, distance);
-                float wallShade = smoothstep(wall + .05, wall + .65, distance);
+                float radius = _SurvivorSightLighting.x;
+                float2 sampledDelta = position.xz - _SurvivorSightOrigin.xy;
+                float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
+                float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
+                float radiusShade = smoothstep(radius - lerp(5, 3, night), radius, distance);
+                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta));
                 float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
-                float coneShade = (1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot))
-                    * smoothstep(.75, 1.45, distance);
-                return half4(.016, .025, .046, max(max(radiusShade, wallShade), coneShade));
+                float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
+                float nearPlayer = smoothstep(.75, 1.45, distance);
+                coneShade *= lerp(nearPlayer, 1, night);
+                float shade = max(max(radiusShade, wallShade), coneShade);
+                // Keep the player's silhouette legible, even when looking away from the beam.
+                shade *= lerp(1, lerp(.84, 1, nearPlayer), night);
+                half3 fog = lerp(half3(.016, .025, .046), half3(.004, .007, .015), night);
+                return half4(fog, shade);
             }
             ENDHLSL
         }

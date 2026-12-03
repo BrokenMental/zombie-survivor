@@ -415,6 +415,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.EncounterSession
   Player: {fileID: 1249583145}
   ArenaCamera: {fileID: 295094748}
+  Sun: {fileID: 1074996448}
   Ground: {fileID: 674441473}
   EnemyPrefab: {fileID: 3486857005189291909, guid: 62e204808a8a3044693d3d27efad8d5b, type: 3}
   Settings: {fileID: 11400000, guid: 1f63ea60556274d4eadfff53011ea290, type: 2}
