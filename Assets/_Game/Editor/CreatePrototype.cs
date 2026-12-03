@@ -27,6 +27,11 @@ namespace ZombieSurvivor.Editor
                 fog.requirements = ScriptableRenderPassInput.Depth;
                 AssetDatabase.AddObjectToAsset(fog, renderer);
                 renderer.rendererFeatures.Add(fog);
+                var travelerFill = ScriptableObject.CreateInstance<TravelerFillRendererFeature>();
+                travelerFill.name = "Traveler fill";
+                travelerFill.SightMaterial = fog.passMaterial;
+                AssetDatabase.AddObjectToAsset(travelerFill, renderer);
+                renderer.rendererFeatures.Add(travelerFill);
                 EditorUtility.SetDirty(renderer);
                 pipeline = UniversalRenderPipelineAsset.Create(renderer);
                 AssetDatabase.CreateAsset(pipeline, pipelinePath);

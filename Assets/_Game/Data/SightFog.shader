@@ -3,16 +3,7 @@ Shader "ZombieSurvivor/SightFog"
     SubShader
     {
         Tags { "RenderPipeline" = "UniversalPipeline" }
-        Pass
-        {
-            ZTest Always
-            ZWrite Off
-            Cull Off
-            Blend SrcAlpha OneMinusSrcAlpha
-
-            HLSLPROGRAM
-            #pragma vertex Vert
-            #pragma fragment Frag
+        HLSLINCLUDE
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
@@ -38,6 +29,38 @@ Shader "ZombieSurvivor/SightFog"
                 return lerp(sky, half3(.006, .010, .024), night);
             }
 
+            float SightShade(float3 position, float night)
+            {
+                float2 delta = position.xz - _SurvivorSightLighting.zw;
+                float distance = length(delta);
+                float radius = _SurvivorSightLighting.x;
+                float2 sampledDelta = position.xz - _SurvivorSightOrigin.xy;
+                float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
+                float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
+                float radiusShade = smoothstep(radius - lerp(5, 3, night), radius, distance);
+                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta));
+                float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
+                float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
+                float shade = max(max(radiusShade, wallShade), coneShade);
+                float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
+                float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
+                float haze = lerp(.12, .58, smoothstep(18, 135, distance));
+                // Background mountains and water remain visible in daylight without extending combat vision.
+                return lerp(shade, max(coneShade, haze), backdrop * (1 - night));
+            }
+        ENDHLSL
+
+        Pass
+        {
+            ZTest Always
+            ZWrite Off
+            Cull Off
+            Blend SrcAlpha OneMinusSrcAlpha
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+
             half4 Frag(Varyings input) : SV_Target
             {
                 UNITY_SETUP_STEREO_EYE_INDEX_POST_VERTEX(input);
@@ -58,24 +81,60 @@ Shader "ZombieSurvivor/SightFog"
                 if (isSky)
                     return half4(SkyColor(-GetWorldSpaceNormalizeViewDir(position), night), 1);
 
-                float2 delta = position.xz - _SurvivorSightLighting.zw;
-                float distance = length(delta);
-                float radius = _SurvivorSightLighting.x;
-                float2 sampledDelta = position.xz - _SurvivorSightOrigin.xy;
-                float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
-                float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
-                float radiusShade = smoothstep(radius - lerp(5, 3, night), radius, distance);
-                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta));
-                float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
-                float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
-                float shade = max(max(radiusShade, wallShade), coneShade);
-                float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
-                float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
-                float haze = lerp(.12, .58, smoothstep(18, 135, distance));
-                // Background mountains and water remain visible in daylight without extending combat vision.
-                shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
                 half3 fog = lerp(half3(.016, .025, .046), half3(.004, .007, .015), night);
-                return half4(fog, shade);
+                return half4(fog, SightShade(position, night));
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "TravelerFill"
+            ZTest LEqual
+            ZWrite Off
+            Cull Back
+            Blend SrcAlpha OneMinusSrcAlpha
+
+            HLSLPROGRAM
+            #pragma vertex TravelerVert
+            #pragma fragment TravelerFrag
+
+            TEXTURE2D(_TravelerPalette);
+            SAMPLER(sampler_TravelerPalette);
+
+            struct TravelerAttributes
+            {
+                float3 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                float2 uv : TEXCOORD0;
+            };
+
+            struct TravelerVaryings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                half3 normalWS : TEXCOORD1;
+                float2 uv : TEXCOORD2;
+            };
+
+            TravelerVaryings TravelerVert(TravelerAttributes input)
+            {
+                TravelerVaryings output;
+                output.positionWS = TransformObjectToWorld(input.positionOS);
+                output.positionCS = TransformWorldToHClip(output.positionWS);
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.uv = input.uv;
+                return output;
+            }
+
+            half4 TravelerFrag(TravelerVaryings input) : SV_Target
+            {
+                if (_SurvivorSightOrigin.w < .5)
+                    return 0;
+
+                half3 albedo = SAMPLE_TEXTURE2D(_TravelerPalette, sampler_TravelerPalette, input.uv).rgb;
+                half fill = .34 + .24 * saturate(dot(normalize(input.normalWS), half3(.41, .82, -.41)));
+                return half4(albedo * fill, SightShade(input.positionWS, _SurvivorSightLighting.y));
             }
             ENDHLSL
         }
