@@ -27,6 +27,8 @@ namespace ZombieSurvivor
         private int NextSlot => (ActiveSlot + 1) % SlotCount;
         internal int SwitchSequence { get; private set; }
         internal Texture2D ModelPalette { get; private set; }
+        internal MeshFilter VisibleWeapon => gunRenderer != null && gunRenderer.enabled && !gunRenderer.forceRenderingOff
+            && gunRenderer.gameObject.activeInHierarchy ? gunModel : null;
         internal WeaponSettings WeaponAt(int slot) => loadout[slot];
         internal IReadOnlyList<WeaponSettings> Firearms => firearms;
         private readonly List<Projectile> bullets = new List<Projectile>();
@@ -37,12 +39,14 @@ namespace ZombieSurvivor
         private float nextScan;
         private EnemyController target;
         private MeshFilter gunModel;
+        private MeshRenderer gunRenderer;
         private MeshFilter handsModel;
         private MeshRenderer handsRenderer;
         private Renderer muzzleFlash;
         private AudioSource shotAudio;
         private FollowCamera view;
         private float lastVisualShot = float.NegativeInfinity;
+        private float attackBlend;
 
         private void Awake()
         {
@@ -60,7 +64,8 @@ namespace ZombieSurvivor
             if (GunVisual == null) return;
             gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
             if (gunModel == null) return;
-            Material modelMaterial = gunModel.GetComponent<Renderer>().sharedMaterial;
+            gunRenderer = gunModel.GetComponent<MeshRenderer>();
+            Material modelMaterial = gunRenderer.sharedMaterial;
             ModelPalette = modelMaterial.mainTexture as Texture2D;
 
             var hands = new GameObject("Weapon Hands", typeof(MeshFilter), typeof(MeshRenderer));
@@ -85,7 +90,7 @@ namespace ZombieSurvivor
             if (gunModel == null) return;
             var model = ModelFor(ActiveWeapon);
             gunModel.sharedMesh = ArenaModels.Weapon(model);
-            handsModel.sharedMesh = ArenaModels.WeaponHands(model);
+            handsModel.sharedMesh = ArenaModels.WeaponHands(model, false);
             float muzzle = model switch
             {
                 WeaponSettings.WeaponModel.Shotgun => .79f,
@@ -113,6 +118,8 @@ namespace ZombieSurvivor
         public void StopShotEffects()
         {
             lastVisualShot = float.NegativeInfinity;
+            target = null;
+            attackBlend = 0f;
             if (muzzleFlash != null) muzzleFlash.enabled = false;
             if (shotAudio != null) shotAudio.Stop();
         }
@@ -147,6 +154,12 @@ namespace ZombieSurvivor
         private void Update()
         {
             if (!Session.IsRunning) return;
+            if (Session.Player.IsResting)
+            {
+                target = null;
+                nextScan = 0f;
+                return;
+            }
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) SwitchWeapon();
             var settings = ActiveWeapon;
             Vector3 origin = transform.position;
@@ -222,26 +235,83 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
-            if (GunVisual == null) return;
+            if (gunModel == null || Session == null) return;
+            var player = Session.Player;
+            var model = ModelFor(ActiveWeapon);
+            bool melee = model == WeaponSettings.WeaponModel.Club;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
             bool firstPerson = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
-            Vector3 carryOffset = Vector3.zero;
-            if (firstPerson)
+            bool attacking = Session.IsRunning && !player.IsResting && (target != null || age < .20f);
+            // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.
+            if (attacking && age < .075f) attackBlend = 1f;
+            else attackBlend = Mathf.MoveTowards(attackBlend, attacking ? 1f : 0f, Time.deltaTime / (attacking ? .14f : .32f));
+            float draw = Mathf.SmoothStep(0f, 1f, attackBlend);
+            float flinch = firstPerson ? player.HitReaction : 0f;
+            float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg + 16f * flinch;
+            Quaternion aim = melee
+                ? Quaternion.Euler(pitch - 22f + 58f * kick, 12f - 42f * kick, -18f)
+                : Quaternion.Euler(pitch - 12f * kick, 0f, 0f);
+            Vector3 barrel = gunModel.transform.localPosition;
+            Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
+            Pose carry = player.IsLyingDown
+                ? new Pose(new Vector3(.42f, -.16f, .04f), Quaternion.LookRotation(Vector3.down, Vector3.forward))
+                : CarryPose(model, player.ArmSwing, player.IsResting);
+            if (firstPerson && !player.IsResting)
             {
                 float wide = Mathf.InverseLerp(.5f, 1.3f, Session.ArenaCamera.aspect);
-                carryOffset = Vector3.Lerp(new Vector3(.11f, -.105f, .25f), new Vector3(.25f, -.16f, .04f), wide);
+                Vector3 eyeOffset = Vector3.Lerp(new Vector3(.11f, -.105f, .25f), new Vector3(.25f, -.16f, .04f), wide);
+                ready += eyeOffset;
+                if (melee) carry.position += new Vector3(eyeOffset.x * .55f, .17f, .43f + eyeOffset.z);
             }
-            if (handsRenderer != null) handsRenderer.enabled = firstPerson;
-            bool melee = ActiveWeapon == Club;
-            float flinch = firstPerson ? Session.Player.HitReaction : 0f;
-            GunVisual.localPosition = carryOffset + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
-            float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
-            pitch += 16f * flinch;
-            GunVisual.localRotation = melee
-                ? Quaternion.Euler(pitch - 22f + 58f * kick, 12f - 42f * kick, -18f)
-                : Quaternion.Euler(pitch - 12f * kick, 0, 0);
-            if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f;
+            Vector3 mount = Vector3.Lerp(carry.position, ready, draw);
+            float reachAround = Mathf.Sin(draw * Mathf.PI);
+            bool backpackCarry = !melee && model != WeaponSettings.WeaponModel.Pistol;
+            mount += reachAround * (backpackCarry && !firstPerson
+                ? new Vector3(.47f, .12f, 0f) : new Vector3(.12f, .04f, 0f));
+            Quaternion rotation = Quaternion.Slerp(carry.rotation, aim, draw);
+            Transform body = player.BodyVisual;
+            Quaternion bodyRotation = body != null && !firstPerson ? body.localRotation : Quaternion.identity;
+            GunVisual.SetLocalPositionAndRotation(bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
+            bool oneHandedCarry = melee && !player.IsResting;
+            bool showFirstPersonWeapon = !player.IsResting && (oneHandedCarry || draw > .04f);
+            gunRenderer.forceRenderingOff = firstPerson && !showFirstPersonWeapon;
+            handsRenderer.enabled = firstPerson && showFirstPersonWeapon;
+            if (handsRenderer.enabled) handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f);
+            if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f && !player.IsResting;
+            if (player.Arms != null)
+            {
+                float swing = player.ArmSwing;
+                Vector3 freeRight = new Vector3(.28f, -.36f, .055f + swing);
+                Vector3 freeLeft = new Vector3(-.28f, -.36f, .055f - swing);
+                if (player.IsResting && !player.IsLyingDown)
+                {
+                    freeRight = new Vector3(.16f, -.39f, .31f);
+                    freeLeft = new Vector3(-.16f, -.39f, .31f);
+                }
+                float rightGrip = oneHandedCarry ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
+                float leftGrip = attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
+                Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
+                Vector3 left = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
+                player.Arms.Pose(Vector3.Lerp(freeRight, right, rightGrip), Vector3.Lerp(freeLeft, left, leftGrip),
+                    player.HitReaction, !firstPerson);
+            }
+        }
+
+        private static Pose CarryPose(WeaponSettings.WeaponModel model, float swing, bool resting)
+        {
+            return model switch
+            {
+                WeaponSettings.WeaponModel.Club when !resting =>
+                    new Pose(new Vector3(.27f, -.30f, .15f + swing), Quaternion.Euler(63f + swing * 85f, 12f, 8f)),
+                WeaponSettings.WeaponModel.Club =>
+                    new Pose(new Vector3(.32f, -.16f, -.17f), Quaternion.LookRotation(Vector3.up, Vector3.back)),
+                WeaponSettings.WeaponModel.Pistol =>
+                    new Pose(new Vector3(.24f, -.26f, -.028f), Quaternion.Euler(82f, 0f, -8f)),
+                WeaponSettings.WeaponModel.Smg =>
+                    new Pose(new Vector3(.12f, -.25f, -.43f), Quaternion.LookRotation(new Vector3(-.37f, .93f, 0f), Vector3.back)),
+                _ => new Pose(new Vector3(-.23f, -.24f, -.44f), Quaternion.LookRotation(new Vector3(.70f, .72f, 0f), Vector3.back))
+            };
         }
     }
 }

@@ -21,8 +21,7 @@ namespace ZombieSurvivor
         public override void AddRenderPasses(ScriptableRenderer renderer, ref RenderingData renderingData)
         {
             var camera = renderingData.cameraData.camera;
-            if (SightMaterial == null || !camera.TryGetComponent<FollowCamera>(out var follow)
-                || follow.Mode == FollowCamera.CameraMode.FirstPerson) return;
+            if (SightMaterial == null || !camera.TryGetComponent<FollowCamera>(out _)) return;
             fillPass.Material = SightMaterial;
             renderer.EnqueuePass(fillPass);
         }
@@ -37,6 +36,13 @@ namespace ZombieSurvivor
             private sealed class PassData
             {
                 public Mesh Mesh;
+                public Mesh Arms;
+                public Mesh Weapon;
+                public Matrix4x4 WeaponTransform;
+                public Mesh Furniture;
+                public Matrix4x4 FurnitureTransform;
+                public Mesh Loot;
+                public Matrix4x4 LootTransform;
                 public Matrix4x4 Transform;
                 public Material Material;
                 public MaterialPropertyBlock Properties;
@@ -49,9 +55,12 @@ namespace ZombieSurvivor
                 if (follow.target == null || !follow.target.TryGetComponent<PlayerController>(out var player)
                     || player.BodyVisual == null || !player.BodyVisual.TryGetComponent<MeshFilter>(out var filter)
                     || !player.BodyVisual.TryGetComponent<MeshRenderer>(out var body)
-                    || !body.enabled || !body.gameObject.activeInHierarchy || body.forceRenderingOff || filter.sharedMesh == null
+                    || !body.enabled || !body.gameObject.activeInHierarchy || filter.sharedMesh == null
                     || body.sharedMaterial == null) return;
 
+                bool showTraveler = follow.Mode != FollowCamera.CameraMode.FirstPerson && !body.forceRenderingOff;
+                MeshFilter loot = follow.Session?.NearbyRevealedItem();
+                if (!showTraveler && loot == null) return;
                 int passIndex = Material.FindPass("TravelerFill");
                 Texture palette = body.sharedMaterial.GetTexture(BaseMap);
                 if (passIndex < 0 || palette == null) return;
@@ -59,7 +68,23 @@ namespace ZombieSurvivor
                 var resources = frameData.Get<UniversalResourceData>();
                 using var builder = renderGraph.AddRasterRenderPass<PassData>("Traveler fill", out var data);
                 properties.SetTexture(TravelerPalette, palette);
-                data.Mesh = filter.sharedMesh;
+                data.Mesh = showTraveler ? filter.sharedMesh : null;
+                data.Arms = showTraveler ? player.Arms?.Filter.sharedMesh : null;
+                if (showTraveler && player.TryGetComponent<WeaponController>(out var weapons) && weapons.VisibleWeapon is MeshFilter weapon)
+                {
+                    data.Weapon = weapon.sharedMesh;
+                    data.WeaponTransform = weapon.transform.localToWorldMatrix;
+                }
+                if (showTraveler && player.UsedFurniture is MeshFilter furniture)
+                {
+                    data.Furniture = furniture.sharedMesh;
+                    data.FurnitureTransform = furniture.transform.localToWorldMatrix;
+                }
+                if (loot != null)
+                {
+                    data.Loot = loot.sharedMesh;
+                    data.LootTransform = loot.transform.localToWorldMatrix;
+                }
                 data.Transform = body.localToWorldMatrix;
                 data.Material = Material;
                 data.Properties = properties;
@@ -67,7 +92,18 @@ namespace ZombieSurvivor
                 builder.SetRenderAttachment(resources.activeColorTexture, 0, AccessFlags.ReadWrite);
                 builder.SetRenderAttachmentDepth(resources.activeDepthTexture, AccessFlags.Read);
                 builder.SetRenderFunc(static (PassData pass, RasterGraphContext context) =>
-                    context.cmd.DrawMesh(pass.Mesh, pass.Transform, pass.Material, 0, pass.PassIndex, pass.Properties));
+                {
+                    if (pass.Mesh != null)
+                        context.cmd.DrawMesh(pass.Mesh, pass.Transform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                    if (pass.Arms != null)
+                        context.cmd.DrawMesh(pass.Arms, pass.Transform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                    if (pass.Weapon != null)
+                        context.cmd.DrawMesh(pass.Weapon, pass.WeaponTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                    if (pass.Furniture != null)
+                        context.cmd.DrawMesh(pass.Furniture, pass.FurnitureTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                    if (pass.Loot != null)
+                        context.cmd.DrawMesh(pass.Loot, pass.LootTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                });
             }
         }
     }

@@ -25,7 +25,7 @@ namespace ZombieSurvivor
         private const int BlocksPerSide = 6;
         private const float StreetSpacing = 34.4f;
         private const int StartingHouseBlock = 21;
-        private const float SearchReach = 2.1f;
+        internal const float InteractionReach = 2.1f;
         private readonly List<Mesh> ownedMeshes = new List<Mesh>();
         private readonly List<Mesh> districtMeshes = new List<Mesh>();
         private readonly List<Shelter> shelters = new List<Shelter>();
@@ -39,9 +39,14 @@ namespace ZombieSurvivor
         private int coverLayer;
         private Mesh lamp, tree, planter, bench, parasol, shrub;
         private Mesh closedChest, openChest, closedBin, openBin;
+        private Mesh closedDesk, openDesk, bed, chair;
         private readonly List<WeaponContainer> weaponContainers = new();
+        internal IReadOnlyList<WeaponContainer> WeaponContainers => weaponContainers;
+        private readonly List<RestSpot> restSpots = new(2);
+        internal IReadOnlyList<RestSpot> RestSpots => restSpots;
         private Renderer startingHouseRoof;
         private Bounds startingHouseInterior;
+        private Vector3 startingHousePosition;
 
         internal IReadOnlyList<Shelter> Shelters => shelters;
         internal Vector3 StartPosition { get; private set; }
@@ -61,61 +66,117 @@ namespace ZombieSurvivor
             private readonly Mesh closed;
             private readonly Mesh open;
             internal WeaponSettings Weapon { get; }
-            internal Vector3 SearchPoint { get; }
-            internal string Prompt { get; }
-            internal bool Searched => model.sharedMesh == open;
+            internal MeshFilter Loot { get; }
+            internal Vector3 Target { get; }
+            internal string OpenPrompt { get; }
+            internal string TakePrompt { get; }
+            internal bool IsOpen => model.sharedMesh == open;
+            internal bool HasLoot => Loot != null && Loot.gameObject.activeSelf;
 
-            internal WeaponContainer(WeaponSettings weapon, GameObject item, Mesh openedMesh, bool chest, float height)
+            internal WeaponContainer(WeaponSettings weapon, GameObject item, Mesh openedMesh, Vector3 target, string prompt, Transform loot)
             {
                 Weapon = weapon;
                 model = item.GetComponent<MeshFilter>();
                 closed = model.sharedMesh;
                 open = openedMesh;
-                Prompt = chest ? "Search chest  [F]" : "Search bin  [F]";
-                SearchPoint = item.transform.position + Vector3.up * (height + .21f);
+                Target = item.transform.TransformPoint(target);
+                OpenPrompt = prompt;
+                Loot = loot != null ? loot.GetComponent<MeshFilter>() : null;
+                if (weapon != null) TakePrompt = $"Take {weapon.displayName}  [F]";
             }
 
-            internal void SetSearched(bool searched) => model.sharedMesh = searched ? open : closed;
-        }
-
-        internal WeaponContainer FindSearchableContainer(Vector3 playerPosition)
-        {
-            WeaponContainer nearest = null;
-            float bestDistance = SearchReach * SearchReach;
-            Vector3 eye = playerPosition + Vector3.up * .35f;
-            foreach (var container in weaponContainers)
+            internal void SetOpen(bool opened)
             {
-                if (container.Searched) continue;
-                float distance = (container.SearchPoint - playerPosition).sqrMagnitude;
-                if (distance > bestDistance || ArenaCover.Blocks(eye, container.SearchPoint)) continue;
-                nearest = container;
-                bestDistance = distance;
+                model.sharedMesh = opened ? open : closed;
+                if (Loot != null) Loot.gameObject.SetActive(opened);
             }
-            return nearest;
+
+            internal void TakeLoot() => Loot.gameObject.SetActive(false);
         }
 
-        private void BuildWeaponContainers(IReadOnlyList<WeaponSettings> firearms)
+        internal readonly struct RestSpot
         {
-            for (int index = 0; index < firearms.Count; index++)
+            internal readonly Vector3 Target, Position, Forward, StandPoint;
+            internal readonly bool Lying;
+            internal readonly MeshFilter Furniture;
+            internal string Prompt => Lying ? "Lie down  [F]" : "Sit  [F]";
+
+            internal RestSpot(Transform furniture, Vector3 position, Vector3 target, Vector3 standPoint, bool lying)
             {
-                bool chest = index == 0 && activeTheme == Theme.SeasidePromenade;
-                Vector3 position = chest ? StartPosition + new Vector3(-2.8f, -1f, .75f) : index switch
+                Position = furniture.TransformPoint(position);
+                Target = furniture.TransformPoint(target);
+                StandPoint = furniture.TransformPoint(standPoint);
+                Forward = lying ? -furniture.forward : furniture.forward;
+                Lying = lying;
+                Furniture = furniture.GetComponent<MeshFilter>();
+            }
+        }
+
+        private void BuildFurniture(WeaponController weapons)
+        {
+            bool startingHouse = activeTheme == Theme.SeasidePromenade;
+            IReadOnlyList<WeaponSettings> firearms = weapons != null ? weapons.Firearms : System.Array.Empty<WeaponSettings>();
+            if (startingHouse)
+            {
+                var chest = Place(districtRoot, closedChest, StartPosition + new Vector3(-2.8f, -1f, .75f),
+                    new Vector3(1.2f, .70f, .74f), "House chest");
+                AddContainer(chest, openChest, "Open chest  [F]", new Vector3(0f, .78f, .04f),
+                    firearms.Count > 0 ? firearms[0] : null, weapons);
+
+                var desk = Place(districtRoot, closedDesk, startingHousePosition + new Vector3(3.1f, 0f, 3.15f),
+                    new Vector3(1.53f, .93f, .86f), "House desk");
+                desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                AddContainer(desk, openDesk, "Open drawer  [F]", new Vector3(0f, .89f, .65f),
+                    firearms.Count > 1 ? firearms[1] : null, weapons, 90f);
+
+                var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
+                    new Vector3(2.1f, .8f, 3.25f));
+                restSpots.Add(new RestSpot(bedObject.transform, new Vector3(0f, .94f, .30f),
+                    new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1f, .1f), true));
+
+                var chairObject = Place(districtRoot, chair, startingHousePosition + new Vector3(2.75f, 0f, 1.42f),
+                    new Vector3(.58f, .55f, .59f));
+                chairObject.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                var backCollider = chairObject.AddComponent<BoxCollider>();
+                backCollider.center = new Vector3(0f, .80f, -.245f);
+                backCollider.size = new Vector3(.55f, .49f, .09f);
+                restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
+                    new Vector3(0f, .69f, .16f), new Vector3(0f, 1f, 1.08f), false));
+            }
+
+            for (int index = startingHouse ? 2 : 0; index < firearms.Count; index++)
+            {
+                Vector3 position = index switch
                 {
                     0 => At(2.8f, 0f, 5.5f),
                     1 => At(2.8f, 0f, StreetSpacing),
                     2 => At(-StreetSpacing, 0f, 2.8f),
                     _ => At(StreetSpacing, 0f, 2.8f + (index - 3) * 3f)
                 };
-                Vector3 size = chest ? new Vector3(1.2f, .70f, .74f) : new Vector3(.87f, 1.05f, .78f);
-                string name = chest ? "House chest" : $"Street bin {index + 1}";
-                var item = Place(districtRoot, chest ? closedChest : closedBin, position, size, name);
-                weaponContainers.Add(new WeaponContainer(firearms[index], item, chest ? openChest : openBin, chest, size.y));
+                var item = Place(districtRoot, closedBin, position, new Vector3(.87f, 1.05f, .78f), $"Street bin {index + 1}");
+                AddContainer(item, openBin, "Open bin  [F]", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
             }
+        }
+
+        private void AddContainer(GameObject item, Mesh opened, string prompt, Vector3 point, WeaponSettings weapon,
+            WeaponController weapons, float lootYaw = 35f)
+        {
+            Transform loot = null;
+            if (weapon != null)
+            {
+                var mesh = ArenaModels.Weapon(weapons.ModelFor(weapon));
+                loot = Place(item.transform, mesh, item.transform.TransformPoint(point), name: $"Loot - {weapon.displayName}").transform;
+                loot.localRotation = Quaternion.Euler(0f, lootYaw, 0f);
+                loot.localScale = Vector3.one * .88f;
+                loot.localPosition -= loot.localRotation * (mesh.bounds.center * .88f);
+                loot.gameObject.SetActive(false);
+            }
+            weaponContainers.Add(new WeaponContainer(weapon, item, opened, point, prompt, loot));
         }
 
         internal void ResetWeaponContainers()
         {
-            foreach (var container in weaponContainers) container.SetSearched(false);
+            foreach (var container in weaponContainers) container.SetOpen(false);
         }
 
         internal void Build(Collider ground, Material material)
@@ -133,12 +194,16 @@ namespace ZombieSurvivor
             openChest = Keep(ArenaModels.SearchableContainer(true, true));
             closedBin = Keep(ArenaModels.SearchableContainer(false, false));
             openBin = Keep(ArenaModels.SearchableContainer(false, true));
+            closedDesk = Keep(ArenaModels.WritingDesk(false));
+            openDesk = Keep(ArenaModels.WritingDesk(true));
+            bed = Keep(ArenaModels.Bed());
+            chair = Keep(ArenaModels.Chair());
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
         }
 
-        internal void SetTheme(Theme theme, IReadOnlyList<WeaponSettings> firearms)
+        internal void SetTheme(Theme theme, WeaponController weapons)
         {
             if (districtRoot != null)
             {
@@ -156,6 +221,7 @@ namespace ZombieSurvivor
             mapStructures.Clear();
             mapParks.Clear();
             weaponContainers.Clear();
+            restSpots.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -217,7 +283,7 @@ namespace ZombieSurvivor
                 Place(districtRoot, crack, At(0, 0, bounds.extents.z - 10f));
             }
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
-            BuildWeaponContainers(firearms);
+            BuildFurniture(weapons);
             BuildOutskirtShelters();
             Physics.SyncTransforms();
         }
@@ -241,6 +307,7 @@ namespace ZombieSurvivor
             if (isStartingHouse)
             {
                 StartPosition = position + new Vector3(0, 1f, size.z * .5f - 3.4f);
+                startingHousePosition = position;
                 startingHouseInterior = new Bounds(position + Vector3.up * (size.y * .5f), size);
                 districtMeshes.Add(roof);
                 startingHouseRoof = Place(districtRoot, roof, position).GetComponent<Renderer>();

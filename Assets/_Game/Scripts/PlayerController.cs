@@ -19,6 +19,7 @@ namespace ZombieSurvivor
         private EncounterSession arena;
         private Bounds groundBounds;
         private MeshFilter bodyModel;
+        internal TravelerArms Arms { get; private set; }
         private Health health;
         private float hitStarted = float.NegativeInfinity;
         private float walkPhase;
@@ -31,6 +32,13 @@ namespace ZombieSurvivor
         private bool rollRequested;
         private bool jumpRequested;
         private float verticalSpeed;
+        private ArenaDistrict.RestSpot? furniture;
+        private Vector3 previousStandingPoint;
+        private float restStarted;
+        internal bool IsResting => furniture.HasValue;
+        internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying;
+        internal MeshFilter UsedFurniture => furniture?.Furniture;
+        internal float ArmSwing { get; private set; }
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
         public float RollCooldownRemaining { get; private set; }
@@ -53,7 +61,11 @@ namespace ZombieSurvivor
             }
             groundBounds = new Bounds(Vector3.zero, new Vector3(EncounterSession.ArenaHalfSize * 2, 0, EncounterSession.ArenaHalfSize * 2));
             if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
+            {
                 bodyModel.sharedMesh = ArenaModels.Survivor;
+                if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
+                    Arms = new TravelerArms(BodyVisual, body.sharedMaterial);
+            }
             if (TryGetComponent(out health)) health.Damaged += ShowHitReaction;
         }
 
@@ -66,10 +78,15 @@ namespace ZombieSurvivor
         private void OnDestroy()
         {
             if (health != null) health.Damaged -= ShowHitReaction;
+            Arms?.Dispose();
             move.Dispose();
         }
 
-        private void ShowHitReaction() => hitStarted = Time.time;
+        private void ShowHitReaction()
+        {
+            hitStarted = Time.time;
+            if (IsResting) TryStandUp();
+        }
 
         public void ResetMovement()
         {
@@ -84,6 +101,8 @@ namespace ZombieSurvivor
             rollRemaining = 0;
             RollCooldownRemaining = 0;
             walkPhase = 0;
+            ArmSwing = 0f;
+            furniture = null;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -91,19 +110,50 @@ namespace ZombieSurvivor
 
         public void RequestRoll()
         {
+            if (IsResting && !TryStandUp()) return;
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
                 rollRequested = true;
         }
 
         public void RequestJump()
         {
+            if (IsResting && !TryStandUp()) return;
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0) jumpRequested = true;
         }
 
         internal void FaceTravel(Vector3 direction)
         {
             TravelFacing = direction.normalized;
-            transform.forward = TravelFacing;
+            if (!IsResting) transform.forward = TravelFacing;
+        }
+
+        internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
+        {
+            if (IsResting || !IsGrounded || rollRemaining > 0f || !arena.IsPlayerSpaceFree(spot.Position)) return;
+            previousStandingPoint = transform.position;
+            FaceTravel(spot.Forward);
+            furniture = spot;
+            restStarted = Time.time;
+            IsSprinting = false;
+            ArmSwing = 0f;
+            rollRequested = jumpRequested = false;
+            verticalSpeed = 0f;
+            transform.position = spot.Position;
+        }
+
+        internal bool TryStandUp()
+        {
+            if (!furniture.HasValue) return true;
+            Vector3 exit = previousStandingPoint;
+            if (ArenaCover.Occupies(exit) || !arena.IsPlayerSpaceFree(exit))
+            {
+                exit = furniture.Value.StandPoint;
+                if (ArenaCover.Occupies(exit) || !arena.IsPlayerSpaceFree(exit)) return false;
+            }
+            furniture = null;
+            transform.SetPositionAndRotation(exit, Quaternion.LookRotation(TravelFacing));
+            if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+            return true;
         }
 
         internal void SetArena(EncounterSession session)
@@ -158,6 +208,16 @@ namespace ZombieSurvivor
             if (keyboard != null && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame))
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
+            if (furniture.HasValue && (direction.sqrMagnitude <= .01f || !TryStandUp()))
+            {
+                if (bodyModel != null)
+                {
+                    float progress = Mathf.SmoothStep(0f, 1f, (Time.time - restStarted) / .26f);
+                    BodyVisual.localRotation = Quaternion.Euler(IsLyingDown ? -90f * progress : 0f, 0f, 0f);
+                    bodyModel.sharedMesh = IsLyingDown ? ArenaModels.SurvivorLying : ArenaModels.SurvivorSeated;
+                }
+                return;
+            }
             if (jumpRequested)
             {
                 jumpRequested = false;
@@ -208,6 +268,7 @@ namespace ZombieSurvivor
                 Mesh pose = hitAge < ArenaModels.HitDuration
                     ? ArenaModels.SurvivorHitPose(hitAge)
                     : IsGrounded ? ArenaModels.SurvivorPose(walked, ref walkPhase) : ArenaModels.SurvivorAir;
+                ArmSwing = walked > .001f && IsGrounded ? Mathf.Sin(walkPhase * Mathf.PI * 2f) * .18f : 0f;
                 if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
             }
         }

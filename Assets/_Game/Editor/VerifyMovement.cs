@@ -102,7 +102,9 @@ namespace ZombieSurvivor.Editor
             Check(session.IsRunning && player.enabled, "Enter starts play");
             yield return VerifyMapControls(session, player);
             yield return VerifyWeaponSearch(session, keyboard);
+            yield return VerifyHouseFurniture(session, keyboard);
             yield return VerifyWeaponCarousel(session);
+            yield return VerifyWeaponCarry(session, follow);
             yield return VerifyStartingHouse(session, player, keyboard);
             Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
             var traceProbe = Instantiate(session.Weapons.ProjectilePrefab);
@@ -238,8 +240,10 @@ namespace ZombieSurvivor.Editor
             Check(enemy.IsChasing && !enemy.CanSee(player.transform.position),
                 "enemy briefly follows its last sighting when the player breaks line of sight");
             player.transform.position = Vector3.up;
-            enemy.Spawn(session, session.Settings, player.transform.position + Vector3.forward * .985f);
+            enemy.Spawn(session, session.Settings, player.transform.position + Vector3.forward * 1.6f);
             enemy.transform.forward = Vector3.back;
+            yield return FaceUntilDetected(player, enemy);
+            enemy.transform.position = player.transform.position + Vector3.forward * .985f;
             float windupDeadline = Time.time + .4f;
             while (!enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (attack)") && Time.time < windupDeadline)
                 yield return null;
@@ -612,22 +616,44 @@ namespace ZombieSurvivor.Editor
 
             yield return PressSearch();
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "F cannot search the chest from out of reach");
-            session.ArenaCamera.GetComponent<FollowCamera>().SetMode(FollowCamera.CameraMode.Orbit, false);
+            var view = session.ArenaCamera.GetComponent<FollowCamera>();
+            view.SetMode(FollowCamera.CameraMode.Orbit, false);
+            view.SnapToTarget();
+            view.enabled = false;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
             yield return new WaitForSeconds(.38f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "approaching the chest does not open it automatically");
             yield return PressSearch();
-            Check(IsOpen(chest) && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Pistol,
-                "F opens the nearby chest and adds its pistol to the weapon list");
+            var pistol = GameObject.Find("Loot - Pistol").GetComponent<MeshFilter>();
+            Check(IsOpen(chest) && pistol != null && weapons.SlotCount == 1,
+                "F opens the chest and reveals the pistol without acquiring it");
+            AimAt(pistol, false);
+            yield return PressSearch();
+            Check(pistol.gameObject.activeSelf && weapons.SlotCount == 1, "F leaves the pistol in place when looking away");
+            AimAt(pistol);
+            yield return PressSearch();
+            Check(!pistol.gameObject.activeSelf && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Pistol,
+                "a second press while looking at the visible pistol acquires it");
             weapons.SwitchWeapon();
             Check(weapons.ActiveWeapon == weapons.Pistol && weapons.NextWeapon == weapons.Club,
                 "switching cycles only the club and the collected pistol");
             yield return PressSearch();
             Check(weapons.SlotCount == 2 && !weapons.TryAcquire(weapons.Pistol), "an open chest cannot duplicate its gun");
 
-            var bin = GameObject.Find("Street bin 2").GetComponent<MeshFilter>();
+            var desk = GameObject.Find("House desk").GetComponent<MeshFilter>();
+            player.transform.position = desk.transform.position + desk.transform.forward * 1.10f
+                + desk.transform.right * .32f + Vector3.up;
+            yield return PressSearch();
+            var shotgun = GameObject.Find("Loot - Shotgun").GetComponent<MeshFilter>();
+            Check(IsOpen(desk) && weapons.SlotCount == 2, "the desk drawer opens and reveals its contents separately");
+            AimAt(shotgun);
+            yield return PressSearch();
+            Check(!shotgun.gameObject.activeSelf && weapons.SlotCount == 3 && weapons.ActiveWeapon == weapons.Pistol,
+                "taking the shotgun adds it without changing the equipped weapon");
+
+            var bin = GameObject.Find("Street bin 3").GetComponent<MeshFilter>();
             Vector3 approach = bin.transform.position + new Vector3(0f, 1f, -1.35f);
             player.transform.position = approach;
             var wall = new GameObject("Search blocker", typeof(BoxCollider));
@@ -636,38 +662,41 @@ namespace ZombieSurvivor.Editor
             wall.GetComponent<BoxCollider>().size = new Vector3(2f, 3f, .2f);
             Physics.SyncTransforms();
             yield return PressSearch();
-            Check(!IsOpen(bin) && weapons.SlotCount == 2, "cover blocks searching a nearby bin");
+            Check(!IsOpen(bin) && weapons.SlotCount == 3, "cover blocks searching a nearby bin");
             wall.SetActive(false);
             Destroy(wall);
             Physics.SyncTransforms();
             session.OpenSettings();
             yield return PressSearch();
-            Check(!IsOpen(bin) && weapons.SlotCount == 2, "F cannot open a bin while paused");
+            Check(!IsOpen(bin) && weapons.SlotCount == 3, "F cannot open a bin while paused");
             session.CloseSettings();
 
             var screen = InputSystem.AddDevice<Touchscreen>();
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-            Vector2 button = PrototypeGUI.SearchButton.center;
+            Vector2 button = PrototypeGUI.InteractionButton.center;
             float scale = safe.width / PrototypeGUI.Width;
             var touch = new Vector2(safe.x + button.x * scale, safe.yMax - button.y * scale);
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = touch });
-            yield return null;
-            yield return null;
+            yield return TapInteraction();
+            var smg = GameObject.Find("Loot - SMG").GetComponent<MeshFilter>();
+            Check(IsOpen(bin) && weapons.SlotCount == 3, "the first touch opens the bin without taking the SMG");
+            AimAt(smg);
+            yield return TapInteraction();
             InputSystem.RemoveDevice(screen);
-            Check(IsOpen(bin) && weapons.SlotCount == 3 && weapons.ActiveWeapon == weapons.Pistol
-                && weapons.NextWeapon == weapons.Shotgun, "the touch search button opens a bin without changing the equipped weapon");
-            for (int i = 0; i < weapons.ExtraWeapons.Length; i++)
-            {
-                var other = GameObject.Find($"Street bin {i + 3}").GetComponent<MeshFilter>();
-                player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
-                yield return PressSearch();
-                Check(IsOpen(other), "the remaining bins are reachable and can be opened");
-            }
+            Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Pistol,
+                "a separate touch while looking at the SMG takes it");
+            var other = GameObject.Find("Street bin 4").GetComponent<MeshFilter>();
+            player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
+            yield return PressSearch();
+            var rifle = GameObject.Find("Loot - Rifle").GetComponent<MeshFilter>();
+            AimAt(rifle);
+            yield return PressSearch();
             Check(weapons.SlotCount == 5 && weapons.ActiveWeapon == weapons.Pistol,
                 "searching four containers finds all firearms in the district");
 
+            view.enabled = true;
             session.Restart();
-            Check(!IsOpen(chest) && !IsOpen(bin) && weapons.SlotCount == 1 && weapons.ActiveWeapon == weapons.Club,
+            Check(!IsOpen(chest) && !IsOpen(desk) && !IsOpen(bin) && weapons.SlotCount == 1
+                && !pistol.gameObject.activeSelf && weapons.ActiveWeapon == weapons.Club,
                 "restart closes the containers, restores their contents and removes collected guns");
             Bounds ground = session.GroundBounds;
             Vector3 street = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
@@ -689,6 +718,22 @@ namespace ZombieSurvivor.Editor
 
             static bool IsOpen(MeshFilter container) => container.sharedMesh.name.EndsWith(" open");
 
+            void AimAt(MeshFilter item, bool looking = true)
+            {
+                Vector3 eye = player.transform.position + Vector3.up * .45f;
+                Vector3 direction = item.transform.TransformPoint(item.sharedMesh.bounds.center) - eye;
+                view.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(looking ? direction : -direction));
+            }
+
+            IEnumerator TapInteraction()
+            {
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = touch });
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = touch });
+                yield return null;
+            }
+
             IEnumerator PressSearch()
             {
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
@@ -697,6 +742,104 @@ namespace ZombieSurvivor.Editor
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return null;
             }
+        }
+
+        private IEnumerator VerifyHouseFurniture(EncounterSession session, Keyboard input)
+        {
+            session.Restart();
+            var player = session.Player;
+            var body = player.BodyVisual.GetComponent<MeshFilter>();
+            var bed = GameObject.Find("House bed").transform;
+            Vector3 bedside = bed.position + new Vector3(1.65f, 1f, .1f);
+            player.transform.position = bedside;
+            yield return Tap();
+            yield return new WaitForSeconds(.31f);
+            Check(Vector3.Distance(player.transform.position, bed.position + new Vector3(0f, .94f, .30f)) < .05f
+                && body.sharedMesh.name == "Traveler (lying)" && Vector3.Dot(player.BodyVisual.up, Vector3.up) < .05f,
+                "the player lies on the bed and stays there");
+            yield return Tap();
+            Check(Vector3.Distance(player.transform.position, bedside) < .05f
+                && Vector3.Dot(player.BodyVisual.up, Vector3.up) > .99f, "F gets up on the safe side of the bed");
+
+            var chair = GameObject.Find("House chair").transform;
+            Vector3 chairApproach = chair.TransformPoint(new Vector3(0f, 1f, 1.08f));
+            player.transform.position = chairApproach;
+            yield return Tap();
+            Check(body.sharedMesh.name == "Traveler (seated)" && player.transform.position.y < chairApproach.y,
+                "the chair uses a seated pose with bent knees");
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return null;
+            Check(body.sharedMesh.name != "Traveler (seated)" && player.transform.position.y >= chairApproach.y - .01f,
+                "movement gets the player out of the chair");
+            player.transform.position = chairApproach;
+            yield return Tap();
+            session.PlayerHealth.TakeDamage(1);
+            yield return null;
+            Check(body.sharedMesh.name != "Traveler (seated)" && Vector3.Distance(player.transform.position, chairApproach) < .05f,
+                "taking damage gets the player out of a chair when the exit is clear");
+            session.Restart();
+
+            IEnumerator Tap()
+            {
+                InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(input, new KeyboardState());
+                yield return null;
+            }
+        }
+
+        private IEnumerator VerifyWeaponCarry(EncounterSession session, FollowCamera follow)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            var weapons = session.Weapons;
+            var player = session.Player;
+            var barrel = weapons.GunVisual.GetComponentInChildren<MeshFilter>();
+            var gun = barrel.GetComponent<MeshRenderer>();
+            var hands = barrel.transform.Find("Weapon Hands").GetComponent<MeshRenderer>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            yield return null;
+            Check(player.transform.InverseTransformPoint(barrel.transform.position).x > .20f && barrel.transform.forward.y < -.9f,
+                "the idle pistol is holstered at the hip");
+            weapons.SwitchWeapon();
+            yield return null;
+            Check(player.transform.InverseTransformPoint(barrel.transform.position).z < -.34f,
+                "the unused shotgun is carried across the backpack");
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
+            follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+            yield return null;
+            Check(!gun.forceRenderingOff && hands.enabled
+                && hands.GetComponent<MeshFilter>().sharedMesh.name == "One-handed weapon grip", "the club is carried in one hand");
+
+            weapons.SwitchWeapon();
+            yield return null;
+            Check(gun.forceRenderingOff && !hands.enabled, "the holstered pistol leaves the first-person hands free");
+            Check(session.TrySpawn(), "spawn target for draw and holster");
+            var enemy = session.Enemies[0];
+            enemy.enabled = false;
+            enemy.transform.position = new Vector3(0f, 1f, 6f);
+            float deadline = Time.time + .4f;
+            while (weapons.ShotsFired == 0 && Time.time < deadline) yield return null;
+            yield return null;
+            Check(weapons.ShotsFired == 1 && !gun.forceRenderingOff && hands.enabled
+                && hands.GetComponent<MeshFilter>().sharedMesh.name == "Two-handed weapon grip",
+                "the auto attack brings up the weapon and uses two hands");
+            enemy.transform.position = new Vector3(0f, 1f, -12f);
+            yield return new WaitForSeconds(.37f);
+            Check(!gun.forceRenderingOff && hands.enabled && hands.GetComponent<MeshFilter>().sharedMesh.name == "One-handed weapon grip",
+                "stowing the gun releases the supporting hand before the weapon reaches the holster");
+            yield return new WaitForSeconds(.25f);
+            Check(gun.forceRenderingOff && !hands.enabled, "after stowing the pistol both hands are free again");
+            enemy.enabled = true;
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            session.enabled = true;
+            session.Restart();
         }
 
         private IEnumerator VerifyWeaponCarousel(EncounterSession session)
@@ -1093,16 +1236,15 @@ namespace ZombieSurvivor.Editor
                 && Vector3.Distance(lens.transform.position, position) < .8f
                 && player.BodyVisual.GetComponent<Renderer>().forceRenderingOff, "first person uses eye height and hides the local body");
             yield return null;
-            Check(session.Weapons.GunVisual.localPosition.x > .2f && session.Weapons.GunVisual.localPosition.y < -.1f,
-                "first-person weapon is lowered to one side of the view");
-            var hands = session.Weapons.GunVisual.GetComponentInChildren<MeshFilter>().transform
-                .Find("Weapon Hands").GetComponent<MeshRenderer>();
-            Check(hands.enabled, "first person shows the hands holding the weapon");
+            var barrel = session.Weapons.GunVisual.GetComponentInChildren<MeshFilter>();
+            var hands = barrel.transform.Find("Weapon Hands").GetComponent<MeshRenderer>();
+            Check(barrel.GetComponent<MeshRenderer>().forceRenderingOff && !hands.enabled,
+                "first person shows neither the holstered firearm nor empty aiming hands");
             float wideAspect = lens.aspect;
             lens.aspect = .5f;
             yield return null;
-            Check(session.Weapons.GunVisual.localPosition.x < .16f && session.Weapons.GunVisual.localPosition.z > .18f,
-                "portrait first person brings the hands and weapon into the narrower view");
+            Check(barrel.GetComponent<MeshRenderer>().forceRenderingOff && !hands.enabled,
+                "the holstered firearm stays out of the portrait first-person view");
             lens.aspect = wideAspect;
             camera.SetMode(FollowCamera.CameraMode.FollowFacing, false);
             Check(!player.BodyVisual.GetComponent<Renderer>().forceRenderingOff, "leaving first person restores the traveler model");

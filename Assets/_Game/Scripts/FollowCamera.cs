@@ -29,7 +29,7 @@ namespace ZombieSurvivor
         public CameraMode Mode { get; private set; }
         public bool UsesFacing => Mode == CameraMode.FollowFacing || Mode == CameraMode.FirstPerson;
         public Vector3 Heading => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
-        internal EncounterSession Session { private get; set; }
+        internal EncounterSession Session { get; set; }
 
         private void Awake()
         {
@@ -123,7 +123,7 @@ namespace ZombieSurvivor
                     if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point) && !PrototypeGUI.SprintButton.Contains(point)
                         && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.SettingsButton.Contains(point)
                         && !PrototypeGUI.MiniMap.Contains(point)
-                        && !(PrototypeGUI.SearchButton.Contains(point) && Session != null && Session.ShowsSearchControl))
+                        && !(PrototypeGUI.InteractionButton.Contains(point) && Session != null && Session.ShowsInteractionControl))
                     {
                         lookTouch = id;
                         lastLookPosition = start;
@@ -166,7 +166,9 @@ namespace ZombieSurvivor
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             if (Mode == CameraMode.FirstPerson)
             {
-                Vector3 eye = target.position + Vector3.up * .59f;
+                Vector3 eye = player != null && player.IsLyingDown
+                    ? target.position - target.forward * .53f + Vector3.up * .16f
+                    : target.position + Vector3.up * .59f;
                 transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
                 return;
             }

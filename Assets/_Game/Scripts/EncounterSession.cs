@@ -31,7 +31,7 @@ namespace ZombieSurvivor
         public bool SettingsOpen { get; private set; }
         public bool MapOpen { get; private set; }
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen;
-        internal bool ShowsSearchControl => IsRunning && (Elapsed < searchNoticeUntil || NearbyContainer() != null);
+        internal bool ShowsInteractionControl => IsRunning && (Elapsed < interactionNoticeUntil || FindInteraction().prompt != null);
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
@@ -68,8 +68,9 @@ namespace ZombieSurvivor
         private int hudRollTenths = -1;
         private string hudRollText = "Roll\n[Shift]";
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
-        private string searchNotice;
-        private float searchNoticeUntil;
+        private string interactionNotice;
+        private float interactionNoticeUntil;
+        private int lastInteractionFrame = -1;
         private GUIStyle openingText;
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
@@ -211,7 +212,7 @@ namespace ZombieSurvivor
             activeEnemies.Clear();
             if (district != null)
             {
-                district.SetTheme(CurrentTheme, Weapons != null ? Weapons.Firearms : System.Array.Empty<WeaponSettings>());
+                district.SetTheme(CurrentTheme, Weapons);
                 district.ResetWeaponContainers();
             }
             gridCount = 0;
@@ -238,7 +239,7 @@ namespace ZombieSurvivor
             State = play ? SessionState.Playing : SessionState.Ready;
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
-            searchNoticeUntil = 0f;
+            interactionNoticeUntil = 0f;
         }
 
         private void Update()
@@ -276,21 +277,114 @@ namespace ZombieSurvivor
             }
             ReadActionButtons();
             if (!IsRunning) return;
-            if (keyboard != null && keyboard.fKey.wasPressedThisFrame) SearchContainer();
+            if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
             ListenToMovement();
             Advance(Time.deltaTime);
         }
 
-        private ArenaDistrict.WeaponContainer NearbyContainer() => district?.FindSearchableContainer(Player.transform.position);
-
-        private void SearchContainer()
+        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest, bool take) FindInteraction()
         {
-            if (!IsRunning) return;
-            var container = NearbyContainer();
-            if (container == null || !Weapons.TryAcquire(container.Weapon)) return;
-            container.SetSearched(true);
-            searchNotice = $"Found: {container.Weapon.displayName}";
-            searchNoticeUntil = Elapsed + 2.5f;
+            if (Player.IsResting) return ("Get up  [F]", null, null, false);
+            if (district == null) return default;
+
+            Vector3 position = Player.transform.position;
+            Vector3 eye = position + Vector3.up * .35f;
+            float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
+            float bestDistance = reachSquared;
+            float bestLootDistance = reachSquared;
+            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest, bool take) nearest = default;
+            ArenaDistrict.WeaponContainer focusedLoot = null;
+            bool lootNearby = false;
+            foreach (var container in district.WeaponContainers)
+            {
+                float distance = (container.Target - position).sqrMagnitude;
+                if (distance > reachSquared || ArenaCover.Blocks(eye, container.Target)) continue;
+                if (container.HasLoot)
+                {
+                    lootNearby = true;
+                    if (distance <= bestLootDistance && IsLookingAtLoot(container.Target))
+                    {
+                        bestLootDistance = distance;
+                        focusedLoot = container;
+                    }
+                }
+                else if (!container.IsOpen && distance <= bestDistance)
+                {
+                    bestDistance = distance;
+                    nearest = (container.OpenPrompt, container, null, false);
+                }
+            }
+            if (focusedLoot != null) return (focusedLoot.TakePrompt, focusedLoot, null, true);
+            foreach (var rest in district.RestSpots)
+            {
+                float distance = (rest.Target - position).sqrMagnitude;
+                if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
+                bestDistance = distance;
+                nearest = (rest.Prompt, null, rest, false);
+            }
+            return nearest.prompt == null && lootNearby ? ("Look at the item", null, null, false) : nearest;
+        }
+
+        private bool IsLookingAtLoot(Vector3 point)
+        {
+            Vector3 viewport = ArenaCamera.WorldToViewportPoint(point);
+            if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) return false;
+            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.Overview)
+            {
+                Vector3 direction = Vector3.ProjectOnPlane(point - Player.transform.position, Vector3.up);
+                return direction.sqrMagnitude < .04f || Vector3.Dot(Player.TravelFacing, direction.normalized) >= .94f;
+            }
+            return Mathf.Abs(viewport.x - .5f) <= .17f && Mathf.Abs(viewport.y - .5f) <= .16f
+                && !ArenaCover.Blocks(ArenaCamera.transform.position, point);
+        }
+
+        internal MeshFilter NearbyRevealedItem()
+        {
+            if (district == null || State != SessionState.Playing) return null;
+            Vector3 position = Player.transform.position;
+            float bestDistance = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
+            MeshFilter item = null;
+            foreach (var container in district.WeaponContainers)
+            {
+                if (!container.HasLoot) continue;
+                float distance = (container.Target - position).sqrMagnitude;
+                if (distance > bestDistance || ArenaCover.Blocks(position + Vector3.up * .35f, container.Target)) continue;
+                item = container.Loot;
+                bestDistance = distance;
+            }
+            return item;
+        }
+
+        private void DrawLootMarker(Vector3 point)
+        {
+            Vector2 screen = PrototypeGUI.FromScreen(ArenaCamera.WorldToScreenPoint(point + Vector3.up * .19f));
+            PrototypeGUI.Fill(new Rect(screen.x - 3f, screen.y - 3f, 6f, 6f), PrototypeGUI.Accent);
+        }
+
+        private void Interact()
+        {
+            if (!IsRunning || lastInteractionFrame == Time.frameCount) return;
+            lastInteractionFrame = Time.frameCount;
+            if (Player.IsResting)
+            {
+                Player.TryStandUp();
+                return;
+            }
+            var interaction = FindInteraction();
+            if (interaction.take && Weapons.TryAcquire(interaction.container.Weapon))
+            {
+                interaction.container.TakeLoot();
+                interactionNotice = $"Taken: {interaction.container.Weapon.displayName}";
+                interactionNoticeUntil = Elapsed + 2.5f;
+            }
+            else if (interaction.container != null && !interaction.take)
+            {
+                interaction.container.SetOpen(true);
+            }
+            else if (interaction.rest.HasValue)
+            {
+                Player.TryUseFurniture(interaction.rest.Value);
+            }
         }
 
         private void ListenToMovement()
@@ -298,7 +392,7 @@ namespace ZombieSurvivor
             Vector3 position = Player.transform.position;
             Vector3 movement = position - lastFootstepPosition;
             lastFootstepPosition = position;
-            if (!Player.IsGrounded || movement.sqrMagnitude > 4f) return;
+            if (!Player.IsGrounded || Player.IsResting || movement.sqrMagnitude > 4f) return;
             footstepDistance += Vector3.ProjectOnPlane(movement, Vector3.up).magnitude;
             if (footstepDistance < 1.55f) return;
             footstepDistance = 0;
@@ -412,6 +506,14 @@ namespace ZombieSurvivor
             return height;
         }
 
+        internal bool IsPlayerSpaceFree(Vector3 position)
+        {
+            foreach (var enemy in activeEnemies)
+                if (ArenaCover.BodiesOverlap(position, enemy.transform.position, ArenaCover.BodyRadius + enemy.BodyRadius))
+                    return false;
+            return true;
+        }
+
         internal Vector3 ComputeSeparation(EnemyController self, Vector3 position)
         {
             if (gridDirty || gridFrame != Time.frameCount) RebuildSpatialGrid();
@@ -482,7 +584,7 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
-            else if (PrototypeGUI.SearchButton.Contains(point)) SearchContainer();
+            else if (PrototypeGUI.InteractionButton.Contains(point)) Interact();
         }
 
         public void Advance(float deltaTime)
@@ -664,9 +766,12 @@ namespace ZombieSurvivor
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (Event.current.type == EventType.Repaint)
                 {
-                    var container = NearbyContainer();
-                    if (container != null) PrototypeGUI.Control(PrototypeGUI.SearchButton, container.Prompt, true);
-                    else if (Elapsed < searchNoticeUntil) PrototypeGUI.Control(PrototypeGUI.SearchButton, searchNotice);
+                    var interaction = FindInteraction();
+                    if (interaction.prompt != null)
+                        PrototypeGUI.Control(PrototypeGUI.InteractionButton, interaction.prompt, interaction.container != null || interaction.rest.HasValue || Player.IsResting);
+                    else if (Elapsed < interactionNoticeUntil)
+                        PrototypeGUI.Control(PrototypeGUI.InteractionButton, interactionNotice);
+                    if (interaction.take) DrawLootMarker(interaction.container.Target);
                 }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
@@ -744,7 +849,7 @@ namespace ZombieSurvivor
                 + "You call the embassy for help.\n"
                 + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
             GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
-                "Search nearby chests and bins [F].\nWASD / drag to move. Q/E / drag to look.\nX: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
+                "F: Open, use, or take the item you look at.\nWASD / drag to move. Q/E / drag to look.\nX: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape  [Enter]", true)) Restart();
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
         }

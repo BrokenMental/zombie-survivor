@@ -20,11 +20,13 @@ namespace ZombieSurvivor
         private const int HitFrames = 6;
         internal const float HitDuration = .24f;
         private static readonly Mesh[,] hitPoses = new Mesh[5, HitFrames];
-        private static readonly Mesh[] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1];
-        private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, club, flash;
+        private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1, 2];
+        private static Mesh survivor, survivorAir, survivorSeated, survivorLying, pistol, shotgun, smg, rifle, club, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
+        public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(seated: true);
+        public static Mesh SurvivorLying => survivorLying != null ? survivorLying : survivorLying = CreateSurvivor(lying: true);
         public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
         {
             WeaponSettings.WeaponModel.Club => club != null ? club : club = CreateClub(),
@@ -35,23 +37,31 @@ namespace ZombieSurvivor
         };
         public static Mesh Flash => flash != null ? flash : flash = CreateFlash();
 
-        public static Mesh WeaponHands(WeaponSettings.WeaponModel weapon)
+        internal static Vector3 WeaponGrip(WeaponSettings.WeaponModel weapon, bool support)
         {
-            int slot = (int)weapon;
-            if (weaponHands[slot] != null) return weaponHands[slot];
-            var model = new ModelBuilder();
-            Vector3 rightHand = new Vector3(.076f, -.12f, .01f);
-            Vector3 leftHand = new Vector3(-.077f, -.10f, weapon switch
+            if (!support) return weapon == WeaponSettings.WeaponModel.Club
+                ? new Vector3(.06f, -.09f, .012f) : new Vector3(.076f, -.12f, .01f);
+            float length = weapon switch
             {
+                WeaponSettings.WeaponModel.Club => .25f,
                 WeaponSettings.WeaponModel.Shotgun => .38f,
                 WeaponSettings.WeaponModel.Smg => .36f,
                 WeaponSettings.WeaponModel.Rifle => .47f,
                 _ => .07f
-            });
-            AddHand(rightHand, new Vector3(.27f, -.43f, -.21f), -15f);
-            if (weapon != WeaponSettings.WeaponModel.Club)
-                AddHand(leftHand, new Vector3(-.32f, -.42f, -.14f), 25f);
-            return weaponHands[slot] = model.Build("First-person hands");
+            };
+            return new Vector3(weapon == WeaponSettings.WeaponModel.Club ? .02f : -.077f, -.10f, length);
+        }
+
+        public static Mesh WeaponHands(WeaponSettings.WeaponModel weapon, bool twoHanded)
+        {
+            int slot = (int)weapon;
+            int grip = twoHanded ? 1 : 0;
+            if (weaponHands[slot, grip] != null) return weaponHands[slot, grip];
+            var model = new ModelBuilder();
+            AddHand(WeaponGrip(weapon, false), new Vector3(.27f, -.43f, -.21f), -15f);
+            if (twoHanded)
+                AddHand(WeaponGrip(weapon, true), new Vector3(-.32f, -.42f, -.14f), 25f);
+            return weaponHands[slot, grip] = model.Build(twoHanded ? "Two-handed weapon grip" : "One-handed weapon grip");
 
             void AddHand(Vector3 hand, Vector3 elbow, float yaw)
             {
@@ -137,7 +147,7 @@ namespace ZombieSurvivor
             return mesh;
         }
 
-        private static Mesh CreateSurvivor(float swing = 0, float lift = 0)
+        private static Mesh CreateSurvivor(float swing = 0, float lift = 0, bool seated = false, bool lying = false)
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, .065f, 0, .405f, .49f, .285f, Paint.Jacket, .105f);
@@ -147,16 +157,19 @@ namespace ZombieSurvivor
             model.Box(0, .155f, .139f, .085f, .265f, .025f, Paint.Ivory, .012f);
             model.Box(0, .05f, .155f, .012f, .29f, .015f, Paint.Steel);
             model.Box(0, .189f, .167f, .023f, .031f, .012f, Paint.Silver, .004f);
-            model.RoundedBox(0, .05f, -.228f, .33f, .40f, .22f, Paint.Rust, .045f);
-            model.RoundedBox(0, .09f, -.262f, .318f, .325f, .176f, Paint.OchreSkin, .058f);
-            model.RoundedBox(0, -.028f, -.336f, .247f, .17f, .079f, Paint.Rust, .033f);
-            model.Box(0, .025f, -.377f, .19f, .014f, .014f, Paint.Boots, .004f);
-            model.Box(.056f, .014f, -.387f, .017f, .030f, .012f, Paint.Silver, .004f);
-            model.Box(-.061f, .139f, -.351f, .077f, .047f, .015f, Paint.Bandage, .010f);
-            model.Box(-.061f, .14f, -.360f, .038f, .014f, .008f, Paint.Rust, .003f);
-            model.Box(0, .23f, -.233f, .13f, .075f, .04f, Paint.Boots, .012f);
-            model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
-            model.Box(.15f, .067f, -.252f, .053f, .031f, .063f, Paint.Steel, .009f);
+            if (!lying)
+            {
+                model.RoundedBox(0, .05f, -.228f, .33f, .40f, .22f, Paint.Rust, .045f);
+                model.RoundedBox(0, .09f, -.262f, .318f, .325f, .176f, Paint.OchreSkin, .058f);
+                model.RoundedBox(0, -.028f, -.336f, .247f, .17f, .079f, Paint.Rust, .033f);
+                model.Box(0, .025f, -.377f, .19f, .014f, .014f, Paint.Boots, .004f);
+                model.Box(.056f, .014f, -.387f, .017f, .030f, .012f, Paint.Silver, .004f);
+                model.Box(-.061f, .139f, -.351f, .077f, .047f, .015f, Paint.Bandage, .010f);
+                model.Box(-.061f, .14f, -.360f, .038f, .014f, .008f, Paint.Rust, .003f);
+                model.Box(0, .23f, -.233f, .13f, .075f, .04f, Paint.Boots, .012f);
+                model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
+                model.Box(.15f, .067f, -.252f, .053f, .031f, .063f, Paint.Steel, .009f);
+            }
             model.RoundedBox(0, .354f, .008f, .119f, .137f, .119f, Paint.Peach, .037f);
             model.RoundedBox(0, .526f, .016f, .255f, .293f, .263f, Paint.Peach, .093f);
             model.RoundedBox(0, .427f, .034f, .205f, .128f, .211f, Paint.Peach, .052f);
@@ -182,15 +195,31 @@ namespace ZombieSurvivor
                 model.Limb(new Vector3(side * .127f, .266f, .108f), new Vector3(side * .116f, -.168f, .152f), .035f, Paint.Boots);
                 model.Limb(new Vector3(side * .128f, .256f, -.092f), new Vector3(side * .143f, -.123f, -.238f), .034f, Paint.Boots);
                 model.Box(side * .119f, .097f, .16f, .039f, .046f, .017f, Paint.Steel, .005f);
-                Vector3 elbow = new Vector3(side * .245f, -.049f, side == -1 ? .19f : .13f);
-                var wrist = new Vector3(side * .066f, side == -1 ? .106f : .14f, side == -1 ? .38f : .315f);
-                model.Limb(new Vector3(side * .191f, .218f, 0), elbow, .126f, Paint.Jacket);
-                model.Limb(elbow, wrist, .091f, Paint.Jacket);
-                model.Limb(Vector3.Lerp(elbow, wrist, .82f), wrist, .10f, Paint.DeepGreen);
-                model.RoundedBox(wrist.x, wrist.y, wrist.z + .025f, .075f, .077f, .105f, Paint.Peach, .024f);
-                AddWalkingLeg(model, side, swing, lift, .09f, traveler: true);
+                if (seated)
+                {
+                    float x = side * .115f;
+                    var knee = new Vector3(x, -.43f, .37f);
+                    var ankle = new Vector3(x, -.81f, .40f);
+                    model.Limb(new Vector3(x, -.35f, .01f), knee, .17f, Paint.Denim);
+                    model.Limb(knee, ankle, .14f, Paint.Denim);
+                    model.Box(x, -.855f, .46f, .17f, .11f, .27f, Paint.Boots, .024f);
+                }
+                else AddWalkingLeg(model, side, swing, lift, .09f, traveler: true);
             }
-            return model.Build("Traveler");
+            return model.Build(seated ? "Traveler (seated)" : lying ? "Traveler (lying)" : "Traveler");
+        }
+
+        internal static Mesh TravelerArmPart(int part)
+        {
+            var model = new ModelBuilder();
+            if (part == 0) model.Box(0f, 0f, 0f, .126f, 1f, .126f, Paint.Jacket, .019f);
+            else if (part == 1)
+            {
+                model.Box(0f, 0f, 0f, .093f, 1f, .093f, Paint.Jacket, .015f);
+                model.Box(0f, .43f, 0f, .104f, .17f, .104f, Paint.DeepGreen, .015f);
+            }
+            else model.RoundedBox(0f, 0f, 0f, .078f, .101f, .084f, Paint.Peach, .025f);
+            return model.Build("Traveler arm part");
         }
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float swing = 0, float lift = 0,
@@ -322,16 +351,6 @@ namespace ZombieSurvivor
                 for (int i = -1; i <= 1; i++)
                     model.Box(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
                         i == 0 ? Paint.Amber : Paint.Jacket, .045f);
-            }
-            if (isHouse)
-            {
-                Part(new Vector3(-2.9f, .29f, 2.2f), new Vector3(2.1f, .58f, 3.25f), Paint.Boots);
-                model.Box(-2.9f, .63f, 2.2f, 1.98f, .17f, 3.1f, Paint.Ivory, .085f);
-                model.Box(-2.9f, .74f, 1.85f, 1.94f, .09f, 2.27f, Paint.Denim, .04f);
-                model.Box(-2.9f, .75f, 3.31f, 1.41f, .12f, .57f, Paint.Ivory, .055f);
-                Part(new Vector3(2.75f, .41f, 3.1f), new Vector3(1.55f, .82f, 2f), Paint.Rust);
-                model.Box(2.75f, .84f, 3.1f, 1.63f, .11f, 2.08f, Paint.Peach, .085f);
-                model.Box(2.75f, .94f, 3.38f, .38f, .15f, .53f, Paint.Navy, .025f);
             }
             removableRoof = isHouse ? roof.Build("Starting house roof") : null;
             return model.Build(isHouse ? "Starting house" : "Walk-in street shop");
@@ -594,6 +613,49 @@ namespace ZombieSurvivor
             model.Box(0, height * .78f, depth * .5f + .021f, chest ? .22f : .35f, .10f, .045f,
                 chest ? Paint.Amber : Paint.Silver, .012f);
             return model.Build((chest ? "Chest" : "Bin") + (open ? " open" : " closed"));
+        }
+
+        internal static Mesh WritingDesk(bool open)
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .88f, 0f, 1.53f, .12f, .86f, Paint.OchreSkin, .045f);
+            for (int x = -1; x <= 1; x += 2)
+            for (int z = -1; z <= 1; z += 2)
+                model.Box(x * .65f, .43f, z * .32f, .13f, .86f, .13f, Paint.Rust, .02f);
+            model.Box(0f, .73f, -.08f, 1.35f, .19f, .58f, Paint.Rust, .026f);
+            float drawerFront = open ? .74f : .38f;
+            model.Box(0f, .72f, drawerFront, 1.11f, .19f, .09f, Paint.Rust, .018f);
+            model.Box(0f, .735f, drawerFront + .06f, .23f, .047f, .062f, Paint.Amber, .011f);
+            if (open)
+            {
+                model.Box(0f, .646f, .53f, 1.04f, .07f, .42f, Paint.OchreSkin, .016f);
+                model.Box(-.50f, .704f, .53f, .06f, .13f, .42f, Paint.Rust, .015f);
+                model.Box(.50f, .704f, .53f, .06f, .13f, .42f, Paint.Rust, .015f);
+            }
+            return model.Build(open ? "Desk drawer open" : "Desk drawer closed");
+        }
+
+        internal static Mesh Bed()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .28f, 0f, 2.08f, .56f, 3.25f, Paint.Boots, .055f);
+            model.Box(0f, .63f, 0f, 1.98f, .17f, 3.1f, Paint.Ivory, .085f);
+            model.Box(0f, .74f, -.35f, 1.94f, .09f, 2.27f, Paint.Denim, .04f);
+            model.Box(0f, .75f, 1.11f, 1.41f, .12f, .57f, Paint.Ivory, .055f);
+            return model.Build("House bed");
+        }
+
+        internal static Mesh Chair()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .50f, 0f, .57f, .09f, .58f, Paint.OchreSkin, .038f);
+            model.Box(0f, .88f, -.25f, .55f, .36f, .09f, Paint.Rust, .025f);
+            for (int x = -1; x <= 1; x += 2)
+            {
+                model.Box(x * .22f, .24f, .22f, .075f, .48f, .075f, Paint.Rust, .014f);
+                model.Box(x * .22f, .53f, -.24f, .075f, 1.06f, .075f, Paint.Rust, .014f);
+            }
+            return model.Build("House chair");
         }
 
         private static Mesh CreateFlash()
