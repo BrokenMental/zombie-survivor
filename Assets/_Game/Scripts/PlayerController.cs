@@ -12,14 +12,19 @@ namespace ZombieSurvivor
         [SerializeField] private float rollCooldown = .9f;
         private const float JumpSpeed = 7f;
         private const float Gravity = 18f;
+        private const float CrouchSpeed = 2.4f;
+        private const float WallCreepSpeed = 1.8f;
         private const float SitTransitionDuration = .38f;
-        private const float LieTransitionDuration = .58f;
+        private const float LieTransitionDuration = .78f;
         private const float StandFromSitDuration = .32f;
-        private const float StandFromLieDuration = .48f;
+        private const float StandFromLieDuration = .64f;
+        private const float CrouchTransitionDuration = .22f;
+        private const float HideTransitionDuration = .34f;
         private const float ReachDuration = .30f;
         private const float RecoilSpeed = 5.5f;
         private const float MaxRecoilQueued = .85f;
         private enum RestPhase { None, Entering, Resting, Exiting }
+        private enum HideMode { None, WallCover, ShrubProne }
         public Transform BodyVisual;
         private InputAction move;
         private Transform view;
@@ -47,15 +52,39 @@ namespace ZombieSurvivor
         private Vector3 restStartPosition;
         private Vector3 restExitPoint;
         private Quaternion restStartRotation;
+        private HideMode hideMode;
+        private RestPhase hidePhase;
+        private float hideProgress;
+        private Vector3 wallCoverNormal;
+        private Vector3 hideStartPosition;
+        private Vector3 hideTargetPosition;
+        private Vector3 hideExitPosition;
+        private Quaternion hideStartRotation;
+        private Quaternion hideTargetRotation;
+        private MeshFilter hideFoliage;
+        private float moveLean;
         private Vector3 reachTarget;
         private float reachStarted = float.NegativeInfinity;
         private Vector3 recoilRemaining;
         public bool IsResting => furniture.HasValue;
-        internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying && restProgress >= .45f;
+        internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying && restProgress >= .70f;
         public bool IsRestTransitioning => restPhase == RestPhase.Entering || restPhase == RestPhase.Exiting;
+        public bool IsCrouching { get; private set; }
+        public float CrouchBlend { get; private set; }
+        public bool IsInWallCover => hideMode == HideMode.WallCover;
+        public bool IsHiddenInShrub => hideMode == HideMode.ShrubProne;
+        public bool IsHiding => hideMode != HideMode.None;
+        public float WallCoverBlend => hideMode == HideMode.WallCover ? hideProgress : 0f;
+        public float ShrubHideBlend => hideMode == HideMode.ShrubProne ? hideProgress : 0f;
+        public float VisibilityScale =>
+            IsHiddenInShrub && hideProgress >= .45f ? .20f
+            : IsInWallCover && hideProgress >= .5f ? .38f
+            : CrouchBlend >= .5f ? .55f
+            : 1f;
         internal float SitBlend { get; private set; }
         internal float LieBlend { get; private set; }
-        internal MeshFilter UsedFurniture => furniture?.Furniture;
+        internal float BedMountBlend { get; private set; }
+        internal MeshFilter UsedFurniture => furniture?.Furniture ?? hideFoliage;
         internal float ArmSwing { get; private set; }
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
@@ -104,6 +133,7 @@ namespace ZombieSurvivor
         {
             hitStarted = Time.time;
             if (IsResting) TryStandUp();
+            if (IsHiding) ExitHide();
         }
 
         public void ResetMovement()
@@ -112,6 +142,8 @@ namespace ZombieSurvivor
             sprintTouchId = -1;
             sprintMouseHeld = false;
             IsSprinting = false;
+            IsCrouching = false;
+            CrouchBlend = 0f;
             rollRequested = false;
             jumpRequested = false;
             verticalSpeed = 0;
@@ -123,26 +155,49 @@ namespace ZombieSurvivor
             furniture = null;
             restPhase = RestPhase.None;
             restProgress = 0f;
+            hideMode = HideMode.None;
+            hidePhase = RestPhase.None;
+            hideProgress = 0f;
+            hideFoliage = null;
+            moveLean = 0f;
             SitBlend = 0f;
             LieBlend = 0f;
+            BedMountBlend = 0f;
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
             hitStarted = float.NegativeInfinity;
-            if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+            if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+        }
+
+        public void ToggleCrouch()
+        {
+            if (!isActiveAndEnabled || !IsGrounded || rollRemaining > 0f) return;
+            if (IsResting) { TryStandUp(); return; }
+            if (IsHiding) { ExitHide(); return; }
+            IsCrouching = !IsCrouching;
         }
 
         public void RequestRoll()
         {
             if (IsResting && !TryStandUp()) return;
+            if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
+            {
+                IsCrouching = false;
                 rollRequested = true;
+            }
         }
 
         public void RequestJump()
         {
             if (IsResting && !TryStandUp()) return;
-            if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0) jumpRequested = true;
+            if (IsHiding) ExitHide();
+            if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0)
+            {
+                IsCrouching = false;
+                jumpRequested = true;
+            }
         }
 
         internal void FaceTravel(Vector3 direction)
@@ -179,9 +234,138 @@ namespace ZombieSurvivor
             recoilRemaining = Vector3.ClampMagnitude(recoilRemaining + flat.normalized * distance, MaxRecoilQueued);
         }
 
+        internal void TryEnterWallCover(Vector3 wallPoint, Vector3 wallNormal)
+        {
+            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return;
+            Vector3 target = wallPoint + wallNormal * (ArenaCover.BodyRadius + .03f);
+            target.y = transform.position.y;
+            if (ArenaCover.Occupies(target) || (arena != null && !arena.IsPlayerSpaceFree(target))) return;
+            hideMode = HideMode.WallCover;
+            hidePhase = RestPhase.Entering;
+            hideProgress = 0f;
+            wallCoverNormal = wallNormal;
+            hideStartPosition = transform.position;
+            hideTargetPosition = target;
+            hideExitPosition = target + wallNormal * .22f;
+            hideStartRotation = transform.rotation;
+            hideTargetRotation = Quaternion.LookRotation(wallNormal);
+            hideFoliage = null;
+            IsCrouching = false;
+            IsSprinting = false;
+            ArmSwing = 0f;
+            recoilRemaining = Vector3.zero;
+            FaceTravel(wallNormal);
+        }
+
+        internal void TryHideInShrub(ArenaDistrict.ShrubSpot spot)
+        {
+            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return;
+            Vector3 target = spot.HidePosition(transform.position);
+            if (ArenaCover.Occupies(target) || (arena != null && !arena.IsPlayerSpaceFree(target))) return;
+            Vector3 facing = Vector3.Dot(TravelFacing, spot.Tangent) >= 0f ? spot.Tangent : -spot.Tangent;
+            hideMode = HideMode.ShrubProne;
+            hidePhase = RestPhase.Entering;
+            hideProgress = 0f;
+            hideStartPosition = transform.position;
+            hideTargetPosition = target;
+            hideExitPosition = spot.StandPosition(transform.position);
+            hideStartRotation = transform.rotation;
+            hideTargetRotation = Quaternion.LookRotation(facing);
+            hideFoliage = spot.Foliage;
+            IsCrouching = false;
+            IsSprinting = false;
+            ArmSwing = 0f;
+            recoilRemaining = Vector3.zero;
+            FaceTravel(facing);
+        }
+
+        public void ExitHide()
+        {
+            if (!IsHiding || hidePhase == RestPhase.Exiting) return;
+            if (hideMode == HideMode.WallCover)
+            {
+                Vector3 candidate = transform.position + wallCoverNormal * .22f;
+                hideExitPosition = ArenaCover.Occupies(candidate) || (arena != null && !arena.IsPlayerSpaceFree(candidate))
+                    ? transform.position : candidate;
+            }
+            hidePhase = RestPhase.Exiting;
+        }
+
+        private void UpdateHideTransition(float dt, Vector3 moveDirection)
+        {
+            float duration = hideMode == HideMode.WallCover ? .22f : HideTransitionDuration;
+            if (hidePhase == RestPhase.Entering)
+            {
+                hideProgress = Mathf.Min(1f, hideProgress + dt / duration);
+                if (hideProgress >= 1f) hidePhase = RestPhase.Resting;
+            }
+            else if (hidePhase == RestPhase.Exiting)
+            {
+                hideProgress = Mathf.Max(0f, hideProgress - dt / duration);
+                if (hideProgress <= 0f)
+                {
+                    hideMode = HideMode.None;
+                    hidePhase = RestPhase.None;
+                    hideFoliage = null;
+                    if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+                    return;
+                }
+            }
+
+            float t = Mathf.SmoothStep(0f, 1f, hideProgress);
+            if (hideMode == HideMode.WallCover)
+            {
+                if (hidePhase == RestPhase.Resting)
+                {
+                    if (Vector3.Dot(moveDirection, wallCoverNormal) > .45f)
+                    {
+                        ExitHide();
+                        return;
+                    }
+                    Vector3 tangent = Vector3.Cross(Vector3.up, wallCoverNormal);
+                    float slide = Vector3.Dot(moveDirection, tangent);
+                    if (Mathf.Abs(slide) > .1f)
+                    {
+                        Vector3 next = ArenaCover.Move(transform.position, tangent * (slide * WallCreepSpeed * dt), groundBounds, arena);
+                        if (ArenaCover.FindNearbyWall(next, -wallCoverNormal, .85f, out Vector3 newWall, out Vector3 newNormal)
+                            && Vector3.Dot(newNormal, wallCoverNormal) > .8f)
+                        {
+                            wallCoverNormal = newNormal;
+                            next = newWall + newNormal * (ArenaCover.BodyRadius + .03f);
+                            next.y = transform.position.y;
+                            transform.position = next;
+                            hideTargetPosition = next;
+                            hideTargetRotation = Quaternion.LookRotation(newNormal);
+                            FaceTravel(newNormal);
+                        }
+                    }
+                    transform.rotation = hideTargetRotation;
+                }
+                else
+                {
+                    Vector3 anchor = hidePhase == RestPhase.Exiting ? hideExitPosition : hideStartPosition;
+                    transform.SetPositionAndRotation(Vector3.Lerp(anchor, hideTargetPosition, t),
+                        Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
+                }
+                if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (bodyModel != null) bodyModel.sharedMesh = t > .35f ? ArenaModels.SurvivorWallCover : ArenaModels.Survivor;
+            }
+            else
+            {
+                if (hidePhase == RestPhase.Resting && moveDirection.sqrMagnitude > .05f) ExitHide();
+                Vector3 anchor = hidePhase == RestPhase.Exiting ? hideExitPosition : hideStartPosition;
+                transform.SetPositionAndRotation(Vector3.Lerp(anchor, hideTargetPosition, t),
+                    Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
+                if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (bodyModel != null)
+                    bodyModel.sharedMesh = t >= .50f ? ArenaModels.SurvivorProne : t >= .15f ? ArenaModels.SurvivorCrouch : ArenaModels.Survivor;
+            }
+        }
+
         internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
         {
-            if (IsResting || !IsGrounded || rollRemaining > 0f || !arena.IsPlayerSpaceFree(spot.Position)) return;
+            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f || !arena.IsPlayerSpaceFree(spot.Position)) return;
             previousStandingPoint = transform.position;
             restStartPosition = transform.position;
             restStartRotation = transform.rotation;
@@ -190,6 +374,7 @@ namespace ZombieSurvivor
             furniture = spot;
             restPhase = RestPhase.Entering;
             restProgress = 0f;
+            IsCrouching = false;
             IsSprinting = false;
             ArmSwing = 0f;
             rollRequested = jumpRequested = false;
@@ -229,12 +414,13 @@ namespace ZombieSurvivor
                 if (restProgress <= 0f)
                 {
                     transform.SetPositionAndRotation(restExitPoint, Quaternion.LookRotation(TravelFacing));
-                    if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+                    if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                     if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
                     furniture = null;
                     restPhase = RestPhase.None;
                     SitBlend = 0f;
                     LieBlend = 0f;
+                    BedMountBlend = 0f;
                     return;
                 }
             }
@@ -246,30 +432,57 @@ namespace ZombieSurvivor
                 float t = Mathf.SmoothStep(0f, 1f, restProgress);
                 SitBlend = t;
                 LieBlend = 0f;
+                BedMountBlend = 0f;
                 Vector3 pos = Vector3.Lerp(standPos, spot.Position, t);
                 pos.y += Mathf.Sin(t * Mathf.PI) * .06f;
                 Quaternion rot = restPhase == RestPhase.Exiting ? targetRot : Quaternion.Slerp(restStartRotation, targetRot, t);
                 transform.SetPositionAndRotation(pos, rot);
-                if (BodyVisual != null) BodyVisual.localRotation = Quaternion.Euler(Mathf.Sin(t * Mathf.PI) * 14f, 0f, 0f);
+                if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(Mathf.Sin(t * Mathf.PI) * 14f, 0f, 0f));
                 if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorSitPose(t);
             }
             else
             {
-                float s1 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(restProgress / .45f));
-                float s2 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((restProgress - .45f) / .55f));
-                SitBlend = s1 * (1f - s2);
-                LieBlend = s2;
-                Vector3 sitPos = Vector3.Lerp(standPos, spot.Position, .78f) + Vector3.up * .08f;
-                Vector3 pos = restProgress <= .45f ? Vector3.Lerp(standPos, sitPos, s1) : Vector3.Lerp(sitPos, spot.Position, s2);
-                Quaternion rot = restPhase == RestPhase.Exiting ? targetRot : Quaternion.Slerp(restStartRotation, targetRot, s1);
-                transform.SetPositionAndRotation(pos, rot);
-                if (BodyVisual != null)
+                // 3 articulated stages with zero bed clipping:
+                // 1) Sit on bed edge facing outward (legs outside bed)
+                // 2) Pivot & swing tucked knees up over the mattress
+                // 3) Recline torso flat onto pillow and stretch legs along the blanket
+                Quaternion edgeRot = Quaternion.LookRotation(spot.EdgeForward);
+                if (restProgress <= .35f)
                 {
-                    float pitch = restProgress <= .45f ? Mathf.Sin(s1 * Mathf.PI) * 10f : -90f * s2;
-                    BodyVisual.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                    float s1 = Mathf.SmoothStep(0f, 1f, restProgress / .35f);
+                    SitBlend = s1;
+                    LieBlend = 0f;
+                    BedMountBlend = 0f;
+                    Vector3 pos = Vector3.Lerp(standPos, spot.EdgePosition, s1);
+                    pos.y += Mathf.Sin(s1 * Mathf.PI) * .08f;
+                    Quaternion rot = restPhase == RestPhase.Exiting ? edgeRot : Quaternion.Slerp(restStartRotation, edgeRot, s1);
+                    transform.SetPositionAndRotation(pos, rot);
+                    if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(Mathf.Sin(s1 * Mathf.PI) * 10f, 0f, 0f));
+                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorSitPose(s1);
                 }
-                if (bodyModel != null)
-                    bodyModel.sharedMesh = s2 > .35f ? ArenaModels.SurvivorLying : ArenaModels.SurvivorSitPose(s1);
+                else if (restProgress <= .70f)
+                {
+                    float s2 = Mathf.SmoothStep(0f, 1f, (restProgress - .35f) / .35f);
+                    SitBlend = 1f - s2;
+                    LieBlend = s2 * .45f;
+                    BedMountBlend = s2;
+                    Vector3 pos = Vector3.Lerp(spot.EdgePosition, spot.Position, s2);
+                    pos.y += Mathf.Sin(s2 * Mathf.PI) * .08f;
+                    Quaternion rot = Quaternion.Slerp(edgeRot, targetRot, s2);
+                    transform.SetPositionAndRotation(pos, rot);
+                    if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(s2 * .5f);
+                }
+                else
+                {
+                    float s3 = Mathf.SmoothStep(0f, 1f, (restProgress - .70f) / .30f);
+                    SitBlend = 0f;
+                    LieBlend = .45f + s3 * .55f;
+                    BedMountBlend = 1f - s3;
+                    transform.SetPositionAndRotation(spot.Position, targetRot);
+                    if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(.5f + s3 * .5f);
+                }
             }
         }
 
@@ -325,9 +538,15 @@ namespace ZombieSurvivor
             if (keyboard != null && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame))
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
+            if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
             if (furniture.HasValue)
             {
                 UpdateRestTransition(dt, direction);
+                return;
+            }
+            if (hideMode != HideMode.None)
+            {
+                UpdateHideTransition(dt, direction);
                 return;
             }
             if (jumpRequested)
@@ -361,8 +580,11 @@ namespace ZombieSurvivor
             else transform.forward = TravelFacing;
 
             bool sprintKeyHeld = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
-            IsSprinting = rollingTime <= 0 && direction.sqrMagnitude > .01f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
-            float moveSpeed = IsSprinting ? sprintSpeed : speed;
+            if (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld) IsCrouching = false;
+            CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,
+                dt / CrouchTransitionDuration);
+            IsSprinting = rollingTime <= 0 && !IsCrouching && direction.sqrMagnitude > .01f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
+            float moveSpeed = IsSprinting ? sprintSpeed : Mathf.Lerp(speed, CrouchSpeed, CrouchBlend);
             Vector3 recoilStep = Vector3.ClampMagnitude(recoilRemaining, RecoilSpeed * dt);
             recoilRemaining -= recoilStep;
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (moveSpeed * (dt - rollingTime)) + recoilStep;
@@ -382,9 +604,21 @@ namespace ZombieSurvivor
                 float hitAge = Time.time - hitStarted;
                 Mesh pose = hitAge < ArenaModels.HitDuration
                     ? ArenaModels.SurvivorHitPose(hitAge)
-                    : IsGrounded ? ArenaModels.SurvivorPose(walked, ref walkPhase) : ArenaModels.SurvivorAir;
-                ArmSwing = walked > .001f && IsGrounded ? Mathf.Sin(walkPhase * Mathf.PI * 2f) * .18f : 0f;
+                    : !IsGrounded ? ArenaModels.SurvivorAir
+                    : CrouchBlend >= .5f ? ArenaModels.SurvivorCrouchPose(walked, ref walkPhase)
+                    : CrouchBlend > .01f ? ArenaModels.SurvivorSitPose(CrouchBlend * .6f)
+                    : ArenaModels.SurvivorPose(walked, ref walkPhase);
+                ArmSwing = walked > .001f && IsGrounded ? Mathf.Sin(walkPhase * Mathf.PI * 2f) * (CrouchBlend >= .5f ? .10f : .18f) : 0f;
                 if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+                if (rollingTime <= 0f && BodyVisual != null)
+                {
+                    float targetLean = walked > .001f ? (IsSprinting ? 10f : CrouchBlend >= .5f ? 3f : 5.5f) : 0f;
+                    moveLean = Mathf.MoveTowards(moveLean, targetLean, dt * 45f);
+                    float sway = walked > .001f && IsGrounded ? Mathf.Sin(walkPhase * Mathf.PI * 2f) * 2.2f : 0f;
+                    float breathe = walked <= .001f && IsGrounded ? Mathf.Sin(Time.time * 2.4f) * .014f : 0f;
+                    BodyVisual.SetLocalPositionAndRotation(new Vector3(0f, breathe, 0f),
+                        moveLean > .01f || Mathf.Abs(sway) > .01f ? Quaternion.Euler(moveLean, 0f, sway) : Quaternion.identity);
+                }
             }
         }
 

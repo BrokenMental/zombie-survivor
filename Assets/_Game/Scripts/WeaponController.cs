@@ -154,7 +154,7 @@ namespace ZombieSurvivor
         private void Update()
         {
             if (!Session.IsRunning) return;
-            if (Session.Player.IsResting)
+            if (Session.Player.IsResting || Session.Player.IsHiding)
             {
                 target = null;
                 nextScan = 0f;
@@ -244,7 +244,8 @@ namespace ZombieSurvivor
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
             bool firstPerson = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
-            bool attacking = Session.IsRunning && !player.IsResting && (target != null || age < .20f);
+            bool passivePose = player.IsResting || player.IsHiding;
+            bool attacking = Session.IsRunning && !passivePose && (target != null || age < .20f);
             // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.
             if (attacking && age < .075f) attackBlend = 1f;
             else attackBlend = Mathf.MoveTowards(attackBlend, attacking ? 1f : 0f, Time.deltaTime / (attacking ? .14f : .32f));
@@ -256,10 +257,15 @@ namespace ZombieSurvivor
                 : Quaternion.Euler(pitch - 12f * kick, 0f, 0f);
             Vector3 barrel = gunModel.transform.localPosition;
             Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
-            Pose carry = player.IsLyingDown
-                ? new Pose(new Vector3(.42f, -.16f, .04f), Quaternion.LookRotation(Vector3.down, Vector3.forward))
-                : CarryPose(model, player.ArmSwing, player.IsResting);
-            if (firstPerson && !player.IsResting)
+            Pose carry = player.LieBlend > .35f
+                ? new Pose(new Vector3(.38f, -.38f, -.18f), Quaternion.LookRotation(Vector3.forward, Vector3.up))
+                : CarryPose(model, player.ArmSwing, passivePose);
+            if (!passivePose && player.CrouchBlend > .01f)
+            {
+                carry.position += new Vector3(0f, -.22f * player.CrouchBlend, .04f * player.CrouchBlend);
+                ready += new Vector3(0f, -.22f * player.CrouchBlend, .04f * player.CrouchBlend);
+            }
+            if (firstPerson && !passivePose)
             {
                 float wide = Mathf.InverseLerp(.5f, 1.3f, Session.ArenaCamera.aspect);
                 Vector3 eyeOffset = Vector3.Lerp(new Vector3(.11f, -.105f, .25f), new Vector3(.25f, -.16f, .04f), wide);
@@ -275,28 +281,76 @@ namespace ZombieSurvivor
             Transform body = player.BodyVisual;
             Quaternion bodyRotation = body != null && !firstPerson ? body.localRotation : Quaternion.identity;
             GunVisual.SetLocalPositionAndRotation(bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
-            bool oneHandedCarry = melee && !player.IsResting;
-            bool showFirstPersonWeapon = !player.IsResting && (oneHandedCarry || draw > .04f);
+            bool oneHandedCarry = melee && !passivePose;
+            bool showFirstPersonWeapon = !passivePose && (oneHandedCarry || draw > .04f);
             gunRenderer.forceRenderingOff = firstPerson && !showFirstPersonWeapon;
             handsRenderer.enabled = firstPerson && showFirstPersonWeapon;
             if (handsRenderer.enabled) handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f);
-            if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f && !player.IsResting;
+            if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f && !passivePose;
             if (player.Arms != null)
             {
                 float swing = player.ArmSwing;
                 Vector3 freeRight = new Vector3(.28f, -.36f, .055f + swing);
                 Vector3 freeLeft = new Vector3(-.28f, -.36f, .055f - swing);
+                float torsoPitch = 0f;
+                Vector3 torsoOffset = Vector3.zero;
                 if (player.SitBlend > .001f)
                 {
                     freeRight = Vector3.Lerp(freeRight, new Vector3(.16f, -.39f, .31f), player.SitBlend);
                     freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.16f, -.39f, .31f), player.SitBlend);
+                }
+                if (player.LieBlend > .001f)
+                {
+                    torsoPitch = -90f * player.LieBlend;
+                    Vector3 braceRight = new Vector3(.28f, -.44f, -.22f);
+                    Vector3 braceLeft = new Vector3(-.28f, -.44f, -.22f);
+                    Vector3 flatRight = new Vector3(.28f, -.38f, -.04f);
+                    Vector3 flatLeft = new Vector3(-.28f, -.38f, -.04f);
+                    Vector3 bedRight = Vector3.Lerp(flatRight, braceRight, player.BedMountBlend);
+                    Vector3 bedLeft = Vector3.Lerp(flatLeft, braceLeft, player.BedMountBlend);
+                    freeRight = Vector3.Lerp(freeRight, bedRight, player.LieBlend);
+                    freeLeft = Vector3.Lerp(freeLeft, bedLeft, player.LieBlend);
+                }
+                else if (player.WallCoverBlend > .001f)
+                {
+                    float wb = player.WallCoverBlend;
+                    torsoPitch = -7f * wb;
+                    torsoOffset = new Vector3(0f, -.16f, -.08f) * wb;
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(.22f, -.36f, -.04f), wb);
+                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.22f, -.36f, -.04f), wb);
+                }
+                else if (player.ShrubHideBlend > .001f)
+                {
+                    float sb = player.ShrubHideBlend;
+                    if (sb >= .5f)
+                    {
+                        torsoPitch = 82f;
+                        torsoOffset = new Vector3(0f, -.44f, 0f);
+                        freeRight = new Vector3(.22f, -.78f, .44f);
+                        freeLeft = new Vector3(-.22f, -.78f, .44f);
+                    }
+                    else
+                    {
+                        torsoPitch = 22f;
+                        torsoOffset = new Vector3(0f, -.24f, .04f);
+                        freeRight = new Vector3(.22f, -.52f, .20f);
+                        freeLeft = new Vector3(-.22f, -.52f, .20f);
+                    }
+                }
+                else if (player.CrouchBlend > .001f)
+                {
+                    float cb = player.CrouchBlend;
+                    torsoPitch = 22f * cb;
+                    torsoOffset = new Vector3(0f, -.24f, .04f) * cb;
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(.24f, -.54f, .14f + swing), cb);
+                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.24f, -.54f, .14f - swing), cb);
                 }
                 float rightGrip = oneHandedCarry ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
                 float leftGrip = attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
                 Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
                 Vector3 left = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
                 Vector3 finalRight = Vector3.Lerp(freeRight, right, rightGrip);
-                if (!attacking && !player.IsResting && player.HasReach(out Vector3 reachWorld, out float reachBlend))
+                if (!attacking && !passivePose && player.HasReach(out Vector3 reachWorld, out float reachBlend))
                 {
                     Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
                     reachLocal = Vector3.ClampMagnitude(reachLocal - new Vector3(.188f, .206f, 0f), .66f)
@@ -304,7 +358,7 @@ namespace ZombieSurvivor
                     finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                 }
                 player.Arms.Pose(finalRight, Vector3.Lerp(freeLeft, left, leftGrip),
-                    player.HitReaction, !firstPerson);
+                    player.HitReaction, !firstPerson, torsoPitch, torsoOffset);
             }
         }
 

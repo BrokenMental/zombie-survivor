@@ -121,7 +121,8 @@ namespace ZombieSurvivor
                 {
                     Vector2 point = PrototypeGUI.FromScreen(start);
                     if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point) && !PrototypeGUI.SprintButton.Contains(point)
-                        && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.SettingsButton.Contains(point)
+                        && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.CrouchButton.Contains(point)
+                        && !PrototypeGUI.SettingsButton.Contains(point)
                         && !PrototypeGUI.MiniMap.Contains(point)
                         && !(PrototypeGUI.InteractionButton.Contains(point) && Session != null && Session.ShowsInteractionControl)
                         && !(PrototypeGUI.PickupButton.Contains(point) && Session != null && Session.ShowsPickupControl))
@@ -167,8 +168,11 @@ namespace ZombieSurvivor
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             if (Mode == CameraMode.FirstPerson)
             {
-                Vector3 standEye = target.position + Vector3.up * (.59f - (player != null ? player.SitBlend * .18f : 0f));
-                Vector3 lieEye = target.position - target.forward * .53f + Vector3.up * .16f;
+                float drop = player != null
+                    ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f + player.ShrubHideBlend * .74f
+                    : 0f;
+                Vector3 standEye = target.position + Vector3.up * (.59f - drop);
+                Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;
                 Vector3 eye = player != null && player.LieBlend > 0f
                     ? Vector3.Lerp(standEye, lieEye, player.LieBlend) : standEye;
                 transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);

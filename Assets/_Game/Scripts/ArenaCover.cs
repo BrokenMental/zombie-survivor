@@ -25,6 +25,33 @@ namespace ZombieSurvivor
         public static bool FindObstacle(Vector3 origin, Vector3 heading, float distance, out RaycastHit hit) =>
             Physics.SphereCast(origin, BodyRadius, heading, out hit, distance, Mask, QueryTriggerInteraction.Ignore);
 
+        public static bool FindNearbyWall(Vector3 position, Vector3 preferredDirection, float maxDistance,
+            out Vector3 wallPoint, out Vector3 wallNormal)
+        {
+            wallPoint = default;
+            wallNormal = default;
+            Vector3 chest = position + Vector3.up * .15f;
+            Vector3 shoulder = position + Vector3.up * .65f;
+            float best = maxDistance;
+            bool found = false;
+            Vector3 baseDir = preferredDirection.sqrMagnitude > .01f
+                ? Vector3.ProjectOnPlane(preferredDirection, Vector3.up).normalized : Vector3.forward;
+            for (int i = 0; i < 8; i++)
+            {
+                Vector3 dir = Quaternion.Euler(0f, i * 45f, 0f) * baseDir;
+                if (!Physics.Raycast(chest, dir, out var lowHit, best, Mask, QueryTriggerInteraction.Ignore)) continue;
+                if (Mathf.Abs(lowHit.normal.y) > .2f) continue;
+                if (!Physics.Raycast(shoulder, dir, out var highHit, lowHit.distance + .25f, Mask, QueryTriggerInteraction.Ignore))
+                    continue;
+                if (Mathf.Abs(highHit.normal.y) > .2f) continue;
+                best = lowHit.distance;
+                wallPoint = new Vector3(lowHit.point.x, position.y, lowHit.point.z);
+                wallNormal = Vector3.ProjectOnPlane(lowHit.normal, Vector3.up).normalized;
+                found = wallNormal.sqrMagnitude > .01f;
+            }
+            return found;
+        }
+
         public static Vector3 CameraPosition(Vector3 anchor, Vector3 desired)
         {
             Vector3 offset = desired - anchor;

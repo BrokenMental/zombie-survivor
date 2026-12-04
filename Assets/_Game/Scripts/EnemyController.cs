@@ -312,7 +312,10 @@ namespace ZombieSurvivor
         {
             Vector3 position = transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(point - position, Vector3.up);
-            return alive && delta.sqrMagnitude <= settings.sightDistance * settings.sightDistance
+            float sightRange = settings.sightDistance;
+            if (session != null && session.Player != null && FlatDistanceSquared(point, session.Player.transform.position) < .25f)
+                sightRange *= session.Player.VisibilityScale;
+            return alive && delta.sqrMagnitude <= sightRange * sightRange
                 && (delta.sqrMagnitude < .01f || Vector3.Dot(transform.forward, delta.normalized) >= sightDot)
                 && !ArenaCover.Blocks(position, point);
         }

@@ -285,32 +285,52 @@ namespace ZombieSurvivor
             Advance(Time.deltaTime);
         }
 
-        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) FindInteraction()
+        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
+            ArenaDistrict.ShrubSpot? shrub, bool wallCover, Vector3 wallPoint, Vector3 wallNormal) FindInteraction()
         {
-            if (Player.IsResting) return ("Get up\n[F]", null, null);
+            if (Player.IsResting) return ("Get up\n[F]", null, null, null, false, default, default);
+            if (Player.IsHiddenInShrub) return ("Stand up\n[F]", null, null, null, false, default, default);
+            if (Player.IsInWallCover) return ("Leave\ncover [F]", null, null, null, false, default, default);
             if (district == null) return default;
 
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
             float bestDistance = reachSquared;
-            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) nearest = default;
+            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
+                ArenaDistrict.ShrubSpot? shrub, bool wallCover, Vector3 wallPoint, Vector3 wallNormal) nearest = default;
             foreach (var container in district.WeaponContainers)
             {
                 if (container.IsOpen) continue;
                 float distance = (container.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target)) continue;
                 bestDistance = distance;
-                nearest = (container.OpenPrompt, container, null);
+                nearest = (container.OpenPrompt, container, null, null, false, default, default);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
                 bestDistance = distance;
-                nearest = (rest.Prompt, null, rest);
+                nearest = (rest.Prompt, null, rest, null, false, default, default);
             }
-            return nearest;
+            if (nearest.prompt != null) return nearest;
+
+            float bestShrub = reachSquared;
+            foreach (var shrub in district.ShrubSpots)
+            {
+                Vector3 target = shrub.TargetFor(position);
+                float distance = (target - position).sqrMagnitude;
+                if (distance > bestShrub) continue;
+                bestShrub = distance;
+                nearest = (shrub.Prompt, null, null, shrub, false, default, default);
+            }
+            if (nearest.prompt != null) return nearest;
+
+            if (Player.IsGrounded && ArenaCover.FindNearbyWall(position, -Player.TravelFacing, 1.05f,
+                out Vector3 wallPoint, out Vector3 wallNormal))
+                return ("Wall\ncover [F]", null, null, null, true, wallPoint, wallNormal);
+            return default;
         }
 
         private (string prompt, ArenaDistrict.PickableItem item) FindPickup()
@@ -385,6 +405,11 @@ namespace ZombieSurvivor
                 Player.TryStandUp();
                 return;
             }
+            if (Player.IsHiding)
+            {
+                Player.ExitHide();
+                return;
+            }
             var interaction = FindInteraction();
             if (interaction.container != null)
             {
@@ -394,6 +419,14 @@ namespace ZombieSurvivor
             else if (interaction.rest.HasValue)
             {
                 Player.TryUseFurniture(interaction.rest.Value);
+            }
+            else if (interaction.shrub.HasValue)
+            {
+                Player.TryHideInShrub(interaction.shrub.Value);
+            }
+            else if (interaction.wallCover)
+            {
+                Player.TryEnterWallCover(interaction.wallPoint, interaction.wallNormal);
             }
         }
 
@@ -415,11 +448,14 @@ namespace ZombieSurvivor
             Vector3 position = Player.transform.position;
             Vector3 movement = position - lastFootstepPosition;
             lastFootstepPosition = position;
-            if (!Player.IsGrounded || Player.IsResting || movement.sqrMagnitude > 4f) return;
+            if (!Player.IsGrounded || Player.IsResting || Player.IsHiddenInShrub || movement.sqrMagnitude > 4f) return;
             footstepDistance += Vector3.ProjectOnPlane(movement, Vector3.up).magnitude;
             if (footstepDistance < 1.55f) return;
             footstepDistance = 0;
-            EmitNoise(position, Player.IsSprinting || Player.RollCooldownRemaining > .64f ? 30f : 23f);
+            float noiseRange = Player.IsInWallCover ? 6f
+                : Player.IsCrouching ? 8f
+                : Player.IsSprinting || Player.RollCooldownRemaining > .64f ? 30f : 23f;
+            EmitNoise(position, noiseRange);
         }
 
         internal void EmitNoise(Vector3 source, float range)
@@ -606,6 +642,7 @@ namespace ZombieSurvivor
             if (PrototypeGUI.MiniMap.Contains(point)) OpenMap();
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
+            else if (PrototypeGUI.CrouchButton.Contains(point)) Player.ToggleCrouch();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
             else if (PrototypeGUI.InteractionButton.Contains(point)) Interact();
             else if (PrototypeGUI.PickupButton.Contains(point)) PickUp();
@@ -778,6 +815,7 @@ namespace ZombieSurvivor
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings")) OpenSettings();
                 DrawMiniMap();
+                PrototypeGUI.Control(PrototypeGUI.CrouchButton, "Crouch\n[C]", Player.IsCrouching, compact: true);
                 PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump\n[X]", compact: true);
                 PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run\n[Ctrl]", Player.IsSprinting, compact: true);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
@@ -793,7 +831,8 @@ namespace ZombieSurvivor
                     var interaction = FindInteraction();
                     if (interaction.prompt != null)
                         PrototypeGUI.Control(PrototypeGUI.InteractionButton, interaction.prompt,
-                            interaction.container != null || interaction.rest.HasValue || Player.IsResting, compact: true);
+                            interaction.container != null || interaction.rest.HasValue || interaction.shrub.HasValue
+                            || interaction.wallCover || Player.IsResting || Player.IsHiding, compact: true);
                     var pickup = FindPickup();
                     if (pickup.prompt != null)
                         PrototypeGUI.Control(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null, compact: true);
@@ -877,7 +916,7 @@ namespace ZombieSurvivor
                 + "You call the embassy for help.\n"
                 + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
             GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
-                "F: Open or use. G: Pick up the item you look at.\nWASD / drag to move. Q/E / drag to look.\nX: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
+                "F: Open, use, or hide. G: Pick up the item you look at.\nWASD / drag to move. Q/E / drag to look.\nC: Crouch, X: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape  [Enter]", true)) Restart();
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
         }

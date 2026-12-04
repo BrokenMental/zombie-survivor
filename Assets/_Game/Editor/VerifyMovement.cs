@@ -103,6 +103,7 @@ namespace ZombieSurvivor.Editor
             yield return VerifyMapControls(session, player);
             yield return VerifyWeaponSearch(session, keyboard);
             yield return VerifyHouseFurniture(session, keyboard);
+            yield return VerifyStealthAndHide(session, player, keyboard);
             yield return VerifyKnockbackAndRecoil(session, player);
             yield return VerifyWeaponCarousel(session);
             yield return VerifyWeaponCarry(session, follow);
@@ -789,21 +790,20 @@ namespace ZombieSurvivor.Editor
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var bed = GameObject.Find("House bed").transform;
             Vector3 bedside = bed.position + new Vector3(1.65f, 1f, .1f);
-            Vector3 bedSpot = bed.position + new Vector3(0f, .94f, .30f);
+            Vector3 bedSpot = bed.position + new Vector3(0f, 1.32f, .30f);
             player.transform.position = bedside;
             yield return Tap();
-            yield return new WaitForSeconds(.16f);
-            Check(player.IsRestTransitioning && Vector3.Distance(player.transform.position, bedside) > .15f
-                && Vector3.Distance(player.transform.position, bedSpot) > .15f,
-                "lying down transitions through an intermediate seated stage instead of snapping");
-            yield return new WaitForSeconds(.52f);
-            Check(!player.IsRestTransitioning && Vector3.Distance(player.transform.position, bedSpot) < .05f
-                && body.sharedMesh.name == "Traveler (lying)" && Vector3.Dot(player.BodyVisual.up, Vector3.up) < .05f,
-                "the player lies on the bed and stays there");
-            yield return Tap();
-            yield return new WaitForSeconds(.14f);
-            Check(player.IsRestTransitioning, "getting up from the bed animates through an intermediate pose");
             yield return new WaitForSeconds(.42f);
+            Check(player.IsRestTransitioning && body.sharedMesh.name == "Traveler (bed transition)",
+                "getting onto the bed articulates through an intermediate mount pose");
+            yield return new WaitForSeconds(.44f);
+            Check(!player.IsRestTransitioning && Vector3.Distance(player.transform.position, bedSpot) < .05f
+                && body.sharedMesh.name == "Traveler (lying)",
+                "the player lies cleanly on top of the bed and stays there");
+            yield return Tap();
+            yield return new WaitForSeconds(.22f);
+            Check(player.IsRestTransitioning, "getting up from the bed animates through an intermediate pose");
+            yield return new WaitForSeconds(.52f);
             Check(!player.IsResting && Vector3.Distance(player.transform.position, bedside) < .05f
                 && Vector3.Dot(player.BodyVisual.up, Vector3.up) > .99f, "F gets up on the safe side of the bed");
 
@@ -841,6 +841,62 @@ namespace ZombieSurvivor.Editor
                 InputSystem.QueueStateEvent(input, new KeyboardState());
                 yield return null;
             }
+        }
+
+        private IEnumerator VerifyStealthAndHide(EncounterSession session, PlayerController player, Keyboard input)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            session.Weapons.enabled = false;
+            var body = player.BodyVisual.GetComponent<MeshFilter>();
+            Check(session.TrySpawn(), "spawn stealth observer zombie");
+            var observer = session.Enemies[0];
+            observer.enabled = false;
+            Vector3 street = player.transform.position;
+            observer.Spawn(session, session.Settings, street + Vector3.forward * 7.5f);
+            observer.transform.forward = Vector3.back;
+            Check(observer.CanSee(player.transform.position), "standing player is visible within normal sight range");
+
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return new WaitForSeconds(.26f);
+            Check(player.IsCrouching && body.sharedMesh.name == "Traveler (crouch)"
+                && !observer.CanSee(player.transform.position),
+                "crouching lowers the traveler and reduces zombie detection range");
+
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return new WaitForSeconds(.26f);
+            Check(!player.IsCrouching, "pressing C again stands back up");
+
+            var wall = new GameObject("Stealth wall", typeof(BoxCollider));
+            wall.layer = LayerMask.NameToLayer("ArenaCover");
+            wall.transform.position = street + new Vector3(0f, 1.5f, -.85f);
+            wall.GetComponent<BoxCollider>().size = new Vector3(4f, 3f, .4f);
+            Physics.SyncTransforms();
+            observer.transform.position = street + Vector3.forward * 5f;
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return new WaitForSeconds(.28f);
+            Check(player.IsInWallCover && body.sharedMesh.name == "Traveler (wall cover)"
+                && !observer.CanSee(player.transform.position),
+                "pressing F next to a wall hugs the wall and shrinks zombie detection range");
+            player.ExitHide();
+            yield return new WaitForSeconds(.28f);
+            wall.SetActive(false);
+            Destroy(wall);
+            Physics.SyncTransforms();
+
+            observer.enabled = true;
+            session.enabled = true;
+            session.Weapons.enabled = true;
+            session.Restart();
         }
 
         private IEnumerator VerifyKnockbackAndRecoil(EncounterSession session, PlayerController player)

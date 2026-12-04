@@ -19,16 +19,23 @@ namespace ZombieSurvivor
         private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
         private const int HitFrames = 6;
         private const int SitFrames = 6;
+        private const int BedFrames = 8;
+        private const int CrouchWalkFrames = 6;
         internal const float HitDuration = .24f;
         private static readonly Mesh[,] hitPoses = new Mesh[5, HitFrames];
         private static readonly Mesh[] sitPoses = new Mesh[SitFrames];
+        private static readonly Mesh[] bedPoses = new Mesh[BedFrames];
+        private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1, 2];
-        private static Mesh survivor, survivorAir, survivorSeated, survivorLying, pistol, shotgun, smg, rifle, club, flash;
+        private static Mesh survivor, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
-        public static Mesh SurvivorLying => survivorLying != null ? survivorLying : survivorLying = CreateSurvivor(lying: true);
+        public static Mesh SurvivorLying => survivorLying != null ? survivorLying : survivorLying = CreateSurvivorBed(1f, 0f);
+        public static Mesh SurvivorCrouch => survivorCrouch != null ? survivorCrouch : survivorCrouch = CreateSurvivorCrouch(0f, 0f);
+        public static Mesh SurvivorWallCover => survivorWallCover != null ? survivorWallCover : survivorWallCover = CreateSurvivorWallCover(0f);
+        public static Mesh SurvivorProne => survivorProne != null ? survivorProne : survivorProne = CreateSurvivorProne();
 
         internal static Mesh SurvivorSitPose(float blend)
         {
@@ -38,6 +45,29 @@ namespace ZombieSurvivor
             int frame = Mathf.Clamp(Mathf.RoundToInt(blend * (SitFrames - 1)), 1, SitFrames - 2);
             if (sitPoses[frame] != null) return sitPoses[frame];
             return sitPoses[frame] = CreateSurvivor(sitBlend: frame / (float)(SitFrames - 1));
+        }
+
+        internal static Mesh SurvivorBedPose(float progress)
+        {
+            progress = Mathf.Clamp01(progress);
+            if (progress >= .99f) return SurvivorLying;
+            int frame = Mathf.Clamp(Mathf.RoundToInt(progress * (BedFrames - 1)), 0, BedFrames - 1);
+            if (bedPoses[frame] != null) return bedPoses[frame];
+            float p = frame / (float)(BedFrames - 1);
+            // First half tucks knees up while torso reclines partway; second half reclines flat and extends legs.
+            float recline = Mathf.SmoothStep(0f, 1f, p);
+            float kneeBend = p < .5f ? Mathf.SmoothStep(.65f, 1f, p * 2f) : Mathf.SmoothStep(1f, 0f, (p - .5f) * 2f);
+            return bedPoses[frame] = CreateSurvivorBed(recline, kneeBend);
+        }
+
+        internal static Mesh SurvivorCrouchPose(float distance, ref float phase)
+        {
+            if (distance <= .001f) return SurvivorCrouch;
+            phase = Mathf.Repeat(phase + distance / .95f, 1f);
+            int frame = Mathf.Min(CrouchWalkFrames - 1, (int)(phase * CrouchWalkFrames));
+            if (crouchWalkPoses[frame] != null) return crouchWalkPoses[frame];
+            float angle = frame * (2f * Mathf.PI / CrouchWalkFrames);
+            return crouchWalkPoses[frame] = CreateSurvivorCrouch(Mathf.Sin(angle), Mathf.Cos(angle));
         }
         public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
         {
@@ -222,6 +252,242 @@ namespace ZombieSurvivor
                 else AddWalkingLeg(model, side, swing, lift, .09f, traveler: true);
             }
             return model.Build(sitBlend >= .99f ? "Traveler (seated)" : sitBlend > .001f ? "Traveler (sitting)" : lying ? "Traveler (lying)" : "Traveler");
+        }
+
+        private static Mesh CreateSurvivorBed(float recline, float kneeBend)
+        {
+            Mesh upperSource = CreateSurvivor(lying: recline >= .35f);
+            var model = new ModelBuilder();
+            Vector3 hipPivot = new Vector3(0f, -.35f, 0f);
+            Quaternion torsoRot = Quaternion.Euler(-90f * recline, 0f, 0f);
+            // Copy upper-body triangles (above hip) rotated around the hip joint, then add articulated legs.
+            Vector3[] srcVerts = upperSource.vertices;
+            Vector2[] srcUv = upperSource.uv;
+            int[] srcTris = upperSource.triangles;
+            var vertices = new List<Vector3>(srcVerts.Length);
+            var uv = new List<Vector2>(srcUv.Length);
+            var triangles = new List<int>(srcTris.Length);
+            for (int i = 0; i < srcTris.Length; i += 3)
+            {
+                Vector3 a = srcVerts[srcTris[i]];
+                Vector3 b = srcVerts[srcTris[i + 1]];
+                Vector3 c = srcVerts[srcTris[i + 2]];
+                if ((a.y + b.y + c.y) / 3f < -.39f) continue;
+                int baseIndex = vertices.Count;
+                vertices.Add(hipPivot + torsoRot * (a - hipPivot));
+                vertices.Add(hipPivot + torsoRot * (b - hipPivot));
+                vertices.Add(hipPivot + torsoRot * (c - hipPivot));
+                uv.Add(srcUv[srcTris[i]]);
+                uv.Add(srcUv[srcTris[i + 1]]);
+                uv.Add(srcUv[srcTris[i + 2]]);
+                triangles.Add(baseIndex);
+                triangles.Add(baseIndex + 1);
+                triangles.Add(baseIndex + 2);
+            }
+            Object.DestroyImmediate(upperSource);
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * .11f;
+                var hip = new Vector3(x, -.35f, .02f);
+                var knee = Vector3.Lerp(new Vector3(x, -.37f, .38f), new Vector3(x, -.08f, .34f), kneeBend);
+                var ankle = Vector3.Lerp(new Vector3(x, -.40f, .74f), new Vector3(x, -.42f, .55f), kneeBend);
+                model.Limb(hip, knee, .165f, Paint.Denim);
+                model.Limb(knee, ankle, .135f, Paint.Denim);
+                Vector3 boot = Vector3.Lerp(new Vector3(x, -.36f, .82f), new Vector3(x, -.43f, .63f), kneeBend);
+                model.Box(boot.x, boot.y, boot.z, .165f, .24f, .12f, Paint.Boots, .022f,
+                    new Vector3(Mathf.Lerp(-12f, 45f, kneeBend), 0f, 0f));
+            }
+            Mesh legs = model.Build("Bed legs");
+            int legBase = vertices.Count;
+            vertices.AddRange(legs.vertices);
+            uv.AddRange(legs.uv);
+            foreach (int idx in legs.triangles) triangles.Add(legBase + idx);
+            Object.DestroyImmediate(legs);
+
+            var combined = new Mesh { name = recline >= .99f ? "Traveler (lying)" : "Traveler (bed transition)" };
+            combined.SetVertices(vertices);
+            combined.SetUVs(0, uv);
+            combined.SetTriangles(triangles, 0);
+            combined.RecalculateNormals();
+            combined.RecalculateBounds();
+            return combined;
+        }
+
+        private static Mesh CreateSurvivorCrouch(float swing, float lift)
+        {
+            Mesh source = CreateSurvivor();
+            Vector3[] srcVerts = source.vertices;
+            Vector2[] srcUv = source.uv;
+            int[] srcTris = source.triangles;
+            var vertices = new List<Vector3>(srcVerts.Length);
+            var uv = new List<Vector2>(srcUv.Length);
+            var triangles = new List<int>(srcTris.Length);
+            Vector3 hipPivot = new Vector3(0f, -.36f, 0f);
+            Vector3 crouchOffset = new Vector3(0f, -.24f, .04f);
+            Quaternion hunch = Quaternion.Euler(22f, 0f, 0f);
+            for (int i = 0; i < srcTris.Length; i += 3)
+            {
+                Vector3 a = srcVerts[srcTris[i]];
+                Vector3 b = srcVerts[srcTris[i + 1]];
+                Vector3 c = srcVerts[srcTris[i + 2]];
+                if ((a.y + b.y + c.y) / 3f < -.39f) continue;
+                int baseIndex = vertices.Count;
+                vertices.Add(hipPivot + crouchOffset + hunch * (a - hipPivot));
+                vertices.Add(hipPivot + crouchOffset + hunch * (b - hipPivot));
+                vertices.Add(hipPivot + crouchOffset + hunch * (c - hipPivot));
+                uv.Add(srcUv[srcTris[i]]);
+                uv.Add(srcUv[srcTris[i + 1]]);
+                uv.Add(srcUv[srcTris[i + 2]]);
+                triangles.Add(baseIndex);
+                triangles.Add(baseIndex + 1);
+                triangles.Add(baseIndex + 2);
+            }
+            Object.DestroyImmediate(source);
+
+            var model = new ModelBuilder();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float step = side * swing;
+                float raise = Mathf.Max(0f, side * lift) * .08f;
+                float x = side * .115f;
+                var hip = new Vector3(x, -.60f, .03f);
+                var knee = new Vector3(x, -.68f + raise * .4f, .27f + step * .09f);
+                var ankle = new Vector3(x, -.91f + raise, .02f + step * .16f);
+                model.Limb(hip, knee, .168f, Paint.Denim);
+                model.Limb(knee, ankle, .138f, Paint.Denim);
+                model.Box(x, -.935f + raise, .085f + step * .16f, .17f, .12f, .28f, Paint.Boots, .028f);
+            }
+            Mesh legs = model.Build("Crouch legs");
+            int legBase = vertices.Count;
+            vertices.AddRange(legs.vertices);
+            uv.AddRange(legs.uv);
+            foreach (int idx in legs.triangles) triangles.Add(legBase + idx);
+            Object.DestroyImmediate(legs);
+
+            var combined = new Mesh { name = swing == 0f && lift == 0f ? "Traveler (crouch)" : "Traveler (crouch walk)" };
+            combined.SetVertices(vertices);
+            combined.SetUVs(0, uv);
+            combined.SetTriangles(triangles, 0);
+            combined.RecalculateNormals();
+            combined.RecalculateBounds();
+            return combined;
+        }
+
+        private static Mesh CreateSurvivorWallCover(float step)
+        {
+            Mesh source = CreateSurvivor();
+            Vector3[] srcVerts = source.vertices;
+            Vector2[] srcUv = source.uv;
+            int[] srcTris = source.triangles;
+            var vertices = new List<Vector3>(srcVerts.Length);
+            var uv = new List<Vector2>(srcUv.Length);
+            var triangles = new List<int>(srcTris.Length);
+            Vector3 hipPivot = new Vector3(0f, -.36f, 0f);
+            Vector3 tuckOffset = new Vector3(0f, -.16f, -.08f);
+            Quaternion pressBack = Quaternion.Euler(-7f, 0f, 0f);
+            for (int i = 0; i < srcTris.Length; i += 3)
+            {
+                Vector3 a = srcVerts[srcTris[i]];
+                Vector3 b = srcVerts[srcTris[i + 1]];
+                Vector3 c = srcVerts[srcTris[i + 2]];
+                if ((a.y + b.y + c.y) / 3f < -.39f) continue;
+                int baseIndex = vertices.Count;
+                vertices.Add(hipPivot + tuckOffset + pressBack * (a - hipPivot));
+                vertices.Add(hipPivot + tuckOffset + pressBack * (b - hipPivot));
+                vertices.Add(hipPivot + tuckOffset + pressBack * (c - hipPivot));
+                uv.Add(srcUv[srcTris[i]]);
+                uv.Add(srcUv[srcTris[i + 1]]);
+                uv.Add(srcUv[srcTris[i + 2]]);
+                triangles.Add(baseIndex);
+                triangles.Add(baseIndex + 1);
+                triangles.Add(baseIndex + 2);
+            }
+            Object.DestroyImmediate(source);
+
+            var model = new ModelBuilder();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * .13f + step * .04f;
+                var hip = new Vector3(x, -.52f, -.08f);
+                var knee = new Vector3(x, -.71f, .10f);
+                var ankle = new Vector3(x, -.91f, -.03f);
+                model.Limb(hip, knee, .165f, Paint.Denim);
+                model.Limb(knee, ankle, .136f, Paint.Denim);
+                model.Box(x, -.935f, .04f, .17f, .12f, .28f, Paint.Boots, .028f);
+            }
+            Mesh legs = model.Build("Wall cover legs");
+            int legBase = vertices.Count;
+            vertices.AddRange(legs.vertices);
+            uv.AddRange(legs.uv);
+            foreach (int idx in legs.triangles) triangles.Add(legBase + idx);
+            Object.DestroyImmediate(legs);
+
+            var combined = new Mesh { name = "Traveler (wall cover)" };
+            combined.SetVertices(vertices);
+            combined.SetUVs(0, uv);
+            combined.SetTriangles(triangles, 0);
+            combined.RecalculateNormals();
+            combined.RecalculateBounds();
+            return combined;
+        }
+
+        private static Mesh CreateSurvivorProne()
+        {
+            Mesh source = CreateSurvivor(lying: false);
+            Vector3[] srcVerts = source.vertices;
+            Vector2[] srcUv = source.uv;
+            int[] srcTris = source.triangles;
+            var vertices = new List<Vector3>(srcVerts.Length);
+            var uv = new List<Vector2>(srcUv.Length);
+            var triangles = new List<int>(srcTris.Length);
+            Vector3 hipPivot = new Vector3(0f, -.36f, 0f);
+            Vector3 proneOffset = new Vector3(0f, -.44f, 0f);
+            Quaternion faceDown = Quaternion.Euler(82f, 0f, 0f);
+            for (int i = 0; i < srcTris.Length; i += 3)
+            {
+                Vector3 a = srcVerts[srcTris[i]];
+                Vector3 b = srcVerts[srcTris[i + 1]];
+                Vector3 c = srcVerts[srcTris[i + 2]];
+                if ((a.y + b.y + c.y) / 3f < -.39f) continue;
+                int baseIndex = vertices.Count;
+                vertices.Add(hipPivot + proneOffset + faceDown * (a - hipPivot));
+                vertices.Add(hipPivot + proneOffset + faceDown * (b - hipPivot));
+                vertices.Add(hipPivot + proneOffset + faceDown * (c - hipPivot));
+                uv.Add(srcUv[srcTris[i]]);
+                uv.Add(srcUv[srcTris[i + 1]]);
+                uv.Add(srcUv[srcTris[i + 2]]);
+                triangles.Add(baseIndex);
+                triangles.Add(baseIndex + 1);
+                triangles.Add(baseIndex + 2);
+            }
+            Object.DestroyImmediate(source);
+
+            var model = new ModelBuilder();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * .125f;
+                var hip = new Vector3(x, -.80f, -.04f);
+                var knee = new Vector3(x, -.84f, -.39f);
+                var ankle = new Vector3(x, -.86f, -.74f);
+                model.Limb(hip, knee, .16f, Paint.Denim);
+                model.Limb(knee, ankle, .13f, Paint.Denim);
+                model.Box(x, -.85f, -.84f, .16f, .14f, .24f, Paint.Boots, .022f);
+            }
+            Mesh legs = model.Build("Prone legs");
+            int legBase = vertices.Count;
+            vertices.AddRange(legs.vertices);
+            uv.AddRange(legs.uv);
+            foreach (int idx in legs.triangles) triangles.Add(legBase + idx);
+            Object.DestroyImmediate(legs);
+
+            var combined = new Mesh { name = "Traveler (prone)" };
+            combined.SetVertices(vertices);
+            combined.SetUVs(0, uv);
+            combined.SetTriangles(triangles, 0);
+            combined.RecalculateNormals();
+            combined.RecalculateBounds();
+            return combined;
         }
 
         internal static Mesh TravelerArmPart(int part)

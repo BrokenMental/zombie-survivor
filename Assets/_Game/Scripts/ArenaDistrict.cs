@@ -46,6 +46,8 @@ namespace ZombieSurvivor
         internal IReadOnlyList<PickableItem> Pickables => pickables;
         private readonly List<RestSpot> restSpots = new(2);
         internal IReadOnlyList<RestSpot> RestSpots => restSpots;
+        private readonly List<ShrubSpot> shrubSpots = new();
+        internal IReadOnlyList<ShrubSpot> ShrubSpots => shrubSpots;
         private Renderer startingHouseRoof;
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
@@ -171,19 +173,55 @@ namespace ZombieSurvivor
 
         internal readonly struct RestSpot
         {
-            internal readonly Vector3 Target, Position, Forward, StandPoint;
+            internal readonly Vector3 Target, Position, Forward, StandPoint, EdgePosition, EdgeForward;
             internal readonly bool Lying;
             internal readonly MeshFilter Furniture;
             internal string Prompt => Lying ? "Lie down\n[F]" : "Sit\n[F]";
 
-            internal RestSpot(Transform furniture, Vector3 position, Vector3 target, Vector3 standPoint, bool lying)
+            internal RestSpot(Transform furniture, Vector3 position, Vector3 target, Vector3 standPoint, bool lying,
+                Vector3 edgePosition = default, Vector3 edgeForward = default)
             {
                 Position = furniture.TransformPoint(position);
                 Target = furniture.TransformPoint(target);
                 StandPoint = furniture.TransformPoint(standPoint);
                 Forward = lying ? -furniture.forward : furniture.forward;
+                EdgePosition = edgePosition != default ? furniture.TransformPoint(edgePosition) : Position;
+                EdgeForward = edgeForward != default ? furniture.TransformDirection(edgeForward).normalized : Forward;
                 Lying = lying;
                 Furniture = furniture.GetComponent<MeshFilter>();
+            }
+        }
+
+        internal readonly struct ShrubSpot
+        {
+            internal readonly Vector3 Center, Outward, Tangent;
+            internal readonly MeshFilter Foliage;
+            internal string Prompt => "Hide in\nbush [F]";
+
+            internal ShrubSpot(Transform shrub, Vector3 center, Vector3 outward)
+            {
+                Center = center;
+                Outward = outward.normalized;
+                Tangent = Vector3.Cross(Vector3.up, Outward).normalized;
+                Foliage = shrub.GetComponent<MeshFilter>();
+            }
+
+            internal Vector3 TargetFor(Vector3 playerPos)
+            {
+                float side = Vector3.Dot(playerPos - Center, Outward) >= 0f ? 1f : -1f;
+                return Center + Outward * (side * 1.10f) + Vector3.up * .45f;
+            }
+
+            internal Vector3 HidePosition(Vector3 playerPos)
+            {
+                float side = Vector3.Dot(playerPos - Center, Outward) >= 0f ? 1f : -1f;
+                return Center + Outward * (side * 1.28f) + Vector3.up;
+            }
+
+            internal Vector3 StandPosition(Vector3 playerPos)
+            {
+                float side = Vector3.Dot(playerPos - Center, Outward) >= 0f ? 1f : -1f;
+                return Center + Outward * (side * 1.50f) + Vector3.up;
             }
         }
 
@@ -217,8 +255,9 @@ namespace ZombieSurvivor
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
                     new Vector3(2.1f, .8f, 3.25f));
-                restSpots.Add(new RestSpot(bedObject.transform, new Vector3(0f, .94f, .30f),
-                    new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1f, .1f), true));
+                restSpots.Add(new RestSpot(bedObject.transform, new Vector3(0f, 1.32f, .30f),
+                    new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1f, .1f), true,
+                    new Vector3(.96f, 1.30f, .15f), Vector3.right));
 
                 var chairObject = Place(districtRoot, chair, startingHousePosition + new Vector3(2.75f, 0f, 1.42f),
                     new Vector3(.58f, .55f, .59f));
@@ -317,6 +356,7 @@ namespace ZombieSurvivor
             weaponContainers.Clear();
             pickables.Clear();
             restSpots.Clear();
+            shrubSpots.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -470,6 +510,7 @@ namespace ZombieSurvivor
         {
             var vegetation = Place(districtRoot, shrub, position, new Vector3(3.45f, 1.9f, 1.5f));
             vegetation.transform.rotation = Quaternion.LookRotation(outward);
+            shrubSpots.Add(new ShrubSpot(vegetation.transform, position, outward));
             Vector3 home = position + outward * 2.2f + Vector3.up;
             Vector3 exit = home + Vector3.Cross(Vector3.up, outward) * 2.65f;
             shelters.Add(new Shelter(home, exit, false));
