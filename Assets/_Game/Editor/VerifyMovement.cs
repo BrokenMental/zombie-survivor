@@ -19,6 +19,8 @@ namespace ZombieSurvivor.Editor
                 if (state == PlayModeStateChange.EnteredPlayMode && SessionState.GetBool(Pending, false))
                 {
                     SessionState.SetBool(Pending, false);
+                    double deadline = EditorApplication.timeSinceStartup + 90;
+                    EditorApplication.update += () => { if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2); };
                     new GameObject("Movement verification").AddComponent<MovementProbe>();
                 }
             };
@@ -26,8 +28,6 @@ namespace ZombieSurvivor.Editor
 
         public static void Run()
         {
-            double deadline = EditorApplication.timeSinceStartup + 90;
-            EditorApplication.update += () => { if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2); };
             EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
             SessionState.SetBool(Pending, true);
             EditorApplication.EnterPlaymode();
@@ -54,6 +54,8 @@ namespace ZombieSurvivor.Editor
         private IEnumerator Start()
         {
             Application.runInBackground = true;
+            // Drive input and projectile assertions at the game's target timestep in both batch render modes.
+            Time.captureFramerate = 60;
             Random.InitState(20261126);
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
@@ -537,11 +539,11 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
-        private static void RestartInStreet(EncounterSession session)
+        private static void RestartInStreet(EncounterSession session, bool equipPistol = true)
         {
             session.Restart();
             AcquireFirearms(session.Weapons);
-            session.Weapons.SwitchWeapon();
+            if (equipPistol) session.Weapons.SwitchWeapon();
             Bounds ground = session.GroundBounds;
             session.Player.transform.position = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
             session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
@@ -673,8 +675,9 @@ namespace ZombieSurvivor.Editor
             player.transform.position = approach;
             var wall = new GameObject("Search blocker", typeof(BoxCollider));
             wall.layer = LayerMask.NameToLayer("ArenaCover");
-            wall.transform.position = approach + Vector3.forward * .65f;
-            wall.GetComponent<BoxCollider>().size = new Vector3(2f, 3f, .2f);
+            // Block the reach to the bin without providing a shoulder-height wall to hide against.
+            wall.transform.position = approach + Vector3.forward * .65f + Vector3.up * .28f;
+            wall.GetComponent<BoxCollider>().size = new Vector3(2f, .42f, .2f);
             Physics.SyncTransforms();
             yield return PressOpen();
             Check(!IsOpen(bin) && weapons.SlotCount == 3, "cover blocks searching a nearby bin");
@@ -695,8 +698,16 @@ namespace ZombieSurvivor.Editor
             var pickupTouch = new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale);
             yield return TapAt(openTouch);
             yield return new WaitForSeconds(.40f);
-            var smg = GameObject.Find("Loot - SMG").GetComponent<MeshFilter>();
-            Check(IsOpen(bin) && weapons.SlotCount == 3, "the open button opens the bin without taking the SMG");
+            var smg = bin.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - SMG");
+            Check(IsOpen(bin) && smg != null && smg.gameObject.activeSelf && weapons.SlotCount == 3,
+                "the open button opens the bin without taking the SMG");
+            if (smg == null || !smg.gameObject.activeSelf)
+            {
+                InputSystem.RemoveDevice(screen);
+                view.enabled = true;
+                session.Restart();
+                yield break;
+            }
             AimAt(smg);
             yield return TapAt(pickupTouch);
             InputSystem.RemoveDevice(screen);
@@ -846,7 +857,6 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyStealthAndHide(EncounterSession session, PlayerController player, Keyboard input)
         {
             RestartInStreet(session);
-            session.enabled = false;
             session.Weapons.enabled = false;
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             Check(session.TrySpawn(), "spawn stealth observer zombie");
@@ -894,18 +904,18 @@ namespace ZombieSurvivor.Editor
             Physics.SyncTransforms();
 
             observer.enabled = true;
-            session.enabled = true;
             session.Weapons.enabled = true;
             session.Restart();
         }
 
         private IEnumerator VerifyKnockbackAndRecoil(EncounterSession session, PlayerController player)
         {
-            RestartInStreet(session);
+            RestartInStreet(session, equipPistol: false);
             session.enabled = false;
             var weapons = session.Weapons;
             Check(session.TrySpawn(), "spawn target for melee knockback");
             var enemy = session.Enemies[0];
+            enemy.enabled = false;
             Vector3 startPlayer = player.transform.position;
             enemy.Spawn(session, session.Settings, startPlayer + Vector3.forward * 1.8f);
             enemy.transform.forward = Vector3.back;
@@ -913,11 +923,12 @@ namespace ZombieSurvivor.Editor
             float hitZ = enemy.transform.position.z;
             float meleeDeadline = Time.time + .6f;
             while (enemy.Health.Current == startHp && Time.time < meleeDeadline) yield return null;
-            yield return new WaitForSeconds(.18f);
-            Check(enemy.Health.Current < startHp && enemy.transform.position.z > hitZ + .20f
+            enemy.enabled = true;
+            meleeDeadline = Time.time + .18f;
+            while (enemy.transform.position.z <= hitZ + .20f && Time.time < meleeDeadline) yield return null;
+            Check(enemy.Health.Current < startHp && !enemy.Health.IsDead && enemy.transform.position.z > hitZ + .20f
                 && Vector3.Distance(player.transform.position, startPlayer) < .05f,
                 "melee hit pushes the surviving zombie backward without pushing the player back");
-            AcquireFirearms(weapons);
             weapons.SwitchWeapon(); // Pistol
             enemy.enabled = false;
             enemy.Spawn(session, session.Settings, startPlayer + Vector3.forward * 6f);
@@ -980,8 +991,11 @@ namespace ZombieSurvivor.Editor
                 && hands.GetComponent<MeshFilter>().sharedMesh.name == "Two-handed weapon grip",
                 "the auto attack brings up the weapon and uses two hands");
             enemy.transform.position = new Vector3(0f, 1f, -12f);
-            yield return new WaitForSeconds(.37f);
-            Check(!gun.forceRenderingOff && hands.enabled && hands.GetComponent<MeshFilter>().sharedMesh.name == "One-handed weapon grip",
+            deadline = Time.time + .6f;
+            var grip = hands.GetComponent<MeshFilter>();
+            while (hands.enabled && grip.sharedMesh.name == "Two-handed weapon grip" && Time.time < deadline)
+                yield return null;
+            Check(!gun.forceRenderingOff && hands.enabled && grip.sharedMesh.name == "One-handed weapon grip",
                 "stowing the gun releases the supporting hand before the weapon reaches the holster");
             yield return new WaitForSeconds(.25f);
             Check(gun.forceRenderingOff && !hands.enabled, "after stowing the pistol both hands are free again");
@@ -1573,7 +1587,14 @@ namespace ZombieSurvivor.Editor
             Check(session.TrySpawn(), "spawn second zombie for crowd collision");
             var follower = session.Enemies[1];
             follower.Spawn(session, session.Settings, Vector3.up);
-            follower.transform.forward = Vector3.forward;
+            float sightDeadline = Time.time + .4f;
+            while (!follower.IsChasing && Time.time < sightDeadline)
+            {
+                follower.transform.SetPositionAndRotation(Vector3.up, Quaternion.identity);
+                yield return null;
+            }
+            Check(follower.IsChasing, "the second zombie acquires the player before the collision run");
+            follower.transform.SetPositionAndRotation(Vector3.up, Quaternion.identity);
             float closest = float.MaxValue;
             float deadline = Time.time + 1.2f;
             while (Time.time < deadline)
@@ -1581,7 +1602,8 @@ namespace ZombieSurvivor.Editor
                 closest = Mathf.Min(closest, Vector3.Distance(follower.transform.position, obstacle.transform.position));
                 yield return null;
             }
-            Check(closest >= .96f && closest < 1.1f, "the pursuing zombie stops short of another zombie's body");
+            Check(closest >= .96f && closest < 1.1f,
+                $"the pursuing zombie stops short of another zombie's body (closest: {closest:F3})");
             obstacle.enabled = true;
             session.enabled = true;
             session.Weapons.enabled = true;

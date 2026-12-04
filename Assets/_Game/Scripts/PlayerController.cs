@@ -569,6 +569,7 @@ namespace ZombieSurvivor
             if (rollingTime > 0)
             {
                 rollRemaining -= rollingTime;
+                moveLean = 0f;
                 if (BodyVisual != null)
                     BodyVisual.localRotation = Quaternion.AngleAxis(360f * (1f - rollRemaining / rollDuration), Vector3.right);
             }
@@ -607,17 +608,21 @@ namespace ZombieSurvivor
                     : !IsGrounded ? ArenaModels.SurvivorAir
                     : CrouchBlend >= .5f ? ArenaModels.SurvivorCrouchPose(walked, ref walkPhase)
                     : CrouchBlend > .01f ? ArenaModels.SurvivorSitPose(CrouchBlend * .6f)
-                    : ArenaModels.SurvivorPose(walked, ref walkPhase);
-                ArmSwing = walked > .001f && IsGrounded ? Mathf.Sin(walkPhase * Mathf.PI * 2f) * (CrouchBlend >= .5f ? .10f : .18f) : 0f;
+                    : ArenaModels.SurvivorPose(walked, IsSprinting, ref walkPhase);
+                bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;
+                float stepAngle = walkPhase * Mathf.PI * 2f;
+                float armTarget = onFoot
+                    ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .10f
+                        : Mathf.Cos(stepAngle) * (IsSprinting ? .215f : .15f))
+                    : 0f;
+                ArmSwing = Mathf.MoveTowards(ArmSwing, armTarget, dt * 3.6f);
                 if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
                 if (rollingTime <= 0f && BodyVisual != null)
                 {
-                    float targetLean = walked > .001f ? (IsSprinting ? 10f : CrouchBlend >= .5f ? 3f : 5.5f) : 0f;
+                    float targetLean = onFoot ? (IsSprinting ? 9f : CrouchBlend >= .5f ? 2f : 3.5f) : 0f;
                     moveLean = Mathf.MoveTowards(moveLean, targetLean, dt * 45f);
-                    float sway = walked > .001f && IsGrounded ? Mathf.Sin(walkPhase * Mathf.PI * 2f) * 2.2f : 0f;
-                    float breathe = walked <= .001f && IsGrounded ? Mathf.Sin(Time.time * 2.4f) * .014f : 0f;
-                    BodyVisual.SetLocalPositionAndRotation(new Vector3(0f, breathe, 0f),
-                        moveLean > .01f || Mathf.Abs(sway) > .01f ? Quaternion.Euler(moveLean, 0f, sway) : Quaternion.identity);
+                    float sway = onFoot ? Mathf.Sin(stepAngle) * 1.5f : 0f;
+                    BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(moveLean, 0f, sway));
                 }
             }
         }

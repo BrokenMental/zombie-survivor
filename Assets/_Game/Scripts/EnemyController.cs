@@ -85,12 +85,12 @@ namespace ZombieSurvivor
             alignedWithDoor = false;
             hasDetour = false;
             heardUntil = 0;
-            walkPhase = 0;
             attackStarted = float.NegativeInfinity;
             hitStarted = float.NegativeInfinity;
             attackPending = false;
             knockbackRemaining = Vector3.zero;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
+            walkPhase = transform.eulerAngles.y / 360f;
             wanderHeading = transform.forward;
             nextWanderTurn = Time.time + Random.Range(1.2f, 2.6f);
             lookTowardHitUntil = 0;
