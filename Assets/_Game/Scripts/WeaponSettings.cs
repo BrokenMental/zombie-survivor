@@ -16,5 +16,7 @@ namespace ZombieSurvivor
         [Range(0, 180)] public float spread = 0;
         public AudioClip shotSound;
         [Range(.5f, 2f)] public float shotPitch = 1f;
+        [Min(0f)] public float knockback = .3f;
+        [Min(0f)] public float recoilPushback = 0f;
     }
 }

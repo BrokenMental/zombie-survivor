@@ -22,3 +22,5 @@ MonoBehaviour:
   spread: 0
   shotSound: {fileID: 8300000, guid: 67e170c2266d4b259681c46aea6e5e10, type: 3}
   shotPitch: 1.24
+  knockback: 0.14
+  recoilPushback: 0.08

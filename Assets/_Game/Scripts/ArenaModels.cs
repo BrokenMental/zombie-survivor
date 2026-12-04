@@ -18,15 +18,27 @@ namespace ZombieSurvivor
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
         private const int HitFrames = 6;
+        private const int SitFrames = 6;
         internal const float HitDuration = .24f;
         private static readonly Mesh[,] hitPoses = new Mesh[5, HitFrames];
+        private static readonly Mesh[] sitPoses = new Mesh[SitFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1, 2];
         private static Mesh survivor, survivorAir, survivorSeated, survivorLying, pistol, shotgun, smg, rifle, club, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
-        public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(seated: true);
+        public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
         public static Mesh SurvivorLying => survivorLying != null ? survivorLying : survivorLying = CreateSurvivor(lying: true);
+
+        internal static Mesh SurvivorSitPose(float blend)
+        {
+            blend = Mathf.Clamp01(blend);
+            if (blend <= .01f) return Survivor;
+            if (blend >= .99f) return SurvivorSeated;
+            int frame = Mathf.Clamp(Mathf.RoundToInt(blend * (SitFrames - 1)), 1, SitFrames - 2);
+            if (sitPoses[frame] != null) return sitPoses[frame];
+            return sitPoses[frame] = CreateSurvivor(sitBlend: frame / (float)(SitFrames - 1));
+        }
         public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
         {
             WeaponSettings.WeaponModel.Club => club != null ? club : club = CreateClub(),
@@ -147,7 +159,7 @@ namespace ZombieSurvivor
             return mesh;
         }
 
-        private static Mesh CreateSurvivor(float swing = 0, float lift = 0, bool seated = false, bool lying = false)
+        private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false)
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, .065f, 0, .405f, .49f, .285f, Paint.Jacket, .105f);
@@ -195,18 +207,21 @@ namespace ZombieSurvivor
                 model.Limb(new Vector3(side * .127f, .266f, .108f), new Vector3(side * .116f, -.168f, .152f), .035f, Paint.Boots);
                 model.Limb(new Vector3(side * .128f, .256f, -.092f), new Vector3(side * .143f, -.123f, -.238f), .034f, Paint.Boots);
                 model.Box(side * .119f, .097f, .16f, .039f, .046f, .017f, Paint.Steel, .005f);
-                if (seated)
+                if (sitBlend > .001f)
                 {
-                    float x = side * .115f;
-                    var knee = new Vector3(x, -.43f, .37f);
-                    var ankle = new Vector3(x, -.81f, .40f);
-                    model.Limb(new Vector3(x, -.35f, .01f), knee, .17f, Paint.Denim);
+                    float x = side * Mathf.Lerp(.09f, .115f, sitBlend);
+                    var hip = Vector3.Lerp(new Vector3(x, -.37f, 0f), new Vector3(x, -.35f, .01f), sitBlend);
+                    var knee = Vector3.Lerp(new Vector3(x, -.62f, .045f), new Vector3(x, -.43f, .37f), sitBlend);
+                    var ankle = Vector3.Lerp(new Vector3(x, -.90f, 0f), new Vector3(x, -.81f, .40f), sitBlend);
+                    model.Limb(hip, knee, .17f, Paint.Denim);
                     model.Limb(knee, ankle, .14f, Paint.Denim);
-                    model.Box(x, -.855f, .46f, .17f, .11f, .27f, Paint.Boots, .024f);
+                    Vector3 boot = Vector3.Lerp(new Vector3(x, -.931f, .065f), new Vector3(x, -.855f, .46f), sitBlend);
+                    model.Box(boot.x, boot.y, boot.z, .17f, Mathf.Lerp(.13f, .11f, sitBlend),
+                        Mathf.Lerp(.29f, .27f, sitBlend), Paint.Boots, .024f);
                 }
                 else AddWalkingLeg(model, side, swing, lift, .09f, traveler: true);
             }
-            return model.Build(seated ? "Traveler (seated)" : lying ? "Traveler (lying)" : "Traveler");
+            return model.Build(sitBlend >= .99f ? "Traveler (seated)" : sitBlend > .001f ? "Traveler (sitting)" : lying ? "Traveler (lying)" : "Traveler");
         }
 
         internal static Mesh TravelerArmPart(int part)
@@ -591,31 +606,42 @@ namespace ZombieSurvivor
             return model.Build("Club");
         }
 
-        internal static Mesh SearchableContainer(bool chest, bool open)
+        internal static Mesh SearchableContainerBase(bool chest)
         {
             var model = new ModelBuilder();
             float width = chest ? 1.16f : .82f;
             float height = chest ? .60f : .94f;
             float depth = chest ? .69f : .73f;
             Paint body = chest ? Paint.Rust : Paint.DeepGreen;
-            Paint lid = chest ? Paint.OchreSkin : Paint.Jacket;
             model.Box(0, .08f, 0, width, .16f, depth, body, .035f);
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Box(side * (width - .11f) * .5f, height * .5f, 0, .11f, height, depth, body, .025f);
                 model.Box(0, height * .5f, side * (depth - .11f) * .5f, width - .19f, height, .11f, body, .025f);
             }
-            if (open)
-                model.Box(0, height + depth * .47f, -depth * .48f, width + .05f, .11f, depth + .04f, lid,
-                    .025f, new Vector3(86f, 0, 0));
-            else
-                model.Box(0, height + .045f, 0, width + .05f, .12f, depth + .04f, lid, .025f);
             model.Box(0, height * .78f, depth * .5f + .021f, chest ? .22f : .35f, .10f, .045f,
                 chest ? Paint.Amber : Paint.Silver, .012f);
-            return model.Build((chest ? "Chest" : "Bin") + (open ? " open" : " closed"));
+            return model.Build(chest ? "Chest" : "Bin");
         }
 
-        internal static Mesh WritingDesk(bool open)
+        internal static Mesh SearchableContainerLid(bool chest)
+        {
+            var model = new ModelBuilder();
+            float width = chest ? 1.16f : .82f;
+            float depth = chest ? .69f : .73f;
+            Paint lid = chest ? Paint.OchreSkin : Paint.Jacket;
+            model.Box(0f, 0f, depth * .5f, width + .05f, .12f, depth + .04f, lid, .025f);
+            return model.Build(chest ? "Chest lid" : "Bin lid");
+        }
+
+        internal static Vector3 ContainerLidHinge(bool chest)
+        {
+            float height = chest ? .60f : .94f;
+            float depth = chest ? .69f : .73f;
+            return new Vector3(0f, height + .045f, -depth * .5f);
+        }
+
+        internal static Mesh WritingDeskBase()
         {
             var model = new ModelBuilder();
             model.Box(0f, .88f, 0f, 1.53f, .12f, .86f, Paint.OchreSkin, .045f);
@@ -623,16 +649,18 @@ namespace ZombieSurvivor
             for (int z = -1; z <= 1; z += 2)
                 model.Box(x * .65f, .43f, z * .32f, .13f, .86f, .13f, Paint.Rust, .02f);
             model.Box(0f, .73f, -.08f, 1.35f, .19f, .58f, Paint.Rust, .026f);
-            float drawerFront = open ? .74f : .38f;
-            model.Box(0f, .72f, drawerFront, 1.11f, .19f, .09f, Paint.Rust, .018f);
-            model.Box(0f, .735f, drawerFront + .06f, .23f, .047f, .062f, Paint.Amber, .011f);
-            if (open)
-            {
-                model.Box(0f, .646f, .53f, 1.04f, .07f, .42f, Paint.OchreSkin, .016f);
-                model.Box(-.50f, .704f, .53f, .06f, .13f, .42f, Paint.Rust, .015f);
-                model.Box(.50f, .704f, .53f, .06f, .13f, .42f, Paint.Rust, .015f);
-            }
-            return model.Build(open ? "Desk drawer open" : "Desk drawer closed");
+            return model.Build("Writing desk");
+        }
+
+        internal static Mesh DeskDrawer()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .72f, .38f, 1.11f, .19f, .09f, Paint.Rust, .018f);
+            model.Box(0f, .735f, .44f, .23f, .047f, .062f, Paint.Amber, .011f);
+            model.Box(0f, .646f, .17f, 1.04f, .07f, .42f, Paint.OchreSkin, .016f);
+            model.Box(-.50f, .704f, .17f, .06f, .13f, .42f, Paint.Rust, .015f);
+            model.Box(.50f, .704f, .17f, .06f, .13f, .42f, Paint.Rust, .015f);
+            return model.Build("Desk drawer");
         }
 
         internal static Mesh Bed()

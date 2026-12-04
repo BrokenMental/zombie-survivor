@@ -103,6 +103,7 @@ namespace ZombieSurvivor.Editor
             yield return VerifyMapControls(session, player);
             yield return VerifyWeaponSearch(session, keyboard);
             yield return VerifyHouseFurniture(session, keyboard);
+            yield return VerifyKnockbackAndRecoil(session, player);
             yield return VerifyWeaponCarousel(session);
             yield return VerifyWeaponCarry(session, follow);
             yield return VerifyStartingHouse(session, player, keyboard);
@@ -614,7 +615,7 @@ namespace ZombieSurvivor.Editor
             Check(weapons.ActiveWeapon == weapons.Club && weapons.NextWeapon == weapons.Club,
                 "switching with only the club cannot equip an uncollected gun");
 
-            yield return PressSearch();
+            yield return PressOpen();
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "F cannot search the chest from out of reach");
             var view = session.ArenaCamera.GetComponent<FollowCamera>();
             view.SetMode(FollowCamera.CameraMode.Orbit, false);
@@ -625,31 +626,44 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "approaching the chest does not open it automatically");
-            yield return PressSearch();
+            yield return PressOpen();
+            yield return new WaitForSeconds(.14f);
+            float midLidAngle = Quaternion.Angle(chest.transform.Find("House chest lid").localRotation, Quaternion.identity);
+            Check(midLidAngle > 5f && midLidAngle < 85f, "chest lid animates smoothly while opening");
+            yield return new WaitForSeconds(.26f);
             var pistol = GameObject.Find("Loot - Pistol").GetComponent<MeshFilter>();
             Check(IsOpen(chest) && pistol != null && weapons.SlotCount == 1,
                 "F opens the chest and reveals the pistol without acquiring it");
-            AimAt(pistol, false);
-            yield return PressSearch();
-            Check(pistol.gameObject.activeSelf && weapons.SlotCount == 1, "F leaves the pistol in place when looking away");
             AimAt(pistol);
-            yield return PressSearch();
+            yield return PressOpen();
+            Check(pistol.gameObject.activeSelf && weapons.SlotCount == 1,
+                "F does not pick up the revealed pistol when pickup is a separate action");
+            AimAt(pistol, false);
+            yield return PressPickup();
+            Check(pistol.gameObject.activeSelf && weapons.SlotCount == 1, "G leaves the pistol in place when looking away");
+            AimAt(pistol);
+            yield return PressPickup();
             Check(!pistol.gameObject.activeSelf && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Pistol,
-                "a second press while looking at the visible pistol acquires it");
+                "pressing G while looking at the visible pistol acquires it");
             weapons.SwitchWeapon();
             Check(weapons.ActiveWeapon == weapons.Pistol && weapons.NextWeapon == weapons.Club,
                 "switching cycles only the club and the collected pistol");
-            yield return PressSearch();
+            yield return PressPickup();
             Check(weapons.SlotCount == 2 && !weapons.TryAcquire(weapons.Pistol), "an open chest cannot duplicate its gun");
 
             var desk = GameObject.Find("House desk").GetComponent<MeshFilter>();
+            var drawer = desk.transform.Find("House desk drawer");
             player.transform.position = desk.transform.position + desk.transform.forward * 1.10f
                 + desk.transform.right * .32f + Vector3.up;
-            yield return PressSearch();
+            yield return PressOpen();
+            yield return new WaitForSeconds(.15f);
+            Check(drawer.localPosition.z > .02f && drawer.localPosition.z < .34f,
+                "the desk drawer slides out gradually instead of snapping open");
+            yield return new WaitForSeconds(.28f);
             var shotgun = GameObject.Find("Loot - Shotgun").GetComponent<MeshFilter>();
             Check(IsOpen(desk) && weapons.SlotCount == 2, "the desk drawer opens and reveals its contents separately");
             AimAt(shotgun);
-            yield return PressSearch();
+            yield return PressPickup();
             Check(!shotgun.gameObject.activeSelf && weapons.SlotCount == 3 && weapons.ActiveWeapon == weapons.Pistol,
                 "taking the shotgun adds it without changing the equipped weapon");
 
@@ -661,35 +675,39 @@ namespace ZombieSurvivor.Editor
             wall.transform.position = approach + Vector3.forward * .65f;
             wall.GetComponent<BoxCollider>().size = new Vector3(2f, 3f, .2f);
             Physics.SyncTransforms();
-            yield return PressSearch();
+            yield return PressOpen();
             Check(!IsOpen(bin) && weapons.SlotCount == 3, "cover blocks searching a nearby bin");
             wall.SetActive(false);
             Destroy(wall);
             Physics.SyncTransforms();
             session.OpenSettings();
-            yield return PressSearch();
+            yield return PressOpen();
             Check(!IsOpen(bin) && weapons.SlotCount == 3, "F cannot open a bin while paused");
             session.CloseSettings();
 
             var screen = InputSystem.AddDevice<Touchscreen>();
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-            Vector2 button = PrototypeGUI.InteractionButton.center;
             float scale = safe.width / PrototypeGUI.Width;
-            var touch = new Vector2(safe.x + button.x * scale, safe.yMax - button.y * scale);
-            yield return TapInteraction();
+            Vector2 openCenter = PrototypeGUI.InteractionButton.center;
+            Vector2 pickupCenter = PrototypeGUI.PickupButton.center;
+            var openTouch = new Vector2(safe.x + openCenter.x * scale, safe.yMax - openCenter.y * scale);
+            var pickupTouch = new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale);
+            yield return TapAt(openTouch);
+            yield return new WaitForSeconds(.40f);
             var smg = GameObject.Find("Loot - SMG").GetComponent<MeshFilter>();
-            Check(IsOpen(bin) && weapons.SlotCount == 3, "the first touch opens the bin without taking the SMG");
+            Check(IsOpen(bin) && weapons.SlotCount == 3, "the open button opens the bin without taking the SMG");
             AimAt(smg);
-            yield return TapInteraction();
+            yield return TapAt(pickupTouch);
             InputSystem.RemoveDevice(screen);
             Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Pistol,
-                "a separate touch while looking at the SMG takes it");
+                "the separate pickup button while looking at the SMG takes it");
             var other = GameObject.Find("Street bin 4").GetComponent<MeshFilter>();
             player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
-            yield return PressSearch();
+            yield return PressOpen();
+            yield return new WaitForSeconds(.40f);
             var rifle = GameObject.Find("Loot - Rifle").GetComponent<MeshFilter>();
             AimAt(rifle);
-            yield return PressSearch();
+            yield return PressPickup();
             Check(weapons.SlotCount == 5 && weapons.ActiveWeapon == weapons.Pistol,
                 "searching four containers finds all firearms in the district");
 
@@ -716,7 +734,18 @@ namespace ZombieSurvivor.Editor
             enemy.enabled = true;
             session.Restart();
 
-            static bool IsOpen(MeshFilter container) => container.sharedMesh.name.EndsWith(" open");
+            static bool IsOpen(MeshFilter container)
+            {
+                var drawerPart = container.transform.Find("House desk drawer");
+                if (drawerPart != null) return drawerPart.localPosition.z > .30f;
+                for (int i = 0; i < container.transform.childCount; i++)
+                {
+                    var child = container.transform.GetChild(i);
+                    if (child.name.EndsWith(" lid"))
+                        return Quaternion.Angle(child.localRotation, Quaternion.identity) > 70f;
+                }
+                return false;
+            }
 
             void AimAt(MeshFilter item, bool looking = true)
             {
@@ -725,18 +754,27 @@ namespace ZombieSurvivor.Editor
                 view.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(looking ? direction : -direction));
             }
 
-            IEnumerator TapInteraction()
+            IEnumerator TapAt(Vector2 screenPosition)
             {
-                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = touch });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = screenPosition });
                 yield return null;
                 yield return null;
-                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = touch });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = screenPosition });
                 yield return null;
             }
 
-            IEnumerator PressSearch()
+            IEnumerator PressOpen()
             {
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+            }
+
+            IEnumerator PressPickup()
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
                 yield return null;
                 yield return null;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -751,34 +789,47 @@ namespace ZombieSurvivor.Editor
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var bed = GameObject.Find("House bed").transform;
             Vector3 bedside = bed.position + new Vector3(1.65f, 1f, .1f);
+            Vector3 bedSpot = bed.position + new Vector3(0f, .94f, .30f);
             player.transform.position = bedside;
             yield return Tap();
-            yield return new WaitForSeconds(.31f);
-            Check(Vector3.Distance(player.transform.position, bed.position + new Vector3(0f, .94f, .30f)) < .05f
+            yield return new WaitForSeconds(.16f);
+            Check(player.IsRestTransitioning && Vector3.Distance(player.transform.position, bedside) > .15f
+                && Vector3.Distance(player.transform.position, bedSpot) > .15f,
+                "lying down transitions through an intermediate seated stage instead of snapping");
+            yield return new WaitForSeconds(.52f);
+            Check(!player.IsRestTransitioning && Vector3.Distance(player.transform.position, bedSpot) < .05f
                 && body.sharedMesh.name == "Traveler (lying)" && Vector3.Dot(player.BodyVisual.up, Vector3.up) < .05f,
                 "the player lies on the bed and stays there");
             yield return Tap();
-            Check(Vector3.Distance(player.transform.position, bedside) < .05f
+            yield return new WaitForSeconds(.14f);
+            Check(player.IsRestTransitioning, "getting up from the bed animates through an intermediate pose");
+            yield return new WaitForSeconds(.42f);
+            Check(!player.IsResting && Vector3.Distance(player.transform.position, bedside) < .05f
                 && Vector3.Dot(player.BodyVisual.up, Vector3.up) > .99f, "F gets up on the safe side of the bed");
 
             var chair = GameObject.Find("House chair").transform;
             Vector3 chairApproach = chair.TransformPoint(new Vector3(0f, 1f, 1.08f));
             player.transform.position = chairApproach;
             yield return Tap();
-            Check(body.sharedMesh.name == "Traveler (seated)" && player.transform.position.y < chairApproach.y,
-                "the chair uses a seated pose with bent knees");
+            yield return new WaitForSeconds(.14f);
+            Check(player.IsRestTransitioning && body.sharedMesh.name == "Traveler (sitting)",
+                "sitting uses an intermediate bending-knee pose before settling");
+            yield return new WaitForSeconds(.32f);
+            Check(!player.IsRestTransitioning && body.sharedMesh.name == "Traveler (seated)" && player.transform.position.y < chairApproach.y,
+                "the chair settles into a seated pose with bent knees");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
             yield return null;
             yield return null;
             InputSystem.QueueStateEvent(input, new KeyboardState());
-            yield return null;
-            Check(body.sharedMesh.name != "Traveler (seated)" && player.transform.position.y >= chairApproach.y - .01f,
-                "movement gets the player out of the chair");
+            yield return new WaitForSeconds(.38f);
+            Check(!player.IsResting && body.sharedMesh.name != "Traveler (seated)" && player.transform.position.y >= chairApproach.y - .01f,
+                "movement smoothly gets the player out of the chair");
             player.transform.position = chairApproach;
             yield return Tap();
+            yield return new WaitForSeconds(.44f);
             session.PlayerHealth.TakeDamage(1);
-            yield return null;
-            Check(body.sharedMesh.name != "Traveler (seated)" && Vector3.Distance(player.transform.position, chairApproach) < .05f,
+            yield return new WaitForSeconds(.38f);
+            Check(!player.IsResting && body.sharedMesh.name != "Traveler (seated)" && Vector3.Distance(player.transform.position, chairApproach) < .05f,
                 "taking damage gets the player out of a chair when the exit is clear");
             session.Restart();
 
@@ -790,6 +841,48 @@ namespace ZombieSurvivor.Editor
                 InputSystem.QueueStateEvent(input, new KeyboardState());
                 yield return null;
             }
+        }
+
+        private IEnumerator VerifyKnockbackAndRecoil(EncounterSession session, PlayerController player)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            var weapons = session.Weapons;
+            Check(session.TrySpawn(), "spawn target for melee knockback");
+            var enemy = session.Enemies[0];
+            Vector3 startPlayer = player.transform.position;
+            enemy.Spawn(session, session.Settings, startPlayer + Vector3.forward * 1.8f);
+            enemy.transform.forward = Vector3.back;
+            int startHp = enemy.Health.Current;
+            float hitZ = enemy.transform.position.z;
+            float meleeDeadline = Time.time + .6f;
+            while (enemy.Health.Current == startHp && Time.time < meleeDeadline) yield return null;
+            yield return new WaitForSeconds(.18f);
+            Check(enemy.Health.Current < startHp && enemy.transform.position.z > hitZ + .20f
+                && Vector3.Distance(player.transform.position, startPlayer) < .05f,
+                "melee hit pushes the surviving zombie backward without pushing the player back");
+            AcquireFirearms(weapons);
+            weapons.SwitchWeapon(); // Pistol
+            enemy.enabled = false;
+            enemy.Spawn(session, session.Settings, startPlayer + Vector3.forward * 6f);
+            float deadline = Time.time + .6f;
+            while (weapons.ShotsFired == 0 && Time.time < deadline) yield return null;
+            yield return new WaitForSeconds(.14f);
+            float pistolPush = startPlayer.z - player.transform.position.z;
+            Check(pistolPush > .06f && pistolPush < .25f, "firing the pistol pushes the player slightly backward");
+
+            player.transform.position = startPlayer;
+            weapons.SwitchWeapon(); // Shotgun
+            int beforeShotgun = weapons.ShotsFired;
+            deadline = Time.time + 1.2f;
+            while (weapons.ShotsFired == beforeShotgun && Time.time < deadline) yield return null;
+            yield return new WaitForSeconds(.18f);
+            float shotgunPush = startPlayer.z - player.transform.position.z;
+            Check(shotgunPush > pistolPush * 1.8f, "firing the shotgun produces stronger player recoil pushback than the pistol");
+
+            enemy.enabled = true;
+            session.enabled = true;
+            session.Restart();
         }
 
         private IEnumerator VerifyWeaponCarry(EncounterSession session, FollowCamera follow)

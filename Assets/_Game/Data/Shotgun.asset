@@ -20,3 +20,6 @@ MonoBehaviour:
   pellets: 5
   spread: 40
   shotSound: {fileID: 8300000, guid: 72997ee4643d4da18e91967daceeb3d0, type: 3}
+  shotPitch: 1
+  knockback: 0.24
+  recoilPushback: 0.52

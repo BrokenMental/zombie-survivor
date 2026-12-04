@@ -12,6 +12,7 @@ namespace ZombieSurvivor
         private float range;
         private float remaining;
         private int damage;
+        private float knockback;
 
         private Renderer projectileRenderer;
 
@@ -35,6 +36,7 @@ namespace ZombieSurvivor
             speed = settings.projectileSpeed;
             range = remaining = settings.range;
             damage = settings.damage;
+            knockback = settings.knockback;
             if (projectileRenderer != null) projectileRenderer.enabled = owner.ShowCombatDiagnostics;
             gameObject.SetActive(true);
         }
@@ -62,7 +64,7 @@ namespace ZombieSurvivor
                 float traveled = range - remaining + closestDistance;
                 float falloff = Mathf.InverseLerp(range * .5f, range, traveled);
                 int hitDamage = Mathf.Max(1, Mathf.RoundToInt(damage * Mathf.Lerp(1f, .5f, falloff)));
-                closest.TakeHit(hitDamage, firedFrom);
+                closest.TakeHit(hitDamage, firedFrom, knockback, direction);
                 gameObject.SetActive(false);
                 return;
             }

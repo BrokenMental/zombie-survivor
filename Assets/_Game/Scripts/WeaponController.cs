@@ -176,7 +176,7 @@ namespace ZombieSurvivor
             lastVisualShot = Time.time;
             if (settings == Club)
             {
-                target.TakeHit(settings.damage, origin);
+                target.TakeHit(settings.damage, origin, settings.knockback, AimDirection);
                 return;
             }
 
@@ -188,6 +188,8 @@ namespace ZombieSurvivor
                 bullet.Launch(Session, origin, PelletDirection(settings, AimDirection, i), settings);
             }
             ShotsFired++;
+            if (settings.recoilPushback > 0f && Session.Player != null)
+                Session.Player.ApplyRecoilPushback(-AimDirection, settings.recoilPushback);
             Session.EmitNoise(origin, settings.pellets > 1 ? 54f : 44f);
             if (muzzleFlash != null) muzzleFlash.enabled = true;
             if (settings.shotSound != null)
@@ -284,16 +286,24 @@ namespace ZombieSurvivor
                 float swing = player.ArmSwing;
                 Vector3 freeRight = new Vector3(.28f, -.36f, .055f + swing);
                 Vector3 freeLeft = new Vector3(-.28f, -.36f, .055f - swing);
-                if (player.IsResting && !player.IsLyingDown)
+                if (player.SitBlend > .001f)
                 {
-                    freeRight = new Vector3(.16f, -.39f, .31f);
-                    freeLeft = new Vector3(-.16f, -.39f, .31f);
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(.16f, -.39f, .31f), player.SitBlend);
+                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.16f, -.39f, .31f), player.SitBlend);
                 }
                 float rightGrip = oneHandedCarry ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
                 float leftGrip = attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
                 Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
                 Vector3 left = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
-                player.Arms.Pose(Vector3.Lerp(freeRight, right, rightGrip), Vector3.Lerp(freeLeft, left, leftGrip),
+                Vector3 finalRight = Vector3.Lerp(freeRight, right, rightGrip);
+                if (!attacking && !player.IsResting && player.HasReach(out Vector3 reachWorld, out float reachBlend))
+                {
+                    Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
+                    reachLocal = Vector3.ClampMagnitude(reachLocal - new Vector3(.188f, .206f, 0f), .66f)
+                        + new Vector3(.188f, .206f, 0f);
+                    finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
+                }
+                player.Arms.Pose(finalRight, Vector3.Lerp(freeLeft, left, leftGrip),
                     player.HitReaction, !firstPerson);
             }
         }

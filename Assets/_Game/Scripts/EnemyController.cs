@@ -39,15 +39,19 @@ namespace ZombieSurvivor
         private bool hasDetour;
         private const float AttackWindup = .24f;
         private const float AttackDuration = .48f;
+        private const float KnockbackSpeed = 6.5f;
+        private const float MaxKnockbackQueued = 1.2f;
         private float attackStarted;
         private float hitStarted;
         private bool attackPending;
+        private Vector3 knockbackRemaining;
         public bool IsChasing { get; private set; }
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
         internal float BodyRadius => settings.kind == EnemySettings.EnemyKind.Brute ? ArenaCover.BruteRadius : ArenaCover.BodyRadius;
-        internal float FrameTravelLimit => settings.speed * Mathf.Max(1f, settings.sprintMultiplier) * Time.deltaTime;
+        internal float FrameTravelLimit => (settings.speed * Mathf.Max(1f, settings.sprintMultiplier)
+            + (knockbackRemaining.sqrMagnitude > .0001f ? KnockbackSpeed : 0f)) * Time.deltaTime;
 
         private void Awake()
         {
@@ -85,6 +89,7 @@ namespace ZombieSurvivor
             attackStarted = float.NegativeInfinity;
             hitStarted = float.NegativeInfinity;
             attackPending = false;
+            knockbackRemaining = Vector3.zero;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             wanderHeading = transform.forward;
             nextWanderTurn = Time.time + Random.Range(1.2f, 2.6f);
@@ -133,6 +138,13 @@ namespace ZombieSurvivor
         {
             if (!alive || session == null || !session.IsRunning) return;
             Vector3 position = transform.position;
+            if (knockbackRemaining.sqrMagnitude > .00001f)
+            {
+                Vector3 pushStep = Vector3.ClampMagnitude(knockbackRemaining, KnockbackSpeed * Time.deltaTime);
+                knockbackRemaining -= pushStep;
+                position = ArenaCover.Move(position, pushStep, session.GroundBounds, session, this);
+                transform.position = position;
+            }
             Vector3 playerPosition = session.Player.transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(playerPosition - position, Vector3.up);
             UpdateAwareness(position, playerPosition);
@@ -272,9 +284,21 @@ namespace ZombieSurvivor
             return detour - position;
         }
 
-        internal void TakeHit(int damage, Vector3 source)
+        internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default)
         {
             if (!alive || !Health.TakeDamage(damage) || Health.IsDead) return;
+            if (knockback > 0f)
+            {
+                Vector3 push = pushDirection.sqrMagnitude > .0001f
+                    ? Vector3.ProjectOnPlane(pushDirection, Vector3.up)
+                    : Vector3.ProjectOnPlane(transform.position - source, Vector3.up);
+                if (push.sqrMagnitude > .0001f)
+                {
+                    float resistance = settings != null && settings.kind == EnemySettings.EnemyKind.Brute ? .5f : 1f;
+                    knockbackRemaining = Vector3.ClampMagnitude(
+                        knockbackRemaining + push.normalized * (knockback * resistance), MaxKnockbackQueued);
+                }
+            }
             Vector3 towardSource = Vector3.ProjectOnPlane(source - transform.position, Vector3.up);
             if (towardSource.sqrMagnitude < .0001f) return;
             wanderHeading = towardSource.normalized;

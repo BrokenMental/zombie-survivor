@@ -12,6 +12,14 @@ namespace ZombieSurvivor
         [SerializeField] private float rollCooldown = .9f;
         private const float JumpSpeed = 7f;
         private const float Gravity = 18f;
+        private const float SitTransitionDuration = .38f;
+        private const float LieTransitionDuration = .58f;
+        private const float StandFromSitDuration = .32f;
+        private const float StandFromLieDuration = .48f;
+        private const float ReachDuration = .30f;
+        private const float RecoilSpeed = 5.5f;
+        private const float MaxRecoilQueued = .85f;
+        private enum RestPhase { None, Entering, Resting, Exiting }
         public Transform BodyVisual;
         private InputAction move;
         private Transform view;
@@ -33,10 +41,20 @@ namespace ZombieSurvivor
         private bool jumpRequested;
         private float verticalSpeed;
         private ArenaDistrict.RestSpot? furniture;
+        private RestPhase restPhase;
+        private float restProgress;
         private Vector3 previousStandingPoint;
-        private float restStarted;
-        internal bool IsResting => furniture.HasValue;
-        internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying;
+        private Vector3 restStartPosition;
+        private Vector3 restExitPoint;
+        private Quaternion restStartRotation;
+        private Vector3 reachTarget;
+        private float reachStarted = float.NegativeInfinity;
+        private Vector3 recoilRemaining;
+        public bool IsResting => furniture.HasValue;
+        internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying && restProgress >= .45f;
+        public bool IsRestTransitioning => restPhase == RestPhase.Entering || restPhase == RestPhase.Exiting;
+        internal float SitBlend { get; private set; }
+        internal float LieBlend { get; private set; }
         internal MeshFilter UsedFurniture => furniture?.Furniture;
         internal float ArmSwing { get; private set; }
         public bool IsGrounded { get; private set; } = true;
@@ -103,6 +121,12 @@ namespace ZombieSurvivor
             walkPhase = 0;
             ArmSwing = 0f;
             furniture = null;
+            restPhase = RestPhase.None;
+            restProgress = 0f;
+            SitBlend = 0f;
+            LieBlend = 0f;
+            reachStarted = float.NegativeInfinity;
+            recoilRemaining = Vector3.zero;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -127,33 +151,126 @@ namespace ZombieSurvivor
             if (!IsResting) transform.forward = TravelFacing;
         }
 
+        internal void TriggerReach(Vector3 worldPoint)
+        {
+            reachTarget = worldPoint;
+            reachStarted = Time.time;
+        }
+
+        internal bool HasReach(out Vector3 worldPoint, out float blend)
+        {
+            float age = Time.time - reachStarted;
+            if (age < 0f || age >= ReachDuration)
+            {
+                worldPoint = default;
+                blend = 0f;
+                return false;
+            }
+            worldPoint = reachTarget;
+            blend = Mathf.Sin((age / ReachDuration) * Mathf.PI);
+            return true;
+        }
+
+        internal void ApplyRecoilPushback(Vector3 direction, float distance)
+        {
+            if (IsResting || distance <= 0f) return;
+            Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+            if (flat.sqrMagnitude < .0001f) return;
+            recoilRemaining = Vector3.ClampMagnitude(recoilRemaining + flat.normalized * distance, MaxRecoilQueued);
+        }
+
         internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
         {
             if (IsResting || !IsGrounded || rollRemaining > 0f || !arena.IsPlayerSpaceFree(spot.Position)) return;
             previousStandingPoint = transform.position;
+            restStartPosition = transform.position;
+            restStartRotation = transform.rotation;
+            restExitPoint = previousStandingPoint;
             FaceTravel(spot.Forward);
             furniture = spot;
-            restStarted = Time.time;
+            restPhase = RestPhase.Entering;
+            restProgress = 0f;
             IsSprinting = false;
             ArmSwing = 0f;
             rollRequested = jumpRequested = false;
             verticalSpeed = 0f;
-            transform.position = spot.Position;
+            recoilRemaining = Vector3.zero;
         }
 
         internal bool TryStandUp()
         {
             if (!furniture.HasValue) return true;
+            if (restPhase == RestPhase.Exiting) return true;
             Vector3 exit = previousStandingPoint;
             if (ArenaCover.Occupies(exit) || !arena.IsPlayerSpaceFree(exit))
             {
                 exit = furniture.Value.StandPoint;
                 if (ArenaCover.Occupies(exit) || !arena.IsPlayerSpaceFree(exit)) return false;
             }
-            furniture = null;
-            transform.SetPositionAndRotation(exit, Quaternion.LookRotation(TravelFacing));
-            if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+            restExitPoint = exit;
+            restPhase = RestPhase.Exiting;
             return true;
+        }
+
+        private void UpdateRestTransition(float dt, Vector3 moveDirection)
+        {
+            if (restPhase == RestPhase.Resting && moveDirection.sqrMagnitude > .01f) TryStandUp();
+            var spot = furniture.Value;
+            if (restPhase == RestPhase.Entering)
+            {
+                float duration = spot.Lying ? LieTransitionDuration : SitTransitionDuration;
+                restProgress = Mathf.Min(1f, restProgress + dt / duration);
+                if (restProgress >= 1f) restPhase = RestPhase.Resting;
+            }
+            else if (restPhase == RestPhase.Exiting)
+            {
+                float duration = spot.Lying ? StandFromLieDuration : StandFromSitDuration;
+                restProgress = Mathf.Max(0f, restProgress - dt / duration);
+                if (restProgress <= 0f)
+                {
+                    transform.SetPositionAndRotation(restExitPoint, Quaternion.LookRotation(TravelFacing));
+                    if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
+                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+                    furniture = null;
+                    restPhase = RestPhase.None;
+                    SitBlend = 0f;
+                    LieBlend = 0f;
+                    return;
+                }
+            }
+
+            Vector3 standPos = restPhase == RestPhase.Exiting ? restExitPoint : restStartPosition;
+            Quaternion targetRot = Quaternion.LookRotation(spot.Forward);
+            if (!spot.Lying)
+            {
+                float t = Mathf.SmoothStep(0f, 1f, restProgress);
+                SitBlend = t;
+                LieBlend = 0f;
+                Vector3 pos = Vector3.Lerp(standPos, spot.Position, t);
+                pos.y += Mathf.Sin(t * Mathf.PI) * .06f;
+                Quaternion rot = restPhase == RestPhase.Exiting ? targetRot : Quaternion.Slerp(restStartRotation, targetRot, t);
+                transform.SetPositionAndRotation(pos, rot);
+                if (BodyVisual != null) BodyVisual.localRotation = Quaternion.Euler(Mathf.Sin(t * Mathf.PI) * 14f, 0f, 0f);
+                if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorSitPose(t);
+            }
+            else
+            {
+                float s1 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(restProgress / .45f));
+                float s2 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((restProgress - .45f) / .55f));
+                SitBlend = s1 * (1f - s2);
+                LieBlend = s2;
+                Vector3 sitPos = Vector3.Lerp(standPos, spot.Position, .78f) + Vector3.up * .08f;
+                Vector3 pos = restProgress <= .45f ? Vector3.Lerp(standPos, sitPos, s1) : Vector3.Lerp(sitPos, spot.Position, s2);
+                Quaternion rot = restPhase == RestPhase.Exiting ? targetRot : Quaternion.Slerp(restStartRotation, targetRot, s1);
+                transform.SetPositionAndRotation(pos, rot);
+                if (BodyVisual != null)
+                {
+                    float pitch = restProgress <= .45f ? Mathf.Sin(s1 * Mathf.PI) * 10f : -90f * s2;
+                    BodyVisual.localRotation = Quaternion.Euler(pitch, 0f, 0f);
+                }
+                if (bodyModel != null)
+                    bodyModel.sharedMesh = s2 > .35f ? ArenaModels.SurvivorLying : ArenaModels.SurvivorSitPose(s1);
+            }
         }
 
         internal void SetArena(EncounterSession session)
@@ -208,14 +325,9 @@ namespace ZombieSurvivor
             if (keyboard != null && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame))
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
-            if (furniture.HasValue && (direction.sqrMagnitude <= .01f || !TryStandUp()))
+            if (furniture.HasValue)
             {
-                if (bodyModel != null)
-                {
-                    float progress = Mathf.SmoothStep(0f, 1f, (Time.time - restStarted) / .26f);
-                    BodyVisual.localRotation = Quaternion.Euler(IsLyingDown ? -90f * progress : 0f, 0f, 0f);
-                    bodyModel.sharedMesh = IsLyingDown ? ArenaModels.SurvivorLying : ArenaModels.SurvivorSeated;
-                }
+                UpdateRestTransition(dt, direction);
                 return;
             }
             if (jumpRequested)
@@ -251,7 +363,9 @@ namespace ZombieSurvivor
             bool sprintKeyHeld = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
             IsSprinting = rollingTime <= 0 && direction.sqrMagnitude > .01f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
             float moveSpeed = IsSprinting ? sprintSpeed : speed;
-            Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (moveSpeed * (dt - rollingTime));
+            Vector3 recoilStep = Vector3.ClampMagnitude(recoilRemaining, RecoilSpeed * dt);
+            recoilRemaining -= recoilStep;
+            Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (moveSpeed * (dt - rollingTime)) + recoilStep;
             Vector3 startPosition = transform.position;
             Vector3 nextPosition = startPosition;
             float rise = (verticalSpeed - Gravity * dt * .5f) * dt;
@@ -263,7 +377,8 @@ namespace ZombieSurvivor
 
             if (bodyModel != null)
             {
-                float walked = rollingTime > 0 ? 0 : Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up).magnitude;
+                float walked = rollingTime > 0 || direction.sqrMagnitude <= .01f
+                    ? 0 : Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up).magnitude;
                 float hitAge = Time.time - hitStarted;
                 Mesh pose = hitAge < ArenaModels.HitDuration
                     ? ArenaModels.SurvivorHitPose(hitAge)
