@@ -679,13 +679,7 @@ namespace ZombieSurvivor
             if (!IsRunning || Ground == null || district == null || ActiveCount >= CurrentWave.populationLimit) return false;
             var phase = CurrentWave;
             int sequence = spawnCount + 1;
-            EnemySettings definition = Settings;
-            if (AmbusherSettings != null && phase.ambusherEvery > 0 && sequence % phase.ambusherEvery == 0)
-                definition = AmbusherSettings;
-            else if (BruteSettings != null && phase.bruteEvery > 0 && sequence % phase.bruteEvery == 0)
-                definition = BruteSettings;
-            else if (FastSettings != null && phase.fastEvery > 0 && sequence % phase.fastEvery == 0)
-                definition = FastSettings;
+            EnemySettings definition = phase.SelectEnemy(sequence, Settings, FastSettings, BruteSettings, AmbusherSettings);
             var shelters = district.Shelters;
             if (shelters.Count == 0) return false;
             GeometryUtility.CalculateFrustumPlanes(ArenaCamera, spawnPlanes);
@@ -709,7 +703,7 @@ namespace ZombieSurvivor
                 Vector3 cameraPosition = ArenaCamera.transform.position;
                 if (GeometryUtility.TestPlanesAABB(spawnPlanes, bounds)
                     && (!ArenaCover.Blocks(cameraPosition, point) || !ArenaCover.Blocks(cameraPosition, point + Vector3.up * .62f))) continue;
-                if (HasNeighborAtSpawn(point, definition.kind == EnemySettings.EnemyKind.Brute ? ArenaCover.BruteRadius : ArenaCover.BodyRadius))
+                if (HasNeighborAtSpawn(point, definition.BodyRadius))
                     continue;
                 EnemyController available = null;
                 for (int i = 0; i < enemies.Count; i++)

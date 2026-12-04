@@ -102,6 +102,7 @@ namespace ZombieSurvivor.Editor
             if (fast == null)
             {
                 fast = ScriptableObject.CreateInstance<EnemySettings>();
+                fast.kind = EnemySettings.EnemyKind.Runner;
                 fast.health = 20;
                 fast.speed = 3.5f;
                 fast.color = new Color(.85f, .35f, .15f);

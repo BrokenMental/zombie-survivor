@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -531,12 +532,46 @@ namespace ZombieSurvivor.Editor
             yield return VerifySprint(session, player, follow);
             yield return VerifyDaylightCycle(session, player);
             yield return VerifyMapProgression(session);
+            VerifyZombieRoster(session);
             Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
             Debug.Log(failed ? "WEAPON VERIFICATION FAILED" : "WEAPON VERIFICATION PASSED");
             Debug.Log(failed ? "ENCOUNTER VERIFICATION FAILED" : "ENCOUNTER VERIFICATION PASSED");
             Debug.Log(failed ? "MOVEMENT VERIFICATION FAILED" : "MOVEMENT VERIFICATION PASSED");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private void VerifyZombieRoster(EncounterSession session)
+        {
+            var kinds = new HashSet<EnemySettings.EnemyKind>();
+            foreach (var (time, expected) in new[] { (0f, 2), (59.99f, 2), (60f, 6), (89.99f, 6), (90f, 8), (119.99f, 8), (120f, 10) })
+            {
+                kinds.Clear();
+                var phase = session.Waves.At(time);
+                for (int spawn = 1; spawn <= 126; spawn++)
+                    kinds.Add(phase.SelectEnemy(spawn, session.Settings, session.FastSettings,
+                        session.BruteSettings, session.AmbusherSettings).kind);
+                Check(kinds.Count == expected, $"wave at {time}s offers {expected} zombie kinds (actual: {kinds.Count})");
+            }
+
+            RestartInStreet(session);
+            session.Advance(120f);
+            int attempts = 0;
+            while (session.ActiveCount < 18 && attempts++ < 90)
+                session.TrySpawn();
+            var models = new HashSet<Mesh>();
+            kinds.Clear();
+            foreach (var enemy in session.Enemies)
+            {
+                if (!enemy.gameObject.activeSelf || !kinds.Add(enemy.Definition.kind)) continue;
+                var mesh = enemy.GetComponent<MeshFilter>().sharedMesh;
+                Check(mesh != null && models.Add(mesh) && enemy.Health.Current == enemy.Definition.health,
+                    $"pooled spawn restores the model and health for {enemy.Definition.kind}");
+            }
+            Check(kinds.Count == 10 && models.Count == 10, "the late wave spawns all ten distinct kinds and models");
+            session.Restart();
+            Check(session.TrySpawn() && session.Enemies[0].Definition == session.Settings,
+                "restarting clears the late wave order and reuses the pool with an opening walker");
         }
 
         private static void RestartInStreet(EncounterSession session, bool equipPistol = true)

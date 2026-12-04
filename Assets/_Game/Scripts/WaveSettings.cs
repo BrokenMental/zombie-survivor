@@ -15,6 +15,23 @@ namespace ZombieSurvivor
             [Min(0)] public int fastEvery;
             [Min(0)] public int bruteEvery;
             [Min(0)] public int ambusherEvery;
+            [Min(0)] public int variantEvery;
+            public EnemySettings[] variants = Array.Empty<EnemySettings>();
+
+            public EnemySettings SelectEnemy(int sequence, EnemySettings walker, EnemySettings runner,
+                EnemySettings brute, EnemySettings ambusher)
+            {
+                if (variantEvery > 0 && sequence >= variantEvery && variants != null && variants.Length > 0
+                    && sequence % variantEvery == 0)
+                {
+                    var variant = variants[(sequence / variantEvery - 1) % variants.Length];
+                    if (variant != null) return variant;
+                }
+                if (ambusher != null && ambusherEvery > 0 && sequence % ambusherEvery == 0) return ambusher;
+                if (brute != null && bruteEvery > 0 && sequence % bruteEvery == 0) return brute;
+                if (runner != null && fastEvery > 0 && sequence % fastEvery == 0) return runner;
+                return walker;
+            }
         }
         public Phase[] phases =
         {

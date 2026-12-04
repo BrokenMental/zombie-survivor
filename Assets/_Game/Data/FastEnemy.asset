@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8a8996becfb30614b88d3dc849b3f276, type: 3}
   m_Name: FastEnemy
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.EnemySettings
+  kind: 1
   health: 20
   speed: 3.5
   contactDamage: 10

@@ -11,18 +11,20 @@ namespace ZombieSurvivor
             Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber
         }
 
-        private enum Actor { Walker, Runner, Brute, Ambusher, Survivor, SprintingSurvivor }
+        // Zombie slots match EnemyKind. The traveler uses the final slots in the same cache.
+        private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
+        private enum Actor { Survivor = ZombieKinds, SprintingSurvivor }
         private const int WalkFrames = 16;
         private static readonly Mesh[,] walkMeshes = new Mesh[(int)Actor.SprintingSurvivor + 1, WalkFrames];
-        private static readonly Mesh[] zombieIdle = new Mesh[4];
+        private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private const int AttackFrames = 9;
-        private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
+        private static readonly Mesh[,] zombieAttack = new Mesh[ZombieKinds, AttackFrames];
         private const int HitFrames = 6;
         private const int SitFrames = 6;
         private const int BedFrames = 8;
         private const int CrouchWalkFrames = 6;
         internal const float HitDuration = .24f;
-        private static readonly Mesh[,] hitPoses = new Mesh[5, HitFrames];
+        private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + 1, HitFrames];
         private static readonly Mesh[] sitPoses = new Mesh[SitFrames];
         private static readonly Mesh[] bedPoses = new Mesh[BedFrames];
         private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
@@ -176,12 +178,15 @@ namespace ZombieSurvivor
 
         private static Mesh WalkPose(Actor actor, float distance, ref float phase)
         {
-            float cycle = actor switch
+            float cycle = actor == Actor.SprintingSurvivor ? 1.38f : (EnemySettings.EnemyKind)actor switch
             {
-                Actor.Runner => 1.22f,
-                Actor.Brute => 1.08f,
-                Actor.Ambusher => .93f,
-                Actor.SprintingSurvivor => 1.38f,
+                EnemySettings.EnemyKind.Runner => 1.22f,
+                EnemySettings.EnemyKind.Brute => 1.08f,
+                EnemySettings.EnemyKind.Ambusher => .93f,
+                EnemySettings.EnemyKind.Croucher => .74f,
+                EnemySettings.EnemyKind.Charger => 1.31f,
+                EnemySettings.EnemyKind.Armored => .88f,
+                EnemySettings.EnemyKind.Lunger => 1.16f,
                 _ => 1.02f
             };
             phase = Mathf.Repeat(phase + distance / cycle, 1f);
@@ -518,18 +523,32 @@ namespace ZombieSurvivor
             float gaitPhase = -1f, float cycle = 0f)
         {
             var model = new ModelBuilder();
-            bool fast = kind == EnemySettings.EnemyKind.Runner;
-            bool brute = kind == EnemySettings.EnemyKind.Brute;
+            bool fast = kind == EnemySettings.EnemyKind.Runner || kind == EnemySettings.EnemyKind.Charger;
+            bool armored = kind == EnemySettings.EnemyKind.Armored;
+            bool brute = kind == EnemySettings.EnemyKind.Brute || armored;
             bool ambusher = kind == EnemySettings.EnemyKind.Ambusher;
+            bool croucher = kind == EnemySettings.EnemyKind.Croucher;
+            bool lunger = kind == EnemySettings.EnemyKind.Lunger;
             Paint skin = fast ? Paint.OchreSkin : Paint.GreenSkin;
-            Paint clothing = fast ? Paint.Rust : Paint.Jacket;
-            if (brute) { skin = Paint.OchreSkin; clothing = Paint.Rust; }
-            if (ambusher) { skin = Paint.Silver; clothing = Paint.Ink; }
-            float headZ = fast || ambusher ? .20f : .10f;
+            if (brute) skin = Paint.OchreSkin;
+            Paint clothing = kind switch
+            {
+                EnemySettings.EnemyKind.Brute or EnemySettings.EnemyKind.Runner => Paint.Rust,
+                EnemySettings.EnemyKind.Ambusher => Paint.Ink,
+                EnemySettings.EnemyKind.Croucher => Paint.OchreSkin,
+                EnemySettings.EnemyKind.Tracker => Paint.Navy,
+                EnemySettings.EnemyKind.Brawler => Paint.DeepGreen,
+                EnemySettings.EnemyKind.Charger => Paint.Amber,
+                EnemySettings.EnemyKind.Armored => Paint.Steel,
+                EnemySettings.EnemyKind.Lunger => Paint.Rust,
+                _ => Paint.Jacket
+            };
+            if (ambusher || lunger) skin = Paint.Silver;
+            float headZ = fast || ambusher || croucher ? .20f : .10f;
             float shoulder = brute ? .33f : ambusher ? .19f : .225f;
             float torsoHeight = brute ? .69f : .54f;
             float sway = gaitPhase < 0f ? 0f : Mathf.Sin(gaitPhase * Mathf.PI * 2f);
-            float stanceTime = fast ? .50f : brute ? .65f : .61f;
+            float stanceTime = fast ? .50f : brute || croucher ? .65f : .61f;
             float lift = fast ? .145f : brute ? .078f : .104f;
             for (int side = -1; side <= 1; side += 2)
             {
@@ -542,11 +561,11 @@ namespace ZombieSurvivor
             int waist = model.VertexCount;
             model.RoundedBox(0, -.084f, .015f, shoulder * 2 + .04f, torsoHeight, brute ? .44f : .32f, clothing, .10f);
             if (brute)
-                model.Box(0, .012f, .238f, .43f, .244f, .075f, Paint.Steel, .037f);
+                model.Box(0, .012f, .238f, .43f, armored ? .39f : .244f, .075f, armored ? Paint.Navy : Paint.Steel, .037f);
             else
                 model.Box(.091f, -.14f, .173f, .086f, .21f, .035f, Paint.Boots, .014f, new Vector3(0f, 0f, -21f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
-                Quaternion.Euler(fast || ambusher ? 16f : 8f, 0f, fast ? -5f : 3f));
+                Quaternion.Euler(croucher ? 30f : fast || ambusher ? 16f : 8f, 0f, fast ? -5f : 3f));
             for (int side = -1; side <= 1; side += 2)
             {
                 float armSwing = side * sway * (fast ? .13f : .09f);
@@ -555,11 +574,12 @@ namespace ZombieSurvivor
                     -.112f + armSwing + raised * .27f * lead, .15f + armSwing + reach * .16f);
                 Vector3 wrist = new Vector3(side * (shoulder + .045f),
                     -.26f + armSwing + raised * .37f * lead + reach * .30f,
-                    (side > 0 ? .31f : .23f) + armSwing * 1.35f + reach * .34f);
+                    (side > 0 ? .31f : .23f) + armSwing * 1.35f + reach * (lunger ? .54f : .34f));
                 model.Limb(new Vector3(side * shoulder, brute ? .23f : .155f, .04f), elbow, brute ? .23f : .145f, clothing);
                 Vector3 forearm = Vector3.Lerp(elbow, wrist, .86f);
                 model.Limb(elbow, forearm, brute ? .176f : .094f, skin);
-                model.Limb(forearm, wrist, brute ? .142f : .078f, skin);
+                model.Limb(forearm, wrist, brute ? .142f : .078f,
+                    kind == EnemySettings.EnemyKind.Brawler ? Paint.Bandage : skin);
             }
             model.RoundedBox(0, .285f, headZ - .033f, .155f, .19f, .156f, skin, .045f);
             int neck = model.VertexCount;
@@ -585,16 +605,23 @@ namespace ZombieSurvivor
                 model.RoundedBox(0, .579f, headZ - .068f, .348f, .269f, .281f, Paint.Ink, .111f);
                 model.RoundedBox(.012f, .441f, headZ + .153f, .17f, .083f, .052f, Paint.Denim, .023f);
             }
+            if (armored || kind == EnemySettings.EnemyKind.Charger)
+                model.RoundedBox(0f, .61f, headZ - .025f, headWidth + .065f, .186f, .29f,
+                    armored ? Paint.Navy : Paint.OchreSkin, .085f);
+            if (kind == EnemySettings.EnemyKind.Tracker)
+                model.RoundedBox(0f, .554f, headZ - .089f, .344f, .31f, .255f, Paint.Navy, .096f);
             model.RotateFrom(neck, new Vector3(0f, .351f, headZ - .03f),
                 Quaternion.Euler(-2f - sway * 3f, sway * -5f, 7f + sway * 3f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
                 Quaternion.Euler(reach * 17f - raised * 9f, sway * -8f - raised * 9f, sway * 4.5f));
+            if (croucher) model.LowerProfile(.73f);
             string name = kind switch
             {
                 EnemySettings.EnemyKind.Brute => "Brute",
                 EnemySettings.EnemyKind.Ambusher => "Ambusher",
                 EnemySettings.EnemyKind.Runner => "Rust runner",
-                _ => "Green walker"
+                EnemySettings.EnemyKind.Walker => "Green walker",
+                _ => kind.ToString()
             };
             return model.Build(name);
         }
@@ -1063,6 +1090,16 @@ namespace ZombieSurvivor
             private readonly List<int> triangles = new List<int>();
 
             public int VertexCount => vertices.Count;
+
+            public void LowerProfile(float heightScale)
+            {
+                for (int i = 0; i < vertices.Count; i++)
+                {
+                    Vector3 point = vertices[i];
+                    point.y = (point.y + 1f) * heightScale - 1f;
+                    vertices[i] = point;
+                }
+            }
 
             public void RotateFrom(int first, Vector3 pivot, Quaternion rotation)
             {

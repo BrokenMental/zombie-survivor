@@ -18,7 +18,6 @@ namespace ZombieSurvivor
         private bool alive;
         private const float SightInterval = .16f;
         private const float HitLookDuration = .65f;
-        private const float ChaseMemory = 4f;
         private const float MinimumInvestigationTime = 11f;
         private const float InvestigationDetourTime = 6f;
         private const float InvestigationRadius = 1.25f;
@@ -37,8 +36,6 @@ namespace ZombieSurvivor
         private bool alignedWithDoor;
         private Vector3 detour;
         private bool hasDetour;
-        private const float AttackWindup = .24f;
-        private const float AttackDuration = .48f;
         private const float KnockbackSpeed = 6.5f;
         private const float MaxKnockbackQueued = 1.2f;
         private float attackStarted;
@@ -49,7 +46,7 @@ namespace ZombieSurvivor
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
-        internal float BodyRadius => settings.kind == EnemySettings.EnemyKind.Brute ? ArenaCover.BruteRadius : ArenaCover.BodyRadius;
+        internal float BodyRadius => settings.BodyRadius;
         internal float FrameTravelLimit => (settings.speed * Mathf.Max(1f, settings.sprintMultiplier)
             + (knockbackRemaining.sqrMagnitude > .0001f ? KnockbackSpeed : 0f)) * Time.deltaTime;
 
@@ -149,10 +146,15 @@ namespace ZombieSurvivor
             Vector3 delta = Vector3.ProjectOnPlane(playerPosition - position, Vector3.up);
             UpdateAwareness(position, playerPosition);
             float attackAge = Time.time - attackStarted;
-            if (attackPending || attackAge < AttackDuration)
+            float windup = settings.attackWindup;
+            float recovery = settings.attackRecovery;
+            if (attackPending || attackAge < windup + recovery)
             {
-                SetPose(0f, attackAge / AttackDuration);
-                if (attackPending && attackAge >= AttackWindup)
+                // The strike pose stays aligned with the hit when wind-up and recovery differ.
+                float progress = attackAge < windup ? .5f * Mathf.InverseLerp(0f, windup, attackAge)
+                    : .5f + .5f * Mathf.InverseLerp(windup, windup + recovery, attackAge);
+                SetPose(0f, progress);
+                if (attackPending && attackAge >= windup)
                 {
                     attackPending = false;
                     if (InAttackRange(position, playerPosition, delta)
@@ -181,7 +183,9 @@ namespace ZombieSurvivor
             {
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(heading), 540f * Time.deltaTime);
                 float distance = settings.speed * Time.deltaTime * (alerted ? 1f : .45f);
-                if (IsChasing && FlatDistanceSquared(position, lastSeenPlayer) <= settings.sprintDistance * settings.sprintDistance)
+                float targetDistance = FlatDistanceSquared(position, lastSeenPlayer);
+                if (IsChasing && targetDistance <= settings.sprintDistance * settings.sprintDistance
+                    && targetDistance >= settings.sprintMinDistance * settings.sprintMinDistance)
                     distance *= settings.sprintMultiplier;
                 if (alerted) distance = Mathf.Min(distance, heading.magnitude);
                 Vector3 forward = transform.forward;
@@ -208,7 +212,7 @@ namespace ZombieSurvivor
                     if (!IsChasing) hasDetour = false;
                     IsChasing = true;
                     lastSeenPlayer = playerPosition;
-                    chaseUntil = Time.time + ChaseMemory;
+                    chaseUntil = Time.time + settings.chaseMemory;
                     heardUntil = 0;
                 }
             }
@@ -294,7 +298,8 @@ namespace ZombieSurvivor
                     : Vector3.ProjectOnPlane(transform.position - source, Vector3.up);
                 if (push.sqrMagnitude > .0001f)
                 {
-                    float resistance = settings != null && settings.kind == EnemySettings.EnemyKind.Brute ? .5f : 1f;
+                    float resistance = settings.knockbackMultiplier;
+                    if (settings.kind == EnemySettings.EnemyKind.Brute) resistance *= .5f;
                     knockbackRemaining = Vector3.ClampMagnitude(
                         knockbackRemaining + push.normalized * (knockback * resistance), MaxKnockbackQueued);
                 }

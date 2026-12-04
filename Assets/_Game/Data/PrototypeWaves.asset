@@ -25,9 +25,33 @@ MonoBehaviour:
     fastEvery: 3
     bruteEvery: 9
     ambusherEvery: 7
+    variantEvery: 5
+    variants:
+    - {fileID: 11400000, guid: 5978479e88374955b99006f410a81731, type: 2}
+    - {fileID: 11400000, guid: 3e60e489d96844a3be32534010ea10b3, type: 2}
+  - startsAt: 90
+    spawnInterval: 0.9
+    populationLimit: 60
+    fastEvery: 3
+    bruteEvery: 9
+    ambusherEvery: 7
+    variantEvery: 4
+    variants:
+    - {fileID: 11400000, guid: 5978479e88374955b99006f410a81731, type: 2}
+    - {fileID: 11400000, guid: 3e60e489d96844a3be32534010ea10b3, type: 2}
+    - {fileID: 11400000, guid: 08f4d51c45954e8d9fced8946d0eca91, type: 2}
+    - {fileID: 11400000, guid: 5e3532a6c1d741608670cb840b40ca35, type: 2}
   - startsAt: 120
     spawnInterval: 0.5
     populationLimit: 100
     fastEvery: 2
     bruteEvery: 7
     ambusherEvery: 5
+    variantEvery: 3
+    variants:
+    - {fileID: 11400000, guid: 5978479e88374955b99006f410a81731, type: 2}
+    - {fileID: 11400000, guid: 3e60e489d96844a3be32534010ea10b3, type: 2}
+    - {fileID: 11400000, guid: 08f4d51c45954e8d9fced8946d0eca91, type: 2}
+    - {fileID: 11400000, guid: 5e3532a6c1d741608670cb840b40ca35, type: 2}
+    - {fileID: 11400000, guid: d568816aea574bd9a3c2aa3a506862a5, type: 2}
+    - {fileID: 11400000, guid: f577a3484d8b4bbb90955fd669f0e2e2, type: 2}
