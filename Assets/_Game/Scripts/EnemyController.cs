@@ -18,10 +18,16 @@ namespace ZombieSurvivor
         private bool alive;
         private const float SightInterval = .16f;
         private const float HitLookDuration = .65f;
+        private const float ChaseMemory = 4f;
+        private const float MinimumInvestigationTime = 11f;
+        private const float InvestigationDetourTime = 6f;
+        private const float InvestigationRadius = 1.25f;
         private float sightDot;
         private float nextSight;
         private float nextWanderTurn;
         private float lookTowardHitUntil;
+        private float chaseUntil;
+        private bool seesPlayer;
         private Vector3 lastSeenPlayer;
         private Vector3 wanderHeading;
         private Vector3 heardPosition;
@@ -34,21 +40,32 @@ namespace ZombieSurvivor
         private const float AttackWindup = .24f;
         private const float AttackDuration = .48f;
         private float attackStarted;
+        private float hitStarted;
         private bool attackPending;
         public bool IsChasing { get; private set; }
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
+        internal float BodyRadius => settings.kind == EnemySettings.EnemyKind.Brute ? ArenaCover.BruteRadius : ArenaCover.BodyRadius;
+        internal float FrameTravelLimit => settings.speed * Mathf.Max(1f, settings.sprintMultiplier) * Time.deltaTime;
 
         private void Awake()
         {
             Health = GetComponent<Health>();
             Health.Died += OnDeath;
+            Health.Damaged += ShowHitReaction;
             model = GetComponent<MeshFilter>();
             modelRenderer = GetComponent<Renderer>();
             modelRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
-        private void OnDestroy() { if (Health != null) Health.Died -= OnDeath; }
+        private void OnDestroy()
+        {
+            if (Health == null) return;
+            Health.Died -= OnDeath;
+            Health.Damaged -= ShowHitReaction;
+        }
+
+        private void ShowHitReaction() => hitStarted = Time.time;
 
         public void Spawn(EncounterSession owner, EnemySettings data, Vector3 position)
         {
@@ -58,12 +75,15 @@ namespace ZombieSurvivor
             Health.ResetHealth(data.health, 0);
             alive = true;
             IsChasing = false;
+            seesPlayer = false;
+            chaseUntil = 0;
             inShelter = false;
             alignedWithDoor = false;
             hasDetour = false;
             heardUntil = 0;
             walkPhase = 0;
             attackStarted = float.NegativeInfinity;
+            hitStarted = float.NegativeInfinity;
             attackPending = false;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             wanderHeading = transform.forward;
@@ -99,11 +119,14 @@ namespace ZombieSurvivor
 
         internal void Hear(Vector3 source, float range)
         {
+            if (!alive || IsChasing) return;
             float distance = (source - transform.position).sqrMagnitude;
             if (distance > range * range) return;
             if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
+            if (!IsInvestigating || FlatDistanceSquared(source, heardPosition) > 16f) hasDetour = false;
             heardPosition = source;
-            heardUntil = Time.time + 11f;
+            float travelTime = Mathf.Sqrt(distance) / Mathf.Max(.1f, settings.speed);
+            heardUntil = Time.time + Mathf.Max(MinimumInvestigationTime, travelTime + InvestigationDetourTime);
         }
 
         private void Update()
@@ -112,11 +135,11 @@ namespace ZombieSurvivor
             Vector3 position = transform.position;
             Vector3 playerPosition = session.Player.transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(playerPosition - position, Vector3.up);
+            UpdateAwareness(position, playerPosition);
             float attackAge = Time.time - attackStarted;
             if (attackPending || attackAge < AttackDuration)
             {
-                if (useCharacterModel)
-                    model.sharedMesh = ArenaModels.ZombieAttackPose(modelKind, attackAge / AttackDuration);
+                SetPose(0f, attackAge / AttackDuration);
                 if (attackPending && attackAge >= AttackWindup)
                 {
                     attackPending = false;
@@ -126,20 +149,13 @@ namespace ZombieSurvivor
                 }
                 return;
             }
-            if (InAttackRange(position, playerPosition, delta))
+            if (seesPlayer && InAttackRange(position, playerPosition, delta) && CanSee(playerPosition))
             {
                 attackStarted = Time.time;
                 attackPending = true;
                 if (delta.sqrMagnitude > .0001f) transform.forward = delta;
+                SetPose(0f, 0f);
                 return;
-            }
-            if (Time.time >= nextSight)
-            {
-                nextSight = Time.time + SightInterval;
-                bool visible = CanSee(playerPosition);
-                if (visible) lastSeenPlayer = playerPosition;
-                if (IsChasing && !visible) nextWanderTurn = lookTowardHitUntil;
-                IsChasing = visible;
             }
 
             bool turningTowardImpact = Time.time < lookTowardHitUntil;
@@ -153,31 +169,64 @@ namespace ZombieSurvivor
             {
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(heading), 540f * Time.deltaTime);
                 float distance = settings.speed * Time.deltaTime * (alerted ? 1f : .45f);
-                if (IsChasing && delta.sqrMagnitude <= settings.sprintDistance * settings.sprintDistance)
+                if (IsChasing && FlatDistanceSquared(position, lastSeenPlayer) <= settings.sprintDistance * settings.sprintDistance)
                     distance *= settings.sprintMultiplier;
                 if (alerted) distance = Mathf.Min(distance, heading.magnitude);
                 Vector3 forward = transform.forward;
                 Vector3 direction = Vector3.ClampMagnitude(forward + session.ComputeSeparation(this, position), 1);
-                Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds);
+                Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds, session, this);
                 transform.position = moved;
                 float movedSqr = (moved - position).sqrMagnitude;
                 if (!alerted && Time.time >= lookTowardHitUntil && Vector3.Dot(forward, wanderHeading) > .98f
                     && movedSqr < distance * distance * .12f)
                     ChooseWanderHeading();
-                if (useCharacterModel)
+                SetPose(Mathf.Sqrt(movedSqr));
+            }
+            else SetPose(0f);
+        }
+
+        private void UpdateAwareness(Vector3 position, Vector3 playerPosition)
+        {
+            if (Time.time >= nextSight)
+            {
+                nextSight = Time.time + SightInterval;
+                seesPlayer = CanSee(playerPosition);
+                if (seesPlayer)
                 {
-                    float step = movedSqr > 0 ? Mathf.Sqrt(movedSqr) : 0;
-                    Mesh pose = ArenaModels.ZombiePose(modelKind, step, ref walkPhase);
-                    if (model.sharedMesh != pose) model.sharedMesh = pose;
+                    if (!IsChasing) hasDetour = false;
+                    IsChasing = true;
+                    lastSeenPlayer = playerPosition;
+                    chaseUntil = Time.time + ChaseMemory;
+                    heardUntil = 0;
                 }
             }
-            else if (useCharacterModel)
+            if (IsChasing && !seesPlayer && (Time.time >= chaseUntil || FlatDistanceSquared(position, lastSeenPlayer) <= .36f))
             {
-                Mesh pose = ArenaModels.ZombiePose(modelKind, 0, ref walkPhase);
-                if (model.sharedMesh != pose) model.sharedMesh = pose;
+                IsChasing = false;
+                hasDetour = false;
+                nextWanderTurn = lookTowardHitUntil;
             }
-
+            if (IsInvestigating && FlatDistanceSquared(position, heardPosition) <= InvestigationRadius * InvestigationRadius)
+            {
+                heardUntil = 0f;
+                hasDetour = false;
+                wanderHeading = transform.forward;
+                nextWanderTurn = Time.time;
+            }
         }
+
+        private void SetPose(float distance, float attackProgress = -1f)
+        {
+            if (!useCharacterModel) return;
+            float hitAge = Time.time - hitStarted;
+            Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge)
+                : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress)
+                : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase);
+            if (model.sharedMesh != pose) model.sharedMesh = pose;
+        }
+
+        private static float FlatDistanceSquared(Vector3 from, Vector3 to) =>
+            Vector3.ProjectOnPlane(to - from, Vector3.up).sqrMagnitude;
 
         private bool InAttackRange(Vector3 position, Vector3 playerPosition, Vector3 delta) =>
             delta.sqrMagnitude <= settings.contactRadius * settings.contactRadius

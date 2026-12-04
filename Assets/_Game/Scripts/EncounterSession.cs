@@ -56,6 +56,7 @@ namespace ZombieSurvivor
         private int gridCount;
         private int gridFrame = -1;
         private bool gridDirty = true;
+        private float gridEnemyTravel;
         private int hudHp = -1;
         private int hudMaxHp = -1;
         private int hudTime = -1;
@@ -142,7 +143,7 @@ namespace ZombieSurvivor
         private void Start()
         {
             Application.targetFrameRate = 60;
-            Player.SetGroundBounds(GroundBounds);
+            Player.SetArena(this);
             if (Ground != null && Player.BodyVisual != null && Player.BodyVisual.TryGetComponent<Renderer>(out var body))
             {
                 district = gameObject.AddComponent<ArenaDistrict>();
@@ -339,6 +340,7 @@ namespace ZombieSurvivor
             gridCount = count;
             gridFrame = Time.frameCount;
             gridDirty = false;
+            gridEnemyTravel = 0f;
             if (count == 0) return;
             if (gridNext.Length < count)
             {
@@ -350,6 +352,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < count; i++)
             {
                 Vector3 pos = activeEnemies[i].transform.position;
+                gridEnemyTravel = Mathf.Max(gridEnemyTravel, activeEnemies[i].FrameTravelLimit);
                 gridPositions[i] = pos;
                 int cx = GridX(pos.x);
                 int cz = GridZ(pos.z);
@@ -361,6 +364,53 @@ namespace ZombieSurvivor
 
         private int GridX(float x) => Mathf.Clamp((int)((x - gridOrigin.x) * InvGridCellSize), 0, gridWidth - 1);
         private int GridZ(float z) => Mathf.Clamp((int)((z - gridOrigin.z) * InvGridCellSize), 0, gridDepth - 1);
+
+        internal void LimitActorMovement(EnemyController mover, Vector3 position, Vector3 direction, ref float distance,
+            ref Vector3 normal)
+        {
+            float radius = mover != null ? mover.BodyRadius : ArenaCover.BodyRadius;
+            if (mover != null)
+                ArenaCover.LimitBodySweep(position, direction, Player.transform.position, radius + ArenaCover.BodyRadius,
+                    ref distance, ref normal);
+            if (gridDirty || gridFrame != Time.frameCount) RebuildSpatialGrid();
+            if (gridCount == 0) return;
+
+            // Cell occupants may already have moved this frame. Include their maximum travel, then use their live position.
+            float margin = radius + ArenaCover.BruteRadius + gridEnemyTravel;
+            Vector3 end = position + direction * distance;
+            int minX = GridX(Mathf.Min(position.x, end.x) - margin);
+            int maxX = GridX(Mathf.Max(position.x, end.x) + margin);
+            int minZ = GridZ(Mathf.Min(position.z, end.z) - margin);
+            int maxZ = GridZ(Mathf.Max(position.z, end.z) + margin);
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                for (int x = minX; x <= maxX; x++)
+                {
+                    for (int i = gridHead[z * gridWidth + x]; i >= 0; i = gridNext[i])
+                    {
+                        var other = activeEnemies[i];
+                        if (other == mover) continue;
+                        ArenaCover.LimitBodySweep(position, direction, other.transform.position, radius + other.BodyRadius,
+                            ref distance, ref normal);
+                    }
+                }
+            }
+        }
+
+        internal float LimitPlayerHeight(Vector3 origin, float height)
+        {
+            bool rising = height > origin.y;
+            foreach (var enemy in activeEnemies)
+            {
+                Vector3 other = enemy.transform.position;
+                float radius = ArenaCover.BodyRadius + enemy.BodyRadius;
+                if (new Vector2(origin.x - other.x, origin.z - other.z).sqrMagnitude >= radius * radius) continue;
+                float boundary = other.y + (rising ? -ArenaCover.BodyHeight : ArenaCover.BodyHeight);
+                if (rising && origin.y <= boundary) height = Mathf.Min(height, boundary);
+                if (!rising && origin.y >= boundary) height = Mathf.Max(height, boundary);
+            }
+            return height;
+        }
 
         internal Vector3 ComputeSeparation(EnemyController self, Vector3 position)
         {
@@ -496,7 +546,8 @@ namespace ZombieSurvivor
                 Vector3 cameraPosition = ArenaCamera.transform.position;
                 if (GeometryUtility.TestPlanesAABB(spawnPlanes, bounds)
                     && (!ArenaCover.Blocks(cameraPosition, point) || !ArenaCover.Blocks(cameraPosition, point + Vector3.up * .62f))) continue;
-                if (HasNeighborAtSpawn(point)) continue;
+                if (HasNeighborAtSpawn(point, definition.kind == EnemySettings.EnemyKind.Brute ? ArenaCover.BruteRadius : ArenaCover.BodyRadius))
+                    continue;
                 EnemyController available = null;
                 for (int i = 0; i < enemies.Count; i++)
                     if (!enemies[i].gameObject.activeSelf) { available = enemies[i]; break; }
@@ -513,10 +564,11 @@ namespace ZombieSurvivor
             return false;
         }
 
-        private bool HasNeighborAtSpawn(Vector3 point)
+        private bool HasNeighborAtSpawn(Vector3 point, float radius)
         {
             for (int i = 0; i < activeEnemies.Count; i++)
-                if ((activeEnemies[i].transform.position - point).sqrMagnitude < .65f) return true;
+                if (ArenaCover.BodiesOverlap(point, activeEnemies[i].transform.position, radius + activeEnemies[i].BodyRadius))
+                    return true;
             return false;
         }
         public void RegisterKill() { if (IsRunning) Kills++; }

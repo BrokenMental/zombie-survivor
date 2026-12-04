@@ -119,6 +119,8 @@ namespace ZombieSurvivor.Editor
             yield return VerifyCameraSettings(session, follow, player);
             yield return VerifyJump(session, player, coverLayer);
             yield return VerifyShopAndNoise(session, player, follow);
+            yield return VerifySoundInvestigation(session);
+            yield return VerifyActorCollision(session, player, follow);
             VerifySpawnsWithEntireArenaOnScreen(session, camera);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Vector3 start = player.transform.position;
@@ -233,23 +235,28 @@ namespace ZombieSurvivor.Editor
             player.transform.position = new Vector3(-6, 1, 2);
             enemy.transform.position = new Vector3(-6, 1, 8);
             yield return new WaitForSeconds(.23f);
-            Check(!enemy.IsChasing, "enemy returns to wandering after losing sight behind cover");
+            Check(enemy.IsChasing && !enemy.CanSee(player.transform.position),
+                "enemy briefly follows its last sighting when the player breaks line of sight");
             player.transform.position = Vector3.up;
-            enemy.transform.position = player.transform.position;
-            yield return null;
-            yield return null;
+            enemy.Spawn(session, session.Settings, player.transform.position + Vector3.forward * .985f);
+            enemy.transform.forward = Vector3.back;
+            float windupDeadline = Time.time + .4f;
+            while (!enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (attack)") && Time.time < windupDeadline)
+                yield return null;
             Check(session.PlayerHealth.Current == 100 && enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (attack)"),
                 "a near enemy winds up visibly before dealing damage");
             player.transform.position = new Vector3(0, 1, -3);
             yield return new WaitForSeconds(.29f);
             Check(session.PlayerHealth.Current == 100, "leaving attack range before impact avoids damage");
-            player.transform.position = enemy.transform.position;
+            player.transform.position = enemy.transform.position + enemy.transform.forward * .985f;
             int receivedHits = 0;
             System.Action recordHit = () => receivedHits++;
             session.PlayerHealth.Damaged += recordHit;
             float attackDeadline = Time.time + .8f;
             while (receivedHits == 0 && Time.time < attackDeadline) yield return null;
             Check(session.PlayerHealth.Current == 90, "contact damage once");
+            yield return null;
+            Check(body.sharedMesh.name == "Traveler (hit)", "player recoils on an accepted hit");
             Check(!session.PlayerHealth.TakeDamage(10), "immunity must block repeated damage");
             Check(receivedHits == 1, "invulnerability does not trigger hit feedback");
             attackDeadline = Time.time + 1.15f;
@@ -762,11 +769,11 @@ namespace ZombieSurvivor.Editor
             Check(!roof.forceRenderingOff, "the roof is visible from the close third-person camera");
             session.enabled = false;
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(.95f);
+            yield return new WaitForSeconds(1.06f);
             Check(player.transform.position.z > start.z + 3.8f && !InsideStartingHouse(player.transform.position),
                 "walking through the front door leaves the house");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
-            yield return new WaitForSeconds(.95f);
+            yield return new WaitForSeconds(1.06f);
             Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
             InputSystem.QueueStateEvent(input, new KeyboardState());
             session.enabled = true;
@@ -917,8 +924,11 @@ namespace ZombieSurvivor.Editor
             Check(session.Vision.CanSee(origin + Vector3.forward * 8f) && !session.Vision.CanSee(distant)
                 && !session.Vision.CanSee(outsideBeam), "night visibility follows both the beam width and range");
             Check(session.Vision.CanSee(origin + Vector3.forward * .75f)
-                && !session.Vision.CanSee(origin + Vector3.right * .75f) && !session.Vision.CanSee(origin + Vector3.back * .75f),
-                "the flashlight cone begins in front of the player's feet");
+                && session.Vision.CanSee(origin + Vector3.back * .18f)
+                && !session.Vision.CanSee(origin + Vector3.right * .75f) && !session.Vision.CanSee(origin + Vector3.back * .45f)
+                && Mathf.Abs(night.w - (origin.z - .32f)) < .03f
+                && Mathf.Abs(flashlight.transform.position.z - night.w) < .03f,
+                "the flashlight, visible cone and sight test start together just behind the player's heels");
             var turnKeyboard = InputSystem.AddDevice<Keyboard>();
             InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState(Key.D));
             yield return null;
@@ -1173,6 +1183,120 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
         }
 
+        private IEnumerator VerifySoundInvestigation(EncounterSession session)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            session.Weapons.enabled = false;
+            Check(session.TrySpawn(), "spawn listener for a controlled street noise");
+            var listener = session.Enemies[0];
+            listener.Spawn(session, session.Settings, Vector3.up);
+            listener.transform.forward = Vector3.forward;
+            Vector3 sound = new Vector3(0f, 1f, 4f);
+            session.Player.transform.position = new Vector3(5f, 1f, 4f);
+            var wall = new GameObject("Sound investigation cover", typeof(BoxCollider));
+            wall.layer = LayerMask.NameToLayer("ArenaCover");
+            wall.transform.position = new Vector3(2.5f, 1f, 4f);
+            wall.GetComponent<BoxCollider>().size = new Vector3(.45f, 3f, 6f);
+            Physics.SyncTransforms();
+            var emit = typeof(EncounterSession).GetMethod("EmitNoise",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            emit.Invoke(session, new object[] { sound, 23f });
+            Check(listener.IsInvestigating && !listener.IsChasing && !listener.CanSee(session.Player.transform.position),
+                "a sound starts investigation without revealing the hidden player");
+            float deadline = Time.time + 3f;
+            while (listener.IsInvestigating && Time.time < deadline) yield return null;
+            Check(Vector3.Distance(listener.transform.position, sound) <= 1.3f && !listener.IsChasing
+                && !listener.IsInvestigating, "the zombie stops investigating once it reaches the sound area");
+            Vector3 investigated = listener.transform.position;
+            yield return new WaitForSeconds(.32f);
+            Check(Vector3.Distance(listener.transform.position, investigated) < .45f && !listener.IsChasing,
+                "the zombie resumes local wandering while the player remains hidden");
+
+            emit.Invoke(session, new object[] { sound + Vector3.forward * 3f, 23f });
+            session.Player.transform.position = new Vector3(0f, 1f, 8f);
+            yield return FaceUntilDetected(session.Player, listener);
+            Check(listener.IsChasing && !listener.IsInvestigating, "seeing the player replaces a sound investigation with pursuit");
+            session.Player.transform.position = new Vector3(0f, 1f, 9f);
+            float distance = Vector3.Distance(listener.transform.position, session.Player.transform.position);
+            yield return new WaitForSeconds(.55f);
+            Check(listener.IsChasing && Vector3.Distance(listener.transform.position, session.Player.transform.position) < distance - .4f,
+                "the zombie keeps following the moving player after spotting them");
+
+            listener.Spawn(session, session.Settings, Vector3.up);
+            listener.transform.forward = Vector3.forward;
+            session.Player.transform.position = new Vector3(-20f, 1f, -15f);
+            Vector3 distantSound = new Vector3(0f, 1f, 30f);
+            emit.Invoke(session, new object[] { distantSound, 44f });
+            float previousTimeScale = Time.timeScale;
+            try
+            {
+                Time.timeScale = 5f;
+                yield return new WaitForSeconds(11.25f);
+                Check(listener.IsInvestigating, "a distant sound keeps the zombie investigating past the minimum time");
+                deadline = Time.time + 7f;
+                while (listener.IsInvestigating && Time.time < deadline) yield return null;
+                Check(!listener.IsInvestigating && !listener.IsChasing
+                    && Vector3.Distance(listener.transform.position, distantSound) <= 1.4f,
+                    "the zombie reaches a distant sound without knowing where the player is");
+            }
+            finally
+            {
+                Time.timeScale = previousTimeScale;
+            }
+            wall.SetActive(false);
+            Destroy(wall);
+            session.enabled = true;
+            session.Weapons.enabled = true;
+            RestartInStreet(session);
+        }
+
+        private IEnumerator VerifyActorCollision(EncounterSession session, PlayerController player, FollowCamera follow)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            session.Weapons.enabled = false;
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            follow.SnapToTarget();
+            Check(session.TrySpawn(), "spawn player movement blocker");
+            var obstacle = session.Enemies[0];
+            obstacle.enabled = false;
+            obstacle.transform.position = new Vector3(0f, 1f, 2.3f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.7f);
+            Check(player.transform.position.z > .9f && player.transform.position.z < 1.4f
+                && Vector3.Distance(player.transform.position, obstacle.transform.position) >= .96f,
+                "walking is stopped by the zombie body before the actors overlap");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            yield return new WaitForSeconds(.36f);
+            Check(player.transform.position.z < 1.4f && Vector3.Distance(player.transform.position, obstacle.transform.position) >= .96f,
+                "rolling cannot cross the zombie body");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.D));
+            yield return new WaitForSeconds(.6f);
+            Check(player.transform.position.z > 2.3f && player.transform.position.x > 1f,
+                "diagonal movement can slide around the blocking zombie");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+
+            player.transform.position = new Vector3(0f, 1f, 5f);
+            obstacle.transform.position = new Vector3(0f, 1f, 2f);
+            Check(session.TrySpawn(), "spawn second zombie for crowd collision");
+            var follower = session.Enemies[1];
+            follower.Spawn(session, session.Settings, Vector3.up);
+            follower.transform.forward = Vector3.forward;
+            float closest = float.MaxValue;
+            float deadline = Time.time + 1.2f;
+            while (Time.time < deadline)
+            {
+                closest = Mathf.Min(closest, Vector3.Distance(follower.transform.position, obstacle.transform.position));
+                yield return null;
+            }
+            Check(closest >= .96f && closest < 1.1f, "the pursuing zombie stops short of another zombie's body");
+            obstacle.enabled = true;
+            session.enabled = true;
+            session.Weapons.enabled = true;
+            RestartInStreet(session);
+        }
+
         private IEnumerator VerifyJump(EncounterSession session, PlayerController player, int coverLayer)
         {
             session.enabled = false;
@@ -1253,6 +1377,9 @@ namespace ZombieSurvivor.Editor
             Check(!enemy.CanSee(Vector3.up), "looking toward a hit does not extend sight range");
 
             enemy.enabled = true;
+            yield return null;
+            Check(enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (hit)"),
+                "a surviving zombie recoils after taking damage");
             yield return new WaitForSeconds(.18f);
             Check(!enemy.IsChasing && Vector3.Dot(enemy.transform.forward, Vector3.back) > .99f,
                 "enemy keeps looking toward the shot while the shooter is out of sight");

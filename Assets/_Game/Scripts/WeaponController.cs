@@ -234,8 +234,10 @@ namespace ZombieSurvivor
             }
             if (handsRenderer != null) handsRenderer.enabled = firstPerson;
             bool melee = ActiveWeapon == Club;
-            GunVisual.localPosition = carryOffset + Vector3.back * (melee ? 0f : .18f * kick);
+            float flinch = firstPerson ? Session.Player.HitReaction : 0f;
+            GunVisual.localPosition = carryOffset + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
+            pitch += 16f * flinch;
             GunVisual.localRotation = melee
                 ? Quaternion.Euler(pitch - 22f + 58f * kick, 12f - 42f * kick, -18f)
                 : Quaternion.Euler(pitch - 12f * kick, 0, 0);

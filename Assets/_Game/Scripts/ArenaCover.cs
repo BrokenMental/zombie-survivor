@@ -5,7 +5,9 @@ namespace ZombieSurvivor
     internal static class ArenaCover
     {
         private static readonly int Mask = LayerMask.GetMask("ArenaCover");
-        private const float BodyRadius = .48f;
+        internal const float BodyRadius = .48f;
+        internal const float BodyHeight = 1.85f;
+        internal const float BruteRadius = .57f;
         private const float Skin = .02f;
         private static readonly Vector3 Feet = Vector3.down * (1f - BodyRadius);
         private static readonly Vector3 Shoulders = Vector3.up * .41f;
@@ -33,28 +35,50 @@ namespace ZombieSurvivor
                 ? anchor + direction * Mathf.Max(0, hit.distance - .12f) : desired;
         }
 
-        public static Vector3 Move(Vector3 origin, Vector3 displacement, Bounds ground)
+        public static Vector3 Move(Vector3 origin, Vector3 displacement, Bounds ground, EncounterSession session,
+            EnemyController enemy = null)
         {
             Vector3 position = origin;
+            Vector3 min = ground.min + Vector3.one;
+            Vector3 max = ground.max - Vector3.one;
             for (int pass = 0; pass < 2; pass++)
             {
+                displacement.x = Mathf.Clamp(position.x + displacement.x, min.x, max.x) - position.x;
+                displacement.z = Mathf.Clamp(position.z + displacement.z, min.z, max.z) - position.z;
                 float distance = displacement.magnitude;
                 if (distance < .0001f) break;
                 Vector3 direction = displacement / distance;
-                if (!CastBody(position, direction, distance + Skin, out var hit))
-                {
-                    position += displacement;
-                    break;
-                }
-                float allowed = Mathf.Clamp(hit.distance - Skin, 0, distance);
+                bool wallHit = CastBody(position, direction, distance + Skin, out var hit);
+                float stop = wallHit ? hit.distance : distance + Skin;
+                Vector3 normal = wallHit ? hit.normal : Vector3.zero;
+                if (session != null) session.LimitActorMovement(enemy, position, direction, ref stop, ref normal);
+                float allowed = Mathf.Clamp(stop - Skin, 0, distance);
                 position += direction * allowed;
-                Vector3 normal = Vector3.ProjectOnPlane(hit.normal, Vector3.up);
-                displacement = Vector3.ProjectOnPlane(direction * (distance - allowed), normal);
+                displacement = Vector3.ProjectOnPlane(direction * (distance - allowed), Vector3.ProjectOnPlane(normal, Vector3.up));
             }
-            position.x = Mathf.Clamp(position.x, ground.min.x + 1, ground.max.x - 1);
-            position.z = Mathf.Clamp(position.z, ground.min.z + 1, ground.max.z - 1);
             return position;
         }
+
+        internal static void LimitBodySweep(Vector3 position, Vector3 direction, Vector3 other, float combinedRadius,
+            ref float distance, ref Vector3 normal)
+        {
+            if (Mathf.Abs(position.y - other.y) >= BodyHeight) return;
+            Vector3 offset = Vector3.ProjectOnPlane(position - other, Vector3.up);
+            float forward = -Vector3.Dot(offset, direction);
+            if (forward <= 0f) return;
+            float clearance = offset.sqrMagnitude - combinedRadius * combinedRadius;
+            float discriminant = forward * forward - clearance;
+            if (discriminant <= 0f) return;
+            float hit = Mathf.Max(0f, forward - Mathf.Sqrt(discriminant));
+            if (hit >= distance) return;
+            distance = hit;
+            normal = offset + direction * hit;
+            if (normal.sqrMagnitude < .0001f) normal = -direction;
+        }
+
+        internal static bool BodiesOverlap(Vector3 a, Vector3 b, float combinedRadius) =>
+            Mathf.Abs(a.y - b.y) < BodyHeight
+            && (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) < combinedRadius * combinedRadius;
 
         public static float MoveVertically(Vector3 position, float displacement, float floor, out bool blocked)
         {

@@ -17,6 +17,9 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieIdle = new Mesh[4];
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
+        private const int HitFrames = 6;
+        internal const float HitDuration = .24f;
+        private static readonly Mesh[,] hitPoses = new Mesh[5, HitFrames];
         private static readonly Mesh[] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1];
         private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, club, flash;
 
@@ -84,6 +87,38 @@ namespace ZombieSurvivor
             var mesh = CreateZombie(kind, raised: raised, reach: reach);
             mesh.name += " (attack)";
             return zombieAttack[slot, frame] = mesh;
+        }
+
+        internal static Mesh SurvivorHitPose(float age) => HitPose(Actor.Survivor, Survivor, age);
+
+        internal static Mesh ZombieHitPose(EnemySettings.EnemyKind kind, float age)
+        {
+            float phase = 0f;
+            return HitPose((Actor)kind, ZombiePose(kind, 0f, ref phase), age);
+        }
+
+        private static Mesh HitPose(Actor actor, Mesh idle, float age)
+        {
+            int frame = Mathf.Clamp(Mathf.FloorToInt(age / HitDuration * HitFrames), 0, HitFrames - 1);
+            int index = (int)actor;
+            if (hitPoses[index, frame] != null) return hitPoses[index, frame];
+
+            float recoil = 1f - Mathf.SmoothStep(0f, 1f, frame / (float)HitFrames);
+            Vector3 hip = Vector3.down * .36f;
+            Quaternion tilt = Quaternion.Euler(-29f * recoil, 0f, 12f * recoil);
+            Mesh mesh = Object.Instantiate(idle);
+            mesh.name = idle.name + " (hit)";
+            Vector3[] points = idle.vertices;
+            for (int i = 0; i < points.Length; i++)
+            {
+                Vector3 point = points[i];
+                float upperBody = Mathf.InverseLerp(-.58f, .16f, point.y);
+                points[i] = Vector3.Lerp(point, hip + tilt * (point - hip), upperBody);
+            }
+            mesh.vertices = points;
+            mesh.RecalculateBounds();
+            mesh.RecalculateNormals();
+            return hitPoses[index, frame] = mesh;
         }
 
         private static Mesh WalkPose(Actor actor, float distance, ref float phase)

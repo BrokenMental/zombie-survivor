@@ -16,8 +16,11 @@ namespace ZombieSurvivor
         private InputAction move;
         private Transform view;
         private FollowCamera followCamera;
+        private EncounterSession arena;
         private Bounds groundBounds;
         private MeshFilter bodyModel;
+        private Health health;
+        private float hitStarted = float.NegativeInfinity;
         private float walkPhase;
         private Vector2 origin;
         private int touchId = -1;
@@ -32,6 +35,7 @@ namespace ZombieSurvivor
         public bool IsSprinting { get; private set; }
         public float RollCooldownRemaining { get; private set; }
         public Vector3 TravelFacing { get; private set; } = Vector3.forward;
+        internal float HitReaction => 1f - Mathf.Clamp01((Time.time - hitStarted) / ArenaModels.HitDuration);
 
         private void Awake()
         {
@@ -50,6 +54,7 @@ namespace ZombieSurvivor
             groundBounds = new Bounds(Vector3.zero, new Vector3(EncounterSession.ArenaHalfSize * 2, 0, EncounterSession.ArenaHalfSize * 2));
             if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
                 bodyModel.sharedMesh = ArenaModels.Survivor;
+            if (TryGetComponent(out health)) health.Damaged += ShowHitReaction;
         }
 
         private void OnEnable() => move.Enable();
@@ -58,7 +63,13 @@ namespace ZombieSurvivor
             move.Disable();
             ResetMovement();
         }
-        private void OnDestroy() => move.Dispose();
+        private void OnDestroy()
+        {
+            if (health != null) health.Damaged -= ShowHitReaction;
+            move.Dispose();
+        }
+
+        private void ShowHitReaction() => hitStarted = Time.time;
 
         public void ResetMovement()
         {
@@ -73,6 +84,7 @@ namespace ZombieSurvivor
             rollRemaining = 0;
             RollCooldownRemaining = 0;
             walkPhase = 0;
+            hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.localRotation = Quaternion.identity;
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
         }
@@ -94,7 +106,11 @@ namespace ZombieSurvivor
             transform.forward = TravelFacing;
         }
 
-        internal void SetGroundBounds(Bounds bounds) => groundBounds = bounds;
+        internal void SetArena(EncounterSession session)
+        {
+            arena = session;
+            groundBounds = session.GroundBounds;
+        }
 
         private void Update()
         {
@@ -181,21 +197,26 @@ namespace ZombieSurvivor
             float rise = (verticalSpeed - Gravity * dt * .5f) * dt;
             verticalSpeed -= Gravity * dt;
             if (rise > 0) ApplyVerticalMove(ref nextPosition, rise);
-            nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds);
+            nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds, arena);
             if (rise <= 0) ApplyVerticalMove(ref nextPosition, rise);
             transform.position = nextPosition;
 
             if (bodyModel != null)
             {
                 float walked = rollingTime > 0 ? 0 : Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up).magnitude;
-                Mesh pose = IsGrounded ? ArenaModels.SurvivorPose(walked, ref walkPhase) : ArenaModels.SurvivorAir;
+                float hitAge = Time.time - hitStarted;
+                Mesh pose = hitAge < ArenaModels.HitDuration
+                    ? ArenaModels.SurvivorHitPose(hitAge)
+                    : IsGrounded ? ArenaModels.SurvivorPose(walked, ref walkPhase) : ArenaModels.SurvivorAir;
                 if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
             }
         }
 
         private void ApplyVerticalMove(ref Vector3 position, float displacement)
         {
-            position.y = ArenaCover.MoveVertically(position, displacement, groundBounds.max.y + 1, out bool blocked);
+            float height = ArenaCover.MoveVertically(position, displacement, groundBounds.max.y + 1, out bool blocked);
+            position.y = arena != null && height != position.y ? arena.LimitPlayerHeight(position, height) : height;
+            blocked |= position.y != height;
             IsGrounded = displacement <= 0 && blocked;
             if (blocked) verticalSpeed = 0;
         }
