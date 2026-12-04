@@ -160,6 +160,7 @@ namespace ZombieSurvivor.Editor
             barrel.GetComponent<Renderer>().sharedMaterial = actorMaterial;
             var weapons = player.AddComponent<WeaponController>();
             weapons.Session = session;
+            weapons.Club = AssetDatabase.LoadAssetAtPath<WeaponSettings>("Assets/_Game/Data/Club.asset");
             weapons.Pistol = pistol;
             weapons.Shotgun = shotgun;
             weapons.ExtraWeapons = new[]

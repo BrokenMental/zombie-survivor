@@ -31,6 +31,7 @@ namespace ZombieSurvivor
         public bool SettingsOpen { get; private set; }
         public bool MapOpen { get; private set; }
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen;
+        internal bool ShowsSearchControl => IsRunning && (Elapsed < searchNoticeUntil || NearbyContainer() != null);
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
@@ -66,6 +67,8 @@ namespace ZombieSurvivor
         private int hudRollTenths = -1;
         private string hudRollText = "Roll\n[Shift]";
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
+        private string searchNotice;
+        private float searchNoticeUntil;
         private GUIStyle openingText;
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
@@ -120,6 +123,7 @@ namespace ZombieSurvivor
         {
             if (!TryGetComponent(out rangeOverlay)) rangeOverlay = gameObject.AddComponent<BattleRangeOverlay>();
             if (ArenaCamera != null) ArenaCamera.TryGetComponent(out followCamera);
+            if (followCamera != null) followCamera.Session = this;
             Vision = GetComponent<PlayerVision>();
             if (Vision == null) Vision = gameObject.AddComponent<PlayerVision>();
             if (Ground == null)
@@ -204,7 +208,11 @@ namespace ZombieSurvivor
                 enemies[i].gameObject.SetActive(false);
             }
             activeEnemies.Clear();
-            if (district != null) district.SetTheme(CurrentTheme);
+            if (district != null)
+            {
+                district.SetTheme(CurrentTheme, Weapons != null ? Weapons.Firearms : System.Array.Empty<WeaponSettings>());
+                district.ResetWeaponContainers();
+            }
             gridCount = 0;
             gridFrame = -1;
             gridDirty = true;
@@ -229,6 +237,7 @@ namespace ZombieSurvivor
             State = play ? SessionState.Playing : SessionState.Ready;
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
+            searchNoticeUntil = 0f;
         }
 
         private void Update()
@@ -266,8 +275,21 @@ namespace ZombieSurvivor
             }
             ReadActionButtons();
             if (!IsRunning) return;
+            if (keyboard != null && keyboard.fKey.wasPressedThisFrame) SearchContainer();
             ListenToMovement();
             Advance(Time.deltaTime);
+        }
+
+        private ArenaDistrict.WeaponContainer NearbyContainer() => district?.FindSearchableContainer(Player.transform.position);
+
+        private void SearchContainer()
+        {
+            if (!IsRunning) return;
+            var container = NearbyContainer();
+            if (container == null || !Weapons.TryAcquire(container.Weapon)) return;
+            container.SetSearched(true);
+            searchNotice = $"Found: {container.Weapon.displayName}";
+            searchNoticeUntil = Elapsed + 2.5f;
         }
 
         private void ListenToMovement()
@@ -410,6 +432,7 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
+            else if (PrototypeGUI.SearchButton.Contains(point)) SearchContainer();
         }
 
         public void Advance(float deltaTime)
@@ -567,9 +590,9 @@ namespace ZombieSurvivor
                 hudTime = elapsedSec;
                 hudActive = activeCount;
                 hudKills = Kills;
-                hudHealthText = $"{currentHp} / {maxHp}";
+                hudHealthText = $"HP {currentHp} / {maxHp}";
                 hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
-                hudStatsText = $"{Vision.TimeOfDay}   Enemies {activeCount}   Kills {Kills}";
+                hudStatsText = $"{Vision.TimeOfDay}  ·  {activeCount} foes  ·  {Kills} kills";
             }
             DrawStatus(currentHp, maxHp);
             if (IsRunning)
@@ -587,6 +610,12 @@ namespace ZombieSurvivor
                 }
                 PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true);
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    var container = NearbyContainer();
+                    if (container != null) PrototypeGUI.Control(PrototypeGUI.SearchButton, container.Prompt, true);
+                    else if (Elapsed < searchNoticeUntil) PrototypeGUI.Control(PrototypeGUI.SearchButton, searchNotice);
+                }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
             }
@@ -609,7 +638,7 @@ namespace ZombieSurvivor
             if (IsRunning)
             {
                 explorationMap.Track(Player.transform.position);
-                if (Weapons != null) weaponSwitchDisplay.Advance(Weapons.SwitchSequence, Time.unscaledDeltaTime);
+                if (Weapons != null) weaponSwitchDisplay.Advance(Weapons, Time.unscaledDeltaTime);
             }
             if (district != null && followCamera != null)
                 district.UpdateStartingHouseRoof(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
@@ -623,7 +652,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(new Rect(map.x, map.y - 28, size, 25), true);
             GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);
             GUI.Label(new Rect(map.xMax - 28, map.y - 26, 24, 21), "N ↑", PrototypeGUI.Caption);
-            explorationMap.Draw(map, Player.transform.position, Player.TravelFacing, true);
+            explorationMap.Draw(map, Player.transform.position, true);
             PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close  [M / Esc]", true);
         }
 
@@ -633,7 +662,7 @@ namespace ZombieSurvivor
             bool compact = PrototypeGUI.CompactMiniMap;
             float size = compact ? 44 : 124;
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
-                Player.transform.position, Player.TravelFacing, false);
+                Player.transform.position, false);
             Rect label = compact ? new Rect(mini.x + 52, mini.y + 4, 78, 44)
                 : new Rect(mini.x + 4, mini.y + 130, 124, 22);
             PrototypeGUI.Control(label, "Map  [M]");
@@ -641,16 +670,12 @@ namespace ZombieSurvivor
 
         private void DrawStatus(int currentHp, int maxHp)
         {
-            PrototypeGUI.Panel(new Rect(16, 16, 239, 69), true);
-            GUI.Label(new Rect(27, 21, 125, 19), "HEALTH", PrototypeGUI.Caption);
-            GUI.Label(new Rect(27, 39, 125, 23), hudHealthText, PrototypeGUI.Heading);
-            PrototypeGUI.Fill(new Rect(27, 69, 125, 5), HealthTrack);
-            PrototypeGUI.Fill(new Rect(27, 69, 125f * currentHp / maxHp, 5), HealthFill);
-            PrototypeGUI.Fill(new Rect(160, 26, 1, 43), HealthTrack);
-            GUI.Label(new Rect(170, 21, 77, 19), "SURVIVED", PrototypeGUI.Caption);
-            GUI.Label(new Rect(170, 40, 75, 28), hudTimeText, PrototypeGUI.Heading);
-            PrototypeGUI.Panel(new Rect(16, 92, 239, 27));
-            GUI.Label(new Rect(27, 96, 225, 19), hudStatsText, PrototypeGUI.Caption);
+            PrototypeGUI.Panel(new Rect(16, 16, 184, 58), true);
+            GUI.Label(new Rect(24, 20, 90, 22), hudHealthText, PrototypeGUI.SmallHeading);
+            GUI.Label(new Rect(145, 20, 48, 22), hudTimeText, PrototypeGUI.SmallHeading);
+            PrototypeGUI.Fill(new Rect(24, 44, 168, 4), HealthTrack);
+            PrototypeGUI.Fill(new Rect(24, 44, 168f * currentHp / maxHp, 4), HealthFill);
+            GUI.Label(new Rect(24, 49, 168, 21), hudStatsText, PrototypeGUI.Caption);
         }
 
         private void DrawOpening(float width, float height)
@@ -667,7 +692,7 @@ namespace ZombieSurvivor
                 + "You call the embassy for help.\n"
                 + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
             GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
-                "Survive each district. Reach the rescue pier.\nWASD / drag to move. Q/E / drag to look.\nX: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
+                "Search nearby chests and bins [F].\nWASD / drag to move. Q/E / drag to look.\nX: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape  [Enter]", true)) Restart();
             if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
         }
@@ -689,8 +714,8 @@ namespace ZombieSurvivor
                 shownRescueReady = ready;
                 rescueHudText = $"Rescue pier  {direction}  {distance} m\n{(ready ? "Get to the marked area" : "Pick-up opens at 3:00")}";
             }
-            PrototypeGUI.Panel(new Rect(16, 126, 239, 47), ready);
-            GUI.Label(new Rect(27, 129, 225, 41), rescueHudText, PrototypeGUI.Caption);
+            PrototypeGUI.Panel(new Rect(16, 80, 184, 43), ready);
+            GUI.Label(new Rect(24, 82, 168, 38), rescueHudText, PrototypeGUI.Caption);
         }
 
         private void DrawSettings(float width, float height)

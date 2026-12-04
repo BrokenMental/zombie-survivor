@@ -28,6 +28,7 @@ namespace ZombieSurvivor
         public static Rect RollButton => ActionButton(0);
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
+        public static Rect SearchButton => new Rect(Width - 172f, JumpButton.y - 40f, 156f, 34f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 86f - fromRight * 76f, SwitchButton.y - 50f, 70f, 42f);
         public static Rect SettingsButton => new Rect(Width - 112, 16, 96, 35);
         internal static bool CompactMiniMap => Height < 460f;

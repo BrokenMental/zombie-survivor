@@ -29,6 +29,7 @@ namespace ZombieSurvivor
         public CameraMode Mode { get; private set; }
         public bool UsesFacing => Mode == CameraMode.FollowFacing || Mode == CameraMode.FirstPerson;
         public Vector3 Heading => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        internal EncounterSession Session { private get; set; }
 
         private void Awake()
         {
@@ -121,7 +122,8 @@ namespace ZombieSurvivor
                     Vector2 point = PrototypeGUI.FromScreen(start);
                     if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point) && !PrototypeGUI.SprintButton.Contains(point)
                         && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.SettingsButton.Contains(point)
-                        && !PrototypeGUI.MiniMap.Contains(point))
+                        && !PrototypeGUI.MiniMap.Contains(point)
+                        && !(PrototypeGUI.SearchButton.Contains(point) && Session != null && Session.ShowsSearchControl))
                     {
                         lookTouch = id;
                         lastLookPosition = start;

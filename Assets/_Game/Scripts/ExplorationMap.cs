@@ -67,7 +67,7 @@ namespace ZombieSurvivor
             dirty = true;
         }
 
-        internal void Draw(Rect rect, Vector3 position, Vector3 facing, bool full)
+        internal void Draw(Rect rect, Vector3 position, bool full)
         {
             if (Event.current.type != EventType.Repaint) return;
             if (dirty)
@@ -95,11 +95,7 @@ namespace ZombieSurvivor
                 rect.yMax - rect.height * (point.y - view.y) / view.height);
             marker.x = Mathf.Clamp(marker.x, rect.x + 9, rect.xMax - 9);
             marker.y = Mathf.Clamp(marker.y, rect.y + 9, rect.yMax - 9);
-            Matrix4x4 previousMatrix = GUI.matrix;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg, marker);
-            PrototypeGUI.Fill(new Rect(marker.x - 2f, marker.y - 8f, 4f, 8f), PrototypeGUI.Accent);
-            PrototypeGUI.Fill(new Rect(marker.x - 4f, marker.y - 4f, 8f, 8f), PrototypeGUI.Accent);
-            GUI.matrix = previousMatrix;
+            PrototypeGUI.Fill(new Rect(marker.x - 3f, marker.y - 3f, 6f, 6f), Color.white);
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(texture);

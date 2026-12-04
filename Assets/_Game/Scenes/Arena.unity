@@ -614,6 +614,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.WeaponController
   Session: {fileID: 769580291}
+  Club: {fileID: 11400000, guid: 8b2749e5081a464389f094c123ad365f, type: 2}
   Pistol: {fileID: 11400000, guid: e275be03e406a1d4aab9c133bd6dbd99, type: 2}
   Shotgun: {fileID: 11400000, guid: f923d4077a2260e46a1eae80e7aa11e5, type: 2}
   ExtraWeapons:

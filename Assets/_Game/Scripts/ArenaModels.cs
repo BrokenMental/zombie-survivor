@@ -17,13 +17,14 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieIdle = new Mesh[4];
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[4, AttackFrames];
-        private static readonly Mesh[] weaponHands = new Mesh[5];
-        private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, flash;
+        private static readonly Mesh[] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1];
+        private static Mesh survivor, survivorAir, pistol, shotgun, smg, rifle, club, flash;
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
         {
+            WeaponSettings.WeaponModel.Club => club != null ? club : club = CreateClub(),
             WeaponSettings.WeaponModel.Shotgun => shotgun != null ? shotgun : shotgun = CreateWeapon(true),
             WeaponSettings.WeaponModel.Smg => smg != null ? smg : smg = CreateLongGun(true),
             WeaponSettings.WeaponModel.Rifle => rifle != null ? rifle : rifle = CreateLongGun(false),
@@ -45,7 +46,8 @@ namespace ZombieSurvivor
                 _ => .07f
             });
             AddHand(rightHand, new Vector3(.27f, -.43f, -.21f), -15f);
-            AddHand(leftHand, new Vector3(-.32f, -.42f, -.14f), 25f);
+            if (weapon != WeaponSettings.WeaponModel.Club)
+                AddHand(leftHand, new Vector3(-.32f, -.42f, -.14f), 25f);
             return weaponHands[slot] = model.Build("First-person hands");
 
             void AddHand(Vector3 hand, Vector3 elbow, float yaw)
@@ -524,6 +526,39 @@ namespace ZombieSurvivor
                     new Vector3(-13f, 0, 0));
             }
             return model.Build(shotgun ? "Shotgun" : "Pistol");
+        }
+
+        private static Mesh CreateClub()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(.06f, -.09f, .20f, .105f, .11f, .57f, Paint.Rust, .026f);
+            model.RoundedBox(.06f, -.09f, .54f, .18f, .18f, .41f, Paint.OchreSkin, .05f);
+            model.RoundedBox(.06f, -.09f, -.013f, .118f, .121f, .17f, Paint.Boots, .03f);
+            return model.Build("Club");
+        }
+
+        internal static Mesh SearchableContainer(bool chest, bool open)
+        {
+            var model = new ModelBuilder();
+            float width = chest ? 1.16f : .82f;
+            float height = chest ? .60f : .94f;
+            float depth = chest ? .69f : .73f;
+            Paint body = chest ? Paint.Rust : Paint.DeepGreen;
+            Paint lid = chest ? Paint.OchreSkin : Paint.Jacket;
+            model.Box(0, .08f, 0, width, .16f, depth, body, .035f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.Box(side * (width - .11f) * .5f, height * .5f, 0, .11f, height, depth, body, .025f);
+                model.Box(0, height * .5f, side * (depth - .11f) * .5f, width - .19f, height, .11f, body, .025f);
+            }
+            if (open)
+                model.Box(0, height + depth * .47f, -depth * .48f, width + .05f, .11f, depth + .04f, lid,
+                    .025f, new Vector3(86f, 0, 0));
+            else
+                model.Box(0, height + .045f, 0, width + .05f, .12f, depth + .04f, lid, .025f);
+            model.Box(0, height * .78f, depth * .5f + .021f, chest ? .22f : .35f, .10f, .045f,
+                chest ? Paint.Amber : Paint.Silver, .012f);
+            return model.Build((chest ? "Chest" : "Bin") + (open ? " open" : " closed"));
         }
 
         private static Mesh CreateFlash()

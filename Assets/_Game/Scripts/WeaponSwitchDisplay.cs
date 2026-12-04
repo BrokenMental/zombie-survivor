@@ -10,32 +10,40 @@ namespace ZombieSurvivor
         private static readonly Quaternion PreviewAngle = Quaternion.Euler(12f, 74f, 0f);
         private static readonly Vector3 PreviewLight = new Vector3(-.33f, .74f, .58f).normalized;
         private static readonly Color RearTint = new Color(.60f, .71f, .78f, .86f);
-        private readonly Texture2D[] previews = new Texture2D[5];
+        private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Club + 1];
         private (int slot, float depth, Rect rect)[] icons;
         private GUIStyle caption;
         private GUIStyle name;
         private float rotation;
         private float velocity;
+        private int count;
+        private int sequenceOffset;
 
         internal void Reset()
         {
             rotation = 0f;
             velocity = 0f;
+            count = 1;
+            sequenceOffset = 0;
         }
 
-        internal void Advance(int sequence, float deltaTime)
+        internal void Advance(WeaponController weapons, float deltaTime)
         {
-            if (sequence == 0)
+            if (count != weapons.SlotCount)
             {
-                Reset();
+                count = weapons.SlotCount;
+                sequenceOffset = weapons.SwitchSequence - weapons.ActiveSlot;
+                rotation = weapons.ActiveSlot;
+                velocity = 0f;
                 return;
             }
-            if (rotation == sequence || deltaTime <= 0f) return;
+            int target = weapons.SwitchSequence - sequenceOffset;
+            if (rotation == target || deltaTime <= 0f) return;
 
-            rotation = Mathf.SmoothDamp(rotation, sequence, ref velocity, .105f, Mathf.Infinity, deltaTime);
-            if (sequence - rotation < .005f)
+            rotation = Mathf.SmoothDamp(rotation, target, ref velocity, .105f, Mathf.Infinity, deltaTime);
+            if (target - rotation < .005f)
             {
-                rotation = sequence;
+                rotation = target;
                 velocity = 0f;
             }
         }
@@ -50,19 +58,19 @@ namespace ZombieSurvivor
             foreach (var icon in icons)
             {
                 GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth);
-                GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelForSlot(icon.slot), weapons.ModelPalette), ScaleMode.ScaleToFit);
+                GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelFor(weapons.WeaponAt(icon.slot)), weapons.ModelPalette), ScaleMode.ScaleToFit);
             }
             GUI.color = originalColor;
 
-            int front = Mathf.RoundToInt(rotation) % count;
             caption ??= new GUIStyle(PrototypeGUI.Caption)
             {
                 alignment = TextAnchor.MiddleRight, fontSize = 9, padding = new RectOffset()
             };
             name ??= new GUIStyle(PrototypeGUI.SmallHeading);
             float footer = button.yMax - 19f;
-            GUI.Label(new Rect(button.x + 9f, footer, 72f, 15f), weapons.WeaponAt(front).displayName, name);
-            GUI.Label(new Rect(button.xMax - 89f, footer, 80f, 15f), "Switch [Space]", caption);
+            GUI.Label(new Rect(button.x + 9f, footer, 72f, 15f), weapons.ActiveWeapon.displayName, name);
+            if (count > 1)
+                GUI.Label(new Rect(button.xMax - 89f, footer, 80f, 15f), "Switch [Space]", caption);
         }
 
         private void ArrangeIcons(Rect button, int count)
@@ -76,7 +84,7 @@ namespace ZombieSurvivor
                 float angle = offset * (2f * Mathf.PI / count);
                 float z = Mathf.Cos(angle);
                 float depth = (z + 1f) * .5f;
-                float waitingSize = Mathf.Lerp(31f, 53f, depth);
+                float waitingSize = Mathf.Lerp(29f, 53f, depth);
                 float size = Mathf.SmoothStep(waitingSize, 112f, 1f - Mathf.Abs(offset));
                 float height = size * PreviewHeight / PreviewWidth;
                 float x = button.center.x + Mathf.Sin(angle) * radius;

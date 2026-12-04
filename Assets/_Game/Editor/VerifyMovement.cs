@@ -101,6 +101,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(session.IsRunning && player.enabled, "Enter starts play");
             yield return VerifyMapControls(session, player);
+            yield return VerifyWeaponSearch(session, keyboard);
             yield return VerifyWeaponCarousel(session);
             yield return VerifyStartingHouse(session, player, keyboard);
             Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
@@ -175,7 +176,7 @@ namespace ZombieSurvivor.Editor
             Check(weapons.Pistol.range == 21f && weapons.Shotgun.range == 12f, "weapon ranges double");
             Check(session.Settings.sightDistance == 10f && session.FastSettings.sightDistance == 11.5f, "both zombie sight ranges are halved");
             Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Traveler", "traveler model is installed");
-            Check(weapons.SlotCount == 4, "all four weapons are in the loadout");
+            Check(weapons.SlotCount == 5, "the club and all collected firearms are in the loadout");
             Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
                 && weapons.Pistol.shotSound != weapons.Shotgun.shotSound, "both weapons have distinct firing clips");
             var weaponMesh = weapons.GunVisual.GetComponentInChildren<MeshFilter>();
@@ -326,10 +327,12 @@ namespace ZombieSurvivor.Editor
             Check(weaponMesh.sharedMesh.name == "SMG" && weapons.NextWeapon == weapons.ExtraWeapons[1],
                 "third slot selects the SMG and previews the rifle");
             weapons.SwitchWeapon();
-            Check(weaponMesh.sharedMesh.name == "Rifle" && weapons.NextWeapon == weapons.Pistol,
-                "fourth slot selects the rifle and previews the pistol");
+            Check(weaponMesh.sharedMesh.name == "Rifle" && weapons.NextWeapon == weapons.Club,
+                "the rifle is followed by the starting club");
             weapons.SwitchWeapon();
-            Check(weapons.ActiveSlot == 0, "weapon slots wrap to the pistol");
+            Check(weapons.ActiveWeapon == weapons.Club, "weapon slots wrap to the club");
+            weapons.SwitchWeapon();
+            Check(weapons.ActiveWeapon == weapons.Pistol, "pistol is next after the club");
             yield return new WaitForSeconds(.03f);
             Check(weapons.ShotsFired == 1, "repeated switches must not bypass cooldown");
             yield return new WaitForSeconds(.35f);
@@ -347,12 +350,12 @@ namespace ZombieSurvivor.Editor
             yield return new WaitUntil(() => weapons.ShotsFired > 0);
             Check(flash.enabled, "actual shot activates the muzzle flash");
             yield return new WaitForSeconds(.05f);
-            Check(weapons.ActiveSlot == 1 && weapons.ShotsFired == 1 && weapons.ActiveProjectiles == 5, "shotgun emits five pellets");
+            Check(weapons.ActiveWeapon == weapons.Shotgun && weapons.ShotsFired == 1 && weapons.ActiveProjectiles == 5, "shotgun emits five pellets");
             yield return new WaitForSeconds(.3f);
             Check(!flash.enabled, "muzzle flash turns off between shots");
             Check(session.Enemies[0].Health.Current < 30 && session.Enemies[1].Health.Current < 30 && session.Enemies[2].Health.Current < 30, "shotgun spread hits multiple enemies");
             RestartInStreet(session);
-            Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "restart resets weapon model and hides flash");
+            Check(weaponMesh.sharedMesh.name == "Pistol" && !flash.enabled, "the reacquired pistol has no stale flash after restart");
             yield return VerifyCoverShot(session);
             cover.SetActive(false);
             Destroy(cover);
@@ -399,7 +402,7 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Space));
             yield return null;
             yield return null;
-            Check(weapons.ActiveSlot == 1, "Space input switches weapon");
+            Check(weapons.ActiveWeapon == weapons.Shotgun, "Space input switches weapon");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             InputSystem.RemoveDevice(keyboard);
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
@@ -408,7 +411,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.2f);
             Check(weapons.ShotsFired == shotsAtDeath, "death stops firing");
             RestartInStreet(session);
-            Check(weapons.ActiveSlot == 0 && weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "restart clears weapon and projectile state");
+            Check(weapons.ActiveWeapon == weapons.Pistol && weapons.ShotsFired == 0 && weapons.ActiveProjectiles == 0, "restart clears firearm and projectile state before reacquisition");
             weapons.enabled = false;
             foreach (var pooled in session.Enemies) pooled.enabled = true;
             Check(session.CurrentWave.fastEvery == 0 && session.CurrentWave.populationLimit == 30, "initial wave reset");
@@ -485,7 +488,7 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Began, position = switchPress });
             yield return new WaitForSeconds(.2f);
             Check(player.transform.position.x < beforeTouchRoll.x - 2f && player.RollCooldownRemaining > 0, "two-finger actions preserve the joystick roll direction");
-            Check(weapons.ActiveSlot == 1, "switch press toggles once while joystick and roll touches are held");
+            Check(weapons.ActiveWeapon == weapons.Shotgun, "switch press toggles once while joystick and roll touches are held");
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = draggedTo });
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = rollPress });
             InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = switchPress });
@@ -524,9 +527,18 @@ namespace ZombieSurvivor.Editor
         private static void RestartInStreet(EncounterSession session)
         {
             session.Restart();
+            AcquireFirearms(session.Weapons);
+            session.Weapons.SwitchWeapon();
             Bounds ground = session.GroundBounds;
             session.Player.transform.position = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
             session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
+        }
+
+        private static void AcquireFirearms(WeaponController weapons)
+        {
+            weapons.TryAcquire(weapons.Pistol);
+            weapons.TryAcquire(weapons.Shotgun);
+            foreach (var weapon in weapons.ExtraWeapons) weapons.TryAcquire(weapon);
         }
 
         private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
@@ -578,6 +590,108 @@ namespace ZombieSurvivor.Editor
             session.Restart();
         }
 
+        private IEnumerator VerifyWeaponSearch(EncounterSession session, Keyboard keyboard)
+        {
+            session.Restart();
+            var weapons = session.Weapons;
+            var player = session.Player;
+            var chest = GameObject.Find("House chest").GetComponent<MeshFilter>();
+            Check(InsideStartingHouse(chest.transform.position + Vector3.up) && weapons.SlotCount == 1
+                && weapons.ActiveWeapon == weapons.Club && !IsOpen(chest),
+                "a new encounter starts with only the club and the chest inside the house is closed");
+            weapons.SwitchWeapon();
+            Check(weapons.ActiveWeapon == weapons.Club && weapons.NextWeapon == weapons.Club,
+                "switching with only the club cannot equip an uncollected gun");
+
+            yield return PressSearch();
+            Check(weapons.SlotCount == 1 && !IsOpen(chest), "F cannot search the chest from out of reach");
+            session.ArenaCamera.GetComponent<FollowCamera>().SetMode(FollowCamera.CameraMode.Orbit, false);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
+            yield return new WaitForSeconds(.38f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Check(weapons.SlotCount == 1 && !IsOpen(chest), "approaching the chest does not open it automatically");
+            yield return PressSearch();
+            Check(IsOpen(chest) && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Pistol,
+                "F opens the nearby chest and adds its pistol to the weapon list");
+            weapons.SwitchWeapon();
+            Check(weapons.ActiveWeapon == weapons.Pistol && weapons.NextWeapon == weapons.Club,
+                "switching cycles only the club and the collected pistol");
+            yield return PressSearch();
+            Check(weapons.SlotCount == 2 && !weapons.TryAcquire(weapons.Pistol), "an open chest cannot duplicate its gun");
+
+            var bin = GameObject.Find("Street bin 2").GetComponent<MeshFilter>();
+            Vector3 approach = bin.transform.position + new Vector3(0f, 1f, -1.35f);
+            player.transform.position = approach;
+            var wall = new GameObject("Search blocker", typeof(BoxCollider));
+            wall.layer = LayerMask.NameToLayer("ArenaCover");
+            wall.transform.position = approach + Vector3.forward * .65f;
+            wall.GetComponent<BoxCollider>().size = new Vector3(2f, 3f, .2f);
+            Physics.SyncTransforms();
+            yield return PressSearch();
+            Check(!IsOpen(bin) && weapons.SlotCount == 2, "cover blocks searching a nearby bin");
+            wall.SetActive(false);
+            Destroy(wall);
+            Physics.SyncTransforms();
+            session.OpenSettings();
+            yield return PressSearch();
+            Check(!IsOpen(bin) && weapons.SlotCount == 2, "F cannot open a bin while paused");
+            session.CloseSettings();
+
+            var screen = InputSystem.AddDevice<Touchscreen>();
+            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            Vector2 button = PrototypeGUI.SearchButton.center;
+            float scale = safe.width / PrototypeGUI.Width;
+            var touch = new Vector2(safe.x + button.x * scale, safe.yMax - button.y * scale);
+            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = touch });
+            yield return null;
+            yield return null;
+            InputSystem.RemoveDevice(screen);
+            Check(IsOpen(bin) && weapons.SlotCount == 3 && weapons.ActiveWeapon == weapons.Pistol
+                && weapons.NextWeapon == weapons.Shotgun, "the touch search button opens a bin without changing the equipped weapon");
+            for (int i = 0; i < weapons.ExtraWeapons.Length; i++)
+            {
+                var other = GameObject.Find($"Street bin {i + 3}").GetComponent<MeshFilter>();
+                player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
+                yield return PressSearch();
+                Check(IsOpen(other), "the remaining bins are reachable and can be opened");
+            }
+            Check(weapons.SlotCount == 5 && weapons.ActiveWeapon == weapons.Pistol,
+                "searching four containers finds all firearms in the district");
+
+            session.Restart();
+            Check(!IsOpen(chest) && !IsOpen(bin) && weapons.SlotCount == 1 && weapons.ActiveWeapon == weapons.Club,
+                "restart closes the containers, restores their contents and removes collected guns");
+            Bounds ground = session.GroundBounds;
+            Vector3 street = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
+            player.transform.position = street;
+            session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
+            Check(session.TrySpawn(), "spawn a club target");
+            var enemy = session.Enemies[0];
+            enemy.enabled = false;
+            enemy.transform.position = street + Vector3.forward * (weapons.Club.range + .5f);
+            int initialHp = enemy.Health.Current;
+            yield return new WaitForSeconds(.12f);
+            Check(enemy.Health.Current == initialHp, "the club cannot hit outside melee range");
+            enemy.transform.position = street + Vector3.forward * (weapons.Club.range - .3f);
+            yield return new WaitForSeconds(.15f);
+            Check(enemy.Health.Current == initialHp - weapons.Club.damage && weapons.ShotsFired == 0
+                && weapons.ActiveProjectiles == 0, "the club damages a nearby target without firing a projectile");
+            enemy.enabled = true;
+            session.Restart();
+
+            static bool IsOpen(MeshFilter container) => container.sharedMesh.name.EndsWith(" open");
+
+            IEnumerator PressSearch()
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+            }
+        }
+
         private IEnumerator VerifyWeaponCarousel(EncounterSession session)
         {
             const System.Reflection.BindingFlags members =
@@ -589,6 +703,8 @@ namespace ZombieSurvivor.Editor
             var iconsField = displayType.GetField("icons", members);
             var weapons = session.Weapons;
 
+            AcquireFirearms(weapons);
+            yield return null;
             CheckLayout(weapons.SlotCount, 0);
             CheckLayout(2, 0);
             CheckLayout(6, 0);
@@ -601,14 +717,15 @@ namespace ZombieSurvivor.Editor
             weapons.SwitchWeapon();
             weapons.SwitchWeapon();
             weapons.SwitchWeapon();
+            weapons.SwitchWeapon();
             yield return new WaitForSeconds(.56f);
-            Check(weapons.ActiveSlot == 0 && Mathf.Approximately((float)rotation.GetValue(display), 4f),
-                "quick switches finish one forward turn through all four slots");
+            Check(weapons.ActiveSlot == 0 && Mathf.Approximately((float)rotation.GetValue(display), 5f),
+                "quick switches finish one forward turn through all five slots");
             CheckLayout(weapons.SlotCount, 0);
             weapons.SwitchWeapon();
             session.Restart();
-            Check((float)rotation.GetValue(display) == 0f && weapons.ActiveSlot == 0,
-                "restart resets the carousel to the pistol");
+            Check((float)rotation.GetValue(display) == 0f && weapons.ActiveWeapon == weapons.Club,
+                "restart resets the carousel to the club");
 
             void CheckLayout(int count, int frontSlot)
             {
@@ -843,7 +960,8 @@ namespace ZombieSurvivor.Editor
             yield return null;
             InputSystem.RemoveDevice(nextKey);
             Check(session.IsRunning && session.CurrentTheme == ArenaDistrict.Theme.HarborMarket
-                && session.Elapsed < 1f && session.ActiveCount == 0 && session.Kills == 0 && session.PlayerHealth.Current == 100,
+                && session.Elapsed < 1f && session.ActiveCount == 0 && session.Kills == 0 && session.PlayerHealth.Current == 100
+                && session.Weapons.SlotCount == 1 && GameObject.Find("Street bin 1") != null && GameObject.Find("House chest") == null,
                 "Enter after victory starts the harbor market with a fresh encounter");
             var stall = GameObject.Find("Harbor market stall");
             Check(stall != null && stall.TryGetComponent<BoxCollider>(out _) && GameObject.Find("Greenhouse") == null,

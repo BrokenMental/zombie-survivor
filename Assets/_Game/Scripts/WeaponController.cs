@@ -8,6 +8,7 @@ namespace ZombieSurvivor
     public sealed class WeaponController : MonoBehaviour
     {
         public EncounterSession Session;
+        public WeaponSettings Club;
         public WeaponSettings Pistol;
         public WeaponSettings Shotgun;
         public WeaponSettings[] ExtraWeapons = System.Array.Empty<WeaponSettings>();
@@ -22,13 +23,15 @@ namespace ZombieSurvivor
         }
         public WeaponSettings ActiveWeapon => loadout[ActiveSlot];
         public WeaponSettings NextWeapon => loadout[NextSlot];
-        public int SlotCount => loadout.Length;
+        public int SlotCount => loadout.Count;
         private int NextSlot => (ActiveSlot + 1) % SlotCount;
         internal int SwitchSequence { get; private set; }
         internal Texture2D ModelPalette { get; private set; }
         internal WeaponSettings WeaponAt(int slot) => loadout[slot];
+        internal IReadOnlyList<WeaponSettings> Firearms => firearms;
         private readonly List<Projectile> bullets = new List<Projectile>();
-        private WeaponSettings[] loadout;
+        private readonly List<WeaponSettings> loadout = new List<WeaponSettings>(5);
+        private readonly List<WeaponSettings> firearms = new List<WeaponSettings>(4);
         private float[] readyAt;
         private float nextShot;
         private float nextScan;
@@ -43,11 +46,12 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
-            var weapons = new List<WeaponSettings> { Pistol, Shotgun };
+            if (Pistol != null) firearms.Add(Pistol);
+            if (Shotgun != null && !firearms.Contains(Shotgun)) firearms.Add(Shotgun);
             foreach (var weapon in ExtraWeapons ?? System.Array.Empty<WeaponSettings>())
-                if (weapon != null) weapons.Add(weapon);
-            loadout = weapons.ToArray();
-            readyAt = new float[loadout.Length];
+                if (weapon != null && weapon != Club && !firearms.Contains(weapon)) firearms.Add(weapon);
+            loadout.Add(Club);
+            readyAt = new float[firearms.Count + 1];
             if (Session != null && Session.ArenaCamera != null) Session.ArenaCamera.TryGetComponent(out view);
             shotAudio = gameObject.AddComponent<AudioSource>();
             shotAudio.playOnAwake = false;
@@ -79,7 +83,7 @@ namespace ZombieSurvivor
         private void RefreshWeaponModel()
         {
             if (gunModel == null) return;
-            var model = ModelForSlot(ActiveSlot);
+            var model = ModelFor(ActiveWeapon);
             gunModel.sharedMesh = ArenaModels.Weapon(model);
             handsModel.sharedMesh = ArenaModels.WeaponHands(model);
             float muzzle = model switch
@@ -94,14 +98,17 @@ namespace ZombieSurvivor
             lastVisualShot = float.NegativeInfinity;
         }
 
-        internal WeaponSettings.WeaponModel ModelForSlot(int slot) => loadout[slot].model switch
+        internal WeaponSettings.WeaponModel ModelFor(WeaponSettings weapon) =>
+            weapon.model == WeaponSettings.WeaponModel.Default
+                ? (weapon == Shotgun ? WeaponSettings.WeaponModel.Shotgun : WeaponSettings.WeaponModel.Pistol)
+                : weapon.model;
+
+        public bool TryAcquire(WeaponSettings weapon)
         {
-            WeaponSettings.WeaponModel.Pistol => WeaponSettings.WeaponModel.Pistol,
-            WeaponSettings.WeaponModel.Shotgun => WeaponSettings.WeaponModel.Shotgun,
-            WeaponSettings.WeaponModel.Smg => WeaponSettings.WeaponModel.Smg,
-            WeaponSettings.WeaponModel.Rifle => WeaponSettings.WeaponModel.Rifle,
-            _ => slot == 1 ? WeaponSettings.WeaponModel.Shotgun : WeaponSettings.WeaponModel.Pistol
-        };
+            if (!Session.IsRunning || !firearms.Contains(weapon) || loadout.Contains(weapon)) return false;
+            loadout.Add(weapon);
+            return true;
+        }
 
         public void StopShotEffects()
         {
@@ -115,6 +122,8 @@ namespace ZombieSurvivor
         public void ResetWeapons()
         {
             foreach (var bullet in bullets) bullet.gameObject.SetActive(false);
+            loadout.Clear();
+            loadout.Add(Club);
             ActiveSlot = 0;
             SwitchSequence = 0;
             ShotsFired = 0;
@@ -127,7 +136,7 @@ namespace ZombieSurvivor
         }
         public void SwitchWeapon()
         {
-            if (!Session.IsRunning) return;
+            if (!Session.IsRunning || SlotCount < 2) return;
             ActiveSlot = NextSlot;
             SwitchSequence++;
             target = null;
@@ -150,6 +159,13 @@ namespace ZombieSurvivor
             if (horizontal.sqrMagnitude > .0001f) transform.forward = horizontal;
             if (towardTarget.sqrMagnitude > .0001f) AimDirection = towardTarget.normalized;
             if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
+            nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
+            lastVisualShot = Time.time;
+            if (settings == Club)
+            {
+                target.TakeHit(settings.damage, origin);
+                return;
+            }
 
             for (int i = 0; i < settings.pellets; i++)
             {
@@ -160,8 +176,6 @@ namespace ZombieSurvivor
             }
             ShotsFired++;
             Session.EmitNoise(origin, settings.pellets > 1 ? 54f : 44f);
-            nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
-            lastVisualShot = Time.time;
             if (muzzleFlash != null) muzzleFlash.enabled = true;
             if (settings.shotSound != null)
             {
@@ -219,10 +233,13 @@ namespace ZombieSurvivor
                 carryOffset = Vector3.Lerp(new Vector3(.11f, -.105f, .25f), new Vector3(.25f, -.16f, .04f), wide);
             }
             if (handsRenderer != null) handsRenderer.enabled = firstPerson;
-            GunVisual.localPosition = carryOffset + Vector3.back * (.18f * kick);
+            bool melee = ActiveWeapon == Club;
+            GunVisual.localPosition = carryOffset + Vector3.back * (melee ? 0f : .18f * kick);
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg;
-            GunVisual.localRotation = Quaternion.Euler(pitch - 12f * kick, 0, 0);
-            if (muzzleFlash != null) muzzleFlash.enabled = age < .075f;
+            GunVisual.localRotation = melee
+                ? Quaternion.Euler(pitch - 22f + 58f * kick, 12f - 42f * kick, -18f)
+                : Quaternion.Euler(pitch - 12f * kick, 0, 0);
+            if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f;
         }
     }
 }
