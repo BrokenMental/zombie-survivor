@@ -129,8 +129,7 @@ namespace ZombieSurvivor
                         && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.CrouchButton.Contains(point)
                         && !PrototypeGUI.SettingsButton.Contains(point)
                         && !PrototypeGUI.MiniMap.Contains(point)
-                        && !(PrototypeGUI.InteractionButton.Contains(point) && Session != null && Session.ShowsInteractionControl)
-                        && !(PrototypeGUI.PickupButton.Contains(point) && Session != null && Session.ShowsPickupControl))
+                        && !(Session != null && Session.CoversInteractionControl(point)))
                     {
                         lookTouch = id;
                         lastLookPosition = start;

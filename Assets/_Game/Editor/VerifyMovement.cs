@@ -601,6 +601,12 @@ namespace ZombieSurvivor.Editor
             Check(jump.y == run.y && run.y == roll.y && jump.xMax < run.xMin && run.xMax < roll.xMin
                 && jump.xMin >= PrototypeGUI.Width * .5f && roll.yMax < PrototypeGUI.SwitchButton.yMin,
                 "jump, run and roll share a row separate from movement and weapon switching");
+            Rect open = PrototypeGUI.InteractionButton;
+            Rect pickup = PrototypeGUI.PickupButton;
+            Rect weapon = PrototypeGUI.SwitchButton;
+            Check(pickup.xMin >= 0f && pickup.xMax < open.xMin && open.xMax < weapon.xMin
+                && open.yMax == weapon.yMax && pickup.yMax == weapon.yMax,
+                "open and pickup sit beside weapon switching at the safe bottom edge");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
                 && PrototypeGUI.MapCloseButton.yMax <= PrototypeGUI.Height,
@@ -734,7 +740,10 @@ namespace ZombieSurvivor.Editor
             Vector2 pickupCenter = PrototypeGUI.PickupButton.center;
             var openTouch = new Vector2(safe.x + openCenter.x * scale, safe.yMax - openCenter.y * scale);
             var pickupTouch = new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale);
-            yield return TapAt(openTouch);
+            Vector3 beforeOpenTouch = player.transform.position;
+            yield return TapAt(openTouch, drag: true);
+            Check(Vector3.Distance(beforeOpenTouch, player.transform.position) < .015f,
+                "dragging a bottom interaction press does not start the movement stick");
             yield return new WaitForSeconds(.40f);
             var smg = bin.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - SMG");
             Check(IsOpen(bin) && smg != null && smg.gameObject.activeSelf && weapons.SlotCount == 3,
@@ -804,10 +813,15 @@ namespace ZombieSurvivor.Editor
                 view.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(looking ? direction : -direction));
             }
 
-            IEnumerator TapAt(Vector2 screenPosition)
+            IEnumerator TapAt(Vector2 screenPosition, bool drag = false)
             {
                 InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = screenPosition });
                 yield return null;
+                if (drag)
+                {
+                    screenPosition += Vector2.up * (70f * scale);
+                    InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = screenPosition });
+                }
                 yield return null;
                 InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = screenPosition });
                 yield return null;

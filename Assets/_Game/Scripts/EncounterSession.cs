@@ -33,6 +33,11 @@ namespace ZombieSurvivor
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen;
         internal bool ShowsInteractionControl => IsRunning && FindInteraction().prompt != null;
         internal bool ShowsPickupControl => IsRunning && (Elapsed < pickupNoticeUntil || FindPickup().prompt != null);
+        private int interactionPressFrame = -1;
+        private int pickupPressFrame = -1;
+        internal bool CoversInteractionControl(Vector2 point) =>
+            (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
+            || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
@@ -285,7 +290,7 @@ namespace ZombieSurvivor
 
         private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) FindInteraction()
         {
-            if (Player.IsResting) return ("Get up [F]", null, null);
+            if (Player.IsResting) return ("Get up", null, null);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
@@ -356,7 +361,7 @@ namespace ZombieSurvivor
                 }
             }
             if (focused != null) return (focused.Prompt, focused);
-            return nearby ? ("Look to\npick up", null) : default;
+            return nearby ? ("Look to pick up", null) : default;
         }
 
         private bool IsLookingAtLoot(Vector3 point)
@@ -631,8 +636,16 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.CrouchButton.Contains(point)) Player.ToggleCrouch();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
-            else if (PrototypeGUI.InteractionButton.Contains(point)) Interact();
-            else if (PrototypeGUI.PickupButton.Contains(point)) PickUp();
+            else if (PrototypeGUI.InteractionButton.Contains(point) && ShowsInteractionControl)
+            {
+                interactionPressFrame = Time.frameCount;
+                Interact();
+            }
+            else if (PrototypeGUI.PickupButton.Contains(point) && ShowsPickupControl)
+            {
+                pickupPressFrame = Time.frameCount;
+                PickUp();
+            }
         }
 
         public void Advance(float deltaTime)
@@ -791,28 +804,29 @@ namespace ZombieSurvivor
             if (IsRunning)
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
-                if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings", compact: true)) OpenSettings();
+                if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings", compact: true, shortcut: "Esc")) OpenSettings();
                 DrawMiniMap();
-                bool low = Player.IsCrouching || Player.IsHiding;
-                PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "Stand" : "Crouch", low, compact: true);
-                PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump", compact: true);
-                PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run", compact: true);
+                bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
+                PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "Stand" : "Crouch", low, compact: true, shortcut: "C");
+                PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump", compact: true, shortcut: "X");
+                PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run", compact: true, shortcut: "Ctrl");
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
                     hudRollText = rollTenths > 0 ? $"Roll {rollTenths * .1f:F1}s" : "Roll";
                 }
-                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true);
+                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true, shortcut: "Shift");
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (Event.current.type == EventType.Repaint)
                 {
                     var interaction = FindInteraction();
                     if (interaction.prompt != null)
-                        PrototypeGUI.Control(PrototypeGUI.InteractionButton, interaction.prompt, true, compact: true);
+                        PrototypeGUI.Control(PrototypeGUI.InteractionButton, interaction.prompt, true, compact: true, shortcut: "F");
                     var pickup = FindPickup();
                     if (pickup.prompt != null)
-                        PrototypeGUI.Control(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null, compact: true);
+                        PrototypeGUI.Control(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null, compact: true,
+                            shortcut: pickup.item != null ? "G" : null);
                     else if (Elapsed < pickupNoticeUntil)
                         PrototypeGUI.Control(PrototypeGUI.PickupButton, pickupNotice, compact: true);
                     if (pickup.item != null) DrawLootMarker(pickup.item.Target);
@@ -828,8 +842,8 @@ namespace ZombieSurvivor
                 PrototypeGUI.Panel(new Rect(left, top, 280f, 211f), true);
                 GUI.Label(new Rect(left + 18f, top + 9f, 240f, 25f), result, PrototypeGUI.Heading);
                 GUI.Label(new Rect(left + 18f, top + 34f, 240f, 21f), $"Time {Elapsed:F1}s   Kills {Kills}", PrototypeGUI.Caption);
-                if (CanAdvance && PrototypeGUI.Button(new Rect(left + 18f, top + 61f, 244f, 35f), "Next Map  [Enter]", true)) AdvanceToNextMap();
-                if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "Restart  [R]")) Restart();
+                if (CanAdvance && PrototypeGUI.Button(new Rect(left + 18f, top + 61f, 244f, 35f), "Next Map", true, shortcut: "Enter")) AdvanceToNextMap();
+                if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "Restart", shortcut: "R")) Restart();
                 if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "Title")) ReturnToTitle();
             }
         }
@@ -854,7 +868,7 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);
             GUI.Label(new Rect(map.xMax - 28, map.y - 26, 24, 21), "N ↑", PrototypeGUI.Caption);
             explorationMap.Draw(map, Player.transform.position, true);
-            PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close  [M / Esc]", true);
+            PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close", true, shortcut: "M / Esc");
         }
 
         private void DrawMiniMap()
@@ -864,7 +878,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(mini);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false);
-            PrototypeGUI.Control(new Rect(mini.xMax - 36, mini.yMax - 20, 32, 16), "Map", compact: true);
+            PrototypeGUI.Control(new Rect(mini.xMax - 36, mini.yMax - 26, 32, 23), "Map", compact: true, shortcut: "M");
         }
 
         private void DrawStatus(int currentHp, int maxHp)
@@ -894,8 +908,8 @@ namespace ZombieSurvivor
                 + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
             GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
                 "F: Open or use. G: Pick up the item you look at.\nWASD / drag to move. Q/E / drag to look.\nC: Crouch or hide. X: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
-            if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape  [Enter]", true)) Restart();
-            if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings")) OpenSettings();
+            if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape", true, shortcut: "Enter")) Restart();
+            if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings", shortcut: "Esc")) OpenSettings();
         }
 
         private void DrawRescueObjective()
@@ -936,7 +950,7 @@ namespace ZombieSurvivor
             }
             if (State == SessionState.Playing)
                 GUI.Label(new Rect(left + 4, top + 220, 248, 21), $"Active zombies {ActiveCount}   ·   Kills {Kills}", PrototypeGUI.Caption);
-            if (PrototypeGUI.Button(new Rect(left + 42, top + 255, 172, 39), State == SessionState.Playing ? "Resume" : "Back"))
+            if (PrototypeGUI.Button(new Rect(left + 42, top + 255, 172, 39), State == SessionState.Playing ? "Resume" : "Back", shortcut: "Esc"))
                 CloseSettings();
         }
 

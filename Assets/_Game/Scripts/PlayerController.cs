@@ -548,9 +548,15 @@ namespace ZombieSurvivor
                         sprintTouchHeld = true;
                         continue;
                     }
-                    if (touchId < 0 && touch.press.wasPressedThisFrame && pressedAt.x < Screen.width * .5f
-                        && !PrototypeGUI.MiniMap.Contains(PrototypeGUI.FromScreen(pressedAt)))
-                    { touchId = id; origin = pressedAt; }
+                    if (touchId < 0 && touch.press.wasPressedThisFrame && pressedAt.x < Screen.width * .5f)
+                    {
+                        Vector2 point = PrototypeGUI.FromScreen(pressedAt);
+                        if (!PrototypeGUI.MiniMap.Contains(point) && !(arena != null && arena.CoversInteractionControl(point)))
+                        {
+                            touchId = id;
+                            origin = pressedAt;
+                        }
+                    }
                     if (id != touchId) continue;
                     found = true;
                     input = Vector2.ClampMagnitude((position - origin) / (Screen.dpi > 0 ? Screen.dpi * .4f : 100f), 1f);
@@ -719,7 +725,7 @@ namespace ZombieSurvivor
                 Vector2 point = PrototypeGUI.FromScreen(origin);
                 point.x = Mathf.Clamp(point.x, 35, PrototypeGUI.Width - 35);
                 point.y = Mathf.Clamp(point.y, 35, PrototypeGUI.Height - 35);
-                PrototypeGUI.Control(new Rect(point.x - 35, point.y - 35, 70, 70), "Move");
+                PrototypeGUI.Control(new Rect(point.x - 35, point.y - 35, 70, 70), "Move", shortcut: "WASD / Arrows");
             }
         }
     }

@@ -72,7 +72,7 @@ namespace ZombieSurvivor
             internal string DisplayName { get; }
             internal MeshFilter Visual { get; }
             internal Vector3 Target => anchor.TransformPoint(localTarget);
-            internal string Prompt => $"Pick up\n{DisplayName} [G]";
+            internal string Prompt => $"Pick up {DisplayName}";
             internal bool IsRevealed { get; private set; }
             internal bool IsPickable { get; private set; }
             internal bool IsCollected { get; private set; }
@@ -176,7 +176,7 @@ namespace ZombieSurvivor
             internal readonly Vector3 Target, Position, Forward, StandPoint, EdgePosition, EdgeForward;
             internal readonly bool Lying;
             internal readonly MeshFilter Furniture;
-            internal string Prompt => Lying ? "Lie down\n[F]" : "Sit\n[F]";
+            internal string Prompt => Lying ? "Lie down" : "Sit";
 
             internal RestSpot(Transform furniture, Vector3 position, Vector3 target, Vector3 standPoint, bool lying,
                 Vector3 edgePosition = default, Vector3 edgeForward = default)
@@ -241,7 +241,7 @@ namespace ZombieSurvivor
                     new Vector3(1.2f, .70f, .74f), "House chest");
                 var lid = Place(chest.transform, chestLid, chest.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "House chest lid").transform;
-                AddContainer(chest, lid, false, "Open chest\n[F]", new Vector3(0f, .78f, .04f),
+                AddContainer(chest, lid, false, "Open chest", new Vector3(0f, .78f, .04f),
                     firearms.Count > 0 ? firearms[0] : null, weapons);
 
                 var desk = Place(districtRoot, deskBase, startingHousePosition + new Vector3(3.1f, 0f, 3.15f),
@@ -249,7 +249,7 @@ namespace ZombieSurvivor
                 desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer").transform;
                 drawer.localRotation = Quaternion.identity;
-                AddContainer(desk, drawer, true, "Open drawer\n[F]", new Vector3(0f, .89f, .29f),
+                AddContainer(desk, drawer, true, "Open drawer", new Vector3(0f, .89f, .29f),
                     firearms.Count > 1 ? firearms[1] : null, weapons, 90f);
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
@@ -280,7 +280,7 @@ namespace ZombieSurvivor
                 var item = Place(districtRoot, binBase, position, new Vector3(.87f, 1.05f, .78f), $"Street bin {index + 1}");
                 var lid = Place(item.transform, binLid, item.transform.TransformPoint(ArenaModels.ContainerLidHinge(false)),
                     name: $"Street bin {index + 1} lid").transform;
-                AddContainer(item, lid, false, "Open bin\n[F]", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
+                AddContainer(item, lid, false, "Open bin", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
             }
         }
 

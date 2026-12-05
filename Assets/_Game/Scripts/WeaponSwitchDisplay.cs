@@ -12,7 +12,6 @@ namespace ZombieSurvivor
         private static readonly Color RearTint = new Color(.60f, .71f, .78f, .86f);
         private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Club + 1];
         private (int slot, float depth, Rect rect)[] icons;
-        private GUIStyle caption;
         private GUIStyle name;
         private float rotation;
         private float velocity;
@@ -51,26 +50,22 @@ namespace ZombieSurvivor
         internal void Draw(Rect button, WeaponController weapons)
         {
             if (Event.current.type != EventType.Repaint) return;
-            PrototypeGUI.Panel(button, true);
+            PrototypeGUI.ControlFrame(button, true);
             int count = weapons.SlotCount;
             ArrangeIcons(button, count);
             Color originalColor = GUI.color;
             foreach (var icon in icons)
             {
-                GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth);
+                GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth) * new Color(1f, 1f, 1f, .77f);
                 GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelFor(weapons.WeaponAt(icon.slot)), weapons.ModelPalette), ScaleMode.ScaleToFit);
             }
             GUI.color = originalColor;
 
-            caption ??= new GUIStyle(PrototypeGUI.Caption)
-            {
-                alignment = TextAnchor.MiddleRight, fontSize = 8, padding = new RectOffset()
-            };
             name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 10 };
             float footer = button.yMax - 15f;
             GUI.Label(new Rect(button.x + 8f, footer, 64f, 13f), weapons.ActiveWeapon.displayName, name);
             if (count > 1)
-                GUI.Label(new Rect(button.xMax - 55f, footer, 47f, 13f), "Switch", caption);
+                PrototypeGUI.ControlLabel(new Rect(button.xMax - 41f, button.yMax - 22f, 39f, 21f), "Switch", true, "Space");
         }
 
         private void ArrangeIcons(Rect button, int count)

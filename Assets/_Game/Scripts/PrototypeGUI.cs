@@ -12,11 +12,12 @@ namespace ZombieSurvivor
         private static GUIStyle caption;
         private static GUIStyle action;
         private static GUIStyle compactAction;
+        private static GUIStyle shortcutStyle;
         internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .46f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
         private static readonly Color Surface = new Color(.043f, .070f, .105f, .77f);
-        private static readonly Color ControlSurface = new Color(.064f, .108f, .150f, .74f);
-        private static readonly Color ActiveSurface = new Color(.060f, .183f, .200f, .81f);
+        private static readonly Color ControlSurface = new Color(.064f, .108f, .150f, .27f);
+        private static readonly Color ActiveSurface = new Color(.060f, .183f, .200f, .39f);
         private static readonly Color Border = new Color(.36f, .47f, .55f, .56f);
         private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .74f);
         private static readonly Color TextColor = new Color(.94f, .97f, 1f);
@@ -29,8 +30,10 @@ namespace ZombieSurvivor
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
         public static Rect CrouchButton => ActionButton(3);
-        public static Rect PickupButton => new Rect(Width - 238f, JumpButton.y - 44f, 108f, 38f);
-        public static Rect InteractionButton => new Rect(Width - 124f, JumpButton.y - 44f, 108f, 38f);
+        public static Rect PickupButton => BottomInteraction(1);
+        public static Rect InteractionButton => BottomInteraction(0);
+        private static Rect BottomInteraction(int fromRight) =>
+            new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
         public static Rect SettingsButton => new Rect(Width - 86, 16, 70, 33);
         internal static Rect StatusPanel => new Rect(16, 16, 172, 54);
@@ -52,6 +55,7 @@ namespace ZombieSurvivor
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
         private static GUIStyle Action => action ??= MakeStyle(15, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
         private static GUIStyle CompactAction => compactAction ??= MakeStyle(9, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
+        private static GUIStyle Shortcut => shortcutStyle ??= MakeStyle(8, FontStyle.Normal, new Color(.84f, .91f, .95f), TextAnchor.MiddleCenter);
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft)
         {
@@ -84,17 +88,38 @@ namespace ZombieSurvivor
             Fill(new Rect(rect.x + 7f, rect.y + 1f, rect.width - 14f, 1f), frame);
         }
 
-        internal static bool Button(Rect rect, string text, bool accent = false, bool compact = false)
+        internal static bool Button(Rect rect, string text, bool accent = false, bool compact = false, string shortcut = null)
         {
             bool hover = rect.Contains(Event.current.mousePosition);
-            DrawSurface(rect, accent || hover ? ActiveSurface : ControlSurface, accent || hover ? AccentBorder : Border);
-            return GUI.Button(rect, text, compact ? CompactAction : Action);
+            Control(rect, text, accent || hover, compact, shortcut);
+            return GUI.Button(rect, GUIContent.none, GUIStyle.none);
         }
 
-        internal static void Control(Rect rect, string text, bool accent = false, bool compact = false)
+        internal static void Control(Rect rect, string text, bool accent = false, bool compact = false, string shortcut = null)
         {
-            DrawSurface(rect, accent ? ActiveSurface : ControlSurface, accent ? AccentBorder : Border);
-            GUI.Label(rect, text, compact ? CompactAction : Action);
+            ControlFrame(rect, accent);
+            ControlLabel(rect, text, compact, shortcut);
+        }
+
+        internal static void ControlFrame(Rect rect, bool accent)
+        {
+            Color frame = accent ? AccentBorder : Border;
+            frame.a *= .55f;
+            DrawSurface(rect, accent ? ActiveSurface : ControlSurface, frame);
+        }
+
+        internal static void ControlLabel(Rect rect, string text, bool compact, string shortcut)
+        {
+            GUIStyle label = compact ? CompactAction : Action;
+            if (string.IsNullOrEmpty(shortcut))
+            {
+                GUI.Label(rect, text, label);
+                return;
+            }
+            float nameHeight = compact ? 11f : 17f;
+            float top = rect.center.y - (nameHeight + 10f) * .5f;
+            GUI.Label(new Rect(rect.x, top, rect.width, nameHeight), text, label);
+            GUI.Label(new Rect(rect.x, top + nameHeight, rect.width, 10f), shortcut, Shortcut);
         }
     }
 }
