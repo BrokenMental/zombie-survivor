@@ -100,6 +100,10 @@ namespace ZombieSurvivor
             _ => pistol != null ? pistol : pistol = CreateWeapon(false)
         };
         public static Mesh Flash => flash != null ? flash : flash = CreateFlash();
+        private static Mesh flashlight;
+        private static Mesh handheldFlashlight;
+        public static Mesh Flashlight => flashlight != null ? flashlight : flashlight = CreateFlashlight(false);
+        internal static Mesh HandheldFlashlight => handheldFlashlight != null ? handheldFlashlight : handheldFlashlight = CreateFlashlight(true);
 
         internal static Vector3 WeaponGrip(WeaponSettings.WeaponModel weapon, bool support)
         {
@@ -509,6 +513,23 @@ namespace ZombieSurvivor
 
         internal static Vector2 TravelerSleeveSwatch(bool cuff) =>
             new Vector2(((int)(cuff ? Paint.DeepGreen : Paint.Jacket) + .5f) / 16f, .5f);
+
+        private static Mesh CreateFlashlight(bool firstPerson)
+        {
+            var model = new ModelBuilder();
+            model.Profile(Vector3.zero, Paint.Boots, 1f,
+                (-.082f, .023f, .023f, 0f), (-.074f, .027f, .027f, 0f),
+                (.035f, .027f, .027f, 0f), (.055f, .041f, .041f, 0f), (.094f, .041f, .041f, 0f));
+            model.Profile(Vector3.zero, Paint.Silver, 1f,
+                (.092f, .035f, .035f, 0f), (.098f, .033f, .033f, 0f));
+            model.RotateFrom(0, Vector3.zero, Quaternion.Euler(90f, 0f, 0f));
+            if (firstPerson)
+            {
+                model.Limb(new Vector3(-.075f, -.16f, -.23f), new Vector3(0f, -.041f, -.027f), .085f, Paint.Jacket);
+                model.RoundedBox(0f, -.024f, -.025f, .075f, .073f, .093f, Paint.TravelerSkin, .031f);
+            }
+            return model.Build("Flashlight");
+        }
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f)

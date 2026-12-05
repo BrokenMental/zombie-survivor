@@ -43,6 +43,7 @@ namespace ZombieSurvivor
         private readonly List<WeaponContainer> weaponContainers = new();
         internal IReadOnlyList<WeaponContainer> WeaponContainers => weaponContainers;
         private readonly List<PickableItem> pickables = new();
+        private PickableItem flashlightPickup;
         internal IReadOnlyList<PickableItem> Pickables => pickables;
         private readonly List<RestSpot> restSpots = new(2);
         internal IReadOnlyList<RestSpot> RestSpots => restSpots;
@@ -57,9 +58,9 @@ namespace ZombieSurvivor
 
         public static string ThemeName(Theme theme) => theme switch
         {
-            Theme.HarborMarket => "Harbor Market",
-            Theme.BotanicalGarden => "Botanical Garden",
-            _ => "Seaside Promenade"
+            Theme.HarborMarket => "항구 시장",
+            Theme.BotanicalGarden => "식물원",
+            _ => "해안 산책로"
         };
 
         public static Vector3 RescuePoint(Bounds ground) => new Vector3(ground.max.x - 6f, ground.max.y, ground.center.z);
@@ -72,7 +73,7 @@ namespace ZombieSurvivor
             internal string DisplayName { get; }
             internal MeshFilter Visual { get; }
             internal Vector3 Target => anchor.TransformPoint(localTarget);
-            internal string Prompt => $"Pick up {DisplayName}";
+            internal string Prompt => $"{DisplayName} 줍기";
             internal bool IsRevealed { get; private set; }
             internal bool IsPickable { get; private set; }
             internal bool IsCollected { get; private set; }
@@ -176,7 +177,7 @@ namespace ZombieSurvivor
             internal readonly Vector3 Target, Position, Forward, StandPoint, EdgePosition, EdgeForward;
             internal readonly bool Lying;
             internal readonly MeshFilter Furniture;
-            internal string Prompt => Lying ? "Lie down" : "Sit";
+            internal string Prompt => Lying ? "눕기" : "앉기";
 
             internal RestSpot(Transform furniture, Vector3 position, Vector3 target, Vector3 standPoint, bool lying,
                 Vector3 edgePosition = default, Vector3 edgeForward = default)
@@ -241,7 +242,7 @@ namespace ZombieSurvivor
                     new Vector3(1.2f, .70f, .74f), "House chest");
                 var lid = Place(chest.transform, chestLid, chest.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "House chest lid").transform;
-                AddContainer(chest, lid, false, "Open chest", new Vector3(0f, .78f, .04f),
+                AddContainer(chest, lid, false, "상자 열기", new Vector3(0f, .78f, .04f),
                     firearms.Count > 0 ? firearms[0] : null, weapons);
 
                 var desk = Place(districtRoot, deskBase, startingHousePosition + new Vector3(3.1f, 0f, 3.15f),
@@ -249,8 +250,9 @@ namespace ZombieSurvivor
                 desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer").transform;
                 drawer.localRotation = Quaternion.identity;
-                AddContainer(desk, drawer, true, "Open drawer", new Vector3(0f, .89f, .29f),
+                AddContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     firearms.Count > 1 ? firearms[1] : null, weapons, 90f);
+                PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)));
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
                     new Vector3(2.1f, .8f, 3.25f));
@@ -268,6 +270,8 @@ namespace ZombieSurvivor
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1f, 1.08f), false));
             }
 
+            if (!startingHouse) PlaceFlashlight(At(-2.4f, .14f, 2.4f));
+
             for (int index = startingHouse ? 2 : 0; index < firearms.Count; index++)
             {
                 Vector3 position = index switch
@@ -280,7 +284,7 @@ namespace ZombieSurvivor
                 var item = Place(districtRoot, binBase, position, new Vector3(.87f, 1.05f, .78f), $"Street bin {index + 1}");
                 var lid = Place(item.transform, binLid, item.transform.TransformPoint(ArenaModels.ContainerLidHinge(false)),
                     name: $"Street bin {index + 1} lid").transform;
-                AddContainer(item, lid, false, "Open bin", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
+                AddContainer(item, lid, false, "쓰레기통 열기", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
             }
         }
 
@@ -298,7 +302,7 @@ namespace ZombieSurvivor
                 loot.localPosition -= loot.localRotation * (mesh.bounds.center * .88f);
                 var filter = loot.GetComponent<MeshFilter>();
                 var captured = weapon;
-                pickable = new PickableItem(weapon.displayName, lootParent, point, filter,
+                pickable = new PickableItem(WeaponController.WeaponName(weapons.ModelFor(weapon)), lootParent, point, filter,
                     session => session.Weapons != null && session.Weapons.TryAcquire(captured), revealed: false);
                 pickables.Add(pickable);
             }
@@ -306,9 +310,19 @@ namespace ZombieSurvivor
             weaponContainers.Add(new WeaponContainer(weapon, item, movingPart, isDrawer, interactTarget, prompt, pickable));
         }
 
+        private void PlaceFlashlight(Vector3 position)
+        {
+            var item = Place(districtRoot, ArenaModels.Flashlight, position, name: "Loot - Flashlight");
+            item.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
+            flashlightPickup = new PickableItem("손전등", item.transform, Vector3.zero,
+                item.GetComponent<MeshFilter>(), session => session.Vision.TryAcquireFlashlight());
+            pickables.Add(flashlightPickup);
+        }
+
         internal void ResetWeaponContainers()
         {
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
+            flashlightPickup?.Reset(true);
         }
 
         internal void Build(Collider ground, Material material)

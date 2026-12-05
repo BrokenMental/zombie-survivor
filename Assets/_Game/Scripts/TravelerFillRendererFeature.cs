@@ -43,6 +43,8 @@ namespace ZombieSurvivor
                 public Matrix4x4 FurnitureTransform;
                 public Mesh Loot;
                 public Matrix4x4 LootTransform;
+                public Mesh Flashlight;
+                public Matrix4x4 FlashlightTransform;
                 public Matrix4x4 Transform;
                 public Material Material;
                 public MaterialPropertyBlock Properties;
@@ -60,7 +62,8 @@ namespace ZombieSurvivor
 
                 bool showTraveler = follow.Mode != FollowCamera.CameraMode.FirstPerson && !body.forceRenderingOff;
                 MeshFilter loot = follow.Session?.NearbyRevealedItem();
-                if (!showTraveler && loot == null) return;
+                MeshFilter flashlight = follow.Session?.Vision.VisibleFlashlight;
+                if (!showTraveler && loot == null && flashlight == null) return;
                 int passIndex = Material.FindPass("TravelerFill");
                 Texture palette = body.sharedMaterial.GetTexture(BaseMap);
                 if (passIndex < 0 || palette == null) return;
@@ -85,6 +88,11 @@ namespace ZombieSurvivor
                     data.Loot = loot.sharedMesh;
                     data.LootTransform = loot.transform.localToWorldMatrix;
                 }
+                if (flashlight != null)
+                {
+                    data.Flashlight = flashlight.sharedMesh;
+                    data.FlashlightTransform = flashlight.transform.localToWorldMatrix;
+                }
                 data.Transform = body.localToWorldMatrix;
                 data.Material = Material;
                 data.Properties = properties;
@@ -103,6 +111,8 @@ namespace ZombieSurvivor
                         context.cmd.DrawMesh(pass.Furniture, pass.FurnitureTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
                     if (pass.Loot != null)
                         context.cmd.DrawMesh(pass.Loot, pass.LootTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                    if (pass.Flashlight != null)
+                        context.cmd.DrawMesh(pass.Flashlight, pass.FlashlightTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
                 });
             }
         }

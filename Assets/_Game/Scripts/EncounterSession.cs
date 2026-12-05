@@ -35,6 +35,7 @@ namespace ZombieSurvivor
         internal bool ShowsPickupControl => IsRunning && (Elapsed < pickupNoticeUntil || FindPickup().prompt != null);
         private int interactionPressFrame = -1;
         private int pickupPressFrame = -1;
+        private int lastFlashlightFrame = -1;
         internal bool CoversInteractionControl(Vector2 point) =>
             (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
@@ -70,13 +71,16 @@ namespace ZombieSurvivor
         private string hudHealthText = string.Empty;
         private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
-        private string hudRollText = "Roll";
+        private string hudRollText = "구르기";
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private string pickupNotice;
         private float pickupNoticeUntil;
         private int lastInteractionFrame = -1;
         private int lastPickupFrame = -1;
         private GUIStyle openingText;
+        private const float OpeningPanelWidth = 416f;
+        private const string OpeningStory = "지진으로 해안에 고립됐습니다. 좀비를 피해 식물원 동쪽 구조 부두까지 이동하세요. 밤에 대비해 집 안 책상 위의 손전등을 챙기세요.";
+        private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 지도 M\n앉기 C · 점프 X · 구르기 Shift · 달리기 Ctrl\n무기 교체 Space · 설정 Esc";
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
         private string rescueHudText;
@@ -284,13 +288,14 @@ namespace ZombieSurvivor
             if (!IsRunning) return;
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
             if (keyboard != null && keyboard.gKey.wasPressedThisFrame) PickUp();
+            if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
             ListenToMovement();
             Advance(Time.deltaTime);
         }
 
         private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) FindInteraction()
         {
-            if (Player.IsResting) return ("Get up", null, null);
+            if (Player.IsResting) return ("일어나기", null, null);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
@@ -361,7 +366,7 @@ namespace ZombieSurvivor
                 }
             }
             if (focused != null) return (focused.Prompt, focused);
-            return nearby ? ("Look to pick up", null) : default;
+            return nearby ? ("아이템을 바라보세요", null) : default;
         }
 
         private bool IsLookingAtLoot(Vector3 point)
@@ -430,9 +435,16 @@ namespace ZombieSurvivor
             if (pickup.item != null && pickup.item.TryCollect(this))
             {
                 Player.TriggerReach(pickup.item.Target);
-                pickupNotice = $"Picked up\n{pickup.item.DisplayName}";
+                pickupNotice = $"획득 · {pickup.item.DisplayName}";
                 pickupNoticeUntil = Elapsed + 2.5f;
             }
+        }
+
+        private void ToggleFlashlight()
+        {
+            if (!Vision.CanToggleFlashlight || lastFlashlightFrame == Time.frameCount) return;
+            lastFlashlightFrame = Time.frameCount;
+            Vision.ToggleFlashlight();
         }
 
         private void ListenToMovement()
@@ -635,6 +647,7 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.CrouchButton.Contains(point)) Player.ToggleCrouch();
+            else if (PrototypeGUI.FlashlightButton.Contains(point) && Vision.CanToggleFlashlight) ToggleFlashlight();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
             else if (PrototypeGUI.InteractionButton.Contains(point) && ShowsInteractionControl)
             {
@@ -796,7 +809,7 @@ namespace ZombieSurvivor
                 hudHp = currentHp;
                 hudMaxHp = maxHp;
                 hudTime = elapsedSec;
-                hudHealthText = $"HP {currentHp} / {maxHp}";
+                hudHealthText = $"체력 {currentHp} / {maxHp}";
                 hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
                 hudStatsText = Vision.TimeOfDay;
             }
@@ -804,19 +817,22 @@ namespace ZombieSurvivor
             if (IsRunning)
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
-                if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "Settings", compact: true, shortcut: "Esc")) OpenSettings();
+                if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "설정", compact: true, shortcut: "Esc")) OpenSettings();
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
-                PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "Stand" : "Crouch", low, compact: true, shortcut: "C");
-                PrototypeGUI.Control(PrototypeGUI.JumpButton, "Jump", compact: true, shortcut: "X");
-                PrototypeGUI.Control(PrototypeGUI.SprintButton, "Run", compact: true, shortcut: "Ctrl");
+                PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, compact: true, shortcut: "C");
+                PrototypeGUI.Control(PrototypeGUI.JumpButton, "점프", compact: true, shortcut: "X");
+                PrototypeGUI.Control(PrototypeGUI.SprintButton, "달리기", compact: true, shortcut: "Ctrl");
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
-                    hudRollText = rollTenths > 0 ? $"Roll {rollTenths * .1f:F1}s" : "Roll";
+                    hudRollText = rollTenths > 0 ? $"구르기 {rollTenths * .1f:F1}초" : "구르기";
                 }
                 PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true, shortcut: "Shift");
+                if (Vision.CanToggleFlashlight)
+                    PrototypeGUI.Control(PrototypeGUI.FlashlightButton, Vision.FlashlightOn ? "손전등 끄기" : "손전등 켜기",
+                        Vision.FlashlightOn, compact: true, shortcut: "L");
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (Event.current.type == EventType.Repaint)
                 {
@@ -836,15 +852,15 @@ namespace ZombieSurvivor
             }
             if (!IsRunning)
             {
-                string result = State == SessionState.Won ? (CanAdvance ? "Route cleared" : "Rescued by the embassy") : "Defeated";
+                string result = State == SessionState.Won ? (CanAdvance ? "구역 통과" : "대사관 구조 완료") : "생존 실패";
                 float left = width * .5f - 140f;
                 float top = height * .5f - 102f;
                 PrototypeGUI.Panel(new Rect(left, top, 280f, 211f), true);
                 GUI.Label(new Rect(left + 18f, top + 9f, 240f, 25f), result, PrototypeGUI.Heading);
-                GUI.Label(new Rect(left + 18f, top + 34f, 240f, 21f), $"Time {Elapsed:F1}s   Kills {Kills}", PrototypeGUI.Caption);
-                if (CanAdvance && PrototypeGUI.Button(new Rect(left + 18f, top + 61f, 244f, 35f), "Next Map", true, shortcut: "Enter")) AdvanceToNextMap();
-                if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "Restart", shortcut: "R")) Restart();
-                if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "Title")) ReturnToTitle();
+                GUI.Label(new Rect(left + 18f, top + 34f, 240f, 21f), $"생존 {Elapsed:F1}초   처치 {Kills}마리", PrototypeGUI.Caption);
+                if (CanAdvance && PrototypeGUI.Button(new Rect(left + 18f, top + 61f, 244f, 35f), "다음 구역", true, shortcut: "Enter")) AdvanceToNextMap();
+                if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "다시 시작", shortcut: "R")) Restart();
+                if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "시작 화면")) ReturnToTitle();
             }
         }
 
@@ -866,9 +882,9 @@ namespace ZombieSurvivor
             PrototypeGUI.Fill(new Rect(0, 0, width, height), PrototypeGUI.Backdrop);
             PrototypeGUI.Panel(new Rect(map.x, map.y - 28, size, 25), true);
             GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);
-            GUI.Label(new Rect(map.xMax - 28, map.y - 26, 24, 21), "N ↑", PrototypeGUI.Caption);
+            GUI.Label(new Rect(map.xMax - 36, map.y - 26, 33, 21), "북 ↑", PrototypeGUI.Caption);
             explorationMap.Draw(map, Player.transform.position, true);
-            PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "Close", true, shortcut: "M / Esc");
+            PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "닫기", true, shortcut: "M / Esc");
         }
 
         private void DrawMiniMap()
@@ -878,7 +894,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(mini);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false);
-            PrototypeGUI.Control(new Rect(mini.xMax - 36, mini.yMax - 26, 32, 23), "Map", compact: true, shortcut: "M");
+            PrototypeGUI.Control(new Rect(mini.xMax - 36, mini.yMax - 26, 32, 23), "지도", compact: true, shortcut: "M");
         }
 
         private void DrawStatus(int currentHp, int maxHp)
@@ -895,21 +911,35 @@ namespace ZombieSurvivor
 
         private void DrawOpening(float width, float height)
         {
-            const float panelWidth = 408f;
-            float left = (width - panelWidth) * .5f;
-            float top = height * .5f - 168f;
-            openingText ??= new GUIStyle(GUI.skin.label) { wordWrap = true, fontSize = 14 };
-            openingText.normal.textColor = PrototypeGUI.Caption.normal.textColor;
-            PrototypeGUI.Panel(new Rect(left, top, panelWidth, 336f), true);
-            GUI.Label(new Rect(left + 20f, top + 8f, panelWidth - 40f, 25f), "Zombie Survivor", PrototypeGUI.Heading);
-            GUI.Label(new Rect(left + 20f, top + 35f, panelWidth - 40f, 155f),
-                "You came to the coast on holiday. Then an earthquake cut the roads, and a virus turned everyone around you into zombies.\n\n"
-                + "You call the embassy for help.\n"
-                + "Embassy: \"Get to the rescue pier east of the botanical garden. We can only pick you up there.\"\n[Call disconnected]", openingText);
-            GUI.Label(new Rect(left + 20f, top + 179f, panelWidth - 40f, 57f),
-                "F: Open or use. G: Pick up the item you look at.\nWASD / drag to move. Q/E / drag to look.\nC: Crouch or hide. X: Jump, Shift: Roll, Ctrl: Run, Space: Switch.", openingText);
-            if (PrototypeGUI.Button(new Rect(left + 24f, top + 239f, panelWidth - 48f, 42f), "Start escape", true, shortcut: "Enter")) Restart();
-            if (PrototypeGUI.Button(new Rect(left + 24f, top + 288f, panelWidth - 48f, 35f), "Settings", shortcut: "Esc")) OpenSettings();
+            const float contentWidth = OpeningPanelWidth - 40f;
+            float left = (width - OpeningPanelWidth) * .5f;
+            openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+            float panelHeight = FitOpeningHelp(openingText, height, out float storyHeight, out float controlsHeight);
+            float top = (height - panelHeight) * .5f;
+            float y = top + 44f;
+            PrototypeGUI.Panel(new Rect(left, top, OpeningPanelWidth, panelHeight), true);
+            GUI.Label(new Rect(left + 20f, top + 9f, contentWidth, 29f), "좀비 서바이버", PrototypeGUI.Heading);
+            GUI.Label(new Rect(left + 20f, y, contentWidth, storyHeight + 2f), OpeningStory, openingText);
+            y += storyHeight + 13f;
+            GUI.Label(new Rect(left + 20f, y, contentWidth, 20f), "조작법", PrototypeGUI.SmallHeading);
+            y += 22f;
+            GUI.Label(new Rect(left + 20f, y, contentWidth, controlsHeight + 2f), OpeningControls, openingText);
+            y += controlsHeight + 16f;
+            if (PrototypeGUI.Button(new Rect(left + 20f, y, contentWidth, 38f), "탈출 시작", true, shortcut: "Enter")) Restart();
+            if (PrototypeGUI.Button(new Rect(left + 20f, y + 45f, contentWidth, 32f), "설정", shortcut: "Esc")) OpenSettings();
+        }
+
+        internal static float FitOpeningHelp(GUIStyle text, float height, out float storyHeight, out float controlsHeight)
+        {
+            const float contentWidth = OpeningPanelWidth - 40f;
+            for (int size = 12; ; size--)
+            {
+                text.fontSize = size;
+                storyHeight = text.CalcHeight(new GUIContent(OpeningStory), contentWidth);
+                controlsHeight = text.CalcHeight(new GUIContent(OpeningControls), contentWidth);
+                float panelHeight = 184f + storyHeight + controlsHeight;
+                if (panelHeight <= height - 16f || size == 9) return panelHeight;
+            }
         }
 
         private void DrawRescueObjective()
@@ -920,14 +950,14 @@ namespace ZombieSurvivor
             bool ready = Elapsed >= SurvivalDuration;
             Vector3 forward = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up);
             float angle = Vector3.SignedAngle(forward, flatOffset, Vector3.up);
-            string direction = IsAtRescuePoint(offset) ? "Here" : Mathf.Abs(angle) < 35f ? "Ahead"
-                : Mathf.Abs(angle) > 145f ? "Behind" : angle > 0f ? "Right" : "Left";
+            string direction = IsAtRescuePoint(offset) ? "현재 위치" : Mathf.Abs(angle) < 35f ? "앞"
+                : Mathf.Abs(angle) > 145f ? "뒤" : angle > 0f ? "오른쪽" : "왼쪽";
             if (distance != shownRescueDistance || direction != shownRescueDirection || ready != shownRescueReady)
             {
                 shownRescueDistance = distance;
                 shownRescueDirection = direction;
                 shownRescueReady = ready;
-                rescueHudText = $"Rescue pier  {direction}  {distance} m\n{(ready ? "Get to the marked area" : "Pick-up opens at 3:00")}";
+                rescueHudText = $"구조 부두 · {direction} {distance}미터\n{(ready ? "표시된 구역으로 이동하세요" : "3분 뒤 구조 가능")}";
             }
             float left = PrototypeGUI.MiniMap.xMax + 8f;
             PrototypeGUI.Panel(new Rect(left, 56, 184, 43), ready);
@@ -937,27 +967,39 @@ namespace ZombieSurvivor
         private void DrawSettings(float width, float height)
         {
             float left = width * .5f - 128;
-            float top = height * .5f - 155;
-            PrototypeGUI.Panel(new Rect(left - 12, top, 280, 310), true);
-            GUI.Label(new Rect(left, top + 9, 256, 25), "Camera Settings", PrototypeGUI.Heading);
+            float panelHeight = Vision.HasFlashlight ? 346f : 310f;
+            float top = (height - panelHeight) * .5f;
+            PrototypeGUI.Panel(new Rect(left - 12, top, 280, panelHeight), true);
+            GUI.Label(new Rect(left, top + 9, 256, 25), "설정", PrototypeGUI.Heading);
             var camera = ArenaCamera.GetComponent<FollowCamera>();
             if (camera != null)
             {
-                DrawCameraOption(camera, FollowCamera.CameraMode.Orbit, new Rect(left, top + 40, 256, 37), "Close Orbit");
-                DrawCameraOption(camera, FollowCamera.CameraMode.FollowFacing, new Rect(left, top + 84, 256, 37), "Close Follow Facing");
-                DrawCameraOption(camera, FollowCamera.CameraMode.FirstPerson, new Rect(left, top + 128, 256, 37), "First Person");
-                DrawCameraOption(camera, FollowCamera.CameraMode.Overview, new Rect(left, top + 172, 256, 37), "Overview 24°");
+                DrawCameraOption(camera, FollowCamera.CameraMode.Orbit, new Rect(left, top + 40, 256, 37), "3인칭 · 자유 회전");
+                DrawCameraOption(camera, FollowCamera.CameraMode.FollowFacing, new Rect(left, top + 84, 256, 37), "3인칭 · 방향 추적");
+                DrawCameraOption(camera, FollowCamera.CameraMode.FirstPerson, new Rect(left, top + 128, 256, 37), "1인칭");
+                DrawCameraOption(camera, FollowCamera.CameraMode.Overview, new Rect(left, top + 172, 256, 37), "위에서 보기 · 24도");
             }
             if (State == SessionState.Playing)
-                GUI.Label(new Rect(left + 4, top + 220, 248, 21), $"Active zombies {ActiveCount}   ·   Kills {Kills}", PrototypeGUI.Caption);
-            if (PrototypeGUI.Button(new Rect(left + 42, top + 255, 172, 39), State == SessionState.Playing ? "Resume" : "Back", shortcut: "Esc"))
+                GUI.Label(new Rect(left + 4, top + 220, 248, 21), $"활동 중인 좀비 {ActiveCount}마리 · 처치 {Kills}마리", PrototypeGUI.Caption);
+            if (Vision.HasFlashlight)
+            {
+                string mount = Vision.Mount switch
+                {
+                    PlayerVision.FlashlightMount.Head => "머리",
+                    PlayerVision.FlashlightMount.Shoulder => "어깨",
+                    _ => "왼손"
+                };
+                if (PrototypeGUI.Button(new Rect(left, top + 245f, 256f, 32f), "손전등 위치 · " + mount))
+                    Vision.SetFlashlightMount((PlayerVision.FlashlightMount)(((int)Vision.Mount + 1) % 3));
+            }
+            if (PrototypeGUI.Button(new Rect(left + 42, top + panelHeight - 55, 172, 39), State == SessionState.Playing ? "계속하기" : "돌아가기", shortcut: "Esc"))
                 CloseSettings();
         }
 
         private static void DrawCameraOption(FollowCamera camera, FollowCamera.CameraMode mode, Rect rect, string text)
         {
             bool selected = camera.Mode == mode;
-            if (PrototypeGUI.Button(rect, selected ? text + "  (Selected)" : text, selected)) camera.SetMode(mode);
+            if (PrototypeGUI.Button(rect, selected ? text + " (선택됨)" : text, selected)) camera.SetMode(mode);
         }
     }
 }

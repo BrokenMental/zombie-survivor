@@ -6,10 +6,13 @@ namespace ZombieSurvivor
     [DefaultExecutionOrder(15)]
     public sealed class PlayerVision : MonoBehaviour
     {
+        public enum FlashlightMount { Head, Shoulder, Hand }
+
         public const float SightRadius = 32f;
         public const float FieldOfView = 120f;
         private const float DayConeOffset = .36f;
-        private const float FlashlightHeelOffset = -.32f;
+        private const float NearNightRadius = 3.2f;
+        private const float FlashlightLensOffset = .10f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
         private const float MorningEnd = 30f;
@@ -20,6 +23,7 @@ namespace ZombieSurvivor
         private static readonly int SightForward = Shader.PropertyToID("_SurvivorSightForward");
         private static readonly int SightRays = Shader.PropertyToID("_SurvivorSightRays");
         private static readonly int SightLighting = Shader.PropertyToID("_SurvivorSightLighting");
+        private static readonly int NearSight = Shader.PropertyToID("_SurvivorNearSight");
         private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
         private static readonly int ArenaEdges = Shader.PropertyToID("_SurvivorArenaEdges");
         private static readonly Color MorningLight = new Color(1f, .74f, .53f);
@@ -30,21 +34,55 @@ namespace ZombieSurvivor
         private readonly Vector3[] directions = new Vector3[RayCount];
         private EncounterSession session;
         private Light flashlight;
+        private Light nearbyLight;
+        private MeshFilter flashlightModel;
+        private MeshRenderer flashlightRenderer;
         private Texture2D rayTexture;
         private Vector3 sampledEye;
         private float nextSample;
         private bool hasSample;
 
-        private Vector3 Eye => session.Player.transform.position + Vector3.up * .55f;
+        private Vector3 Eye => session.Player.transform.position + Vector3.up * .50f;
         private float NightBlend => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SunsetStart, NightStart, session.Elapsed));
+
+        public bool HasFlashlight { get; private set; }
+        public bool IsNight => session.Elapsed >= NightStart;
+        public bool FlashlightOn { get; private set; }
+        public bool CanToggleFlashlight => HasFlashlight && IsNight && session.IsRunning;
+        public FlashlightMount Mount { get; private set; } = FlashlightMount.Shoulder;
+        internal bool HoldingFlashlight => FlashlightOn && Mount == FlashlightMount.Hand;
+        internal Vector3 FlashlightGrip => new Vector3(-.27f, -.08f, .36f)
+            + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend;
+        internal MeshFilter VisibleFlashlight => flashlightRenderer != null && !flashlightRenderer.forceRenderingOff ? flashlightModel : null;
 
         public string TimeOfDay => session.Elapsed switch
         {
-            < MorningEnd => "Morning",
-            < SunsetStart => "Day",
-            < NightStart => "Sunset",
-            _ => "Night / Flashlight"
+            < MorningEnd => "아침",
+            < SunsetStart => "낮",
+            < NightStart => "해질녘",
+            _ => "밤"
         };
+
+        internal bool TryAcquireFlashlight()
+        {
+            if (HasFlashlight) return false;
+            HasFlashlight = true;
+            return true;
+        }
+
+        public void ToggleFlashlight()
+        {
+            if (!CanToggleFlashlight) return;
+            FlashlightOn = !FlashlightOn;
+            hasSample = false;
+        }
+
+        public void SetFlashlightMount(FlashlightMount mount)
+        {
+            if (mount < FlashlightMount.Head || mount > FlashlightMount.Hand || Mount == mount) return;
+            Mount = mount;
+            hasSample = false;
+        }
 
         public Vector3 Facing
         {
@@ -69,6 +107,19 @@ namespace ZombieSurvivor
             flashlight.color = new Color(.86f, .92f, 1f);
             flashlight.shadows = LightShadows.None;
             flashlight.enabled = false;
+            var glow = new GameObject("Night proximity light");
+            glow.transform.SetParent(transform, false);
+            nearbyLight = glow.AddComponent<Light>();
+            nearbyLight.type = LightType.Point;
+            nearbyLight.color = new Color(.54f, .65f, .85f);
+            nearbyLight.range = NearNightRadius + .5f;
+            nearbyLight.enabled = false;
+            var model = new GameObject("Equipped flashlight", typeof(MeshFilter), typeof(MeshRenderer));
+            model.transform.SetParent(transform, false);
+            flashlightModel = model.GetComponent<MeshFilter>();
+            flashlightModel.sharedMesh = ArenaModels.Flashlight;
+            flashlightRenderer = model.GetComponent<MeshRenderer>();
+            flashlightRenderer.forceRenderingOff = true;
             rayTexture = new Texture2D(RayCount, 1, TextureFormat.RGBA32, false, true)
             {
                 name = "Player sight distances",
@@ -87,41 +138,81 @@ namespace ZombieSurvivor
             float night = NightBlend;
             Vector3 facing = Facing;
             GetSightLimits(night, out float radius, out float halfAngle);
-            GetSightOrigins(night, facing, out Vector3 rayOrigin, out Vector3 coneApex);
-            return CanSeeFrom(rayOrigin, coneApex, facing, point, radius * radius, CosDegrees(halfAngle));
+            GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
+            return CanSeeFrom(rayOrigin, coneApex, facing, point, radius * radius, CosDegrees(halfAngle), night);
         }
 
         private static float CosDegrees(float degrees) => Mathf.Cos(degrees * Mathf.Deg2Rad);
 
-        private static void GetSightLimits(float night, out float radius, out float halfAngle)
+        private void GetSightLimits(float night, out float radius, out float halfAngle)
         {
-            radius = Mathf.Lerp(SightRadius, FlashlightRadius, night);
+            radius = Mathf.Lerp(SightRadius, FlashlightOn ? FlashlightRadius : 0f, night);
             halfAngle = Mathf.Lerp(FieldOfView, FlashlightFieldOfView, night) * .5f;
         }
 
-        private void GetSightOrigins(float night, Vector3 facing, out Vector3 rayOrigin, out Vector3 coneApex)
+        private Vector3 MountPosition()
         {
-            Vector3 eye = Eye;
-            // The heel offset stays inside the player's collision body, including when backed against a wall.
-            Vector3 rear = eye + facing * FlashlightHeelOffset;
-            rayOrigin = Vector3.Lerp(eye, rear, night);
-            coneApex = Vector3.Lerp(eye + facing * DayConeOffset, rear, night);
+            var player = session.Player;
+            if (player.BodyVisual == null) return Eye;
+            var local = Mount switch
+            {
+                FlashlightMount.Head => new Vector3(0f, .565f, .118f),
+                FlashlightMount.Shoulder => new Vector3(-.184f, .21f, .093f),
+                _ => FlashlightGrip
+            };
+            if (Mount != FlashlightMount.Hand)
+            {
+                Vector3 hip = Vector3.down * .36f;
+                float crouch = player.CrouchPoseBlend;
+                float tilt = ArenaModels.CrouchTorsoPitch * crouch - 90f * player.LieBlend;
+                Vector3 shift = ArenaModels.CrouchTorsoOffset * crouch;
+                if (player.WallCoverBlend > 0f)
+                {
+                    tilt = -7f * player.WallCoverBlend;
+                    shift = new Vector3(0f, -.16f, -.08f) * player.WallCoverBlend;
+                }
+                else if (player.ShrubHideBlend > 0f)
+                {
+                    bool prone = player.ShrubHideBlend >= .5f;
+                    tilt = prone ? 82f : ArenaModels.CrouchTorsoPitch;
+                    shift = prone ? Vector3.down * .44f : ArenaModels.CrouchTorsoOffset;
+                }
+                local = hip + shift + Quaternion.Euler(tilt, 0f, 0f) * (local - hip);
+            }
+            return player.BodyVisual.TransformPoint(local);
         }
 
-        private static bool CanSeeFrom(Vector3 rayOrigin, Vector3 coneApex, Vector3 facing, Vector3 point,
-            float sqrRadius, float coneCos)
+        private void GetSightOrigins(Vector3 facing, out Vector3 rayOrigin, out Vector3 coneApex)
+        {
+            rayOrigin = Eye;
+            coneApex = rayOrigin + DayConeOffset * facing;
+            if (!FlashlightOn) return;
+            Vector3 lens = MountPosition() + facing * FlashlightLensOffset;
+            if (!ArenaCover.Blocks(rayOrigin, lens)) rayOrigin = lens;
+            coneApex = rayOrigin;
+        }
+
+        private bool CanSeeFrom(Vector3 rayOrigin, Vector3 coneApex, Vector3 facing, Vector3 point,
+            float sqrRadius, float coneCos, float night)
         {
             point.y = rayOrigin.y;
             Vector3 delta = point - coneApex;
             float sqrDistance = delta.sqrMagnitude;
-            if (sqrDistance > sqrRadius) return false;
             float forward = Vector3.Dot(facing, delta);
-            if (forward <= 0 || forward < coneCos * Mathf.Sqrt(sqrDistance)) return false;
-            return !ArenaCover.Blocks(rayOrigin, point);
+            if (forward > 0 && sqrDistance < sqrRadius && forward >= coneCos * Mathf.Sqrt(sqrDistance))
+                return !ArenaCover.Blocks(rayOrigin, point);
+            Vector3 near = point - session.Player.transform.position;
+            near.y = 0f;
+            float nearRadius = NearNightRadius * night;
+            return near.sqrMagnitude < nearRadius * nearRadius && !ArenaCover.Blocks(rayOrigin, point);
         }
 
         internal void ResetSight()
         {
+            HasFlashlight = false;
+            FlashlightOn = false;
+            flashlight.enabled = false;
+            flashlightRenderer.forceRenderingOff = true;
             hasSample = false;
             nextSample = 0;
         }
@@ -130,7 +221,7 @@ namespace ZombieSurvivor
         {
             float night = NightBlend;
             Vector3 facing = Facing;
-            GetSightOrigins(night, facing, out Vector3 rayOrigin, out Vector3 coneApex);
+            GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
             UpdateLighting(night, facing, rayOrigin);
             if (session.State == EncounterSession.SessionState.Ready)
             {
@@ -158,6 +249,8 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(SightOrigin, new Vector4(sampledEye.x, sampledEye.z, SightRadius, 1));
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
             Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, coneApex.x, coneApex.z));
+            Vector3 playerPosition = session.Player.transform.position;
+            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius * night, 0f));
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 
@@ -167,7 +260,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < active.Count; i++)
             {
                 var enemy = active[i];
-                enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, enemy.transform.position, sqrRadius, coneCos));
+                enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, enemy.transform.position, sqrRadius, coneCos, night));
             }
         }
 
@@ -192,10 +285,34 @@ namespace ZombieSurvivor
                 session.Sun.enabled = night < 1f;
             }
 
-            flashlight.enabled = night > 0f;
+            nearbyLight.enabled = night > 0f;
+            nearbyLight.intensity = .7f * night;
+            nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .20f;
+            flashlight.enabled = FlashlightOn;
+            flashlightRenderer.forceRenderingOff = !FlashlightOn;
             if (!flashlight.enabled) return;
-            flashlight.intensity = 32f * night;
-            flashlight.transform.SetPositionAndRotation(lampPosition, Quaternion.LookRotation(facing - Vector3.up * .10f));
+            flashlight.intensity = 32f;
+            Quaternion aim = Quaternion.LookRotation(facing - Vector3.up * .10f);
+            flashlight.transform.SetPositionAndRotation(lampPosition, aim);
+            Transform body = session.Player.BodyVisual;
+            if (flashlightRenderer.sharedMaterial == null && body != null && body.TryGetComponent<Renderer>(out var bodyRenderer))
+                flashlightRenderer.sharedMaterial = bodyRenderer.sharedMaterial;
+            var camera = session.ArenaCamera;
+            bool firstPerson = camera != null && camera.TryGetComponent<FollowCamera>(out var view)
+                && view.Mode == FollowCamera.CameraMode.FirstPerson;
+            if (firstPerson && HoldingFlashlight)
+            {
+                flashlightModel.sharedMesh = ArenaModels.HandheldFlashlight;
+                var viewTransform = camera.transform;
+                flashlightModel.transform.SetPositionAndRotation(viewTransform.TransformPoint(new Vector3(-.15f, -.15f, .39f)),
+                    viewTransform.rotation);
+            }
+            else
+            {
+                flashlightModel.sharedMesh = ArenaModels.Flashlight;
+                flashlightModel.transform.SetPositionAndRotation(MountPosition(), aim);
+            }
+            flashlightRenderer.forceRenderingOff = firstPerson && !HoldingFlashlight;
         }
 
         private void OnDestroy()

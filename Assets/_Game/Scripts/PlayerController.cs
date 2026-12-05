@@ -725,7 +725,7 @@ namespace ZombieSurvivor
                 Vector2 point = PrototypeGUI.FromScreen(origin);
                 point.x = Mathf.Clamp(point.x, 35, PrototypeGUI.Width - 35);
                 point.y = Mathf.Clamp(point.y, 35, PrototypeGUI.Height - 35);
-                PrototypeGUI.Control(new Rect(point.x - 35, point.y - 35, 70, 70), "Move", shortcut: "WASD / Arrows");
+                PrototypeGUI.Control(new Rect(point.x - 35, point.y - 35, 70, 70), "이동", shortcut: "WASD / ↑↓←→");
             }
         }
     }

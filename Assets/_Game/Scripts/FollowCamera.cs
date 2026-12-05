@@ -128,6 +128,7 @@ namespace ZombieSurvivor
                     if (!PrototypeGUI.RollButton.Contains(point) && !PrototypeGUI.SwitchButton.Contains(point) && !PrototypeGUI.SprintButton.Contains(point)
                         && !PrototypeGUI.JumpButton.Contains(point) && !PrototypeGUI.CrouchButton.Contains(point)
                         && !PrototypeGUI.SettingsButton.Contains(point)
+                        && !(PrototypeGUI.FlashlightButton.Contains(point) && Session != null && Session.Vision.CanToggleFlashlight)
                         && !PrototypeGUI.MiniMap.Contains(point)
                         && !(Session != null && Session.CoversInteractionControl(point)))
                     {

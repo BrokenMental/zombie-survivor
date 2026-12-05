@@ -1302,24 +1302,27 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyDaylightCycle(EncounterSession session, PlayerController player)
         {
             RestartInStreet(session);
+            var lightKeyboard = InputSystem.AddDevice<Keyboard>();
             yield return null;
             Vector3 origin = player.transform.position;
             Vector3 distant = origin + Vector3.forward * 22f;
             Vector3 outsideBeam = origin + Quaternion.Euler(0, 35f, 0) * Vector3.forward * 7f;
             var flashlight = session.transform.Find("Flashlight").GetComponent<Light>();
             Quaternion sunrise = session.Sun.transform.rotation;
-            Check(session.Vision.TimeOfDay == "Morning" && session.Sun.enabled && !flashlight.enabled
+            var font = Resources.Load<Font>("NanumGothic-Regular");
+            Check(font != null && "좀비 서바이버 손전등 탈출 시작".All(font.HasCharacter), "the included HUD font renders Hangul");
+            Check(session.Vision.TimeOfDay == "아침" && session.Sun.enabled && !flashlight.enabled
                 && session.Vision.CanSee(distant) && session.Vision.CanSee(outsideBeam), "morning keeps the full daylight cone");
 
             session.Advance(30);
             yield return null;
-            Check(session.Vision.TimeOfDay == "Day" && Quaternion.Angle(sunrise, session.Sun.transform.rotation) > 20f,
+            Check(session.Vision.TimeOfDay == "낮" && Quaternion.Angle(sunrise, session.Sun.transform.rotation) > 20f,
                 "sun rises across the sky");
             session.Advance(75);
             yield return null;
             Vector4 dusk = Shader.GetGlobalVector("_SurvivorSightLighting");
-            Check(session.Vision.TimeOfDay == "Sunset" && session.Sun.enabled && flashlight.enabled && dusk.x > 18f && dusk.x < 32f,
-                "sunset blends sunlight into the flashlight beam");
+            Check(session.Vision.TimeOfDay == "해질녘" && session.Sun.enabled && !flashlight.enabled && dusk.x > 0f && dusk.x < 32f,
+                "sunset fades the daylight cone without turning on unattained equipment");
 
             session.OpenSettings();
             yield return null;
@@ -1330,23 +1333,46 @@ namespace ZombieSurvivor.Editor
             session.CloseSettings();
             session.Advance(16);
             yield return null;
+            yield return Press(Key.L);
+            Check(session.Vision.TimeOfDay == "밤" && !session.Sun.enabled && !flashlight.enabled && !session.Vision.CanToggleFlashlight
+                && session.Vision.CanSee(origin + Vector3.back) && session.Vision.CanSee(origin + Vector3.right)
+                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "night without a flashlight reveals only the immediate surroundings");
+
+            var pickup = GameObject.Find("Loot - Flashlight");
+            var desk = GameObject.Find("House desk").transform;
+            var camera = session.ArenaCamera;
+            var view = camera.GetComponent<FollowCamera>();
+            view.enabled = false;
+            Vector3 target = pickup.transform.position;
+            player.transform.position = desk.TransformPoint(new Vector3(-.42f, 1f, .95f));
+            Vector3 eye = player.transform.position + Vector3.up * .45f;
+            camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+            yield return Press(Key.G);
+            Check(session.Vision.HasFlashlight && session.Vision.CanToggleFlashlight && !pickup.activeSelf && !flashlight.enabled,
+                "G collects the desk flashlight without switching it on");
+            player.transform.position = origin;
+            view.enabled = true;
+            view.SnapToTarget();
+            yield return Press(Key.L);
             Vector4 night = Shader.GetGlobalVector("_SurvivorSightLighting");
-            Check(session.Vision.TimeOfDay == "Night / Flashlight" && !session.Sun.enabled && flashlight.enabled
-                && night.x == 18f && night.y == 1f, "night enables the flashlight and cuts sunlight");
+            Check(flashlight.enabled && night.x == 18f && night.y == 1f,
+                "L switches on the flashlight and enables the full beam at night");
             Check(session.Vision.CanSee(origin + Vector3.forward * 8f) && !session.Vision.CanSee(distant)
                 && !session.Vision.CanSee(outsideBeam), "night visibility follows both the beam width and range");
-            Check(session.Vision.CanSee(origin + Vector3.forward * .75f)
-                && session.Vision.CanSee(origin + Vector3.back * .18f)
-                && !session.Vision.CanSee(origin + Vector3.right * .75f) && !session.Vision.CanSee(origin + Vector3.back * .45f)
-                && Mathf.Abs(night.w - (origin.z - .32f)) < .03f
-                && Mathf.Abs(flashlight.transform.position.z - night.w) < .03f,
-                "the flashlight, visible cone and sight test start together just behind the player's heels");
-            var turnKeyboard = InputSystem.AddDevice<Keyboard>();
-            InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState(Key.D));
+            Vector3 shoulder = flashlight.transform.position;
+            session.Vision.SetFlashlightMount(PlayerVision.FlashlightMount.Head);
             yield return null;
-            InputSystem.QueueStateEvent(turnKeyboard, new KeyboardState());
             yield return null;
-            InputSystem.RemoveDevice(turnKeyboard);
+            Vector3 head = flashlight.transform.position;
+            session.Vision.SetFlashlightMount(PlayerVision.FlashlightMount.Hand);
+            yield return null;
+            yield return null;
+            Vector3 hand = flashlight.transform.position;
+            night = Shader.GetGlobalVector("_SurvivorSightLighting");
+            Check(head.y > shoulder.y + .20f && shoulder.y > hand.y + .10f && hand.x < head.x - .15f
+                && Mathf.Abs(hand.x - night.z) < .03f && Mathf.Abs(hand.z - night.w) < .03f,
+                "head, shoulder and free-hand mounts move the model, light and sight apex together");
+            yield return Press(Key.D);
             origin = player.transform.position;
             Check(Vector3.Dot(flashlight.transform.forward, Vector3.right) > .98f
                 && session.Vision.CanSee(origin + Vector3.right * 8f)
@@ -1354,13 +1380,36 @@ namespace ZombieSurvivor.Editor
             var blocker = new GameObject("Flashlight test wall", typeof(BoxCollider));
             blocker.layer = LayerMask.NameToLayer("ArenaCover");
             blocker.transform.position = origin + Vector3.right * 4f + Vector3.up * .55f;
+            blocker.GetComponent<BoxCollider>().size = new Vector3(.6f, 3.2f, 2f);
             Physics.SyncTransforms();
             Check(!session.Vision.CanSee(origin + Vector3.right * 8f), "cover blocks the flashlight sightline");
             Destroy(blocker);
+            var touch = InputSystem.AddDevice<Touchscreen>();
+            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            float scale = safe.width / PrototypeGUI.Width;
+            Vector2 button = PrototypeGUI.FlashlightButton.center;
+            var screenPoint = new Vector2(safe.x + button.x * scale, safe.yMax - button.y * scale);
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = screenPoint });
+            yield return null;
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = screenPoint });
+            yield return null;
+            InputSystem.RemoveDevice(touch);
+            Check(!flashlight.enabled && !session.Vision.CanSee(origin + Vector3.right * 8f),
+                "tapping the flashlight button restores short night visibility");
             RestartInStreet(session);
             yield return null;
-            Check(session.Vision.TimeOfDay == "Morning" && session.Sun.enabled && !flashlight.enabled,
-                "restart restores sunrise and turns the flashlight off");
+            Check(session.Vision.TimeOfDay == "아침" && session.Sun.enabled && !flashlight.enabled
+                && !session.Vision.HasFlashlight && pickup.activeSelf, "restart clears flashlight ownership and respawns the item");
+            session.Vision.SetFlashlightMount(PlayerVision.FlashlightMount.Shoulder);
+            InputSystem.RemoveDevice(lightKeyboard);
+
+            IEnumerator Press(Key key)
+            {
+                InputSystem.QueueStateEvent(lightKeyboard, new KeyboardState(key));
+                yield return null;
+                InputSystem.QueueStateEvent(lightKeyboard, new KeyboardState());
+                yield return null;
+            }
         }
 
         private IEnumerator VerifyMapProgression(EncounterSession session)

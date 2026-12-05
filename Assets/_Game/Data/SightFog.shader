@@ -12,6 +12,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorSightOrigin;
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
+            float4 _SurvivorNearSight; // Player XZ and short night visibility radius
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
             float4 _SurvivorArenaEdges; // Arena center and extents on XZ
 
@@ -37,11 +38,14 @@ Shader "ZombieSurvivor/SightFog"
                 float2 sampledDelta = position.xz - _SurvivorSightOrigin.xy;
                 float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
                 float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
-                float radiusShade = smoothstep(radius - lerp(5, 3, night), radius, distance);
+                float radiusShade = radius > .01 ? smoothstep(max(0, radius - lerp(5, 3, night)), radius, distance) : 1;
                 float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta));
                 float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
-                float shade = max(max(radiusShade, wallShade), coneShade);
+                float nearRadius = _SurvivorNearSight.z;
+                float nearDistance = length(position.xz - _SurvivorNearSight.xy);
+                float nearLight = nearRadius > .01 ? .42 * (1 - smoothstep(nearRadius * .55, nearRadius, nearDistance)) : 0;
+                float shade = max(wallShade, min(max(radiusShade, coneShade), 1 - nearLight));
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
                 float haze = lerp(.12, .58, smoothstep(18, 135, distance));

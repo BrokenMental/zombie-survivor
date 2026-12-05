@@ -13,6 +13,7 @@ namespace ZombieSurvivor
         private static GUIStyle action;
         private static GUIStyle compactAction;
         private static GUIStyle shortcutStyle;
+        private static Font koreanFont;
         internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .46f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
         private static readonly Color Surface = new Color(.043f, .070f, .105f, .77f);
@@ -36,6 +37,7 @@ namespace ZombieSurvivor
             new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
         public static Rect SettingsButton => new Rect(Width - 86, 16, 70, 33);
+        public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
         internal static Rect StatusPanel => new Rect(16, 16, 172, 54);
         internal static bool CompactMiniMap => Height < 460f;
         internal static float MiniMapSize => CompactMiniMap ? 108f : 160f;
@@ -61,6 +63,7 @@ namespace ZombieSurvivor
         {
             var style = new GUIStyle(GUI.skin.label)
             {
+                font = koreanFont ??= Resources.Load<Font>("NanumGothic-Regular"),
                 fontSize = size, fontStyle = weight, alignment = align, clipping = TextClipping.Clip
             };
             style.normal.textColor = style.hover.textColor = style.active.textColor = tint;

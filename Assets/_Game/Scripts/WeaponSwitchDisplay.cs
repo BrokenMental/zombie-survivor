@@ -63,9 +63,9 @@ namespace ZombieSurvivor
 
             name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 10 };
             float footer = button.yMax - 15f;
-            GUI.Label(new Rect(button.x + 8f, footer, 64f, 13f), weapons.ActiveWeapon.displayName, name);
+            GUI.Label(new Rect(button.x + 8f, footer, 64f, 13f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
             if (count > 1)
-                PrototypeGUI.ControlLabel(new Rect(button.xMax - 41f, button.yMax - 22f, 39f, 21f), "Switch", true, "Space");
+                PrototypeGUI.ControlLabel(new Rect(button.xMax - 41f, button.yMax - 22f, 39f, 21f), "교체", true, "Space");
         }
 
         private void ArrangeIcons(Rect button, int count)

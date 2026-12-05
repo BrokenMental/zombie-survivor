@@ -7,6 +7,14 @@ namespace ZombieSurvivor
     [DefaultExecutionOrder(10)]
     public sealed class WeaponController : MonoBehaviour
     {
+        internal static string WeaponName(WeaponSettings.WeaponModel model) => model switch
+        {
+            WeaponSettings.WeaponModel.Club => "몽둥이",
+            WeaponSettings.WeaponModel.Shotgun => "산탄총",
+            WeaponSettings.WeaponModel.Smg => "기관단총",
+            WeaponSettings.WeaponModel.Rifle => "소총",
+            _ => "권총"
+        };
         public EncounterSession Session;
         public WeaponSettings Club;
         public WeaponSettings Pistol;
@@ -291,7 +299,8 @@ namespace ZombieSurvivor
             bool showFirstPersonWeapon = !passivePose && (oneHandedCarry || draw > .04f);
             gunRenderer.forceRenderingOff = firstPerson && !showFirstPersonWeapon;
             handsRenderer.enabled = firstPerson && showFirstPersonWeapon;
-            if (handsRenderer.enabled) handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f);
+            bool holdsFlashlight = Session.Vision.HoldingFlashlight;
+            if (handsRenderer.enabled) handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f && !holdsFlashlight);
             if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f && !passivePose;
             if (player.Arms != null)
             {
@@ -366,7 +375,8 @@ namespace ZombieSurvivor
                         + new Vector3(.188f, .206f, 0f);
                     finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                 }
-                player.Arms.Pose(finalRight, Vector3.Lerp(freeLeft, left, leftGrip),
+                Vector3 finalLeft = holdsFlashlight ? Session.Vision.FlashlightGrip : Vector3.Lerp(freeLeft, left, leftGrip);
+                player.Arms.Pose(finalRight, finalLeft,
                     player.HitReaction, !firstPerson, torsoPitch, torsoOffset);
             }
         }
