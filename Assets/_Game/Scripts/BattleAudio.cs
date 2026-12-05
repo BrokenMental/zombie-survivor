@@ -21,7 +21,13 @@ namespace ZombieSurvivor
         private readonly AudioClip bulletImpact = Load("BulletImpact");
         private readonly AudioClip zombieIdle = Load("ZombieIdle");
         private readonly AudioClip zombieAttack = Load("ZombieAttack");
-        private readonly AudioClip[] stepClips = { Load("WalkStep"), Load("RunStep"), Load("LandingStep") };
+        private readonly AudioClip[][] stepClips =
+        {
+            new[] { Load("WalkStep"), Load("WalkStep2"), Load("WalkStep3"), Load("WalkStep4") },
+            new[] { Load("RunStep"), Load("RunStep2"), Load("RunStep3") },
+            new[] { Load("LandingStep") }
+        };
+        private readonly int[] nextStepClip = new int[3];
         private readonly Voice[] zombieVoices;
         private readonly Voice[] impactVoices;
         private readonly System.Random variation = new System.Random();
@@ -207,10 +213,15 @@ namespace ZombieSurvivor
 
         internal void PlayStep(StepSound step)
         {
-            AudioClip clip = stepClips[(int)step];
-            if (!session.IsRunning || clip == null) return;
-            steps.pitch = RandomPitch(.92f, 1.09f);
-            float gain = step == StepSound.Walk ? .40f : step == StepSound.Run ? .58f : .66f;
+            if (!session.IsRunning) return;
+            int category = (int)step;
+            var clips = stepClips[category];
+            int index = nextStepClip[category];
+            nextStepClip[category] = (index + 1) % clips.Length;
+            AudioClip clip = clips[index];
+            if (clip == null) return;
+            steps.pitch = RandomPitch(.98f, 1.02f);
+            float gain = step == StepSound.Walk ? .36f : step == StepSound.Run ? .52f : .66f;
             steps.PlayOneShot(clip, gain);
         }
 

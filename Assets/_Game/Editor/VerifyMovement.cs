@@ -1920,10 +1920,10 @@ namespace ZombieSurvivor.Editor
                 "score layers are imported as synchronized loops");
             Check(heart.clip != null && heart.loop && Mathf.Approximately(heart.clip.length, 1f) && hurt.clip != null,
                 "heartbeat loop and separate player hurt clip are imported");
-            var steps = new[] { "WalkStep", "RunStep", "LandingStep" }
+            var steps = new[] { "WalkStep", "WalkStep2", "WalkStep3", "WalkStep4", "RunStep", "RunStep2", "RunStep3", "LandingStep" }
                 .Select(name => Resources.Load<AudioClip>("BattleAudio/" + name)).ToArray();
-            Check(steps.All(clip => clip != null) && steps.Distinct().Count() == 3,
-                "walking, running and landing use distinct imported clips");
+            Check(steps.All(clip => clip != null) && steps.Distinct().Count() == steps.Length,
+                "the walking and running variations and landing use distinct imported clips");
 
             Check(session.TrySpawn(), "spawn a zombie for the heartbeat distance check");
             var enemy = session.Enemies[0];
