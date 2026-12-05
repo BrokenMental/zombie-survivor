@@ -99,7 +99,15 @@ namespace ZombieSurvivor
         private ExplorationMap explorationMap;
         private PlayerHitFeedback playerHit;
         internal BattleAudio Audio { get; private set; }
-        private const int VolumeStep = 10;
+        private static readonly FollowCamera.CameraMode[] CameraModes =
+        {
+            FollowCamera.CameraMode.Orbit, FollowCamera.CameraMode.FollowFacing,
+            FollowCamera.CameraMode.FirstPerson, FollowCamera.CameraMode.Overview
+        };
+        private const float CameraMenuHeight = 116f;
+        private bool cameraMenuOpen;
+        private int volumeTouch = -1;
+        private bool volumeMouseDrag;
 
         public void OpenSettings()
         {
@@ -117,6 +125,8 @@ namespace ZombieSurvivor
         {
             if (!SettingsOpen) return;
             Audio?.SavePreferences();
+            cameraMenuOpen = volumeMouseDrag = false;
+            volumeTouch = -1;
             if (State == SessionState.Playing)
             {
                 Time.timeScale = resumeTimeScale;
@@ -305,7 +315,7 @@ namespace ZombieSurvivor
             }
             if (SettingsOpen)
             {
-                ReadActionButtons();
+                ReadSettingsInput();
                 return;
             }
             if (!IsRunning)
@@ -678,14 +688,6 @@ namespace ZombieSurvivor
         private void PressActionButton(Vector2 screenPoint)
         {
             Vector2 point = PrototypeGUI.FromScreen(screenPoint);
-            if (SettingsOpen)
-            {
-                var buttons = SettingsAudioButtons(SettingsPanel(PrototypeGUI.Width, PrototypeGUI.Height));
-                if (buttons.lower.Contains(point)) Audio.SetMasterVolume(Audio.MasterVolume - VolumeStep);
-                else if (buttons.raise.Contains(point)) Audio.SetMasterVolume(Audio.MasterVolume + VolumeStep);
-                else if (buttons.mute.Contains(point)) Audio.SetMuted(!Audio.Muted);
-                return;
-            }
             if (MapOpen)
             {
                 if (PrototypeGUI.MapCloseButton.Contains(point)) CloseMap();
@@ -708,6 +710,75 @@ namespace ZombieSurvivor
                 PickUp();
             }
         }
+
+        private void ReadSettingsInput()
+        {
+            Rect panel = SettingsPanel(PrototypeGUI.Width, PrototypeGUI.Height);
+            var buttons = SettingsAudioButtons(panel);
+            int trackedTouch = volumeTouch;
+            volumeTouch = -1;
+            bool handledTouch = false;
+            var screen = Touchscreen.current;
+            if (screen != null)
+            {
+                foreach (var touch in screen.touches)
+                {
+                    if (!touch.press.isPressed && !touch.press.wasReleasedThisFrame) continue;
+                    int id = touch.touchId.ReadValue();
+                    if (id == trackedTouch || id == volumeTouch)
+                    {
+                        SetVolumeFromPointer(buttons.slider, PrototypeGUI.FromScreen(touch.position.ReadValue()).x);
+                        if (touch.press.isPressed) volumeTouch = id;
+                        handledTouch = true;
+                    }
+                    else if (touch.press.wasPressedThisFrame && !handledTouch && trackedTouch < 0)
+                    {
+                        Vector2 point = PrototypeGUI.FromScreen(touch.startPosition.ReadValue());
+                        if (PressSettings(panel, point)) volumeTouch = id;
+                        handledTouch = true;
+                    }
+                }
+            }
+            var mouse = Mouse.current;
+            if (handledTouch || mouse == null)
+            {
+                volumeMouseDrag = false;
+                return;
+            }
+            Vector2 mousePoint = PrototypeGUI.FromScreen(mouse.position.ReadValue());
+            if (mouse.leftButton.wasPressedThisFrame) volumeMouseDrag = PressSettings(panel, mousePoint);
+            if (volumeMouseDrag) SetVolumeFromPointer(buttons.slider, mousePoint.x);
+            volumeMouseDrag &= mouse.leftButton.isPressed;
+        }
+
+        private bool PressSettings(Rect panel, Vector2 point)
+        {
+            var buttons = SettingsAudioButtons(panel);
+            if (buttons.slider.Contains(point))
+            {
+                SetVolumeFromPointer(buttons.slider, point.x);
+                return true;
+            }
+            if (buttons.mute.Contains(point)) Audio.SetMuted(!Audio.Muted);
+            else if (followCamera != null)
+            {
+                if (CameraMenuButton(panel).Contains(point)) cameraMenuOpen = !cameraMenuOpen;
+                else if (cameraMenuOpen)
+                {
+                    for (int i = 0; i < CameraModes.Length; i++)
+                    {
+                        if (!CameraMenuOption(panel, i).Contains(point)) continue;
+                        followCamera.SetMode(CameraModes[i]);
+                        cameraMenuOpen = false;
+                        break;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private void SetVolumeFromPointer(Rect slider, float x) =>
+            Audio.SetMasterVolume(Mathf.RoundToInt(Mathf.InverseLerp(slider.xMin + 8f, slider.xMax - 8f, x) * 100f));
 
         public void Advance(float deltaTime)
         {
@@ -943,19 +1014,20 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(mini);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false);
-            PrototypeGUI.Control(new Rect(mini.xMax - 36, mini.yMax - 26, 32, 23), "지도", compact: true, shortcut: "M");
+            PrototypeGUI.Control(new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15), "지도 M", compact: true);
         }
 
         private void DrawStatus(int currentHp, int maxHp)
         {
             Rect panel = PrototypeGUI.StatusPanel;
             PrototypeGUI.Panel(panel, true);
-            GUI.Label(new Rect(panel.x + 8, panel.y + 3, 108, 22), hudHealthText, PrototypeGUI.SmallHeading);
-            GUI.Label(new Rect(panel.xMax - 48, panel.y + 3, 40, 22), hudTimeText, PrototypeGUI.SmallHeading);
-            float trackWidth = panel.width - 16;
-            PrototypeGUI.Fill(new Rect(panel.x + 8, panel.y + 26, trackWidth, 4), HealthTrack);
-            PrototypeGUI.Fill(new Rect(panel.x + 8, panel.y + 26, trackWidth * currentHp / maxHp, 4), HealthFill);
-            GUI.Label(new Rect(panel.x + 8, panel.y + 32, trackWidth, 19), hudStatsText, PrototypeGUI.Caption);
+            GUI.Label(new Rect(panel.x + 8, panel.y + 4, 72, 16), hudHealthText, PrototypeGUI.HudDetail);
+            var healthBar = new Rect(panel.x + 83, panel.y + 10, panel.width - 91, 5);
+            PrototypeGUI.Fill(healthBar, HealthTrack);
+            healthBar.width *= (float)currentHp / maxHp;
+            PrototypeGUI.Fill(healthBar, HealthFill);
+            GUI.Label(new Rect(panel.x + 8, panel.y + 22, 33, 13), hudStatsText, PrototypeGUI.HudDetail);
+            GUI.Label(new Rect(panel.x + 43, panel.y + 22, 34, 13), hudTimeText, PrototypeGUI.HudDetail);
         }
 
         private void DrawOpening(float width, float height)
@@ -1015,19 +1087,31 @@ namespace ZombieSurvivor
 
         private Rect SettingsPanel(float width, float height)
         {
-            float panelHeight = 281f;
+            float panelHeight = 171f;
             if (State == SessionState.Playing) panelHeight += 20f;
             if (Vision.HasFlashlight) panelHeight += 33f;
+            if (cameraMenuOpen) panelHeight += CameraMenuHeight;
             return new Rect((width - 280f) * .5f, (height - panelHeight) * .5f, 280f, panelHeight);
         }
 
-        private static (Rect lower, Rect raise, Rect mute) SettingsAudioButtons(Rect panel)
+        private static (Rect slider, Rect mute) SettingsAudioButtons(Rect panel)
         {
             float left = panel.x + 12f;
-            float y = panel.yMax - 114f;
-            return (new Rect(left, y, 48f, 32f), new Rect(left + 208f, y, 48f, 32f),
-                new Rect(left, y + 36f, 256f, 30f));
+            float y = panel.yMax - 98f;
+            return (new Rect(left, y, 211f, 38f), new Rect(left + 218f, y, 38f, 38f));
         }
+
+        private static Rect CameraMenuButton(Rect panel) => new Rect(panel.x + 12f, panel.y + 37f, 256f, 32f);
+
+        private static Rect CameraMenuOption(Rect panel, int option) => new Rect(panel.x + 12f, panel.y + 73f + option * 29f, 256f, 26f);
+
+        private static string CameraLabel(FollowCamera.CameraMode mode) => mode switch
+        {
+            FollowCamera.CameraMode.FollowFacing => "3인칭 · 방향 추적",
+            FollowCamera.CameraMode.FirstPerson => "1인칭",
+            FollowCamera.CameraMode.Overview => "위에서 보기 · 24도",
+            _ => "3인칭 · 자유 회전"
+        };
 
         private void DrawSettings(float width, float height)
         {
@@ -1036,17 +1120,22 @@ namespace ZombieSurvivor
             float top = panel.y;
             PrototypeGUI.Panel(panel, true);
             GUI.Label(new Rect(left, top + 8, 256, 25), "설정", PrototypeGUI.Heading);
-            var camera = ArenaCamera.GetComponent<FollowCamera>();
-            if (camera != null)
+            if (followCamera != null)
             {
-                DrawCameraOption(camera, FollowCamera.CameraMode.Orbit, new Rect(left, top + 37, 256, 29), "3인칭 · 자유 회전");
-                DrawCameraOption(camera, FollowCamera.CameraMode.FollowFacing, new Rect(left, top + 69, 256, 29), "3인칭 · 방향 추적");
-                DrawCameraOption(camera, FollowCamera.CameraMode.FirstPerson, new Rect(left, top + 101, 256, 29), "1인칭");
-                DrawCameraOption(camera, FollowCamera.CameraMode.Overview, new Rect(left, top + 133, 256, 29), "위에서 보기 · 24도");
+                Rect cameraButton = CameraMenuButton(panel);
+                PrototypeGUI.Choice(cameraButton, "카메라 · " + CameraLabel(followCamera.Mode), true);
+                Vector2 arrow = new Vector2(cameraButton.xMax - 15f, cameraButton.center.y);
+                float tip = cameraMenuOpen ? -2f : 2f;
+                PrototypeGUI.Segment(arrow + new Vector2(-4f, -tip), arrow + Vector2.up * tip, PrototypeGUI.Accent);
+                PrototypeGUI.Segment(arrow + Vector2.up * tip, arrow + new Vector2(4f, -tip), PrototypeGUI.Accent);
+                if (cameraMenuOpen)
+                    for (int i = 0; i < CameraModes.Length; i++)
+                        PrototypeGUI.Choice(CameraMenuOption(panel, i), CameraLabel(CameraModes[i]), followCamera.Mode == CameraModes[i]);
             }
             var buttons = SettingsAudioButtons(panel);
             if (State == SessionState.Playing)
-                GUI.Label(new Rect(left + 4, top + 167, 248, 17), $"활동 중인 좀비 {ActiveCount}마리 · 처치 {Kills}마리", PrototypeGUI.Caption);
+                GUI.Label(new Rect(left + 4, top + 73 + (cameraMenuOpen ? CameraMenuHeight : 0f), 248, 17),
+                    $"활동 중인 좀비 {ActiveCount}마리 · 처치 {Kills}마리", PrototypeGUI.Caption);
             if (Vision.HasFlashlight)
             {
                 string mount = Vision.Mount switch
@@ -1055,22 +1144,42 @@ namespace ZombieSurvivor
                     PlayerVision.FlashlightMount.Shoulder => "어깨",
                     _ => "왼손"
                 };
-                if (PrototypeGUI.Button(new Rect(left, buttons.lower.y - 33f, 256f, 28f), "손전등 위치 · " + mount))
+                if (PrototypeGUI.Button(new Rect(left, buttons.slider.y - 33f, 256f, 28f), "손전등 위치 · " + mount))
                     Vision.SetFlashlightMount((PlayerVision.FlashlightMount)(((int)Vision.Mount + 1) % 3));
             }
-            PrototypeGUI.Control(buttons.lower, "−");
-            PrototypeGUI.ControlLabel(new Rect(buttons.lower.xMax, buttons.lower.y, buttons.raise.xMin - buttons.lower.xMax, 32f),
-                $"전체 음량 {Audio.MasterVolume}%", false, null);
-            PrototypeGUI.Control(buttons.raise, "+");
-            PrototypeGUI.Control(buttons.mute, Audio.Muted ? "음소거 해제" : "음소거", Audio.Muted);
+            DrawVolumeControls(buttons.slider, buttons.mute);
             if (PrototypeGUI.Button(new Rect(left + 42, panel.yMax - 44, 172, 34), State == SessionState.Playing ? "계속하기" : "돌아가기", shortcut: PrototypeGUI.EscapeKeyLabel))
                 CloseSettings();
         }
 
-        private static void DrawCameraOption(FollowCamera camera, FollowCamera.CameraMode mode, Rect rect, string text)
+        private void DrawVolumeControls(Rect slider, Rect mute)
         {
-            bool selected = camera.Mode == mode;
-            if (PrototypeGUI.Button(rect, selected ? text + " (선택됨)" : text, selected)) camera.SetMode(mode);
+            PrototypeGUI.ControlFrame(slider, false);
+            GUI.Label(new Rect(slider.x + 8f, slider.y + 1f, slider.width - 16f, 17f), $"전체 음량 {Audio.MasterVolume}%", PrototypeGUI.Caption);
+            var track = new Rect(slider.x + 8f, slider.y + 26f, slider.width - 16f, 3f);
+            PrototypeGUI.Fill(track, HealthTrack);
+            float filled = track.width * Audio.MasterVolume / 100f;
+            Color indicator = Audio.Muted ? Color.gray : PrototypeGUI.Accent;
+            PrototypeGUI.Fill(new Rect(track.x, track.y, filled, track.height), indicator);
+            PrototypeGUI.Fill(new Rect(track.x + filled - 3f, track.y - 3f, 6f, 9f), indicator);
+
+            PrototypeGUI.ControlFrame(mute, !Audio.Muted);
+            if (Event.current.type != EventType.Repaint) return;
+            Vector2 center = mute.center;
+            PrototypeGUI.Fill(new Rect(center.x - 10f, center.y - 3f, 4f, 6f), indicator);
+            PrototypeGUI.Segment(center + new Vector2(-6f, -3f), center + new Vector2(-1f, -7f), indicator);
+            PrototypeGUI.Segment(center + new Vector2(-6f, 3f), center + new Vector2(-1f, 7f), indicator);
+            PrototypeGUI.Segment(center + new Vector2(-1f, -7f), center + new Vector2(-1f, 7f), indicator);
+            if (Audio.Muted)
+            {
+                PrototypeGUI.Segment(center + new Vector2(3f, -3f), center + new Vector2(9f, 3f), indicator);
+                PrototypeGUI.Segment(center + new Vector2(3f, 3f), center + new Vector2(9f, -3f), indicator);
+                return;
+            }
+            PrototypeGUI.Segment(center + new Vector2(3f, -4f), center + new Vector2(6f, 0f), indicator);
+            PrototypeGUI.Segment(center + new Vector2(6f, 0f), center + new Vector2(3f, 4f), indicator);
+            PrototypeGUI.Segment(center + new Vector2(6f, -7f), center + new Vector2(11f, 0f), indicator);
+            PrototypeGUI.Segment(center + new Vector2(11f, 0f), center + new Vector2(6f, 7f), indicator);
         }
     }
 }

@@ -1822,27 +1822,43 @@ namespace ZombieSurvivor.Editor
             var setMuted = audio.GetType().GetMethod("SetMuted", instance);
             var panelMethod = sessionType.GetMethod("SettingsPanel", instance);
             var buttonsMethod = sessionType.GetMethod("SettingsAudioButtons", staticMethod);
+            var cameraButton = sessionType.GetMethod("CameraMenuButton", staticMethod);
+            var cameraOption = sessionType.GetMethod("CameraMenuOption", staticMethod);
+            var camera = session.ArenaCamera.GetComponent<FollowCamera>();
+            var savedMode = camera.Mode;
             var touch = InputSystem.AddDevice<Touchscreen>();
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
             float scale = safe.width / PrototypeGUI.Width;
 
-            (Rect lower, Rect raise, Rect mute) Buttons()
+            Rect Panel() => (Rect)panelMethod.Invoke(session, new object[] { PrototypeGUI.Width, PrototypeGUI.Height });
+
+            (Rect slider, Rect mute) Buttons() => ((Rect, Rect))buttonsMethod.Invoke(null, new object[] { Panel() });
+
+            Vector2 ScreenPoint(Vector2 point) => new Vector2(safe.x + point.x * scale, safe.yMax - point.y * scale);
+
+            Vector2 VolumePoint(Rect slider, float fraction)
             {
-                var panel = panelMethod.Invoke(session, new object[] { PrototypeGUI.Width, PrototypeGUI.Height });
-                return ((Rect, Rect, Rect))buttonsMethod.Invoke(null, new[] { panel });
+                float x = Mathf.LerpUnclamped(slider.xMin + 8f, slider.xMax - 8f, fraction);
+                return new Vector2(x, slider.center.y);
             }
 
-            IEnumerator TapAt(Rect button)
+            IEnumerator Drag(Vector2 start, Vector2 end)
             {
-                Vector2 center = button.center;
-                Vector2 point = new Vector2(safe.x + center.x * scale, safe.yMax - center.y * scale);
-                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = point });
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = ScreenPoint(start) });
                 yield return null;
                 yield return null;
-                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = point });
+                if (start != end)
+                {
+                    InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = ScreenPoint(end) });
+                    yield return null;
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = ScreenPoint(end) });
                 yield return null;
                 yield return null;
             }
+
+            IEnumerator TapAt(Rect button) => Drag(button.center, button.center);
 
             try
             {
@@ -1850,29 +1866,35 @@ namespace ZombieSurvivor.Editor
                 setMuted.Invoke(audio, new object[] { false });
                 session.OpenSettings();
                 var titleButtons = Buttons();
-                yield return TapAt(titleButtons.lower);
-                Check(Mathf.Approximately(AudioListener.volume, .5f), "the title volume button lowers the master mix by ten percent");
+                yield return Drag(VolumePoint(titleButtons.slider, .6f), VolumePoint(titleButtons.slider, .37f));
+                Check(Mathf.Approximately(AudioListener.volume, .37f), "dragging the volume slider sets one-percent increments");
+                yield return Drag(VolumePoint(titleButtons.slider, .37f), VolumePoint(titleButtons.slider, 1.1f));
+                Check(Mathf.Approximately(AudioListener.volume, 1f), "dragging beyond the slider reaches full volume");
                 yield return TapAt(titleButtons.mute);
                 Check(AudioListener.volume == 0f, "the title mute button silences the listener");
-                yield return TapAt(titleButtons.raise);
+                yield return Drag(VolumePoint(titleButtons.slider, .9f), VolumePoint(titleButtons.slider, .64f));
                 session.CloseSettings();
-                Check(AudioListener.volume == 0f && PlayerPrefs.GetInt(volumeKey) == 60 && PlayerPrefs.GetInt(muteKey) == 1,
+                Check(AudioListener.volume == 0f && PlayerPrefs.GetInt(volumeKey) == 64 && PlayerPrefs.GetInt(muteKey) == 1,
                     "changing volume while muted stays silent and saves both preferences");
                 session.Restart();
                 Check(AudioListener.volume == 0f, "starting a game preserves mute");
                 typeof(PlayerVision).GetMethod("TryAcquireFlashlight", instance).Invoke(session.Vision, null);
+                session.OpenSettings();
+                yield return TapAt((Rect)cameraButton.Invoke(null, new object[] { Panel() }));
                 var smallestPanel = (Rect)panelMethod.Invoke(session, new object[] { 480f, 360f });
                 Check(smallestPanel.yMin >= 0f && smallestPanel.yMax <= 360f,
-                    "settings with combat stats and the flashlight fit the shortest safe area");
-                session.OpenSettings();
+                    "settings with the expanded camera menu and flashlight fit the shortest safe area");
+                yield return TapAt((Rect)cameraOption.Invoke(null, new object[] { Panel(), 2 }));
+                Check(camera.Mode == FollowCamera.CameraMode.FirstPerson, "choosing from the camera dropdown changes its mode");
                 yield return TapAt(Buttons().mute);
-                Check(Mathf.Approximately(AudioListener.volume, .6f) && session.SettingsOpen && !session.IsRunning,
+                Check(Mathf.Approximately(AudioListener.volume, .64f) && session.SettingsOpen && !session.IsRunning,
                     "the in-game mute button restores the selected volume while combat remains paused");
             }
             finally
             {
                 setVolume.Invoke(audio, new object[] { savedVolume });
                 setMuted.Invoke(audio, new object[] { savedMute != 0 });
+                camera.SetMode(savedMode);
                 session.CloseSettings();
                 if (hadVolume) PlayerPrefs.SetInt(volumeKey, savedVolume);
                 else PlayerPrefs.DeleteKey(volumeKey);
