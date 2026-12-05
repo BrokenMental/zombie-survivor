@@ -174,7 +174,8 @@ namespace ZombieSurvivor
             if (Mode == CameraMode.FirstPerson)
             {
                 float drop = player != null
-                    ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f + player.ShrubHideBlend * .74f
+                    ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f
+                        + player.ShrubHideBlend * .74f + player.RollTuck * .25f
                     : 0f;
                 Vector3 standEye = target.position + Vector3.up * (.54f - drop);
                 Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;
@@ -183,7 +184,7 @@ namespace ZombieSurvivor
                 transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
                 return;
             }
-            float low = player == null ? 0f : Mathf.Max(player.CrouchBlend, player.WallCoverBlend, player.ShrubHideBlend);
+            float low = player == null ? 0f : Mathf.Max(Mathf.Max(player.CrouchBlend, player.WallCoverBlend), Mathf.Max(player.ShrubHideBlend, player.RollTuck));
             Vector3 aimPoint = focus + Heading * .6f + Vector3.up * (.8f - .25f * low)
                 + Vector3.Cross(Vector3.up, Heading) * .62f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;

@@ -1268,12 +1268,18 @@ namespace ZombieSurvivor.Editor
             Check(walk > 2.9f && walk < 3.5f && !player.IsSprinting, "ordinary keyboard movement walks at 3.2 units per second");
             Check(contacts == 4, $"normal forward walking plants four steps per second (observed {contacts})");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
-            yield return null;
+            yield return new WaitForSeconds(.22f);
             start = player.transform.position;
             started = Time.time;
-            yield return new WaitForSeconds(.25f);
+            contacts = 0;
+            for (int frame = 0; frame < 40; frame++)
+            {
+                yield return null;
+                if ((bool)footPlanted.GetValue(rig)) contacts++;
+            }
             float run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(run > 6f && run < 7f && player.IsSprinting, "holding Ctrl runs at six and a half units per second");
+            Check(contacts >= 3 && contacts <= 4, $"running uses longer strides at its existing movement speed (observed {contacts} contacts)");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
             yield return null;
             Check(!player.IsSprinting, "releasing Ctrl resumes walking");
@@ -2060,7 +2066,7 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
             player.transform.SetPositionAndRotation(new Vector3(-6, 1, 2), Quaternion.identity);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
-            yield return new WaitForSeconds(.32f);
+            yield return new WaitForSeconds(.44f);
             Check(player.transform.position.z > 4f && player.transform.position.z < 4.6f,
                 "roll stops at the supply crate without tunneling");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -2144,7 +2150,24 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return new WaitForSeconds(.3f);
+            var body = player.BodyVisual;
+            var filter = body.GetComponent<MeshFilter>();
+            float floor = start.y - 1f;
+            float deadline = Time.time + .40f;
+            float minHeight = float.PositiveInfinity, maxTilt = 0f, maxGap = 0f;
+            while (Time.time < deadline)
+            {
+                yield return null;
+                if (filter.sharedMesh.name != "Traveler (shoulder roll)") continue;
+                var points = filter.sharedMesh.vertices;
+                float lowest = points.Min(point => body.TransformPoint(point).y);
+                float highest = points.Max(point => body.TransformPoint(point).y);
+                maxGap = Mathf.Max(maxGap, Mathf.Abs(lowest - floor));
+                minHeight = Mathf.Min(minHeight, highest - lowest);
+                maxTilt = Mathf.Max(maxTilt, Mathf.Abs(Vector3.Dot(body.right, Vector3.up)));
+            }
+            Check(minHeight < 1.05f && maxTilt > .15f && maxGap < .03f,
+                $"the roll tucks and grounds the body (height {minHeight:F2}, shoulder tilt {maxTilt:F2}, ground gap {maxGap:F2})");
             Check(Vector3.Distance(player.transform.position - start, screenUp * 4.5f) < .3f,
                 "roll travels in the initial camera-relative direction even if movement changes");
             Check(Vector3.Angle(player.BodyVisual.up, Vector3.up) < 1f, "roll ends upright within the breathing motion");
@@ -2158,6 +2181,17 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
             Check(player.RollCooldownRemaining == 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) < .1f,
                 "restart resets roll cooldown and animation");
+
+            var follow = camera.GetComponent<FollowCamera>();
+            var cameraMode = follow.Mode;
+            follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            yield return new WaitForSeconds(.16f);
+            Check(camera.transform.position.y < player.transform.position.y + .43f
+                && Mathf.Abs(camera.transform.right.y) < .01f, "first-person camera dips without spinning during the roll");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            follow.SetMode(cameraMode, false);
+            RestartInStreet(session);
         }
     }
 }

@@ -9,6 +9,7 @@ namespace ZombieSurvivor
     {
         private const float TurnDuration = .19f;
         private const float StopDuration = .18f;
+        internal const float RollTorsoPitch = 26f;
         private static readonly Vector3 RestHip = new(0f, -.37f, 0f);
         private static readonly Vector3 RestKnee = new(0f, -.62f, .045f);
         private static readonly Vector3 RestAnkle = new(0f, -.90f, 0f);
@@ -29,7 +30,7 @@ namespace ZombieSurvivor
         {
             internal readonly Vector3 RestOffset;
             internal Vector3 Position, SwingStart, StopStart;
-            internal float Yaw, SwingStartYaw, StopStartYaw;
+            internal float Yaw, Pitch, SwingStartYaw, StopStartYaw;
             internal bool Swinging;
 
             internal Foot(float x) => RestOffset = new Vector3(x, 0f, 0f);
@@ -88,7 +89,11 @@ namespace ZombieSurvivor
             turningFoot = -1;
             previousTurnYaw = yaw;
             settledTime = 0f;
-            foreach (var foot in feet) foot.Yaw = yaw;
+            foreach (var foot in feet)
+            {
+                foot.Yaw = yaw;
+                foot.Pitch = 0f;
+            }
         }
 
         internal Mesh Advance(Vector3 root, Vector3 travel, float yaw, bool sprinting, bool canTurn, float dt)
@@ -109,12 +114,15 @@ namespace ZombieSurvivor
                 Vector3 travelDirection = travel / distance;
                 Vector3 planar = Quaternion.Inverse(heading) * travelDirection;
                 float lateral = Mathf.Abs(planar.x);
-                float forwardCycle = Mathf.Lerp(1.62f, 1.67f, runBlend);
-                float sideCycle = Mathf.Lerp(1.06f, 1.08f, runBlend);
+                float forwardCycle = Mathf.Lerp(1.62f, 2.28f, runBlend);
+                float sideCycle = Mathf.Lerp(1.06f, 1.82f, runBlend);
                 float cycle = Mathf.Lerp(forwardCycle, sideCycle, lateral);
-                float stance = Mathf.Lerp(.55f, .49f, runBlend);
+                float stance = Mathf.Lerp(.55f, .38f, runBlend);
                 Phase = Mathf.Repeat(Phase + distance / cycle, 1f);
-                hipDrop = Mathf.MoveTowards(hipDrop, Mathf.Lerp(.045f, .064f, runBlend), dt * .4f);
+                float airborne = stance < .5f
+                    ? Mathf.Sin(Mathf.InverseLerp(stance * 2f, 1f, Mathf.Repeat(Phase * 2f, 1f)) * Mathf.PI) : 0f;
+                float targetDrop = Mathf.Lerp(.045f, .066f - airborne * .09f, runBlend);
+                hipDrop = Mathf.MoveTowards(hipDrop, targetDrop, dt * (runBlend > .01f ? 2.8f : .4f));
                 for (int i = 0; i < feet.Length; i++)
                 {
                     var foot = feet[i];
@@ -131,7 +139,9 @@ namespace ZombieSurvivor
                         float t = Mathf.InverseLerp(stance, 1f, phase);
                         float weight = Mathf.SmoothStep(0f, 1f, t);
                         foot.Position = Vector3.Lerp(foot.SwingStart, landing, weight);
-                        foot.Position.y += Mathf.Sin(t * Mathf.PI) * Mathf.Lerp(.078f, .142f, runBlend);
+                        float arc = Mathf.Sin(t * Mathf.PI);
+                        foot.Position.y += arc * Mathf.Lerp(.078f, .24f, runBlend);
+                        foot.Pitch = arc * Mathf.Lerp(54f, -30f, t) * runBlend;
                         foot.Yaw = Mathf.LerpAngle(foot.SwingStartYaw, yaw, weight);
                         foot.Swinging = true;
                     }
@@ -144,6 +154,7 @@ namespace ZombieSurvivor
                             FootPlanted = true;
                         }
                         foot.Position.y = landing.y;
+                        foot.Pitch = 0f;
                         foot.Swinging = false;
                     }
                 }
@@ -166,6 +177,7 @@ namespace ZombieSurvivor
                         foot.StopStart = foot.Position;
                         foot.StopStartYaw = foot.Yaw;
                         foot.Swinging = false;
+                        foot.Pitch = 0f;
                     }
                     wasWalking = false;
                     stopTime = StopDuration;
@@ -199,10 +211,57 @@ namespace ZombieSurvivor
             Vector3 hips = body.InverseTransformVector(Vector3.down * hipDrop);
             for (int i = 0; i < restVertices.Length; i++)
                 if (pelvisWeights[i] > 0f) vertices[i] = restVertices[i] + hips * pelvisWeights[i];
-            for (int i = 0; i < feet.Length; i++) SkinLeg(i, hips);
+            Quaternion inverseBody = Quaternion.Inverse(body.rotation);
+            for (int i = 0; i < feet.Length; i++)
+            {
+                var foot = feet[i];
+                SkinLeg(i, hips, body.InverseTransformPoint(foot.Position),
+                    inverseBody * Quaternion.Euler(foot.Pitch, foot.Yaw, 0f));
+            }
+            UploadPose();
+            return Mesh;
+        }
+
+        internal Mesh Roll(float tuck, Quaternion rotation, out float groundOffset)
+        {
+            Mesh.name = "Traveler (shoulder roll)";
+            Vector3 hips = Vector3.down * (.075f * tuck);
+            Vector3 torsoPivot = Vector3.down * .36f;
+            Vector3 neck = Vector3.up * .28f;
+            Quaternion torso = Quaternion.Euler(RollTorsoPitch * tuck, 0f, 0f);
+            Quaternion head = Quaternion.Euler(54f * tuck, -10f * tuck, 0f);
+            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            for (int i = 0; i < torsoEnd; i++)
+            {
+                Vector3 rest = restVertices[i];
+                float chin = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.29f, .49f, rest.y));
+                Vector3 folded = neck + head * (rest - neck) + new Vector3(.046f, -.125f, 0f) * tuck;
+                float bend = Mathf.SmoothStep(1f, 0f, pelvisWeights[i]);
+                Vector3 point = Vector3.Lerp(rest, folded, chin);
+                Vector3 normal = Vector3.Lerp(restNormals[i], head * restNormals[i], chin);
+                vertices[i] = hips + Vector3.Lerp(point, torsoPivot + torso * (point - torsoPivot), bend);
+                normals[i] = Vector3.Lerp(normal, torso * normal, bend).normalized;
+            }
+            for (int i = 0; i < feet.Length; i++)
+            {
+                float side = i == 0 ? -1f : 1f;
+                Vector3 ankle = RestAnkle + feet[i].RestOffset;
+                Vector3 tuckedAnkle = hips + new Vector3(side * .107f, -.545f, .13f + side * .055f);
+                SkinLeg(i, hips, Vector3.Lerp(ankle, tuckedAnkle, tuck), Quaternion.Euler(36f * tuck, side * 7f * tuck, 0f));
+            }
+
+            float lowest = float.PositiveInfinity;
+            foreach (Vector3 point in vertices) lowest = Mathf.Min(lowest, (rotation * point).y);
+            // Body roots are one unit above the floor. Keep the tucked mesh on that floor as it rolls.
+            groundOffset = -1f - lowest;
+            UploadPose();
+            return Mesh;
+        }
+
+        private void UploadPose()
+        {
             Mesh.SetVertices(vertices, 0, vertices.Length, MeshUpdateFlags.DontRecalculateBounds);
             Mesh.SetNormals(normals, 0, normals.Length, MeshUpdateFlags.DontRecalculateBounds);
-            return Mesh;
         }
 
         private bool Turn(Vector3 root, float yaw, float dt)
@@ -246,14 +305,13 @@ namespace ZombieSurvivor
 
         // Deform the pants across the hip and knee joints. Boots follow the foot rigidly.
         // Bake into the existing mesh so the custom visibility pass draws the same pose.
-        private void SkinLeg(int side, Vector3 hips)
+        private void SkinLeg(int side, Vector3 hips, Vector3 posedAnkle, Quaternion boot)
         {
-            var foot = feet[side];
-            Vector3 hip = RestHip + foot.RestOffset;
-            Vector3 knee = RestKnee + foot.RestOffset;
-            Vector3 ankle = RestAnkle + foot.RestOffset;
+            var offset = feet[side].RestOffset;
+            Vector3 hip = RestHip + offset;
+            Vector3 knee = RestKnee + offset;
+            Vector3 ankle = RestAnkle + offset;
             Vector3 posedHip = hip + hips;
-            Vector3 posedAnkle = body.InverseTransformPoint(foot.Position);
             Vector3 reach = posedAnkle - posedHip;
             float length = Mathf.Max(.001f, reach.magnitude);
             Vector3 axis = reach / length;
@@ -263,7 +321,6 @@ namespace ZombieSurvivor
             Vector3 posedKnee = posedHip + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, Thigh * Thigh - along * along));
             Quaternion upper = Quaternion.FromToRotation(knee - hip, posedKnee - posedHip);
             Quaternion lower = Quaternion.FromToRotation(ankle - knee, posedAnkle - posedKnee);
-            Quaternion boot = Quaternion.Inverse(body.rotation) * Quaternion.Euler(0f, foot.Yaw, 0f);
             var leg = ArenaModels.StandingLeg(side);
             for (int i = leg.start; i < leg.boot; i++)
             {
