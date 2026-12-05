@@ -1280,18 +1280,28 @@ namespace ZombieSurvivor.Editor
             start = player.transform.position;
             started = Time.time;
             contacts = 0;
+            var torso = typeof(PlayerController).GetProperty("RunTorso", instance);
+            float leftTurn = 0f, rightTurn = 0f;
             for (int frame = 0; frame < 40; frame++)
             {
                 yield return null;
                 if ((bool)footPlanted.GetValue(rig)) contacts++;
+                var pose = (Pose)torso.GetValue(player);
+                float twist = Mathf.DeltaAngle(0f, pose.rotation.eulerAngles.y);
+                leftTurn = Mathf.Min(leftTurn, twist);
+                rightTurn = Mathf.Max(rightTurn, twist);
             }
             float run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(run > 6f && run < 7f && player.IsSprinting, "holding Ctrl runs at six and a half units per second");
             Check(contacts >= 3 && contacts <= 4, $"running uses longer strides at its existing movement speed (observed {contacts} contacts)");
+            Check(leftTurn < -12f && rightTurn > 12f && player.Stamina < PlayerController.MaxStamina,
+                "running consumes stamina and turns the chest in both directions");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
             yield return null;
             Check(!player.IsSprinting, "releasing Ctrl resumes walking");
             InputSystem.RemoveDevice(runKeyboard);
+
+            yield return VerifySprintStamina(session, player);
 
             RestartInStreet(session);
             var touch = InputSystem.AddDevice<Touchscreen>();
@@ -1322,6 +1332,37 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!player.IsSprinting, "releasing Run keeps the movement touch independent");
             InputSystem.RemoveDevice(touch);
+            RestartInStreet(session);
+        }
+
+        private IEnumerator VerifySprintStamina(EncounterSession session, PlayerController player)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            var sprint = InputSystem.AddDevice<Keyboard>();
+            Check(player.Stamina == PlayerController.MaxStamina, "a restart restores full stamina");
+            typeof(PlayerController).GetProperty("Stamina").GetSetMethod(true).Invoke(player, new object[] { 4f });
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.39f);
+            Check(!player.IsSprinting && player.Stamina == 0f, "exhaustion forces a held run input to walk");
+            session.OpenSettings();
+            yield return new WaitForSecondsRealtime(.12f);
+            Check(player.Stamina == 0f, "paused stamina does not recover");
+            session.CloseSettings();
+            InputSystem.QueueStateEvent(sprint, new KeyboardState());
+            yield return new WaitForSeconds(1f);
+            Check(player.Stamina > 0f && player.Stamina < 25f, "stamina starts recovering after a short delay");
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.18f);
+            Check(!player.IsSprinting, "partially recovering from exhaustion keeps the player walking");
+            InputSystem.QueueStateEvent(sprint, new KeyboardState());
+            yield return new WaitForSeconds(1.2f);
+            Check(player.Stamina >= 25f, "stamina reaches the sprint recovery threshold");
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.15f);
+            Check(player.IsSprinting, "running resumes after sufficient recovery");
+            InputSystem.RemoveDevice(sprint);
+            session.enabled = true;
             RestartInStreet(session);
         }
 

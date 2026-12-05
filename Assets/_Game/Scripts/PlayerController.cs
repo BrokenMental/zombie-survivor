@@ -13,6 +13,11 @@ namespace ZombieSurvivor
         private const float JumpSpeed = 7f;
         private const float Gravity = 18f;
         private const float RollRecoveryDuration = .17f;
+        public const float MaxStamina = 100f;
+        private const float SprintCostPerSecond = 16f;
+        private const float StaminaRecoveryPerSecond = 18f;
+        private const float StaminaRecoveryDelay = .7f;
+        private const float SprintRecoveryThreshold = 25f;
         private const float CrouchSpeed = 2.4f;
         private const float WallCreepSpeed = 1.8f;
         private const float SitTransitionDuration = .38f;
@@ -48,6 +53,7 @@ namespace ZombieSurvivor
         private Vector3 rollDirection;
         private float rollRemaining;
         private float rollVisualRemaining;
+        private float staminaRecoveryRemaining;
         private bool rollRequested;
         private bool jumpRequested;
         private float verticalSpeed;
@@ -99,11 +105,15 @@ namespace ZombieSurvivor
         internal float BedMountBlend { get; private set; }
         internal MeshFilter UsedFurniture => furniture?.Furniture ?? hideFoliage;
         internal float ArmSwing { get; private set; }
+        internal float RunPoseWeight => useStandingRig && RollProgress == 0f && travelerRig != null ? travelerRig.RunWeight : 0f;
+        internal Pose RunTorso => RunPoseWeight > 0f ? travelerRig.RunTorso : Pose.identity;
         internal float RollTuck { get; private set; }
         internal float RollProgress => rollVisualRemaining > 0f ? 1f - rollVisualRemaining / (rollDuration + RollRecoveryDuration) : 0f;
         internal Quaternion StanceRotation => stanceRotation;
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
+        public float Stamina { get; private set; } = MaxStamina;
+        internal bool StaminaExhausted { get; private set; }
         public float RollCooldownRemaining { get; private set; }
         public Vector3 TravelFacing { get; private set; } = Vector3.forward;
         internal float HitReaction => 1f - Mathf.Clamp01((Time.time - hitStarted) / ArenaModels.HitDuration);
@@ -160,6 +170,9 @@ namespace ZombieSurvivor
             sprintTouchId = -1;
             sprintMouseHeld = false;
             IsSprinting = false;
+            Stamina = MaxStamina;
+            StaminaExhausted = false;
+            staminaRecoveryRemaining = 0f;
             IsCrouching = false;
             CrouchBlend = 0f;
             rollRequested = false;
@@ -586,11 +599,13 @@ namespace ZombieSurvivor
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
             if (furniture.HasValue)
             {
+                UpdateStamina(dt, false);
                 UpdateRestTransition(dt, direction);
                 return;
             }
             if (hideMode != HideMode.None)
             {
+                UpdateStamina(dt, false);
                 UpdateHideTransition(dt, direction);
                 return;
             }
@@ -631,7 +646,8 @@ namespace ZombieSurvivor
             if (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld) IsCrouching = false;
             CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,
                 dt / CrouchTransitionDuration);
-            IsSprinting = rollingTime <= 0 && !IsCrouching && direction.sqrMagnitude > .01f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
+            IsSprinting = rollingTime <= 0 && !IsCrouching && !StaminaExhausted && direction.sqrMagnitude > .01f
+                && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
             float moveSpeed = IsSprinting ? sprintSpeed : Mathf.Lerp(speed, CrouchSpeed, CrouchBlend);
             Vector3 recoilStep = Vector3.ClampMagnitude(recoilRemaining, RecoilSpeed * dt);
             recoilRemaining -= recoilStep;
@@ -651,10 +667,11 @@ namespace ZombieSurvivor
                     arena?.Audio?.PlayStep(BattleAudio.StepSound.Land);
             }
             transform.position = nextPosition;
+            Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
+            UpdateStamina(dt, IsSprinting && IsGrounded && Vector3.Dot(travel, direction.normalized) > .1f * dt);
 
             if (bodyModel != null)
             {
-                Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
                 float moved = travel.magnitude;
                 float walked = rollingTime > 0 || direction.sqrMagnitude <= .01f ? 0f : moved;
                 float hitAge = Time.time - hitStarted;
@@ -690,6 +707,21 @@ namespace ZombieSurvivor
                     BodyVisual.localPosition = Vector3.up * (breath * .008f);
                 }
             }
+        }
+
+        private void UpdateStamina(float dt, bool sprinting)
+        {
+            if (sprinting)
+            {
+                Stamina = Mathf.Max(0f, Stamina - SprintCostPerSecond * dt);
+                StaminaExhausted = Stamina <= 0f;
+                staminaRecoveryRemaining = StaminaRecoveryDelay;
+                return;
+            }
+            float recoveryTime = Mathf.Max(0f, dt - staminaRecoveryRemaining);
+            staminaRecoveryRemaining = Mathf.Max(0f, staminaRecoveryRemaining - dt);
+            Stamina = Mathf.Min(MaxStamina, Stamina + StaminaRecoveryPerSecond * recoveryTime);
+            if (Stamina >= SprintRecoveryThreshold) StaminaExhausted = false;
         }
 
         private void LateUpdate()

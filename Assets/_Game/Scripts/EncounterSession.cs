@@ -12,6 +12,7 @@ namespace ZombieSurvivor
         public const float ArenaHalfSize = 120f;
         private static readonly Color HealthTrack = new Color(.13f, .18f, .24f, .80f);
         private static readonly Color HealthFill = new Color(.98f, .40f, .43f);
+        private static readonly Color StaminaFill = new Color(.93f, .75f, .32f);
         public PlayerController Player;
         public Camera ArenaCamera;
         public Light Sun;
@@ -1028,6 +1029,11 @@ namespace ZombieSurvivor
             PrototypeGUI.Fill(healthBar, HealthFill);
             GUI.Label(new Rect(panel.x + 8, panel.y + 22, 33, 13), hudStatsText, PrototypeGUI.HudDetail);
             GUI.Label(new Rect(panel.x + 43, panel.y + 22, 34, 13), hudTimeText, PrototypeGUI.HudDetail);
+            GUI.Label(new Rect(panel.x + 8, panel.y + 37, 72, 13), "스태미나", PrototypeGUI.HudDetail);
+            var staminaBar = new Rect(panel.x + 83, panel.y + 42, panel.width - 91, 4);
+            PrototypeGUI.Fill(staminaBar, HealthTrack);
+            staminaBar.width *= Player.Stamina / PlayerController.MaxStamina;
+            PrototypeGUI.Fill(staminaBar, Player.StaminaExhausted ? HealthFill : StaminaFill);
         }
 
         private void DrawOpening(float width, float height)

@@ -20,9 +20,11 @@ namespace ZombieSurvivor
         private readonly Transform body;
         private readonly Vector3[] legWeights;
         private readonly float[] pelvisWeights;
+        private readonly float[] torsoWeights;
         private float runBlend, hipDrop, stopTime, turnTime, turnStart, turnEnd;
         private float previousTurnYaw, settledTime;
         private bool wasWalking;
+        private bool needsStandingTorso;
         private int firstStoppingFoot;
         private int turningFoot = -1;
 
@@ -39,6 +41,8 @@ namespace ZombieSurvivor
         internal Mesh Mesh { get; }
         internal float Phase { get; private set; }
         internal bool FootPlanted { get; private set; }
+        internal float RunWeight => runBlend;
+        internal Pose RunTorso { get; private set; } = Pose.identity;
 
         internal TravelerRig(Transform body)
         {
@@ -51,8 +55,12 @@ namespace ZombieSurvivor
             normals = (Vector3[])restNormals.Clone();
             legWeights = new Vector3[vertices.Length];
             pelvisWeights = new float[vertices.Length];
+            torsoWeights = new float[vertices.Length];
             for (int i = 0; i < vertices.Length; i++)
+            {
                 pelvisWeights[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.19f, -.37f, restVertices[i].y));
+                torsoWeights[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.36f, .14f, restVertices[i].y));
+            }
             for (int side = 0; side < feet.Length; side++)
             {
                 var leg = ArenaModels.StandingLeg(side);
@@ -73,6 +81,7 @@ namespace ZombieSurvivor
         {
             Phase = .65f;
             FootPlanted = false;
+            RunTorso = Pose.identity;
             runBlend = hipDrop = stopTime = 0f;
             wasWalking = false;
             ResetTurn(yaw);
@@ -163,6 +172,7 @@ namespace ZombieSurvivor
             }
             else if (wasWalking || stopTime > 0f)
             {
+                runBlend = Mathf.MoveTowards(runBlend, 0f, dt / StopDuration);
                 if (wasWalking)
                 {
                     firstStoppingFoot = feet[0].Swinging ? 0 : 1;
@@ -198,6 +208,8 @@ namespace ZombieSurvivor
                 if (stopTime <= 0f)
                 {
                     ResetTurn(yaw);
+                    runBlend = 0f;
+                    RunTorso = Pose.identity;
                     return ArenaModels.Survivor;
                 }
                 Mesh.name = "Traveler (settling)";
@@ -208,9 +220,7 @@ namespace ZombieSurvivor
                 Mesh.name = "Traveler (turn step)";
             }
 
-            Vector3 hips = body.InverseTransformVector(Vector3.down * hipDrop);
-            for (int i = 0; i < restVertices.Length; i++)
-                if (pelvisWeights[i] > 0f) vertices[i] = restVertices[i] + hips * pelvisWeights[i];
+            AnimateTorso(out Vector3 hips);
             Quaternion inverseBody = Quaternion.Inverse(body.rotation);
             for (int i = 0; i < feet.Length; i++)
             {
@@ -222,9 +232,43 @@ namespace ZombieSurvivor
             return Mesh;
         }
 
+        private void AnimateTorso(out Vector3 hips)
+        {
+            float stride = 2f * Mathf.PI * Phase;
+            float swing = Mathf.Cos(stride) * runBlend;
+            float shift = Mathf.Sin(stride) * runBlend;
+            hips = body.InverseTransformVector(Vector3.down * hipDrop) + Vector3.right * (.043f * shift);
+            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            if (runBlend <= 0f)
+            {
+                RunTorso = Pose.identity;
+                for (int i = 0; i < torsoEnd; i++)
+                {
+                    if (needsStandingTorso || pelvisWeights[i] > 0f)
+                        vertices[i] = restVertices[i] + hips * pelvisWeights[i];
+                    if (needsStandingTorso) normals[i] = restNormals[i];
+                }
+                needsStandingTorso = false;
+                return;
+            }
+            // The chest turns against the advancing hip and moves the shoulders with it.
+            needsStandingTorso = true;
+            RunTorso = new Pose(new Vector3(-.032f * shift, -.023f * Mathf.Cos(stride * 2f) * runBlend, .035f * runBlend),
+                Quaternion.Euler(3f * runBlend, -18f * swing, -6f * shift));
+            Vector3 pivot = Vector3.down * .36f;
+            for (int i = 0; i < torsoEnd; i++)
+            {
+                Vector3 rest = restVertices[i];
+                Vector3 transformed = pivot + RunTorso.position + RunTorso.rotation * (rest - pivot);
+                vertices[i] = rest + hips * pelvisWeights[i] + (transformed - rest) * torsoWeights[i];
+                normals[i] = Vector3.Lerp(restNormals[i], RunTorso.rotation * restNormals[i], torsoWeights[i]).normalized;
+            }
+        }
+
         internal Mesh Roll(float tuck, Quaternion rotation, out float groundOffset)
         {
             Mesh.name = "Traveler (shoulder roll)";
+            needsStandingTorso = true;
             Vector3 hips = Vector3.down * (.075f * tuck);
             Vector3 torsoPivot = Vector3.down * .36f;
             Vector3 neck = Vector3.up * .28f;
