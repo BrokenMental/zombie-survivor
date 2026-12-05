@@ -14,6 +14,11 @@ namespace ZombieSurvivor
         private static GUIStyle compactAction;
         private static GUIStyle shortcutStyle;
         private static Font koreanFont;
+        internal const string EnterKeyLabel = "엔터";
+        internal const string EscapeKeyLabel = "이스케이프";
+        internal const string ControlKeyLabel = "컨트롤";
+        internal const string ShiftKeyLabel = "시프트";
+        internal const string SpaceKeyLabel = "스페이스바";
         internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .46f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
         private static readonly Color Surface = new Color(.043f, .070f, .105f, .77f);
