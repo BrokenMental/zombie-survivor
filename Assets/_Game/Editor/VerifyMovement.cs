@@ -99,6 +99,7 @@ namespace ZombieSurvivor.Editor
             session.CloseSettings();
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
+            yield return VerifyAudioSettings(session);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
@@ -1800,6 +1801,87 @@ namespace ZombieSurvivor.Editor
             session.enabled = true;
             session.Weapons.enabled = true;
             RestartInStreet(session);
+        }
+
+        private IEnumerator VerifyAudioSettings(EncounterSession session)
+        {
+            const string volumeKey = "Audio.MasterVolumePercent";
+            const string muteKey = "Audio.Muted";
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            const System.Reflection.BindingFlags staticMethod = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            bool hadVolume = PlayerPrefs.HasKey(volumeKey);
+            bool hadMute = PlayerPrefs.HasKey(muteKey);
+            int savedVolume = PlayerPrefs.GetInt(volumeKey, 100);
+            int savedMute = PlayerPrefs.GetInt(muteKey, 0);
+            float expectedVolume = savedMute != 0 ? 0f : Mathf.Clamp(savedVolume, 0, 100) / 100f;
+            Check(Mathf.Approximately(AudioListener.volume, expectedVolume), "startup applies the saved master mix");
+
+            var sessionType = typeof(EncounterSession);
+            var audio = sessionType.GetProperty("Audio", instance).GetValue(session);
+            var setVolume = audio.GetType().GetMethod("SetMasterVolume", instance);
+            var setMuted = audio.GetType().GetMethod("SetMuted", instance);
+            var panelMethod = sessionType.GetMethod("SettingsPanel", instance);
+            var buttonsMethod = sessionType.GetMethod("SettingsAudioButtons", staticMethod);
+            var touch = InputSystem.AddDevice<Touchscreen>();
+            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            float scale = safe.width / PrototypeGUI.Width;
+
+            (Rect lower, Rect raise, Rect mute) Buttons()
+            {
+                var panel = panelMethod.Invoke(session, new object[] { PrototypeGUI.Width, PrototypeGUI.Height });
+                return ((Rect, Rect, Rect))buttonsMethod.Invoke(null, new[] { panel });
+            }
+
+            IEnumerator TapAt(Rect button)
+            {
+                Vector2 center = button.center;
+                Vector2 point = new Vector2(safe.x + center.x * scale, safe.yMax - center.y * scale);
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = point });
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = point });
+                yield return null;
+                yield return null;
+            }
+
+            try
+            {
+                setVolume.Invoke(audio, new object[] { 60 });
+                setMuted.Invoke(audio, new object[] { false });
+                session.OpenSettings();
+                var titleButtons = Buttons();
+                yield return TapAt(titleButtons.lower);
+                Check(Mathf.Approximately(AudioListener.volume, .5f), "the title volume button lowers the master mix by ten percent");
+                yield return TapAt(titleButtons.mute);
+                Check(AudioListener.volume == 0f, "the title mute button silences the listener");
+                yield return TapAt(titleButtons.raise);
+                session.CloseSettings();
+                Check(AudioListener.volume == 0f && PlayerPrefs.GetInt(volumeKey) == 60 && PlayerPrefs.GetInt(muteKey) == 1,
+                    "changing volume while muted stays silent and saves both preferences");
+                session.Restart();
+                Check(AudioListener.volume == 0f, "starting a game preserves mute");
+                typeof(PlayerVision).GetMethod("TryAcquireFlashlight", instance).Invoke(session.Vision, null);
+                var smallestPanel = (Rect)panelMethod.Invoke(session, new object[] { 480f, 360f });
+                Check(smallestPanel.yMin >= 0f && smallestPanel.yMax <= 360f,
+                    "settings with combat stats and the flashlight fit the shortest safe area");
+                session.OpenSettings();
+                yield return TapAt(Buttons().mute);
+                Check(Mathf.Approximately(AudioListener.volume, .6f) && session.SettingsOpen && !session.IsRunning,
+                    "the in-game mute button restores the selected volume while combat remains paused");
+            }
+            finally
+            {
+                setVolume.Invoke(audio, new object[] { savedVolume });
+                setMuted.Invoke(audio, new object[] { savedMute != 0 });
+                session.CloseSettings();
+                if (hadVolume) PlayerPrefs.SetInt(volumeKey, savedVolume);
+                else PlayerPrefs.DeleteKey(volumeKey);
+                if (hadMute) PlayerPrefs.SetInt(muteKey, savedMute);
+                else PlayerPrefs.DeleteKey(muteKey);
+                PlayerPrefs.Save();
+                InputSystem.RemoveDevice(touch);
+                session.ReturnToTitle();
+            }
         }
 
         private IEnumerator VerifyBattleAudio(EncounterSession session)

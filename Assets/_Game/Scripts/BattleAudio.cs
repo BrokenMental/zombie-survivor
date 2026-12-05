@@ -4,6 +4,8 @@ namespace ZombieSurvivor
 {
     internal sealed class BattleAudio
     {
+        private const string VolumePreference = "Audio.MasterVolumePercent";
+        private const string MutePreference = "Audio.Muted";
         private const float HeartRange = 14f;
         private const float VoiceRange = 20f;
         private const float SurveyInterval = .16f;
@@ -25,6 +27,9 @@ namespace ZombieSurvivor
         private float nextBulletImpact;
         private float heartTarget;
         private float tensionTarget;
+        private bool preferencesChanged;
+        internal int MasterVolume { get; private set; }
+        internal bool Muted { get; private set; }
 
         private sealed class Voice
         {
@@ -35,6 +40,9 @@ namespace ZombieSurvivor
         internal BattleAudio(EncounterSession owner)
         {
             session = owner;
+            MasterVolume = Mathf.Clamp(PlayerPrefs.GetInt(VolumePreference, 100), 0, 100);
+            Muted = PlayerPrefs.GetInt(MutePreference, 0) != 0;
+            ApplyMasterVolume();
             root = new GameObject("Battle audio");
             root.transform.SetParent(owner.transform, false);
             music = CreateSource("Ambient score", Load("Ambient"), loop: true);
@@ -43,6 +51,34 @@ namespace ZombieSurvivor
             playerHit = CreateSource("Player hurt", Load("PlayerHurt"));
             zombieVoices = CreateVoices("Zombie voice", 4);
             impactVoices = CreateVoices("Enemy impact", 4);
+        }
+
+        internal void SetMasterVolume(int percent)
+        {
+            percent = Mathf.Clamp(percent, 0, 100);
+            if (MasterVolume == percent) return;
+            MasterVolume = percent;
+            PlayerPrefs.SetInt(VolumePreference, percent);
+            preferencesChanged = true;
+            ApplyMasterVolume();
+        }
+
+        internal void SetMuted(bool muted)
+        {
+            if (Muted == muted) return;
+            Muted = muted;
+            PlayerPrefs.SetInt(MutePreference, muted ? 1 : 0);
+            preferencesChanged = true;
+            ApplyMasterVolume();
+        }
+
+        private void ApplyMasterVolume() => AudioListener.volume = Muted ? 0f : MasterVolume / 100f;
+
+        internal void SavePreferences()
+        {
+            if (!preferencesChanged) return;
+            PlayerPrefs.Save();
+            preferencesChanged = false;
         }
 
         private static AudioClip Load(string name) => Resources.Load<AudioClip>("BattleAudio/" + name);
