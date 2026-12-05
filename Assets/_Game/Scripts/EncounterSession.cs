@@ -1024,6 +1024,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(panel, true);
             GUI.Label(new Rect(panel.x + 8, panel.y + 4, 72, 16), hudHealthText, PrototypeGUI.HudDetail);
             var healthBar = new Rect(panel.x + 83, panel.y + 10, panel.width - 91, 5);
+            healthBar.position += Audio.HeartbeatShake;
             PrototypeGUI.Fill(healthBar, HealthTrack);
             healthBar.width *= (float)currentHp / maxHp;
             PrototypeGUI.Fill(healthBar, HealthFill);

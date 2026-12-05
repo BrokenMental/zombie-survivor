@@ -1989,19 +1989,29 @@ namespace ZombieSurvivor.Editor
             Check(steps.All(clip => clip != null) && steps.Distinct().Count() == steps.Length,
                 "the walking and running variations and landing use distinct imported clips");
 
-            Check(session.TrySpawn(), "spawn a zombie for the heartbeat distance check");
+            Check(session.TrySpawn(), "spawn a zombie for the heartbeat detection check");
             var enemy = session.Enemies[0];
             enemy.enabled = false;
             Vector3 player = session.Player.transform.position;
-            enemy.transform.position = player + Vector3.forward * 21f;
-            yield return new WaitForSeconds(.2f);
-            Check(heart.volume == 0f, "the heartbeat stays silent while zombies are far away");
-            enemy.transform.position = player + Vector3.forward * 2f;
-            yield return new WaitForSeconds(.45f);
+            enemy.transform.position = player + Vector3.forward * 4f;
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(EncounterSession).GetMethod("EmitNoise", instance).Invoke(session, new object[] { player, 23f });
+            yield return new WaitForSeconds(.22f);
+            Check(enemy.IsInvestigating && !heart.isPlaying && heart.volume == 0f,
+                "a nearby zombie that only heard the player does not start the heartbeat");
+            enemy.enabled = true;
+            yield return FaceUntilDetected(session.Player, enemy);
+            yield return new WaitForSeconds(.35f);
             float nearVolume = heart.volume;
             float nearPitch = heart.pitch;
             Check(nearVolume > .1f && nearPitch > 1.2f && tension.volume > 0f,
-                "nearby zombies increase heartbeat tempo and volume and fade in the tension layer");
+                "being spotted starts the heartbeat and fades in the tension layer");
+
+            var audioType = typeof(EncounterSession).Assembly.GetType("ZombieSurvivor.BattleAudio");
+            var motion = audioType.GetMethod("HeartbeatMotionAt", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Vector2 At(float time) => (Vector2)motion.Invoke(null, new object[] { time });
+            Check(At(.065f).x > 2f && At(.26f).x < -1f && At(.5f) == Vector2.zero,
+                "the health bar moves in time with both transients in the heartbeat sample");
 
             bool wasPlaying = heart.isPlaying;
             session.OpenSettings();
@@ -2009,13 +2019,19 @@ namespace ZombieSurvivor.Editor
             Check(!heart.isPlaying && Mathf.Approximately(heart.volume, nearVolume), "settings pause the heartbeat and its mix");
             session.CloseSettings();
             if (wasPlaying) Check(heart.isPlaying, "closing settings resumes the heartbeat");
-            enemy.transform.position = player + Vector3.forward * 21f;
-            yield return new WaitForSeconds(.48f);
-            Check(heart.volume < nearVolume && heart.pitch < nearPitch, "the heartbeat settles after the zombie moves away");
+            var cover = new GameObject("Heartbeat sight blocker", typeof(BoxCollider));
+            cover.layer = LayerMask.NameToLayer("ArenaCover");
+            cover.transform.position = player + Vector3.forward * 1.4f;
+            cover.GetComponent<BoxCollider>().size = new Vector3(6f, 3f, .3f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.38f);
+            Check(enemy.IsChasing && !heart.isPlaying && heart.volume == 0f,
+                "losing sight silences the heartbeat even while the zombie remembers the player");
+            cover.SetActive(false);
+            Destroy(cover);
             Check(session.PlayerHealth.TakeDamage(1) && Mathf.Approximately(hurt.volume, .82f),
                 "accepted player damage triggers its own audio source");
 
-            enemy.enabled = true;
             session.Weapons.enabled = true;
             RestartInStreet(session);
             Check(heart.volume == 0f && heart.pitch == 1f, "restart clears heartbeat intensity and speed");

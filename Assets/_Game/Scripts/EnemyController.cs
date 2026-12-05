@@ -47,6 +47,7 @@ namespace ZombieSurvivor
         private bool attackPending;
         private Vector3 knockbackRemaining;
         public bool IsChasing { get; private set; }
+        internal bool HasPlayerInSight => alive && seesPlayer;
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;

@@ -36,6 +36,7 @@ namespace ZombieSurvivor
         private float nextBulletImpact;
         private float heartTarget;
         private float tensionTarget;
+        private bool heartbeatActive;
         private bool preferencesChanged;
         internal int MasterVolume { get; private set; }
         internal bool Muted { get; private set; }
@@ -124,23 +125,21 @@ namespace ZombieSurvivor
         {
             StopEncounter();
             playerHit.Stop();
-            heartTarget = tensionTarget = 0f;
+            tensionTarget = 0f;
             nextSurvey = nextIdle = nextBulletImpact = 0f;
-            heart.pitch = 1f;
-            heart.volume = tension.volume = 0f;
+            tension.volume = 0f;
             if (!play) return;
             music.volume = .26f;
             double start = AudioSettings.dspTime + .06;
             if (music.clip != null) music.PlayScheduled(start);
             if (tension.clip != null) tension.PlayScheduled(start);
-            if (heart.clip != null) heart.Play();
         }
 
         internal void StopEncounter()
         {
             music.Stop();
             tension.Stop();
-            heart.Stop();
+            StopHeartbeat();
             steps.Stop();
             foreach (var voice in zombieVoices) voice.Source.Stop();
             foreach (var voice in impactVoices) voice.Source.Stop();
@@ -171,13 +170,41 @@ namespace ZombieSurvivor
                 SurveyEnemies();
             }
             float dt = Time.deltaTime;
-            heart.volume = Mathf.MoveTowards(heart.volume, .48f * heartTarget, dt * .6f);
-            heart.pitch = Mathf.MoveTowards(heart.pitch, Mathf.Lerp(1f, 2.25f, heartTarget), dt * 1.35f);
+            if (heartbeatActive)
+            {
+                heart.volume = Mathf.MoveTowards(heart.volume, .48f * heartTarget, dt * .6f);
+                heart.pitch = Mathf.MoveTowards(heart.pitch, Mathf.Lerp(1f, 2.25f, heartTarget), dt * 1.35f);
+            }
             music.volume = Mathf.MoveTowards(music.volume, Mathf.Lerp(.26f, .18f, tensionTarget), dt * .07f);
             tension.volume = Mathf.MoveTowards(tension.volume, .31f * tensionTarget, dt * .13f);
         }
 
         internal static float HeartPressure(float distance) => Mathf.InverseLerp(HeartRange, 2f, distance);
+
+        internal Vector2 HeartbeatShake => heartbeatActive && session.IsRunning && !Muted && MasterVolume > 0
+            && heart.isPlaying && heart.volume > 0f
+            ? HeartbeatMotionAt(heart.timeSamples / (float)heart.clip.frequency) * Mathf.Lerp(.5f, 1f, heart.volume / .48f)
+            : Vector2.zero;
+
+        // Match the two transients in Heartbeat.wav. The sample position follows the current playback pitch.
+        internal static Vector2 HeartbeatMotionAt(float seconds)
+        {
+            float first = BeatEnvelope(seconds - .04f);
+            float second = BeatEnvelope(seconds - .235f) * .65f;
+            return new Vector2(3f * (first - second), -(first + second));
+        }
+
+        private static float BeatEnvelope(float age) => Mathf.InverseLerp(0f, .025f, age)
+            * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.025f, .14f, age)));
+
+        private void StopHeartbeat()
+        {
+            heart.Stop();
+            heart.volume = 0f;
+            heart.pitch = 1f;
+            heartTarget = 0f;
+            heartbeatActive = false;
+        }
 
         private void SurveyEnemies()
         {
@@ -185,6 +212,7 @@ namespace ZombieSurvivor
             Vector3 player = session.Player.transform.position;
             float nearest = HeartRange * HeartRange;
             float nearestChase = VoiceRange * VoiceRange;
+            float nearestDetector = float.PositiveInfinity;
             EnemyController idle = null;
             bool canVocalize = Time.time >= nextIdle;
             int start = canVocalize ? variation.Next(enemies.Count) : 0;
@@ -194,10 +222,24 @@ namespace ZombieSurvivor
                 float distance = (enemy.transform.position - player).sqrMagnitude;
                 nearest = Mathf.Min(nearest, distance);
                 if (enemy.IsChasing) nearestChase = Mathf.Min(nearestChase, distance);
+                if (enemy.HasPlayerInSight) nearestDetector = Mathf.Min(nearestDetector, distance);
                 if (canVocalize && idle == null && distance < VoiceRange * VoiceRange) idle = enemy;
             }
-            heartTarget = HeartPressure(Mathf.Sqrt(nearest));
-            tensionTarget = Mathf.Max(.65f * heartTarget, Mathf.InverseLerp(VoiceRange, 4f, Mathf.Sqrt(nearestChase)));
+            tensionTarget = Mathf.Max(.65f * HeartPressure(Mathf.Sqrt(nearest)), Mathf.InverseLerp(VoiceRange, 4f, Mathf.Sqrt(nearestChase)));
+            if (float.IsPositiveInfinity(nearestDetector))
+            {
+                if (heartbeatActive) StopHeartbeat();
+            }
+            else if (heart.clip != null)
+            {
+                heartTarget = Mathf.Lerp(.36f, 1f, HeartPressure(Mathf.Sqrt(nearestDetector)));
+                if (!heartbeatActive)
+                {
+                    heartbeatActive = true;
+                    heart.volume = .34f * heartTarget;
+                    heart.Play();
+                }
+            }
             if (idle == null) return;
             PlayZombie(idle, zombieIdle, .47f, attack: false);
             nextIdle = Time.time + Mathf.Lerp(1.7f, 3.6f, (float)variation.NextDouble());
