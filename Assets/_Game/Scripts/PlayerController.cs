@@ -90,6 +90,10 @@ namespace ZombieSurvivor
             : 1f;
         internal float SitBlend { get; private set; }
         internal float LieBlend { get; private set; }
+        internal float CrouchPoseBlend => !IsGrounded || HitReaction > 0f ? 0f : ArenaModels.CrouchPoseWeight(CrouchBlend);
+        internal float RestGripBlend => furniture.HasValue
+            ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(restProgress / (furniture.Value.Lying ? .35f : 1f)))
+            : 0f;
         internal float BedMountBlend { get; private set; }
         internal MeshFilter UsedFurniture => furniture?.Furniture ?? hideFoliage;
         internal float ArmSwing { get; private set; }
@@ -485,26 +489,31 @@ namespace ZombieSurvivor
                 {
                     float s2 = Mathf.SmoothStep(0f, 1f, (restProgress - .35f) / .35f);
                     SitBlend = 1f - s2;
-                    LieBlend = s2 * .45f;
                     BedMountBlend = s2;
                     Vector3 pos = Vector3.Lerp(spot.EdgePosition, spot.Position, s2);
                     pos.y += Mathf.Sin(s2 * Mathf.PI) * .08f;
                     Quaternion rot = Quaternion.Slerp(edgeRot, targetRot, s2);
                     transform.SetPositionAndRotation(pos, rot);
                     if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(s2 * .5f);
+                    UpdateBedPose(s2 * .5f);
                 }
                 else
                 {
                     float s3 = Mathf.SmoothStep(0f, 1f, (restProgress - .70f) / .30f);
                     SitBlend = 0f;
-                    LieBlend = .45f + s3 * .55f;
                     BedMountBlend = 1f - s3;
                     transform.SetPositionAndRotation(spot.Position, targetRot);
                     if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(.5f + s3 * .5f);
+                    UpdateBedPose(.5f + s3 * .5f);
                 }
             }
+        }
+
+        private void UpdateBedPose(float progress)
+        {
+            if (bodyModel == null) return;
+            bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(progress, out float recline);
+            LieBlend = recline;
         }
 
         internal void SetArena(EncounterSession session)
@@ -641,8 +650,7 @@ namespace ZombieSurvivor
                     bodyModel.sharedMesh = hitAge < ArenaModels.HitDuration
                         ? ArenaModels.SurvivorHitPose(hitAge)
                         : !IsGrounded ? ArenaModels.SurvivorAir
-                        : CrouchBlend >= .5f ? ArenaModels.SurvivorCrouchPose(walked, ref walkPhase)
-                        : CrouchBlend > .01f ? ArenaModels.SurvivorSitPose(CrouchBlend * .6f)
+                        : CrouchPoseBlend > 0f ? ArenaModels.SurvivorCrouchPose(CrouchPoseBlend, walked, ref walkPhase)
                         : ArenaModels.Survivor;
                 }
                 bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;

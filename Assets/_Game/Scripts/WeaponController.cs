@@ -245,12 +245,13 @@ namespace ZombieSurvivor
             float kick = Mathf.Clamp01(1 - age / .14f);
             bool firstPerson = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
-            bool firearmLowReady = !melee && !passivePose && !firstPerson;
+            bool firearmLowReady = !melee && !firstPerson;
+            float carryBlend = player.IsHiding ? 1f : player.RestGripBlend;
             bool attacking = Session.IsRunning && !passivePose && (target != null || age < .20f);
             // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.
             if (attacking && age < .075f) attackBlend = 1f;
             else attackBlend = Mathf.MoveTowards(attackBlend, attacking ? 1f : 0f, Time.deltaTime / (attacking ? .14f : .32f));
-            float draw = Mathf.SmoothStep(0f, 1f, attackBlend);
+            float draw = Mathf.SmoothStep(0f, 1f, attackBlend) * (1f - carryBlend);
             float flinch = firstPerson ? player.HitReaction : 0f;
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg + 16f * flinch;
             Quaternion aim = melee
@@ -258,13 +259,16 @@ namespace ZombieSurvivor
                 : Quaternion.Euler(pitch - 12f * kick, 0f, 0f);
             Vector3 barrel = gunModel.transform.localPosition;
             Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
-            Pose carry = player.LieBlend > .35f
-                ? new Pose(new Vector3(.38f, -.38f, -.18f), Quaternion.LookRotation(Vector3.forward, Vector3.up))
-                : CarryPose(model, player.ArmSwing, passivePose, firearmLowReady);
-            if (!passivePose && player.CrouchBlend > .01f)
+            Pose standingCarry = CarryPose(model, player.ArmSwing, false, firearmLowReady);
+            Pose restingCarry = CarryPose(model, 0f, true, false);
+            if (player.LieBlend > 0f)
+                restingCarry = BlendCarry(restingCarry, new Pose(new Vector3(.38f, -.38f, -.18f), Quaternion.identity), player.LieBlend);
+            Pose carry = BlendCarry(standingCarry, restingCarry, carryBlend);
+            if (!passivePose && player.CrouchPoseBlend > 0f)
             {
-                carry.position += new Vector3(0f, -.22f * player.CrouchBlend, .04f * player.CrouchBlend);
-                ready += new Vector3(0f, -.22f * player.CrouchBlend, .04f * player.CrouchBlend);
+                Vector3 crouchOffset = ArenaModels.CrouchTorsoOffset * player.CrouchPoseBlend;
+                carry.position += crouchOffset;
+                ready += crouchOffset;
             }
             if (firstPerson && !passivePose)
             {
@@ -339,17 +343,19 @@ namespace ZombieSurvivor
                         freeLeft = new Vector3(-.22f, -.52f, .20f);
                     }
                 }
-                else if (player.CrouchBlend > .001f)
+                else if (player.CrouchPoseBlend > 0f)
                 {
-                    float cb = player.CrouchBlend;
-                    torsoPitch = 22f * cb;
-                    torsoOffset = new Vector3(0f, -.24f, .04f) * cb;
+                    float cb = player.CrouchPoseBlend;
+                    torsoPitch = ArenaModels.CrouchTorsoPitch * cb;
+                    torsoOffset = ArenaModels.CrouchTorsoOffset * cb;
                     freeRight = Vector3.Lerp(freeRight, new Vector3(.24f, -.54f, .14f + swing), cb);
                     freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.24f, -.54f, .14f - swing), cb);
                 }
-                float rightGrip = oneHandedCarry || firearmLowReady ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
+                float rightGrip = melee || firearmLowReady ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
                 float leftGrip = firearmLowReady ? 1f
                     : attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
+                rightGrip *= 1f - carryBlend;
+                leftGrip *= 1f - carryBlend;
                 Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
                 Vector3 left = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
                 Vector3 finalRight = Vector3.Lerp(freeRight, right, rightGrip);
@@ -364,6 +370,9 @@ namespace ZombieSurvivor
                     player.HitReaction, !firstPerson, torsoPitch, torsoOffset);
             }
         }
+
+        private static Pose BlendCarry(Pose from, Pose to, float weight) =>
+            new Pose(Vector3.Lerp(from.position, to.position, weight), Quaternion.Slerp(from.rotation, to.rotation, weight));
 
         private static Pose CarryPose(WeaponSettings.WeaponModel model, float swing, bool resting, bool firearmLowReady)
         {

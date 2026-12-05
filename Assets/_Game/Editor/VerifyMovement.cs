@@ -916,20 +916,13 @@ namespace ZombieSurvivor.Editor
             observer.transform.forward = Vector3.back;
             Check(observer.CanSee(player.transform.position), "standing player is visible within normal sight range");
 
-            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
-            yield return null;
-            yield return null;
-            InputSystem.QueueStateEvent(input, new KeyboardState());
-            yield return new WaitForSeconds(.26f);
+            var sleeves = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>();
+            yield return VerifyCrouchTorsoTransition(body, sleeves, input);
             Check(player.IsCrouching && body.sharedMesh.name == "Traveler (crouch)"
                 && !observer.CanSee(player.transform.position),
                 "crouching lowers the traveler and reduces zombie detection range");
 
-            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
-            yield return null;
-            yield return null;
-            InputSystem.QueueStateEvent(input, new KeyboardState());
-            yield return new WaitForSeconds(.26f);
+            yield return VerifyCrouchTorsoTransition(body, sleeves, input);
             Check(!player.IsCrouching, "pressing C again stands back up");
 
             var wall = new GameObject("Stealth wall", typeof(BoxCollider));
@@ -981,6 +974,29 @@ namespace ZombieSurvivor.Editor
                 "C hides the traveler behind shrubs while close orbit remains in third person");
             session.Weapons.enabled = true;
             session.Restart();
+        }
+
+        private IEnumerator VerifyCrouchTorsoTransition(MeshFilter body, MeshFilter sleeves, Keyboard input)
+        {
+            float initialHeight = body.sharedMesh.bounds.max.y;
+            float previousGap = initialHeight - sleeves.sharedMesh.vertices.Max(vertex => vertex.y);
+            float previousHeight = initialHeight;
+            float largestStep = 0f;
+            float largestShoulderStep = 0f;
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
+            for (int frame = 0; frame < 19; frame++)
+            {
+                yield return null;
+                if (frame == 1) InputSystem.QueueStateEvent(input, new KeyboardState());
+                float height = body.sharedMesh.bounds.max.y;
+                float gap = height - sleeves.sharedMesh.vertices.Max(vertex => vertex.y);
+                largestStep = Mathf.Max(largestStep, Mathf.Abs(height - previousHeight));
+                largestShoulderStep = Mathf.Max(largestShoulderStep, Mathf.Abs(gap - previousGap));
+                previousHeight = height;
+                previousGap = gap;
+            }
+            Check(Mathf.Abs(previousHeight - initialHeight) > .22f && largestStep < .085f && largestShoulderStep < .075f,
+                "the torso lowers and rises continuously while the sleeves follow the same pose");
         }
 
         private IEnumerator VerifyKnockbackAndRecoil(EncounterSession session, PlayerController player)

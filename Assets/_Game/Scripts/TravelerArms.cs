@@ -6,8 +6,8 @@ namespace ZombieSurvivor
 {
     internal sealed class TravelerArms : IDisposable
     {
-        private const int Sides = 10;
-        private static readonly float[] SleeveRadii = { .070f, .087f, .077f, .066f, .062f, .052f, .047f };
+        private const int Sides = 18;
+        private static readonly float[] SleeveRadii = { .074f, .088f, .075f, .068f, .061f, .052f, .046f };
         private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
         private readonly MeshRenderer renderer;
@@ -96,7 +96,7 @@ namespace ZombieSurvivor
             Vector3 hip = Vector3.down * .36f;
             Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil);
             shoulder = hip + torsoOffset + torso * (shoulder - hip);
-            Vector3 socket = shoulder + torso * new Vector3(-side * .080f, .021f, .007f);
+            Vector3 socket = shoulder + torso * new Vector3(-side * .102f, .014f, .004f);
             Vector3 reach = wrist - shoulder;
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
             Vector3 pole = torso * new Vector3(side * .48f, -.36f, -.80f);
