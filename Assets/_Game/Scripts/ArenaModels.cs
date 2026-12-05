@@ -11,11 +11,9 @@ namespace ZombieSurvivor
             Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber
         }
 
-        // Zombie slots match EnemyKind. The traveler uses the final slots in the same cache.
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
-        private enum Actor { Survivor = ZombieKinds, SprintingSurvivor }
         private const int WalkFrames = 16;
-        private static readonly Mesh[,] walkMeshes = new Mesh[(int)Actor.SprintingSurvivor + 1, WalkFrames];
+        private static readonly Mesh[,] walkMeshes = new Mesh[ZombieKinds, WalkFrames];
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[ZombieKinds, AttackFrames];
@@ -33,6 +31,7 @@ namespace ZombieSurvivor
         private static readonly (int start, int boot, int end)[] standingLegs = new (int, int, int)[2];
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor(recordStandingLegs: true);
+        internal static (int start, int boot, int end) StandingLeg(int side) => standingLegs[side];
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
         public static Mesh SurvivorLying => survivorLying != null ? survivorLying : survivorLying = CreateSurvivorBed(1f, 0f);
@@ -119,12 +118,9 @@ namespace ZombieSurvivor
             }
         }
 
-        public static Mesh SurvivorPose(float distance, bool sprinting, ref float phase) =>
-            distance > .001f ? WalkPose(sprinting ? Actor.SprintingSurvivor : Actor.Survivor, distance, ref phase) : Survivor;
-
         public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase)
         {
-            if (distance > .001f) return WalkPose((Actor)kind, distance, ref phase);
+            if (distance > .001f) return WalkPose(kind, distance, ref phase);
             int slot = (int)kind;
             return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind);
         }
@@ -145,18 +141,17 @@ namespace ZombieSurvivor
             return zombieAttack[slot, frame] = mesh;
         }
 
-        internal static Mesh SurvivorHitPose(float age) => HitPose(Actor.Survivor, Survivor, age);
+        internal static Mesh SurvivorHitPose(float age) => HitPose(ZombieKinds, Survivor, age);
 
         internal static Mesh ZombieHitPose(EnemySettings.EnemyKind kind, float age)
         {
             float phase = 0f;
-            return HitPose((Actor)kind, ZombiePose(kind, 0f, ref phase), age);
+            return HitPose((int)kind, ZombiePose(kind, 0f, ref phase), age);
         }
 
-        private static Mesh HitPose(Actor actor, Mesh idle, float age)
+        private static Mesh HitPose(int index, Mesh idle, float age)
         {
             int frame = Mathf.Clamp(Mathf.FloorToInt(age / HitDuration * HitFrames), 0, HitFrames - 1);
-            int index = (int)actor;
             if (hitPoses[index, frame] != null) return hitPoses[index, frame];
 
             float recoil = 1f - Mathf.SmoothStep(0f, 1f, frame / (float)HitFrames);
@@ -177,9 +172,9 @@ namespace ZombieSurvivor
             return hitPoses[index, frame] = mesh;
         }
 
-        private static Mesh WalkPose(Actor actor, float distance, ref float phase)
+        private static Mesh WalkPose(EnemySettings.EnemyKind kind, float distance, ref float phase)
         {
-            float cycle = actor == Actor.SprintingSurvivor ? 1.38f : (EnemySettings.EnemyKind)actor switch
+            float cycle = kind switch
             {
                 EnemySettings.EnemyKind.Runner => 1.22f,
                 EnemySettings.EnemyKind.Brute => 1.08f,
@@ -192,20 +187,18 @@ namespace ZombieSurvivor
             };
             phase = Mathf.Repeat(phase + distance / cycle, 1f);
             int frame = Mathf.Min(WalkFrames - 1, (int)(phase * WalkFrames));
-            var mesh = walkMeshes[(int)actor, frame];
+            var mesh = walkMeshes[(int)kind, frame];
             if (mesh != null) return mesh;
 
             float gaitPhase = frame / (float)WalkFrames;
-            mesh = actor >= Actor.Survivor
-                ? CreateSurvivor(gaitPhase: gaitPhase, cycle: cycle, sprinting: actor == Actor.SprintingSurvivor)
-                : CreateZombie((EnemySettings.EnemyKind)actor, gaitPhase: gaitPhase, cycle: cycle);
-            mesh.name += actor == Actor.SprintingSurvivor ? " (run)" : " (walk)";
-            walkMeshes[(int)actor, frame] = mesh;
+            mesh = CreateZombie(kind, gaitPhase: gaitPhase, cycle: cycle);
+            mesh.name += " (walk)";
+            walkMeshes[(int)kind, frame] = mesh;
             return mesh;
         }
 
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false,
-            float gaitPhase = -1f, float cycle = 0f, bool sprinting = false, bool recordStandingLegs = false)
+            bool recordStandingLegs = false)
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, .062f, 0, .415f, .49f, .285f, Paint.Jacket, .117f);
@@ -263,8 +256,6 @@ namespace ZombieSurvivor
                     model.Box(boot.x, boot.y, boot.z, .17f, Mathf.Lerp(.13f, .11f, sitBlend),
                         Mathf.Lerp(.29f, .27f, sitBlend), Paint.Boots, .024f);
                 }
-                else if (gaitPhase >= 0f)
-                    AddGaitLeg(model, side, gaitPhase, cycle, .09f, sprinting ? .46f : .60f, sprinting ? .163f : .105f, traveler: true);
                 else if (recordStandingLegs)
                 {
                     int start = model.VertexCount;
@@ -633,7 +624,7 @@ namespace ZombieSurvivor
         }
 
         private static void AddGaitLeg(ModelBuilder model, int side, float phase, float cycle, float stance,
-            float stanceTime, float clearance, bool traveler = false)
+            float stanceTime, float clearance)
         {
             float legPhase = Mathf.Repeat(phase + (side > 0 ? .5f : 0f), 1f);
             float swing = Mathf.InverseLerp(stanceTime, 1f, legPhase);
@@ -641,7 +632,7 @@ namespace ZombieSurvivor
             float forward = cycle * (stanceTime * .5f - Mathf.Min(legPhase, stanceTime)
                 + stanceTime * Mathf.SmoothStep(0f, 1f, swing));
             float raise = Mathf.Sin(swing * Mathf.PI) * clearance;
-            AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .43f, traveler);
+            AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .43f, traveler: false);
         }
 
         private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler)
@@ -666,90 +657,6 @@ namespace ZombieSurvivor
             }
             else model.Box(x, -.931f + raise, .065f + forward, .17f, .13f, .29f, Paint.Boots, .036f);
             return boot;
-        }
-
-        internal sealed class TravelerTurnPose : System.IDisposable
-        {
-            private const float StepDuration = .19f;
-            private const float StepThreshold = 10f;
-            private readonly Vector3[] rest;
-            private readonly Vector3[] vertices;
-            private readonly float[] plantedYaw = new float[2];
-            private int swingFoot = -1;
-            private float fromYaw, toYaw, progress, drawnYaw;
-            internal Mesh Mesh { get; }
-
-            internal TravelerTurnPose()
-            {
-                Mesh = Object.Instantiate(Survivor);
-                Mesh.name = "Traveler (turn step)";
-                Mesh.MarkDynamic();
-                rest = Mesh.vertices;
-                vertices = (Vector3[])rest.Clone();
-            }
-
-            internal void Reset(float yaw)
-            {
-                plantedYaw[0] = plantedYaw[1] = yaw;
-                swingFoot = -1;
-                drawnYaw = float.NaN;
-            }
-
-            internal bool Advance(float yaw, float dt)
-            {
-                if (swingFoot < 0)
-                {
-                    float left = Mathf.DeltaAngle(plantedYaw[0], yaw);
-                    float right = Mathf.DeltaAngle(plantedYaw[1], yaw);
-                    float difference = Mathf.Max(Mathf.Abs(left), Mathf.Abs(right));
-                    if (difference < StepThreshold)
-                    {
-                        if (difference <= .5f) return false;
-                        if (yaw != drawnYaw) Draw(yaw, 0f);
-                        return true;
-                    }
-
-                    // Lead with the foot on the turning side. Then bring the trailing foot around.
-                    swingFoot = Mathf.Abs(left - right) < .5f ? (left >= 0f ? 1 : 0)
-                        : (Mathf.Abs(left) > Mathf.Abs(right) ? 0 : 1);
-                    fromYaw = plantedYaw[swingFoot];
-                    toYaw = Mathf.MoveTowardsAngle(fromYaw, yaw, 65f);
-                    progress = 0f;
-                }
-
-                progress = Mathf.Min(1f, progress + dt / StepDuration);
-                plantedYaw[swingFoot] = Mathf.LerpAngle(fromYaw, toYaw, Mathf.SmoothStep(0f, 1f, progress));
-                float lift = Mathf.Sin(progress * Mathf.PI) * .085f;
-                Draw(yaw, lift);
-                if (progress >= 1f) swingFoot = -1;
-                return true;
-            }
-
-            private void Draw(float yaw, float lift)
-            {
-                drawnYaw = yaw;
-                for (int side = 0; side < 2; side++)
-                {
-                    var leg = standingLegs[side];
-                    var ankle = new Vector3(side == 0 ? -.09f : .09f, -.9f, 0f);
-                    var pivot = new Vector3(0f, ankle.y, 0f);
-                    float footAngle = Mathf.Clamp(Mathf.DeltaAngle(yaw, plantedYaw[side]), -65f, 65f);
-                    Quaternion rotation = Quaternion.Euler(0f, footAngle, 0f);
-                    Vector3 offset = pivot + rotation * (ankle - pivot) - ankle;
-                    if (side == swingFoot) offset.y = lift;
-                    for (int i = leg.start; i < leg.boot; i++)
-                    {
-                        float weight = Mathf.InverseLerp(-.37f, -.9f, rest[i].y);
-                        vertices[i] = rest[i] + offset * weight;
-                    }
-                    for (int i = leg.boot; i < leg.end; i++)
-                        vertices[i] = ankle + offset + rotation * (rest[i] - ankle);
-                }
-                Mesh.SetVertices(vertices, 0, vertices.Length, UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
-                Mesh.RecalculateNormals();
-            }
-
-            public void Dispose() => Object.Destroy(Mesh);
         }
 
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, out Mesh removableRoof)

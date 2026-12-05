@@ -123,7 +123,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(weaponRange.enabled && weaponRange.GetComponent<MeshFilter>().sharedMesh.vertexCount > 0,
                 "diagnostics expose the weapon range during tests");
-            yield return VerifyCameraSettings(session, follow, player);
+            yield return VerifyCameraSettings(session, follow, player, playerIdle);
             yield return VerifyJump(session, player, coverLayer);
             yield return VerifyShopAndNoise(session, player, follow);
             yield return VerifySoundInvestigation(session);
@@ -135,8 +135,10 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.5f);
             Check(player.transform.position.z > start.z + 1, "W must move forward");
             var movingPose = body.sharedMesh;
+            Vector3[] firstStride = movingPose.vertices;
             yield return new WaitForSeconds(.08f);
-            Check(movingPose != playerIdle && body.sharedMesh != movingPose, "walking advances the player's gait");
+            Check(movingPose != playerIdle && body.sharedMesh == movingPose
+                && !firstStride.SequenceEqual(movingPose.vertices), "walking deforms the same rig mesh as the stride advances");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
             yield return null;
@@ -1451,7 +1453,7 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
         }
 
-        private IEnumerator VerifyCameraSettings(EncounterSession session, FollowCamera camera, PlayerController player)
+        private IEnumerator VerifyCameraSettings(EncounterSession session, FollowCamera camera, PlayerController player, Mesh idlePose)
         {
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
@@ -1514,10 +1516,27 @@ namespace ZombieSurvivor.Editor
                 && Vector3.Dot(camera.Heading, player.TravelFacing) > .99f, "follow mode turns behind the character in response to steering");
             Vector3 facing = player.transform.forward;
             position = player.transform.position;
+            Vector3[] rest = idlePose.vertices;
+            int sole = Enumerable.Range(0, rest.Length).Where(i => rest[i].x < -.04f).OrderBy(i => rest[i].y).First();
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
-            yield return new WaitForSeconds(.18f);
+            bool sawSidestep = false, sawPlantedSole = false, sawSwingingSole = false;
+            Vector3? previousSole = null;
+            for (int frame = 0; frame < 25; frame++)
+            {
+                yield return null;
+                if (traveler.sharedMesh.name != "Traveler (sidestep)") continue;
+                sawSidestep = true;
+                Vector3 point = traveler.transform.TransformPoint(traveler.sharedMesh.vertices[sole]);
+                bool grounded = Mathf.Abs(point.y - (position.y + rest[sole].y)) < .008f;
+                sawSwingingSole |= point.y > position.y + rest[sole].y + .05f;
+                sawPlantedSole |= grounded && previousSole.HasValue
+                    && Vector3.Distance(previousSole.Value, point) < .004f;
+                previousSole = grounded ? point : (Vector3?)null;
+            }
             Check(Vector3.Distance(player.transform.position, position) > .5f && Vector3.Dot(player.transform.forward, facing) > .99f
                 && Vector3.Dot(camera.Heading, facing) > .99f, "follow mode strafes without rotating indefinitely");
+            Check(sawSidestep && sawPlantedSole && sawSwingingSole,
+                "the sidestep lifts a boot and holds it in world space during ground contact");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             RestartInStreet(session);
             Check(camera.Mode == FollowCamera.CameraMode.FollowFacing, "camera selection survives restart");

@@ -32,7 +32,9 @@ namespace ZombieSurvivor
         private EncounterSession arena;
         private Bounds groundBounds;
         private MeshFilter bodyModel;
-        private ArenaModels.TravelerTurnPose turnPose;
+        private TravelerRig travelerRig;
+        private Vector3 gaitTravel;
+        private bool useStandingRig;
         private bool canTurnInPlace;
         internal TravelerArms Arms { get; private set; }
         private Health health;
@@ -116,7 +118,7 @@ namespace ZombieSurvivor
             if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
             {
                 bodyModel.sharedMesh = ArenaModels.Survivor;
-                turnPose = new ArenaModels.TravelerTurnPose();
+                travelerRig = new TravelerRig(BodyVisual);
                 if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
                     Arms = new TravelerArms(BodyVisual, body.sharedMaterial);
             }
@@ -133,7 +135,7 @@ namespace ZombieSurvivor
         {
             if (health != null) health.Damaged -= ShowHitReaction;
             Arms?.Dispose();
-            turnPose?.Dispose();
+            travelerRig?.Dispose();
             move.Dispose();
         }
 
@@ -169,7 +171,9 @@ namespace ZombieSurvivor
             hideFoliage = null;
             moveLean = 0f;
             visualYaw = transform.eulerAngles.y;
-            turnPose?.Reset(visualYaw);
+            travelerRig?.Reset(transform.position, visualYaw);
+            gaitTravel = Vector3.zero;
+            useStandingRig = false;
             canTurnInPlace = false;
             idleBlend = 0f;
             stanceRotation = Quaternion.identity;
@@ -514,6 +518,7 @@ namespace ZombieSurvivor
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             canTurnInPlace = false;
+            useStandingRig = false;
             RollCooldownRemaining = Mathf.Max(0, RollCooldownRemaining - dt);
             Vector2 input = move.ReadValue<Vector2>();
             bool sprintTouchHeld = false;
@@ -623,26 +628,30 @@ namespace ZombieSurvivor
 
             if (bodyModel != null)
             {
-                float moved = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up).magnitude;
+                Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
+                float moved = travel.magnitude;
                 float walked = rollingTime > 0 || direction.sqrMagnitude <= .01f ? 0f : moved;
                 float hitAge = Time.time - hitStarted;
-                canTurnInPlace = IsGrounded && rollingTime <= 0f && CrouchBlend <= .01f
-                    && hitAge >= ArenaModels.HitDuration && moved <= .001f;
-                Mesh pose = hitAge < ArenaModels.HitDuration
-                    ? ArenaModels.SurvivorHitPose(hitAge)
-                    : !IsGrounded ? ArenaModels.SurvivorAir
-                    : CrouchBlend >= .5f ? ArenaModels.SurvivorCrouchPose(walked, ref walkPhase)
-                    : CrouchBlend > .01f ? ArenaModels.SurvivorSitPose(CrouchBlend * .6f)
-                    : ArenaModels.SurvivorPose(walked, IsSprinting, ref walkPhase);
+                useStandingRig = IsGrounded && rollingTime <= 0f && CrouchBlend <= .01f
+                    && hitAge >= ArenaModels.HitDuration;
+                canTurnInPlace = moved <= .001f;
+                gaitTravel = walked > .001f ? travel : Vector3.zero;
+                if (!useStandingRig)
+                {
+                    bodyModel.sharedMesh = hitAge < ArenaModels.HitDuration
+                        ? ArenaModels.SurvivorHitPose(hitAge)
+                        : !IsGrounded ? ArenaModels.SurvivorAir
+                        : CrouchBlend >= .5f ? ArenaModels.SurvivorCrouchPose(walked, ref walkPhase)
+                        : CrouchBlend > .01f ? ArenaModels.SurvivorSitPose(CrouchBlend * .6f)
+                        : ArenaModels.Survivor;
+                }
                 bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;
-                float stepAngle = walkPhase * Mathf.PI * 2f;
+                float stepAngle = (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
                 float armTarget = onFoot
                     ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .10f
                         : Mathf.Cos(stepAngle) * (IsSprinting ? .215f : .15f))
                     : 0f;
                 ArmSwing = Mathf.MoveTowards(ArmSwing, armTarget, dt * 3.6f);
-                if (bodyModel.sharedMesh != pose && (!canTurnInPlace || bodyModel.sharedMesh != turnPose.Mesh))
-                    bodyModel.sharedMesh = pose;
                 if (rollingTime <= 0f && BodyVisual != null)
                 {
                     float targetLean = onFoot ? (IsSprinting ? 9f : CrouchBlend >= .5f ? 2f : 3.5f) : 0f;
@@ -664,7 +673,7 @@ namespace ZombieSurvivor
             if (IsResting || IsHiding || rollRemaining > 0f)
             {
                 visualYaw = yaw;
-                turnPose?.Reset(yaw);
+                travelerRig?.Reset(transform.position, yaw);
                 return;
             }
 
@@ -672,15 +681,16 @@ namespace ZombieSurvivor
             visualYaw = Mathf.LerpAngle(visualYaw, yaw, weight);
             float localYaw = Mathf.DeltaAngle(yaw, visualYaw);
             BodyVisual.localRotation = Quaternion.Euler(0f, localYaw, 0f) * stanceRotation;
-            if (turnPose == null) return;
+            if (travelerRig == null) return;
 
             float renderedYaw = yaw + localYaw;
-            if (!canTurnInPlace)
+            if (!useStandingRig)
             {
-                turnPose.Reset(renderedYaw);
+                travelerRig.Reset(transform.position, renderedYaw);
                 return;
             }
-            Mesh pose = turnPose.Advance(renderedYaw, Time.deltaTime) ? turnPose.Mesh : ArenaModels.Survivor;
+            Mesh pose = travelerRig.Advance(transform.position, gaitTravel, renderedYaw, IsSprinting,
+                canTurnInPlace, Time.deltaTime);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
         }
 
