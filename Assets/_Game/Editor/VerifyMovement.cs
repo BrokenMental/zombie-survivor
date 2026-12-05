@@ -128,6 +128,7 @@ namespace ZombieSurvivor.Editor
             yield return VerifyShopAndNoise(session, player, follow);
             yield return VerifySoundInvestigation(session);
             yield return VerifyEnemySenses(session);
+            yield return VerifyBattleAudio(session);
             yield return VerifyActorCollision(session, player, follow);
             VerifySpawnsWithEntireArenaOnScreen(session, camera);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -1799,6 +1800,53 @@ namespace ZombieSurvivor.Editor
             session.enabled = true;
             session.Weapons.enabled = true;
             RestartInStreet(session);
+        }
+
+        private IEnumerator VerifyBattleAudio(EncounterSession session)
+        {
+            RestartInStreet(session);
+            session.Weapons.enabled = false;
+            var audioRoot = session.transform.Find("Battle audio");
+            var score = audioRoot.Find("Ambient score").GetComponent<AudioSource>();
+            var tension = audioRoot.Find("Tension score").GetComponent<AudioSource>();
+            var heart = audioRoot.Find("Heartbeat").GetComponent<AudioSource>();
+            var hurt = audioRoot.Find("Player hurt").GetComponent<AudioSource>();
+            Check(score.clip != null && tension.clip != null && score.loop && tension.loop
+                && score.clip.samples == tension.clip.samples && score.clip.frequency == tension.clip.frequency,
+                "score layers are imported as synchronized loops");
+            Check(heart.clip != null && heart.loop && Mathf.Approximately(heart.clip.length, 1f) && hurt.clip != null,
+                "heartbeat loop and separate player hurt clip are imported");
+
+            Check(session.TrySpawn(), "spawn a zombie for the heartbeat distance check");
+            var enemy = session.Enemies[0];
+            enemy.enabled = false;
+            Vector3 player = session.Player.transform.position;
+            enemy.transform.position = player + Vector3.forward * 21f;
+            yield return new WaitForSeconds(.2f);
+            Check(heart.volume == 0f, "the heartbeat stays silent while zombies are far away");
+            enemy.transform.position = player + Vector3.forward * 2f;
+            yield return new WaitForSeconds(.45f);
+            float nearVolume = heart.volume;
+            float nearPitch = heart.pitch;
+            Check(nearVolume > .1f && nearPitch > 1.2f && tension.volume > 0f,
+                "nearby zombies increase heartbeat tempo and volume and fade in the tension layer");
+
+            bool wasPlaying = heart.isPlaying;
+            session.OpenSettings();
+            yield return null;
+            Check(!heart.isPlaying && Mathf.Approximately(heart.volume, nearVolume), "settings pause the heartbeat and its mix");
+            session.CloseSettings();
+            if (wasPlaying) Check(heart.isPlaying, "closing settings resumes the heartbeat");
+            enemy.transform.position = player + Vector3.forward * 21f;
+            yield return new WaitForSeconds(.48f);
+            Check(heart.volume < nearVolume && heart.pitch < nearPitch, "the heartbeat settles after the zombie moves away");
+            Check(session.PlayerHealth.TakeDamage(1) && Mathf.Approximately(hurt.volume, .82f),
+                "accepted player damage triggers its own audio source");
+
+            enemy.enabled = true;
+            session.Weapons.enabled = true;
+            RestartInStreet(session);
+            Check(heart.volume == 0f && heart.pitch == 1f, "restart clears heartbeat intensity and speed");
         }
 
         private IEnumerator VerifyActorCollision(EncounterSession session, PlayerController player, FollowCamera follow)

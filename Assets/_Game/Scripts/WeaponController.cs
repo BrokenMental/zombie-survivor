@@ -132,6 +132,13 @@ namespace ZombieSurvivor
             if (shotAudio != null) shotAudio.Stop();
         }
 
+        internal void SetShotAudioPaused(bool paused)
+        {
+            if (shotAudio == null) return;
+            if (paused) shotAudio.Pause();
+            else shotAudio.UnPause();
+        }
+
         private void OnDisable() => StopShotEffects();
 
         public void ResetWeapons()
@@ -184,7 +191,7 @@ namespace ZombieSurvivor
             lastVisualShot = Time.time;
             if (settings == Club)
             {
-                target.TakeHit(settings.damage, origin, settings.knockback, AimDirection);
+                target.TakeHit(settings.damage, origin, settings.knockback, AimDirection, melee: true);
                 return;
             }
 

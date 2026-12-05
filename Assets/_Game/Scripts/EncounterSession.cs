@@ -96,6 +96,7 @@ namespace ZombieSurvivor
         private float footstepDistance;
         private ExplorationMap explorationMap;
         private PlayerHitFeedback playerHit;
+        internal BattleAudio Audio { get; private set; }
 
         public void OpenSettings()
         {
@@ -105,13 +106,18 @@ namespace ZombieSurvivor
             {
                 resumeTimeScale = Time.timeScale;
                 Time.timeScale = 0;
+                SetAudioPaused(true);
             }
         }
 
         public void CloseSettings()
         {
             if (!SettingsOpen) return;
-            if (State == SessionState.Playing) Time.timeScale = resumeTimeScale;
+            if (State == SessionState.Playing)
+            {
+                Time.timeScale = resumeTimeScale;
+                SetAudioPaused(false);
+            }
             SettingsOpen = false;
         }
 
@@ -121,6 +127,7 @@ namespace ZombieSurvivor
             MapOpen = true;
             resumeTimeScale = Time.timeScale;
             Time.timeScale = 0;
+            SetAudioPaused(true);
         }
 
         private void CloseMap()
@@ -128,6 +135,13 @@ namespace ZombieSurvivor
             if (!MapOpen) return;
             Time.timeScale = resumeTimeScale;
             MapOpen = false;
+            SetAudioPaused(false);
+        }
+
+        private void SetAudioPaused(bool paused)
+        {
+            Audio?.SetPaused(paused);
+            if (Weapons != null) Weapons.SetShotAudioPaused(paused);
         }
 
         private void Awake()
@@ -163,8 +177,9 @@ namespace ZombieSurvivor
             PlayerHealth = Player.GetComponent<Health>();
             PlayerHealth.Died += OnPlayerDeath;
             explorationMap = new ExplorationMap();
-            playerHit = new PlayerHitFeedback(gameObject);
-            PlayerHealth.Damaged += playerHit.Play;
+            Audio = new BattleAudio(this);
+            playerHit = new PlayerHitFeedback();
+            PlayerHealth.Damaged += OnPlayerDamaged;
             ResetEncounter(false);
         }
 
@@ -173,18 +188,27 @@ namespace ZombieSurvivor
             if (PlayerHealth != null)
             {
                 PlayerHealth.Died -= OnPlayerDeath;
-                PlayerHealth.Damaged -= playerHit.Play;
+                PlayerHealth.Damaged -= OnPlayerDamaged;
             }
             playerHit?.Dispose();
             explorationMap?.Dispose();
             weaponSwitchDisplay.Dispose();
         }
 
+        private void OnEnable() => SetAudioPaused(false);
+
         private void OnDisable()
         {
             CloseSettings();
             CloseMap();
+            SetAudioPaused(true);
         }
+        private void OnPlayerDamaged()
+        {
+            playerHit.Play();
+            Audio.PlayPlayerHit();
+        }
+
         private void OnPlayerDeath() => Finish(SessionState.Lost);
 
         private void Finish(SessionState result)
@@ -193,6 +217,7 @@ namespace ZombieSurvivor
             State = result;
             Player.enabled = false;
             if (Weapons != null) Weapons.StopShotEffects();
+            Audio.StopEncounter();
         }
 
         public void Restart() => ResetEncounter(true);
@@ -246,6 +271,7 @@ namespace ZombieSurvivor
             DeferredSpawns = 0;
             Vision.ResetSight();
             State = play ? SessionState.Playing : SessionState.Ready;
+            Audio.Reset(play);
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
             pickupNoticeUntil = 0f;
@@ -291,6 +317,7 @@ namespace ZombieSurvivor
             if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
             ListenToMovement();
             Advance(Time.deltaTime);
+            if (IsRunning) Audio.Tick();
         }
 
         private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) FindInteraction()
@@ -870,6 +897,7 @@ namespace ZombieSurvivor
             {
                 explorationMap.Track(Player.transform.position);
                 if (Weapons != null) weaponSwitchDisplay.Advance(Weapons, Time.unscaledDeltaTime);
+                Audio.UpdatePositions();
             }
             if (district != null && followCamera != null)
                 district.UpdateStartingHouseRoof(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);

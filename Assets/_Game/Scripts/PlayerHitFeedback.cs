@@ -6,31 +6,12 @@ namespace ZombieSurvivor
     internal sealed class PlayerHitFeedback : IDisposable
     {
         private const float FlashDuration = .38f;
-        private readonly AudioSource audio;
-        private readonly AudioClip impact;
-        private readonly Texture2D vignette;
+        private readonly Texture2D vignette = CreateVignette();
         private float flashUntil;
 
-        internal PlayerHitFeedback(GameObject owner)
-        {
-            audio = owner.AddComponent<AudioSource>();
-            audio.playOnAwake = false;
-            audio.spatialBlend = 0f;
-            impact = CreateImpact();
-            vignette = CreateVignette();
-        }
+        internal void Play() => flashUntil = Time.unscaledTime + FlashDuration;
 
-        internal void Play()
-        {
-            flashUntil = Time.unscaledTime + FlashDuration;
-            audio.PlayOneShot(impact, .75f);
-        }
-
-        internal void Reset()
-        {
-            flashUntil = 0;
-            audio.Stop();
-        }
+        internal void Reset() => flashUntil = 0;
 
         internal void Draw()
         {
@@ -65,28 +46,6 @@ namespace ZombieSurvivor
             return texture;
         }
 
-        private static AudioClip CreateImpact()
-        {
-            const int rate = 24000;
-            var samples = new float[rate / 5];
-            var noise = new System.Random(37);
-            for (int i = 0; i < samples.Length; i++)
-            {
-                float t = i / (float)rate;
-                float thud = Mathf.Sin(2f * Mathf.PI * (128f * t - 168f * t * t)) * Mathf.Exp(-28f * t);
-                float crack = ((float)noise.NextDouble() * 2f - 1f) * Mathf.Exp(-120f * t);
-                samples[i] = Mathf.Clamp01(t * 650f) * (.72f * thud + .3f * crack);
-            }
-            var clip = AudioClip.Create("Player hit", samples.Length, 1, rate, false);
-            clip.SetData(samples, 0);
-            return clip;
-        }
-
-        public void Dispose()
-        {
-            UnityEngine.Object.Destroy(audio);
-            UnityEngine.Object.Destroy(impact);
-            UnityEngine.Object.Destroy(vignette);
-        }
+        public void Dispose() => UnityEngine.Object.Destroy(vignette);
     }
 }

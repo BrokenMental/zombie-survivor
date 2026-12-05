@@ -185,6 +185,7 @@ namespace ZombieSurvivor
             {
                 attackStarted = Time.time;
                 attackPending = true;
+                session.Audio?.PlayZombieAttack(this);
                 if (delta.sqrMagnitude > .0001f) transform.forward = delta;
                 SetPose(0f, 0f);
                 return;
@@ -316,9 +317,12 @@ namespace ZombieSurvivor
             return detour - position;
         }
 
-        internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default)
+        internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default,
+            bool melee = false)
         {
-            if (!alive || !Health.TakeDamage(damage) || Health.IsDead) return;
+            if (!alive || !Health.TakeDamage(damage)) return;
+            session.Audio?.PlayImpact(transform.position, melee);
+            if (Health.IsDead) return;
             if (knockback > 0f)
             {
                 Vector3 push = pushDirection.sqrMagnitude > .0001f

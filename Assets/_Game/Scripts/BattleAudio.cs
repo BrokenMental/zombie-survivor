@@ -1,0 +1,221 @@
+using UnityEngine;
+
+namespace ZombieSurvivor
+{
+    internal sealed class BattleAudio
+    {
+        private const float HeartRange = 14f;
+        private const float VoiceRange = 20f;
+        private const float SurveyInterval = .16f;
+        private readonly EncounterSession session;
+        private readonly GameObject root;
+        private readonly AudioSource music;
+        private readonly AudioSource tension;
+        private readonly AudioSource heart;
+        private readonly AudioSource playerHit;
+        private readonly AudioClip clubImpact = Load("ClubImpact");
+        private readonly AudioClip bulletImpact = Load("BulletImpact");
+        private readonly AudioClip zombieIdle = Load("ZombieIdle");
+        private readonly AudioClip zombieAttack = Load("ZombieAttack");
+        private readonly Voice[] zombieVoices;
+        private readonly Voice[] impactVoices;
+        private readonly System.Random variation = new System.Random();
+        private float nextSurvey;
+        private float nextIdle;
+        private float nextBulletImpact;
+        private float heartTarget;
+        private float tensionTarget;
+
+        private sealed class Voice
+        {
+            internal AudioSource Source;
+            internal Vector3 Origin;
+        }
+
+        internal BattleAudio(EncounterSession owner)
+        {
+            session = owner;
+            root = new GameObject("Battle audio");
+            root.transform.SetParent(owner.transform, false);
+            music = CreateSource("Ambient score", Load("Ambient"), loop: true);
+            tension = CreateSource("Tension score", Load("Tension"), loop: true);
+            heart = CreateSource("Heartbeat", Load("Heartbeat"), loop: true);
+            playerHit = CreateSource("Player hurt", Load("PlayerHurt"));
+            zombieVoices = CreateVoices("Zombie voice", 4);
+            impactVoices = CreateVoices("Enemy impact", 4);
+        }
+
+        private static AudioClip Load(string name) => Resources.Load<AudioClip>("BattleAudio/" + name);
+
+        private AudioSource CreateSource(string name, AudioClip clip = null, bool loop = false)
+        {
+            var channel = new GameObject(name);
+            channel.transform.SetParent(root.transform, false);
+            var source = channel.AddComponent<AudioSource>();
+            source.playOnAwake = false;
+            source.clip = clip;
+            source.loop = loop;
+            return source;
+        }
+
+        private Voice[] CreateVoices(string name, int count)
+        {
+            var voices = new Voice[count];
+            for (int i = 0; i < count; i++)
+            {
+                var source = CreateSource(name);
+                source.spatialBlend = 1f;
+                source.dopplerLevel = 0f;
+                source.rolloffMode = AudioRolloffMode.Linear;
+                source.minDistance = 1.5f;
+                source.maxDistance = VoiceRange;
+                voices[i] = new Voice { Source = source };
+            }
+            return voices;
+        }
+
+        internal void Reset(bool play)
+        {
+            StopEncounter();
+            playerHit.Stop();
+            heartTarget = tensionTarget = 0f;
+            nextSurvey = nextIdle = nextBulletImpact = 0f;
+            heart.pitch = 1f;
+            heart.volume = tension.volume = 0f;
+            if (!play) return;
+            music.volume = .26f;
+            double start = AudioSettings.dspTime + .06;
+            if (music.clip != null) music.PlayScheduled(start);
+            if (tension.clip != null) tension.PlayScheduled(start);
+            if (heart.clip != null) heart.Play();
+        }
+
+        internal void StopEncounter()
+        {
+            music.Stop();
+            tension.Stop();
+            heart.Stop();
+            foreach (var voice in zombieVoices) voice.Source.Stop();
+            foreach (var voice in impactVoices) voice.Source.Stop();
+        }
+
+        internal void SetPaused(bool paused)
+        {
+            Pause(music, paused);
+            Pause(tension, paused);
+            Pause(heart, paused);
+            Pause(playerHit, paused);
+            foreach (var voice in zombieVoices) Pause(voice.Source, paused);
+            foreach (var voice in impactVoices) Pause(voice.Source, paused);
+        }
+
+        private static void Pause(AudioSource source, bool paused)
+        {
+            if (paused) source.Pause();
+            else source.UnPause();
+        }
+
+        internal void Tick()
+        {
+            if (Time.time >= nextSurvey)
+            {
+                nextSurvey = Time.time + SurveyInterval;
+                SurveyEnemies();
+            }
+            float dt = Time.deltaTime;
+            heart.volume = Mathf.MoveTowards(heart.volume, .48f * heartTarget, dt * .6f);
+            heart.pitch = Mathf.MoveTowards(heart.pitch, Mathf.Lerp(1f, 2.25f, heartTarget), dt * 1.35f);
+            music.volume = Mathf.MoveTowards(music.volume, Mathf.Lerp(.26f, .18f, tensionTarget), dt * .07f);
+            tension.volume = Mathf.MoveTowards(tension.volume, .31f * tensionTarget, dt * .13f);
+        }
+
+        internal static float HeartPressure(float distance) => Mathf.InverseLerp(HeartRange, 2f, distance);
+
+        private void SurveyEnemies()
+        {
+            var enemies = session.ActiveEnemies;
+            Vector3 player = session.Player.transform.position;
+            float nearest = HeartRange * HeartRange;
+            float nearestChase = VoiceRange * VoiceRange;
+            EnemyController idle = null;
+            bool canVocalize = Time.time >= nextIdle;
+            int start = canVocalize ? variation.Next(enemies.Count) : 0;
+            for (int i = 0; i < enemies.Count; i++)
+            {
+                var enemy = enemies[(start + i) % enemies.Count];
+                float distance = (enemy.transform.position - player).sqrMagnitude;
+                nearest = Mathf.Min(nearest, distance);
+                if (enemy.IsChasing) nearestChase = Mathf.Min(nearestChase, distance);
+                if (canVocalize && idle == null && distance < VoiceRange * VoiceRange) idle = enemy;
+            }
+            heartTarget = HeartPressure(Mathf.Sqrt(nearest));
+            tensionTarget = Mathf.Max(.65f * heartTarget, Mathf.InverseLerp(VoiceRange, 4f, Mathf.Sqrt(nearestChase)));
+            if (idle == null) return;
+            PlayZombie(idle, zombieIdle, .47f, attack: false);
+            nextIdle = Time.time + Mathf.Lerp(1.7f, 3.6f, (float)variation.NextDouble());
+        }
+
+        internal void PlayPlayerHit()
+        {
+            if (playerHit.clip == null) return;
+            playerHit.pitch = RandomPitch(.95f, 1.05f);
+            playerHit.volume = .82f;
+            playerHit.Play();
+        }
+
+        internal void PlayImpact(Vector3 position, bool melee)
+        {
+            // Several pellets can hit in the same frame. Keep the first audible impact.
+            if (!melee && Time.time < nextBulletImpact) return;
+            if (!melee) nextBulletImpact = Time.time + .035f;
+            PlaySpatial(impactVoices, position, melee ? clubImpact : bulletImpact, melee ? .86f : .72f,
+                RandomPitch(.94f, 1.07f), firstChannel: 0);
+        }
+
+        internal void PlayZombieAttack(EnemyController enemy) => PlayZombie(enemy, zombieAttack, .77f, attack: true);
+
+        private void PlayZombie(EnemyController enemy, AudioClip clip, float volume, bool attack)
+        {
+            Vector3 origin = enemy.transform.position + Vector3.up * .32f;
+            if (ArenaCover.Blocks(session.Player.transform.position, origin)) volume *= .4f;
+            float pitch = enemy.Definition.kind == EnemySettings.EnemyKind.Brute ? .79f : 1f;
+            // Keep the first channel available for nearby attacks when an idle call overlaps.
+            PlaySpatial(zombieVoices, origin, clip, volume, pitch * RandomPitch(.9f, 1.1f), attack ? 0 : 1);
+        }
+
+        private float RandomPitch(float min, float max) => Mathf.Lerp(min, max, (float)variation.NextDouble());
+
+        private void PlaySpatial(Voice[] voices, Vector3 origin, AudioClip clip, float volume, float pitch, int firstChannel)
+        {
+            if (clip == null || !session.IsRunning) return;
+            for (int i = firstChannel; i < voices.Length; i++)
+            {
+                var voice = voices[i];
+                if (voice.Source.isPlaying) continue;
+                voice.Origin = origin;
+                PositionVoice(voice);
+                voice.Source.clip = clip;
+                voice.Source.pitch = pitch;
+                voice.Source.volume = volume;
+                voice.Source.Play();
+                return;
+            }
+        }
+
+        private void PositionVoice(Voice voice)
+        {
+            Vector3 player = session.Player.transform.position;
+            // Use player-relative distance with the camera listener in all four views.
+            voice.Source.transform.position = session.ArenaCamera != null
+                ? session.ArenaCamera.transform.position + (voice.Origin - player) : voice.Origin;
+        }
+
+        internal void UpdatePositions()
+        {
+            foreach (var voice in zombieVoices)
+                if (voice.Source.isPlaying) PositionVoice(voice);
+            foreach (var voice in impactVoices)
+                if (voice.Source.isPlaying) PositionVoice(voice);
+        }
+    }
+}
