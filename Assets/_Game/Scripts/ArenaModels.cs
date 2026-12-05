@@ -8,7 +8,14 @@ namespace ZombieSurvivor
         private enum Paint
         {
             Boots, Denim, Jacket, GreenSkin, DeepGreen, Ivory, Ink, Bandage,
-            Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber
+            Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber,
+            TravelerSkin, TravelerHair
+        }
+
+        private static Vector2 PaletteSwatch(Paint paint)
+        {
+            int index = (int)paint;
+            return new Vector2(((index % 16) + .5f) / 16f, index < 16 ? .5f : .125f);
         }
 
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
@@ -125,9 +132,9 @@ namespace ZombieSurvivor
                 Vector3 wrist = Vector3.Lerp(hand, elbow, .18f);
                 model.Limb(elbow, wrist, .132f, Paint.Jacket);
                 model.Limb(Vector3.Lerp(wrist, elbow, .21f), wrist, .139f, Paint.DeepGreen);
-                model.RoundedBox(hand.x, hand.y, hand.z, .117f, .127f, .192f, Paint.Peach, .045f);
+                model.RoundedBox(hand.x, hand.y, hand.z, .117f, .127f, .192f, Paint.TravelerSkin, .045f);
                 model.Box(hand.x - Mathf.Sign(hand.x) * .038f, hand.y + .046f, hand.z + .035f,
-                    .057f, .058f, .109f, Paint.Peach, .018f, new Vector3(0, yaw, 0));
+                    .057f, .058f, .109f, Paint.TravelerSkin, .018f, new Vector3(0, yaw, 0));
             }
         }
 
@@ -242,29 +249,26 @@ namespace ZombieSurvivor
                 model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
                 model.Box(.15f, .067f, -.252f, .053f, .031f, .063f, Paint.Steel, .009f);
             }
-            model.Profile(Vector3.zero, Paint.Peach, .86f,
-                (.264f, .062f, .055f, -.008f), (.335f, .055f, .054f, -.004f),
-                (.381f, .067f, .072f, .012f), (.413f, .086f, .098f, .023f),
-                (.458f, .102f, .112f, .017f), (.514f, .116f, .124f, .008f),
-                (.568f, .117f, .124f, .002f), (.613f, .099f, .106f, -.007f),
-                (.655f, .048f, .069f, -.012f), (.669f, .013f, .027f, -.012f));
-            model.Profile(Vector3.zero, Paint.Boots, .86f,
-                (.555f, .105f, .078f, -.044f), (.582f, .124f, .112f, -.017f),
-                (.619f, .124f, .125f, -.007f), (.657f, .108f, .114f, -.003f),
-                (.684f, .073f, .082f, .005f), (.697f, .023f, .032f, .008f));
-            model.Profile(new Vector3(0f, .508f, .125f), Paint.Peach, 1f,
+            model.Profile(Vector3.zero, Paint.TravelerSkin, .85f,
+                (.258f, .066f, .061f, -.008f), (.300f, .061f, .062f, -.006f),
+                (.324f, .067f, .074f, .008f), (.361f, .091f, .099f, .022f),
+                (.406f, .110f, .113f, .015f), (.462f, .115f, .125f, .006f),
+                (.516f, .117f, .124f, .002f), (.561f, .099f, .106f, -.007f),
+                (.603f, .048f, .069f, -.012f), (.617f, .013f, .027f, -.012f));
+            model.ShortHair();
+            model.Profile(new Vector3(0f, .456f, .125f), Paint.TravelerSkin, 1f,
                 (-.028f, .007f, .009f, .002f), (-.018f, .020f, .022f, .010f),
                 (.002f, .015f, .019f, .007f), (.028f, .007f, .009f, -.003f));
-            model.Box(0, .45f, .13f, .057f, .006f, .009f, Paint.Rust, .003f);
+            model.Box(0, .398f, .13f, .054f, .006f, .008f, Paint.Rust, .003f);
             for (int side = -1; side <= 1; side += 2)
             {
-                model.Profile(new Vector3(side * .114f, .51f, .008f), Paint.Peach, 1f,
+                model.Profile(new Vector3(side * .114f, .458f, .008f), Paint.TravelerSkin, 1f,
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
                 Vector3 eyelidAngle = new Vector3(0f, side * 26f, 0f);
-                model.Box(side * .055f, .550f, .123f, .038f, .008f, .008f, Paint.Boots, .003f, eyelidAngle);
-                model.Box(side * .053f, .531f, .121f, .032f, .011f, .014f, Paint.Ivory, .004f, eyelidAngle);
-                model.Box(side * .051f, .531f, .131f, .012f, .011f, .005f, Paint.Ink, .002f, eyelidAngle);
+                model.Box(side * .055f, .498f, .123f, .038f, .007f, .008f, Paint.TravelerHair, .003f, eyelidAngle);
+                model.Box(side * .053f, .479f, .122f, .033f, .010f, .013f, Paint.Ivory, .004f, eyelidAngle);
+                model.Box(side * .051f, .479f, .131f, .013f, .010f, .005f, Paint.Ink, .002f, eyelidAngle);
                 model.Box(side * .113f, -.060f, .124f, .063f, .010f, .007f, Paint.DeepGreen, .003f,
                     new Vector3(0f, side * 25f, side * 18f));
                 model.Trim(.033f, Paint.Boots, new Vector3(side * .110f, -.176f, .105f),
@@ -497,7 +501,7 @@ namespace ZombieSurvivor
         internal static Mesh TravelerHand()
         {
             var model = new ModelBuilder();
-            model.Profile(Vector3.zero, Paint.Peach, .9f,
+            model.Profile(Vector3.zero, Paint.TravelerSkin, .9f,
                 (-.052f, .021f, .020f, -.003f), (-.037f, .033f, .028f, -.001f),
                 (-.009f, .041f, .038f, .004f), (.021f, .038f, .042f, .007f), (.05f, .019f, .020f, .004f));
             return model.Build("Traveler hand");
@@ -1090,6 +1094,27 @@ namespace ZombieSurvivor
 
             public int VertexCount => vertices.Count;
 
+            public void ShortHair()
+            {
+                int first = VertexCount;
+                Profile(Vector3.zero, Paint.TravelerHair, .94f,
+                    (.518f, .122f, .131f, -.006f), (.552f, .130f, .130f, -.005f),
+                    (.581f, .118f, .113f, -.007f), (.611f, .087f, .086f, -.009f),
+                    (.632f, .042f, .044f, -.005f), (.637f, .014f, .020f, -.003f));
+                for (int i = first; i < vertices.Count; i++)
+                {
+                    Vector3 point = vertices[i];
+                    float angle = Mathf.Atan2(point.x, point.z);
+                    float front = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.02f, .10f, point.z));
+                    float lower = 1f - Mathf.InverseLerp(.518f, .605f, point.y);
+                    float sweep = Mathf.Sin(angle * 3f + .7f) * .006f + Mathf.Sin(angle * 7f) * .0018f;
+                    point.y += lower * (Mathf.Lerp(-.063f, .025f, front) + sweep)
+                        + Mathf.InverseLerp(.55f, .637f, point.y) * (-point.x * .16f + sweep);
+                    point.x -= Mathf.InverseLerp(.59f, .637f, point.y) * .014f;
+                    vertices[i] = point;
+                }
+            }
+
             public void ApplyPose(Pose pose)
             {
                 for (int i = 0; i < vertices.Count; i++)
@@ -1108,7 +1133,7 @@ namespace ZombieSurvivor
             {
                 const int sides = 24;
                 int first = vertices.Count;
-                var swatch = new Vector2(((int)paint + .5f) / 16f, .5f);
+                var swatch = PaletteSwatch(paint);
                 for (int level = 0; level < rings.Length; level++)
                 {
                     var ring = rings[level];
@@ -1278,7 +1303,7 @@ namespace ZombieSurvivor
                 radius = Mathf.Min(radius, Mathf.Min(w, d) * .98f);
                 float bevel = Mathf.Min(radius * .45f, h * .6f);
                 int first = vertices.Count;
-                var swatch = new Vector2(((int)paint + .5f) / 16, .5f);
+                var swatch = PaletteSwatch(paint);
                 float[] levels = { -h, -h + bevel, h - bevel, h };
                 var bottom = new Vector3[sides];
                 var top = new Vector3[sides];
@@ -1346,7 +1371,7 @@ namespace ZombieSurvivor
             private void Face(Paint paint, params Vector3[] polygon)
             {
                 int first = vertices.Count;
-                var swatch = new Vector2(((int)paint + .5f) / 16, .5f);
+                var swatch = PaletteSwatch(paint);
                 foreach (Vector3 vertex in polygon)
                 {
                     vertices.Add(vertex);

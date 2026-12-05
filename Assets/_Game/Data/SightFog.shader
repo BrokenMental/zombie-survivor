@@ -133,7 +133,10 @@ Shader "ZombieSurvivor/SightFog"
                     return 0;
 
                 half3 albedo = SAMPLE_TEXTURE2D(_TravelerPalette, sampler_TravelerPalette, input.uv).rgb;
-                half fill = .34 + .24 * saturate(dot(normalize(input.normalWS), half3(.41, .82, -.41)));
+                half key = saturate(dot(normalize(input.normalWS), half3(.41, .82, -.41)));
+                half fill = .34 + .24 * key;
+                if (input.uv.y < .25 && input.uv.x < .0625)
+                    fill = lerp(.56, .38, _SurvivorSightLighting.y) + .22 * key;
                 return half4(albedo * fill, SightShade(input.positionWS, _SurvivorSightLighting.y));
             }
             ENDHLSL

@@ -175,7 +175,7 @@ namespace ZombieSurvivor
                 float drop = player != null
                     ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f + player.ShrubHideBlend * .74f
                     : 0f;
-                Vector3 standEye = target.position + Vector3.up * (.59f - drop);
+                Vector3 standEye = target.position + Vector3.up * (.54f - drop);
                 Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;
                 Vector3 eye = player != null && player.LieBlend > 0f
                     ? Vector3.Lerp(standEye, lieEye, player.LieBlend) : standEye;
