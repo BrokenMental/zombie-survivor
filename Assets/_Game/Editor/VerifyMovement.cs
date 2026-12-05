@@ -127,6 +127,7 @@ namespace ZombieSurvivor.Editor
             yield return VerifyJump(session, player, coverLayer);
             yield return VerifyShopAndNoise(session, player, follow);
             yield return VerifySoundInvestigation(session);
+            yield return VerifyEnemySenses(session);
             yield return VerifyActorCollision(session, player, follow);
             VerifySpawnsWithEntireArenaOnScreen(session, camera);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -1737,6 +1738,64 @@ namespace ZombieSurvivor.Editor
             }
             wall.SetActive(false);
             Destroy(wall);
+            session.enabled = true;
+            session.Weapons.enabled = true;
+            RestartInStreet(session);
+        }
+
+        private IEnumerator VerifyEnemySenses(EncounterSession session)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            session.Weapons.enabled = false;
+            Check(session.TrySpawn(), "spawn a zombie for sensory behavior checks");
+            var enemy = session.Enemies[0];
+            var variants = session.Waves.phases.SelectMany(phase => phase.variants);
+            var croucher = variants.First(variant => variant.kind == EnemySettings.EnemyKind.Croucher);
+            var armored = variants.First(variant => variant.kind == EnemySettings.EnemyKind.Armored);
+            var emit = typeof(EncounterSession).GetMethod("EmitNoise",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Vector3 origin = Vector3.up;
+            Vector3 sound = origin + Vector3.right * 4f;
+
+            enemy.Spawn(session, session.AmbusherSettings, origin);
+            enemy.transform.forward = Vector3.forward;
+            session.Player.transform.position = new Vector3(-20f, 1f, -15f);
+            emit.Invoke(session, new object[] { sound, 23f });
+            yield return new WaitForSeconds(.4f);
+            Check(!enemy.IsInvestigating && !enemy.IsChasing && Vector3.Distance(enemy.transform.position, origin) < .08f
+                && Vector3.Dot(enemy.transform.forward, Vector3.right) > .95f,
+                "a listening ambusher turns in place without approaching a sound");
+            session.Player.transform.position = sound;
+            yield return new WaitForSeconds(.28f);
+            Check(enemy.IsChasing, "a listening ambusher pursues once the sound direction reveals the player");
+
+            enemy.Spawn(session, armored, origin);
+            enemy.transform.forward = Vector3.forward;
+            session.Player.transform.position = sound;
+            emit.Invoke(session, new object[] { sound, 44f });
+            Check(!enemy.IsInvestigating, "an armored zombie ignores noise");
+            session.Player.transform.position = origin + Vector3.forward * 3f;
+            yield return new WaitForSeconds(.32f);
+            Check(enemy.IsChasing, "an armored zombie still pursues a visible player");
+
+            enemy.Spawn(session, croucher, origin);
+            enemy.transform.forward = Vector3.forward;
+            session.Player.transform.position = origin + Vector3.forward * 3f;
+            yield return new WaitForSeconds(.3f);
+            Check(!enemy.CanSee(session.Player.transform.position) && !enemy.IsChasing,
+                "a blind zombie cannot see the player directly ahead");
+            emit.Invoke(session, new object[] { sound, 23f });
+            Vector3 before = enemy.transform.position;
+            yield return new WaitForSeconds(.55f);
+            Check(enemy.IsInvestigating && !enemy.IsChasing
+                && Vector3.Distance(enemy.transform.position, sound) < Vector3.Distance(before, sound) - .25f,
+                "a blind zombie approaches an audible source");
+            session.Player.transform.position = enemy.transform.position + enemy.transform.forward * 1.02f;
+            int hp = session.PlayerHealth.Current;
+            yield return new WaitForSeconds(.35f);
+            Check(session.PlayerHealth.Current < hp, "a blind zombie can strike at contact range");
+
             session.enabled = true;
             session.Weapons.enabled = true;
             RestartInStreet(session);

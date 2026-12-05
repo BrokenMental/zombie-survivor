@@ -134,6 +134,7 @@ namespace ZombieSurvivor
         {
             const int segments = 16;
             var settings = enemy.Definition;
+            if (settings.blind) return;
             Color32 fill = enemy.IsChasing ? chaseArea : wanderArea;
             Color32 outline = enemy.IsChasing ? chaseOutline : wanderOutline;
             float halfRad = settings.fieldOfView * .5f * Mathf.Deg2Rad;
