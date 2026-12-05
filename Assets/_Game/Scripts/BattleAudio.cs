@@ -4,6 +4,7 @@ namespace ZombieSurvivor
 {
     internal sealed class BattleAudio
     {
+        internal enum StepSound { Walk, Run, Land }
         private const string VolumePreference = "Audio.MasterVolumePercent";
         private const string MutePreference = "Audio.Muted";
         private const float HeartRange = 14f;
@@ -15,10 +16,12 @@ namespace ZombieSurvivor
         private readonly AudioSource tension;
         private readonly AudioSource heart;
         private readonly AudioSource playerHit;
+        private readonly AudioSource steps;
         private readonly AudioClip clubImpact = Load("ClubImpact");
         private readonly AudioClip bulletImpact = Load("BulletImpact");
         private readonly AudioClip zombieIdle = Load("ZombieIdle");
         private readonly AudioClip zombieAttack = Load("ZombieAttack");
+        private readonly AudioClip[] stepClips = { Load("WalkStep"), Load("RunStep"), Load("LandingStep") };
         private readonly Voice[] zombieVoices;
         private readonly Voice[] impactVoices;
         private readonly System.Random variation = new System.Random();
@@ -49,6 +52,7 @@ namespace ZombieSurvivor
             tension = CreateSource("Tension score", Load("Tension"), loop: true);
             heart = CreateSource("Heartbeat", Load("Heartbeat"), loop: true);
             playerHit = CreateSource("Player hurt", Load("PlayerHurt"));
+            steps = CreateSource("Player steps");
             zombieVoices = CreateVoices("Zombie voice", 4);
             impactVoices = CreateVoices("Enemy impact", 4);
         }
@@ -131,6 +135,7 @@ namespace ZombieSurvivor
             music.Stop();
             tension.Stop();
             heart.Stop();
+            steps.Stop();
             foreach (var voice in zombieVoices) voice.Source.Stop();
             foreach (var voice in impactVoices) voice.Source.Stop();
         }
@@ -141,6 +146,7 @@ namespace ZombieSurvivor
             Pause(tension, paused);
             Pause(heart, paused);
             Pause(playerHit, paused);
+            Pause(steps, paused);
             foreach (var voice in zombieVoices) Pause(voice.Source, paused);
             foreach (var voice in impactVoices) Pause(voice.Source, paused);
         }
@@ -197,6 +203,15 @@ namespace ZombieSurvivor
             playerHit.pitch = RandomPitch(.95f, 1.05f);
             playerHit.volume = .82f;
             playerHit.Play();
+        }
+
+        internal void PlayStep(StepSound step)
+        {
+            AudioClip clip = stepClips[(int)step];
+            if (!session.IsRunning || clip == null) return;
+            steps.pitch = RandomPitch(.92f, 1.09f);
+            float gain = step == StepSound.Walk ? .40f : step == StepSound.Run ? .58f : .66f;
+            steps.PlayOneShot(clip, gain);
         }
 
         internal void PlayImpact(Vector3 position, bool melee)

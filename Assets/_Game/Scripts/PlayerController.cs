@@ -5,7 +5,7 @@ namespace ZombieSurvivor
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float speed = 4f;
+        [SerializeField] private float speed = 3.2f;
         [SerializeField] private float sprintSpeed = 6.5f;
         [SerializeField] private float rollSpeed = 18f;
         [SerializeField] private float rollDuration = .25f;
@@ -638,7 +638,14 @@ namespace ZombieSurvivor
             verticalSpeed -= Gravity * dt;
             if (rise > 0) ApplyVerticalMove(ref nextPosition, rise);
             nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds, arena);
-            if (rise <= 0) ApplyVerticalMove(ref nextPosition, rise);
+            if (rise <= 0)
+            {
+                bool wasInAir = !IsGrounded;
+                float landingSpeed = -verticalSpeed;
+                ApplyVerticalMove(ref nextPosition, rise);
+                if (wasInAir && IsGrounded && landingSpeed > 4f)
+                    arena?.Audio?.PlayStep(BattleAudio.StepSound.Land);
+            }
             transform.position = nextPosition;
 
             if (bodyModel != null)
@@ -706,6 +713,8 @@ namespace ZombieSurvivor
             Mesh pose = travelerRig.Advance(transform.position, gaitTravel, renderedYaw, IsSprinting,
                 canTurnInPlace, Time.deltaTime);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+            if (travelerRig.FootPlanted)
+                arena?.Audio?.PlayStep(IsSprinting ? BattleAudio.StepSound.Run : BattleAudio.StepSound.Walk);
         }
 
         private void ApplyVerticalMove(ref Vector3 position, float displacement)

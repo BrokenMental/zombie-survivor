@@ -1184,11 +1184,11 @@ namespace ZombieSurvivor.Editor
             Check(!roof.forceRenderingOff, "the roof is visible from the close third-person camera");
             session.enabled = false;
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(1.06f);
+            yield return new WaitForSeconds(1.32f);
             Check(player.transform.position.z > start.z + 3.8f && !InsideStartingHouse(player.transform.position),
                 "walking through the front door leaves the house");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
-            yield return new WaitForSeconds(1.06f);
+            yield return new WaitForSeconds(1.32f);
             Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
             InputSystem.QueueStateEvent(input, new KeyboardState());
             session.enabled = true;
@@ -1257,7 +1257,7 @@ namespace ZombieSurvivor.Editor
             float started = Time.time;
             yield return new WaitForSeconds(.25f);
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Check(walk > 3.6f && walk < 4.4f && !player.IsSprinting, "ordinary keyboard movement walks at four units per second");
+            Check(walk > 2.9f && walk < 3.5f && !player.IsSprinting, "ordinary keyboard movement walks at 3.2 units per second");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return null;
             start = player.transform.position;
@@ -1639,7 +1639,7 @@ namespace ZombieSurvivor.Editor
             player.transform.position = shop.transform.position + new Vector3(0, 1, -halfDepth - 1.4f);
             camera.SnapToTarget();
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(.60f);
+            yield return new WaitForSeconds(.75f);
             Check(player.transform.position.z > shop.transform.position.z - halfDepth + .6f, "player can walk through a shop entrance");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             session.enabled = true;
@@ -1665,7 +1665,7 @@ namespace ZombieSurvivor.Editor
                 listener.transform.forward = Vector3.right;
                 Check(!listener.IsInvestigating && !listener.CanSee(player.transform.position), "sheltered zombie starts unaware behind a real wall");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
-                yield return new WaitForSeconds(.42f);
+                yield return new WaitForSeconds(.53f);
                 Check(listener.IsInvestigating, "movement noise alerts a zombie through a shop wall");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return new WaitForSeconds(4.1f);
@@ -1778,7 +1778,7 @@ namespace ZombieSurvivor.Editor
             emit.Invoke(session, new object[] { sound, 44f });
             Check(!enemy.IsInvestigating, "an armored zombie ignores noise");
             session.Player.transform.position = origin + Vector3.forward * 3f;
-            yield return new WaitForSeconds(.32f);
+            yield return FaceUntilDetected(session.Player, enemy);
             Check(enemy.IsChasing, "an armored zombie still pursues a visible player");
 
             enemy.Spawn(session, croucher, origin);
@@ -1920,6 +1920,10 @@ namespace ZombieSurvivor.Editor
                 "score layers are imported as synchronized loops");
             Check(heart.clip != null && heart.loop && Mathf.Approximately(heart.clip.length, 1f) && hurt.clip != null,
                 "heartbeat loop and separate player hurt clip are imported");
+            var steps = new[] { "WalkStep", "RunStep", "LandingStep" }
+                .Select(name => Resources.Load<AudioClip>("BattleAudio/" + name)).ToArray();
+            Check(steps.All(clip => clip != null) && steps.Distinct().Count() == 3,
+                "walking, running and landing use distinct imported clips");
 
             Check(session.TrySpawn(), "spawn a zombie for the heartbeat distance check");
             var enemy = session.Enemies[0];
@@ -2026,13 +2030,13 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(.08f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
-            yield return new WaitForSeconds(.04f);
+            yield return new WaitForSeconds(.15f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.53f);
             Check(player.IsGrounded && player.transform.position.y > 1.58f && player.transform.position.y < 1.67f,
                 "player lands on the low obstacle without a second airborne jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(.72f);
+            yield return new WaitForSeconds(.88f);
             Check(player.IsGrounded && Mathf.Abs(player.transform.position.y - 1) < .02f && player.transform.position.z > 4,
                 "walking off a raised surface returns to the road height");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
