@@ -1255,9 +1255,18 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Vector3 start = player.transform.position;
             float started = Time.time;
-            yield return new WaitForSeconds(.25f);
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var rig = typeof(PlayerController).GetField("travelerRig", instance).GetValue(player);
+            var footPlanted = rig.GetType().GetProperty("FootPlanted", instance);
+            int contacts = 0;
+            for (int frame = 0; frame < 60; frame++)
+            {
+                yield return null;
+                if ((bool)footPlanted.GetValue(rig)) contacts++;
+            }
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(walk > 2.9f && walk < 3.5f && !player.IsSprinting, "ordinary keyboard movement walks at 3.2 units per second");
+            Check(contacts == 4, $"normal forward walking plants four steps per second (observed {contacts})");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return null;
             start = player.transform.position;

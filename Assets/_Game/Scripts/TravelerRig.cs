@@ -109,10 +109,12 @@ namespace ZombieSurvivor
                 Vector3 travelDirection = travel / distance;
                 Vector3 planar = Quaternion.Inverse(heading) * travelDirection;
                 float lateral = Mathf.Abs(planar.x);
-                float cycle = Mathf.Lerp(Mathf.Lerp(1.32f, 1.67f, runBlend), Mathf.Lerp(.83f, 1.08f, runBlend), lateral);
-                float stance = Mathf.Lerp(.58f, .49f, runBlend);
+                float forwardCycle = Mathf.Lerp(1.62f, 1.67f, runBlend);
+                float sideCycle = Mathf.Lerp(1.06f, 1.08f, runBlend);
+                float cycle = Mathf.Lerp(forwardCycle, sideCycle, lateral);
+                float stance = Mathf.Lerp(.55f, .49f, runBlend);
                 Phase = Mathf.Repeat(Phase + distance / cycle, 1f);
-                hipDrop = Mathf.MoveTowards(hipDrop, Mathf.Lerp(.037f, .064f, runBlend), dt * .4f);
+                hipDrop = Mathf.MoveTowards(hipDrop, Mathf.Lerp(.045f, .064f, runBlend), dt * .4f);
                 for (int i = 0; i < feet.Length; i++)
                 {
                     var foot = feet[i];
