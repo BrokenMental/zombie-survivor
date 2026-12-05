@@ -25,6 +25,7 @@ namespace ZombieSurvivor
         private float yawVelocity;
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
+        private bool wasHiding;
         private Vector2 lastLookPosition;
         public CameraMode Mode { get; private set; }
         public bool UsesFacing => Mode == CameraMode.FollowFacing || Mode == CameraMode.FirstPerson;
@@ -66,6 +67,7 @@ namespace ZombieSurvivor
             yaw = target.eulerAngles.y + (Mode == CameraMode.Overview ? OverviewYawOffset : 0);
             yawVelocity = 0;
             lookTouch = -1;
+            wasHiding = false;
             velocity = Vector3.zero;
             focus = target.position;
             UpdateBodyVisibility();
@@ -87,6 +89,9 @@ namespace ZombieSurvivor
             if (target == null) return;
             if (player == null) target.TryGetComponent(out player);
             if (player == null || !player.enabled || Time.deltaTime <= 0) { lookTouch = -1; return; }
+            if (UsesFacing && wasHiding && !player.IsHiding)
+                player.FaceTravel(Heading);
+            wasHiding = player.IsHiding;
 
             Vector2 look = ReadLookTouch();
             var keyboard = Keyboard.current;
@@ -99,7 +104,7 @@ namespace ZombieSurvivor
             if (mouse != null && mouse.rightButton.isPressed) look += mouse.delta.ReadValue() * .22f;
             if (look.x != 0)
             {
-                if (UsesFacing)
+                if (UsesFacing && !player.IsHiding)
                     player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
                 else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
@@ -147,7 +152,7 @@ namespace ZombieSurvivor
             if (Time.deltaTime > 0)
             {
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
-                if (UsesFacing && player != null)
+                if (UsesFacing && player != null && !player.IsHiding)
                 {
                     Vector3 facing = player.TravelFacing;
                     float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
@@ -178,10 +183,28 @@ namespace ZombieSurvivor
                 transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
                 return;
             }
-            Vector3 aimPoint = focus + Heading * .6f + Vector3.up * .8f + Vector3.Cross(Vector3.up, Heading) * .62f;
+            float low = player == null ? 0f : Mathf.Max(player.CrouchBlend, player.WallCoverBlend, player.ShrubHideBlend);
+            Vector3 aimPoint = focus + Heading * .6f + Vector3.up * (.8f - .25f * low)
+                + Vector3.Cross(Vector3.up, Heading) * .62f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;
             Vector3 anchor = target.position + Vector3.up * .9f;
-            transform.SetPositionAndRotation(ArenaCover.CameraPosition(anchor, desired), rotation);
+            Vector3 position = ArenaCover.CameraPosition(anchor, desired);
+            float clearance = Vector3.ProjectOnPlane(position - target.position, Vector3.up).magnitude;
+            if (clearance < 1.4f)
+            {
+                // Keep the traveler in view when the wall behind the shoulder shortens the camera boom.
+                float lift = Mathf.SmoothStep(0f, 1f, 1f - Mathf.InverseLerp(.8f, 1.4f, clearance));
+                Vector3 raised = ArenaCover.CameraPosition(position, position + Vector3.up * 1.65f);
+                position = Vector3.Lerp(position, raised, lift);
+                Vector3 subject = target.position + Vector3.up * (.2f - .38f * low);
+                Vector3 lookAt = subject - position;
+                if (lookAt.sqrMagnitude > .01f)
+                {
+                    float steepPitch = Mathf.Atan2(-lookAt.y, Vector3.ProjectOnPlane(lookAt, Vector3.up).magnitude) * Mathf.Rad2Deg;
+                    rotation = Quaternion.Euler(Mathf.Lerp(pitch, steepPitch, lift), yaw, 0);
+                }
+            }
+            transform.SetPositionAndRotation(position, rotation);
         }
 
         private void UpdateBodyVisibility()

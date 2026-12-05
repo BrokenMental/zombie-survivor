@@ -64,20 +64,21 @@ namespace ZombieSurvivor
 
             caption ??= new GUIStyle(PrototypeGUI.Caption)
             {
-                alignment = TextAnchor.MiddleRight, fontSize = 9, padding = new RectOffset()
+                alignment = TextAnchor.MiddleRight, fontSize = 8, padding = new RectOffset()
             };
-            name ??= new GUIStyle(PrototypeGUI.SmallHeading);
-            float footer = button.yMax - 19f;
-            GUI.Label(new Rect(button.x + 9f, footer, 72f, 15f), weapons.ActiveWeapon.displayName, name);
+            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 10 };
+            float footer = button.yMax - 15f;
+            GUI.Label(new Rect(button.x + 8f, footer, 64f, 13f), weapons.ActiveWeapon.displayName, name);
             if (count > 1)
-                GUI.Label(new Rect(button.xMax - 89f, footer, 80f, 15f), "Switch [Space]", caption);
+                GUI.Label(new Rect(button.xMax - 55f, footer, 47f, 13f), "Switch", caption);
         }
 
         private void ArrangeIcons(Rect button, int count)
         {
             if (icons == null || icons.Length != count) icons = new (int, float, Rect)[count];
             float phase = Mathf.Repeat(rotation, count);
-            float radius = count == 2 ? 43f : 50f;
+            float scale = button.width / 174f;
+            float radius = (count == 2 ? 43f : 50f) * scale;
             for (int slot = 0; slot < count; slot++)
             {
                 float offset = Mathf.Repeat(slot - phase + count * .5f, count) - count * .5f;
@@ -85,10 +86,10 @@ namespace ZombieSurvivor
                 float z = Mathf.Cos(angle);
                 float depth = (z + 1f) * .5f;
                 float waitingSize = Mathf.Lerp(29f, 53f, depth);
-                float size = Mathf.SmoothStep(waitingSize, 112f, 1f - Mathf.Abs(offset));
+                float size = Mathf.SmoothStep(waitingSize, 112f, 1f - Mathf.Abs(offset)) * scale;
                 float height = size * PreviewHeight / PreviewWidth;
                 float x = button.center.x + Mathf.Sin(angle) * radius;
-                float y = button.y + 24f + z * 10f;
+                float y = button.y + (24f + z * 10f) * scale;
                 var rect = new Rect(x - size * .5f, y - height * .5f, size, height);
                 // Back-to-front ordering lets the larger, nearer models cover the smaller ones.
                 int index = slot;

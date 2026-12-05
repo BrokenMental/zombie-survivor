@@ -600,6 +600,7 @@ namespace ZombieSurvivor.Editor
                 && jump.xMin >= PrototypeGUI.Width * .5f && roll.yMax < PrototypeGUI.SwitchButton.yMin,
                 "jump, run and roll share a row separate from movement and weapon switching");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
+                && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
                 && PrototypeGUI.MapCloseButton.yMax <= PrototypeGUI.Height,
                 "the enlarged minimap clears Jump and the map close control stays inside the safe area");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
@@ -894,6 +895,17 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
             session.Weapons.enabled = false;
             var body = player.BodyVisual.GetComponent<MeshFilter>();
+            float lowIdle = player.BodyVisual.localPosition.y;
+            float highIdle = lowIdle;
+            for (int frame = 0; frame < 40; frame++)
+            {
+                yield return null;
+                float height = player.BodyVisual.localPosition.y;
+                lowIdle = Mathf.Min(lowIdle, height);
+                highIdle = Mathf.Max(highIdle, height);
+            }
+            Check(highIdle - lowIdle > .001f,
+                "the grounded idle body moves subtly with breathing");
             Check(session.TrySpawn(), "spawn stealth observer zombie");
             var observer = session.Enemies[0];
             observer.enabled = false;
@@ -924,21 +936,47 @@ namespace ZombieSurvivor.Editor
             wall.GetComponent<BoxCollider>().size = new Vector3(4f, 3f, .4f);
             Physics.SyncTransforms();
             observer.transform.position = street + Vector3.forward * 5f;
-            InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
+            var camera = session.ArenaCamera.GetComponent<FollowCamera>();
+            camera.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
             yield return null;
             yield return null;
             InputSystem.QueueStateEvent(input, new KeyboardState());
             yield return new WaitForSeconds(.28f);
             Check(player.IsInWallCover && body.sharedMesh.name == "Traveler (wall cover)"
                 && !observer.CanSee(player.transform.position),
-                "pressing F next to a wall hugs the wall and shrinks zombie detection range");
-            player.ExitHide();
+                "pressing C next to a wall hugs the wall and shrinks zombie detection range");
+            Check(camera.Mode == FollowCamera.CameraMode.FollowFacing && !body.GetComponent<Renderer>().forceRenderingOff
+                && Vector3.Distance(camera.transform.position, player.transform.position) > 1.2f,
+                "wall cover keeps the third-person camera outside the traveler");
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
+            yield return null;
+            yield return null;
+            Check(player.IsInWallCover, "the furniture interaction key does not leave cover");
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
             yield return new WaitForSeconds(.28f);
+            Check(!player.IsHiding, "pressing C again leaves cover");
             wall.SetActive(false);
             Destroy(wall);
             Physics.SyncTransforms();
+            camera.SetMode(FollowCamera.CameraMode.Orbit, false);
 
             observer.enabled = true;
+            var shrub = GameObject.Find("Sheltering shrubs").transform;
+            player.transform.position = shrub.position + shrub.forward * 1.65f + Vector3.up;
+            Physics.SyncTransforms();
+            camera.SnapToTarget();
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.C));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return new WaitForSeconds(.36f);
+            Check(player.IsHiddenInShrub && body.sharedMesh.name == "Traveler (prone)"
+                && camera.Mode == FollowCamera.CameraMode.Orbit && !body.GetComponent<Renderer>().forceRenderingOff,
+                "C hides the traveler behind shrubs while close orbit remains in third person");
             session.Weapons.enabled = true;
             session.Restart();
         }
@@ -998,12 +1036,12 @@ namespace ZombieSurvivor.Editor
             var hands = barrel.transform.Find("Weapon Hands").GetComponent<MeshRenderer>();
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             yield return null;
-            Check(player.transform.InverseTransformPoint(barrel.transform.position).x > .20f && barrel.transform.forward.y < -.9f,
-                "the idle pistol is holstered at the hip");
+            Check(player.transform.InverseTransformPoint(barrel.transform.position).z > .24f && barrel.transform.forward.y < -.2f,
+                "the idle pistol is held in front and points slightly down in third person");
             weapons.SwitchWeapon();
             yield return null;
-            Check(player.transform.InverseTransformPoint(barrel.transform.position).z < -.34f,
-                "the unused shotgun is carried across the backpack");
+            Check(player.transform.InverseTransformPoint(barrel.transform.position).z > .2f && barrel.transform.forward.y < -.2f,
+                "the idle shotgun is held in a low-ready pose in third person");
             weapons.SwitchWeapon();
             weapons.SwitchWeapon();
             weapons.SwitchWeapon();
@@ -1083,7 +1121,8 @@ namespace ZombieSurvivor.Editor
                 var front = icons[icons.Length - 1];
                 var rear = icons[0];
                 Check(icons.Length == count && front.slot == frontSlot && front.depth > rear.depth
-                    && front.rect.width >= 110f && rear.rect.width <= 32f && front.rect.center.y > rear.rect.center.y,
+                    && front.rect.width >= button.width * .63f && rear.rect.width <= button.width * .19f
+                    && front.rect.center.y > rear.rect.center.y,
                     "the current weapon is larger and in front of the smaller rear weapons");
                 for (int i = 0; i < icons.Length - 1; i++)
                     Check(icons[i].rect.width < front.rect.width * .5f, "waiting weapons stay smaller than half the current preview");
@@ -1772,7 +1811,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.3f);
             Check(Vector3.Distance(player.transform.position - start, screenUp * 4.5f) < .3f,
                 "roll travels in the initial camera-relative direction even if movement changes");
-            Check(Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) < .1f, "roll ends upright");
+            Check(Vector3.Angle(player.BodyVisual.up, Vector3.up) < 1f, "roll ends upright within the breathing motion");
 
             start = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));

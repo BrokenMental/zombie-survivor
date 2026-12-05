@@ -24,7 +24,7 @@ namespace ZombieSurvivor
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
         public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
-        public static Rect SwitchButton => new Rect(Width - 190, Height - 94, 174, 78);
+        public static Rect SwitchButton => new Rect(Width - 156, Height - 78, 140, 62);
         public static Rect RollButton => ActionButton(0);
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
@@ -32,11 +32,11 @@ namespace ZombieSurvivor
         public static Rect PickupButton => new Rect(Width - 238f, JumpButton.y - 44f, 108f, 38f);
         public static Rect InteractionButton => new Rect(Width - 124f, JumpButton.y - 44f, 108f, 38f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
-        public static Rect SettingsButton => new Rect(Width - 112, 16, 96, 35);
+        public static Rect SettingsButton => new Rect(Width - 86, 16, 70, 33);
+        internal static Rect StatusPanel => new Rect(16, 16, 172, 54);
         internal static bool CompactMiniMap => Height < 460f;
-        public static Rect MiniMap => CompactMiniMap
-            ? new Rect(Width - 150, 57, 134, 52)
-            : new Rect(Width - 148, 57, 132, 152);
+        internal static float MiniMapSize => CompactMiniMap ? 108f : 160f;
+        public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 4f, MiniMapSize + 8f, MiniMapSize + 8f);
         public static Rect MapCloseButton => new Rect(Width * .5f - 82, (Height + FullMapSize) * .5f + 7, 164, 32);
         public static float FullMapSize => Mathf.Min(Width - 24f, Height - 96f);
         public PrototypeGUI(bool apply = true)
@@ -51,6 +51,7 @@ namespace ZombieSurvivor
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
         private static GUIStyle Action => action ??= MakeStyle(15, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
+        private static GUIStyle CompactAction => compactAction ??= MakeStyle(9, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft)
         {
@@ -83,20 +84,17 @@ namespace ZombieSurvivor
             Fill(new Rect(rect.x + 7f, rect.y + 1f, rect.width - 14f, 1f), frame);
         }
 
-        internal static bool Button(Rect rect, string text, bool accent = false)
+        internal static bool Button(Rect rect, string text, bool accent = false, bool compact = false)
         {
             bool hover = rect.Contains(Event.current.mousePosition);
             DrawSurface(rect, accent || hover ? ActiveSurface : ControlSurface, accent || hover ? AccentBorder : Border);
-            return GUI.Button(rect, text, Action);
+            return GUI.Button(rect, text, compact ? CompactAction : Action);
         }
 
         internal static void Control(Rect rect, string text, bool accent = false, bool compact = false)
         {
             DrawSurface(rect, accent ? ActiveSurface : ControlSurface, accent ? AccentBorder : Border);
-            GUIStyle style = compact
-                ? compactAction ??= MakeStyle(12, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter)
-                : Action;
-            GUI.Label(rect, text, style);
+            GUI.Label(rect, text, compact ? CompactAction : Action);
         }
     }
 }

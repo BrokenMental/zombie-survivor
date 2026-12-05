@@ -196,7 +196,6 @@ namespace ZombieSurvivor
         {
             internal readonly Vector3 Center, Outward, Tangent;
             internal readonly MeshFilter Foliage;
-            internal string Prompt => "Hide in\nbush [F]";
 
             internal ShrubSpot(Transform shrub, Vector3 center, Vector3 outward)
             {

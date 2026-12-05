@@ -63,6 +63,9 @@ namespace ZombieSurvivor
         private Quaternion hideTargetRotation;
         private MeshFilter hideFoliage;
         private float moveLean;
+        private float visualYaw;
+        private float idleBlend;
+        private Quaternion stanceRotation = Quaternion.identity;
         private Vector3 reachTarget;
         private float reachStarted = float.NegativeInfinity;
         private Vector3 recoilRemaining;
@@ -86,6 +89,7 @@ namespace ZombieSurvivor
         internal float BedMountBlend { get; private set; }
         internal MeshFilter UsedFurniture => furniture?.Furniture ?? hideFoliage;
         internal float ArmSwing { get; private set; }
+        internal Quaternion StanceRotation => stanceRotation;
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
         public float RollCooldownRemaining { get; private set; }
@@ -160,6 +164,9 @@ namespace ZombieSurvivor
             hideProgress = 0f;
             hideFoliage = null;
             moveLean = 0f;
+            visualYaw = transform.eulerAngles.y;
+            idleBlend = 0f;
+            stanceRotation = Quaternion.identity;
             SitBlend = 0f;
             LieBlend = 0f;
             BedMountBlend = 0f;
@@ -175,7 +182,8 @@ namespace ZombieSurvivor
             if (!isActiveAndEnabled || !IsGrounded || rollRemaining > 0f) return;
             if (IsResting) { TryStandUp(); return; }
             if (IsHiding) { ExitHide(); return; }
-            IsCrouching = !IsCrouching;
+            if (IsCrouching) { IsCrouching = false; return; }
+            if (arena == null || !arena.TryEnterStealth()) IsCrouching = true;
         }
 
         public void RequestRoll()
@@ -203,7 +211,7 @@ namespace ZombieSurvivor
         internal void FaceTravel(Vector3 direction)
         {
             TravelFacing = direction.normalized;
-            if (!IsResting) transform.forward = TravelFacing;
+            if (!IsResting && !IsHiding) transform.forward = TravelFacing;
         }
 
         internal void TriggerReach(Vector3 worldPoint)
@@ -234,12 +242,12 @@ namespace ZombieSurvivor
             recoilRemaining = Vector3.ClampMagnitude(recoilRemaining + flat.normalized * distance, MaxRecoilQueued);
         }
 
-        internal void TryEnterWallCover(Vector3 wallPoint, Vector3 wallNormal)
+        internal bool TryEnterWallCover(Vector3 wallPoint, Vector3 wallNormal)
         {
-            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return;
+            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return false;
             Vector3 target = wallPoint + wallNormal * (ArenaCover.BodyRadius + .03f);
             target.y = transform.position.y;
-            if (ArenaCover.Occupies(target) || (arena != null && !arena.IsPlayerSpaceFree(target))) return;
+            if (ArenaCover.Occupies(target) || (arena != null && !arena.IsPlayerSpaceFree(target))) return false;
             hideMode = HideMode.WallCover;
             hidePhase = RestPhase.Entering;
             hideProgress = 0f;
@@ -255,13 +263,14 @@ namespace ZombieSurvivor
             ArmSwing = 0f;
             recoilRemaining = Vector3.zero;
             FaceTravel(wallNormal);
+            return true;
         }
 
-        internal void TryHideInShrub(ArenaDistrict.ShrubSpot spot)
+        internal bool TryHideInShrub(ArenaDistrict.ShrubSpot spot)
         {
-            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return;
+            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return false;
             Vector3 target = spot.HidePosition(transform.position);
-            if (ArenaCover.Occupies(target) || (arena != null && !arena.IsPlayerSpaceFree(target))) return;
+            if (ArenaCover.Occupies(target) || (arena != null && !arena.IsPlayerSpaceFree(target))) return false;
             Vector3 facing = Vector3.Dot(TravelFacing, spot.Tangent) >= 0f ? spot.Tangent : -spot.Tangent;
             hideMode = HideMode.ShrubProne;
             hidePhase = RestPhase.Entering;
@@ -277,6 +286,7 @@ namespace ZombieSurvivor
             ArmSwing = 0f;
             recoilRemaining = Vector3.zero;
             FaceTravel(facing);
+            return true;
         }
 
         public void ExitHide()
@@ -304,6 +314,7 @@ namespace ZombieSurvivor
                 hideProgress = Mathf.Max(0f, hideProgress - dt / duration);
                 if (hideProgress <= 0f)
                 {
+                    transform.position = hideExitPosition;
                     hideMode = HideMode.None;
                     hidePhase = RestPhase.None;
                     hideFoliage = null;
@@ -516,7 +527,8 @@ namespace ZombieSurvivor
                         sprintTouchHeld = true;
                         continue;
                     }
-                    if (touchId < 0 && touch.press.wasPressedThisFrame && pressedAt.x < Screen.width * .5f)
+                    if (touchId < 0 && touch.press.wasPressedThisFrame && pressedAt.x < Screen.width * .5f
+                        && !PrototypeGUI.MiniMap.Contains(PrototypeGUI.FromScreen(pressedAt)))
                     { touchId = id; origin = pressedAt; }
                     if (id != touchId) continue;
                     found = true;
@@ -570,8 +582,12 @@ namespace ZombieSurvivor
             {
                 rollRemaining -= rollingTime;
                 moveLean = 0f;
+                idleBlend = 0f;
+                stanceRotation = Quaternion.identity;
+                visualYaw = transform.eulerAngles.y;
                 if (BodyVisual != null)
-                    BodyVisual.localRotation = Quaternion.AngleAxis(360f * (1f - rollRemaining / rollDuration), Vector3.right);
+                    BodyVisual.SetLocalPositionAndRotation(Vector3.zero,
+                        Quaternion.AngleAxis(360f * (1f - rollRemaining / rollDuration), Vector3.right));
             }
             else if (direction.sqrMagnitude > .01f
                 && (followCamera == null || !followCamera.UsesFacing))
@@ -622,9 +638,29 @@ namespace ZombieSurvivor
                     float targetLean = onFoot ? (IsSprinting ? 9f : CrouchBlend >= .5f ? 2f : 3.5f) : 0f;
                     moveLean = Mathf.MoveTowards(moveLean, targetLean, dt * 45f);
                     float sway = onFoot ? Mathf.Sin(stepAngle) * 1.5f : 0f;
-                    BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(moveLean, 0f, sway));
+                    float breathingTarget = IsGrounded && !onFoot && hitAge >= ArenaModels.HitDuration ? 1f : 0f;
+                    idleBlend = Mathf.MoveTowards(idleBlend, breathingTarget, dt * 4f);
+                    float breath = Mathf.Sin(Time.time * (2f * Mathf.PI / 3.6f)) * idleBlend;
+                    stanceRotation = Quaternion.Euler(moveLean + breath * .8f, 0f, sway);
+                    BodyVisual.localPosition = Vector3.up * (breath * .008f);
                 }
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (BodyVisual == null || Time.deltaTime <= 0f) return;
+            float yaw = transform.eulerAngles.y;
+            if (IsResting || IsHiding || rollRemaining > 0f)
+            {
+                visualYaw = yaw;
+                return;
+            }
+
+            float weight = 1f - Mathf.Exp(-13f * Time.deltaTime);
+            visualYaw = Mathf.LerpAngle(visualYaw, yaw, weight);
+            float localYaw = Mathf.Clamp(Mathf.DeltaAngle(yaw, visualYaw), -65f, 65f);
+            BodyVisual.localRotation = Quaternion.Euler(0f, localYaw, 0f) * stanceRotation;
         }
 
         private void ApplyVerticalMove(ref Vector3 position, float displacement)
