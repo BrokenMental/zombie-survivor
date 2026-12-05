@@ -30,8 +30,9 @@ namespace ZombieSurvivor
         private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1, 2];
         private static Mesh survivor, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, flash;
+        private static readonly (int start, int boot, int end)[] standingLegs = new (int, int, int)[2];
 
-        public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor();
+        public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor(recordStandingLegs: true);
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
         public static Mesh SurvivorLying => survivorLying != null ? survivorLying : survivorLying = CreateSurvivorBed(1f, 0f);
@@ -204,7 +205,7 @@ namespace ZombieSurvivor
         }
 
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false,
-            float gaitPhase = -1f, float cycle = 0f, bool sprinting = false)
+            float gaitPhase = -1f, float cycle = 0f, bool sprinting = false, bool recordStandingLegs = false)
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, .062f, 0, .415f, .49f, .285f, Paint.Jacket, .117f);
@@ -257,14 +258,19 @@ namespace ZombieSurvivor
                     var hip = Vector3.Lerp(new Vector3(x, -.37f, 0f), new Vector3(x, -.35f, .01f), sitBlend);
                     var knee = Vector3.Lerp(new Vector3(x, -.62f, .045f), new Vector3(x, -.43f, .37f), sitBlend);
                     var ankle = Vector3.Lerp(new Vector3(x, -.90f, 0f), new Vector3(x, -.81f, .40f), sitBlend);
-                    model.Limb(hip, knee, .17f, Paint.Denim);
-                    model.Limb(knee, ankle, .14f, Paint.Denim);
+                    model.Trousers(hip, knee, ankle);
                     Vector3 boot = Vector3.Lerp(new Vector3(x, -.931f, .065f), new Vector3(x, -.855f, .46f), sitBlend);
                     model.Box(boot.x, boot.y, boot.z, .17f, Mathf.Lerp(.13f, .11f, sitBlend),
                         Mathf.Lerp(.29f, .27f, sitBlend), Paint.Boots, .024f);
                 }
                 else if (gaitPhase >= 0f)
                     AddGaitLeg(model, side, gaitPhase, cycle, .09f, sprinting ? .46f : .60f, sprinting ? .163f : .105f, traveler: true);
+                else if (recordStandingLegs)
+                {
+                    int start = model.VertexCount;
+                    int boot = AddLeg(model, side * .09f, 0f, 0f, .045f, traveler: true);
+                    standingLegs[side < 0 ? 0 : 1] = (start, boot, model.VertexCount);
+                }
                 else AddWalkingLeg(model, side, swing, lift, .09f, traveler: true);
             }
             return model.Build(sitBlend >= .99f ? "Traveler (seated)" : sitBlend > .001f ? "Traveler (sitting)" : lying ? "Traveler (lying)" : "Traveler");
@@ -308,8 +314,7 @@ namespace ZombieSurvivor
                 var hip = new Vector3(x, -.35f, .02f);
                 var knee = Vector3.Lerp(new Vector3(x, -.37f, .38f), new Vector3(x, -.08f, .34f), kneeBend);
                 var ankle = Vector3.Lerp(new Vector3(x, -.40f, .74f), new Vector3(x, -.42f, .55f), kneeBend);
-                model.Limb(hip, knee, .165f, Paint.Denim);
-                model.Limb(knee, ankle, .135f, Paint.Denim);
+                model.Trousers(hip, knee, ankle);
                 Vector3 boot = Vector3.Lerp(new Vector3(x, -.36f, .82f), new Vector3(x, -.43f, .63f), kneeBend);
                 model.Box(boot.x, boot.y, boot.z, .165f, .24f, .12f, Paint.Boots, .022f,
                     new Vector3(Mathf.Lerp(-12f, 45f, kneeBend), 0f, 0f));
@@ -370,8 +375,7 @@ namespace ZombieSurvivor
                 var hip = new Vector3(x, -.60f, .03f);
                 var knee = new Vector3(x, -.68f + raise * .4f, .27f + step * .09f);
                 var ankle = new Vector3(x, -.91f + raise, .02f + step * .16f);
-                model.Limb(hip, knee, .168f, Paint.Denim);
-                model.Limb(knee, ankle, .138f, Paint.Denim);
+                model.Trousers(hip, knee, ankle);
                 model.Box(x, -.935f + raise, .085f + step * .16f, .17f, .12f, .28f, Paint.Boots, .028f);
             }
             Mesh legs = model.Build("Crouch legs");
@@ -428,8 +432,7 @@ namespace ZombieSurvivor
                 var hip = new Vector3(x, -.52f, -.08f);
                 var knee = new Vector3(x, -.71f, .10f);
                 var ankle = new Vector3(x, -.91f, -.03f);
-                model.Limb(hip, knee, .165f, Paint.Denim);
-                model.Limb(knee, ankle, .136f, Paint.Denim);
+                model.Trousers(hip, knee, ankle);
                 model.Box(x, -.935f, .04f, .17f, .12f, .28f, Paint.Boots, .028f);
             }
             Mesh legs = model.Build("Wall cover legs");
@@ -486,8 +489,7 @@ namespace ZombieSurvivor
                 var hip = new Vector3(x, -.80f, -.04f);
                 var knee = new Vector3(x, -.84f, -.39f);
                 var ankle = new Vector3(x, -.86f, -.74f);
-                model.Limb(hip, knee, .16f, Paint.Denim);
-                model.Limb(knee, ankle, .13f, Paint.Denim);
+                model.Trousers(hip, knee, ankle);
                 model.Box(x, -.85f, -.84f, .16f, .14f, .24f, Paint.Boots, .022f);
             }
             Mesh legs = model.Build("Prone legs");
@@ -506,18 +508,15 @@ namespace ZombieSurvivor
             return combined;
         }
 
-        internal static Mesh TravelerArmPart(int part)
+        internal static Mesh TravelerHand()
         {
             var model = new ModelBuilder();
-            if (part == 0) model.Box(0f, 0f, 0f, .126f, 1f, .126f, Paint.Jacket, .019f);
-            else if (part == 1)
-            {
-                model.Box(0f, 0f, 0f, .093f, 1f, .093f, Paint.Jacket, .015f);
-                model.Box(0f, .43f, 0f, .104f, .17f, .104f, Paint.DeepGreen, .015f);
-            }
-            else model.RoundedBox(0f, 0f, 0f, .078f, .101f, .084f, Paint.Peach, .025f);
-            return model.Build("Traveler arm part");
+            model.RoundedBox(0f, 0f, 0f, .078f, .101f, .084f, Paint.Peach, .025f);
+            return model.Build("Traveler hand");
         }
+
+        internal static Vector2 TravelerSleeveSwatch(bool cuff) =>
+            new Vector2(((int)(cuff ? Paint.DeepGreen : Paint.Jacket) + .5f) / 16f, .5f);
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f)
@@ -645,21 +644,112 @@ namespace ZombieSurvivor
             AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .43f, traveler);
         }
 
-        private static void AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler)
+        private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler)
         {
             var hip = new Vector3(x, -.37f, 0);
             var knee = new Vector3(x, -.62f + raise * .5f, kneeForward);
             var ankle = new Vector3(x, -.90f + raise, forward);
-            model.Limb(hip, knee, .17f, Paint.Denim);
-            model.Limb(knee, ankle, .139f, Paint.Denim);
-            model.Box(x, -.931f + raise, .065f + forward, .17f, .13f, .29f, Paint.Boots, .036f);
+            if (traveler) model.Trousers(hip, knee, ankle);
+            else
+            {
+                model.Limb(hip, knee, .17f, Paint.Denim);
+                model.Limb(knee, ankle, .139f, Paint.Denim);
+            }
+            int boot = model.VertexCount;
             if (traveler)
             {
-                model.Box(x, -.982f + raise, .065f + forward, .18f, .027f, .305f, Paint.Steel, .011f);
-                model.Box(x, -.855f + raise, .009f + forward, .153f, .067f, .15f, Paint.Boots, .018f);
+                model.RoundedBox(x, -.931f + raise, .065f + forward, .17f, .13f, .29f, Paint.Boots, .049f);
+                model.RoundedBox(x, -.982f + raise, .065f + forward, .18f, .027f, .305f, Paint.Steel, .037f);
+                model.RoundedBox(x, -.855f + raise, .009f + forward, .153f, .067f, .15f, Paint.Boots, .026f);
                 model.Box(x, -.866f + raise, .106f + forward, .076f, .010f, .042f, Paint.Bandage, .003f,
                     new Vector3(12f, 0, 0));
             }
+            else model.Box(x, -.931f + raise, .065f + forward, .17f, .13f, .29f, Paint.Boots, .036f);
+            return boot;
+        }
+
+        internal sealed class TravelerTurnPose : System.IDisposable
+        {
+            private const float StepDuration = .19f;
+            private const float StepThreshold = 10f;
+            private readonly Vector3[] rest;
+            private readonly Vector3[] vertices;
+            private readonly float[] plantedYaw = new float[2];
+            private int swingFoot = -1;
+            private float fromYaw, toYaw, progress, drawnYaw;
+            internal Mesh Mesh { get; }
+
+            internal TravelerTurnPose()
+            {
+                Mesh = Object.Instantiate(Survivor);
+                Mesh.name = "Traveler (turn step)";
+                Mesh.MarkDynamic();
+                rest = Mesh.vertices;
+                vertices = (Vector3[])rest.Clone();
+            }
+
+            internal void Reset(float yaw)
+            {
+                plantedYaw[0] = plantedYaw[1] = yaw;
+                swingFoot = -1;
+                drawnYaw = float.NaN;
+            }
+
+            internal bool Advance(float yaw, float dt)
+            {
+                if (swingFoot < 0)
+                {
+                    float left = Mathf.DeltaAngle(plantedYaw[0], yaw);
+                    float right = Mathf.DeltaAngle(plantedYaw[1], yaw);
+                    float difference = Mathf.Max(Mathf.Abs(left), Mathf.Abs(right));
+                    if (difference < StepThreshold)
+                    {
+                        if (difference <= .5f) return false;
+                        if (yaw != drawnYaw) Draw(yaw, 0f);
+                        return true;
+                    }
+
+                    // Lead with the foot on the turning side. Then bring the trailing foot around.
+                    swingFoot = Mathf.Abs(left - right) < .5f ? (left >= 0f ? 1 : 0)
+                        : (Mathf.Abs(left) > Mathf.Abs(right) ? 0 : 1);
+                    fromYaw = plantedYaw[swingFoot];
+                    toYaw = Mathf.MoveTowardsAngle(fromYaw, yaw, 65f);
+                    progress = 0f;
+                }
+
+                progress = Mathf.Min(1f, progress + dt / StepDuration);
+                plantedYaw[swingFoot] = Mathf.LerpAngle(fromYaw, toYaw, Mathf.SmoothStep(0f, 1f, progress));
+                float lift = Mathf.Sin(progress * Mathf.PI) * .085f;
+                Draw(yaw, lift);
+                if (progress >= 1f) swingFoot = -1;
+                return true;
+            }
+
+            private void Draw(float yaw, float lift)
+            {
+                drawnYaw = yaw;
+                for (int side = 0; side < 2; side++)
+                {
+                    var leg = standingLegs[side];
+                    var ankle = new Vector3(side == 0 ? -.09f : .09f, -.9f, 0f);
+                    var pivot = new Vector3(0f, ankle.y, 0f);
+                    float footAngle = Mathf.Clamp(Mathf.DeltaAngle(yaw, plantedYaw[side]), -65f, 65f);
+                    Quaternion rotation = Quaternion.Euler(0f, footAngle, 0f);
+                    Vector3 offset = pivot + rotation * (ankle - pivot) - ankle;
+                    if (side == swingFoot) offset.y = lift;
+                    for (int i = leg.start; i < leg.boot; i++)
+                    {
+                        float weight = Mathf.InverseLerp(-.37f, -.9f, rest[i].y);
+                        vertices[i] = rest[i] + offset * weight;
+                    }
+                    for (int i = leg.boot; i < leg.end; i++)
+                        vertices[i] = ankle + offset + rotation * (rest[i] - ankle);
+                }
+                Mesh.SetVertices(vertices, 0, vertices.Length, UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+                Mesh.RecalculateNormals();
+            }
+
+            public void Dispose() => Object.Destroy(Mesh);
         }
 
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, out Mesh removableRoof)
@@ -1170,6 +1260,42 @@ namespace ZombieSurvivor
                 Vector3 center = (from + to) * .5f;
                 Vector3 rotation = Quaternion.FromToRotation(Vector3.up, offset).eulerAngles;
                 Box(center.x, center.y, center.z, width, offset.magnitude + width * .30f, width, paint, width * .19f, rotation);
+            }
+
+            public void Trousers(Vector3 hip, Vector3 knee, Vector3 ankle)
+            {
+                const int sides = 10;
+                Vector3 thigh = (knee - hip).normalized;
+                Vector3 calf = (ankle - knee).normalized;
+                int first = vertices.Count;
+                var swatch = new Vector2(((int)Paint.Denim + .5f) / 16f, .5f);
+                Ring(hip - thigh * .026f, thigh, .084f, .088f);
+                Ring(Vector3.Lerp(hip, knee, .38f), thigh, .085f, .091f);
+                Ring(knee, (thigh + calf).normalized, .072f, .076f);
+                Ring(Vector3.Lerp(knee, ankle, .43f), calf, .071f, .073f);
+                Ring(ankle + calf * .027f, calf, .059f, .060f);
+
+                void Ring(Vector3 center, Vector3 axis, float width, float depth)
+                {
+                    Vector3 across = Vector3.ProjectOnPlane(Vector3.right, axis).normalized;
+                    Vector3 forward = Vector3.Cross(axis, across);
+                    int start = vertices.Count;
+                    for (int i = 0; i < sides; i++)
+                    {
+                        float angle = i * (2f * Mathf.PI / sides);
+                        vertices.Add(center + across * (Mathf.Cos(angle) * width) + forward * (Mathf.Sin(angle) * depth));
+                        uv.Add(swatch);
+                        if (start == first) continue;
+                        int a = start - sides + i;
+                        int b = start - sides + (i + 1) % sides;
+                        triangles.Add(a);
+                        triangles.Add(b);
+                        triangles.Add(a + sides);
+                        triangles.Add(b);
+                        triangles.Add(b + sides);
+                        triangles.Add(a + sides);
+                    }
+                }
             }
 
             public void RoundedBox(float x, float y, float z, float width, float height, float depth, Paint paint, float radius)

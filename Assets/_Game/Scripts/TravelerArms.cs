@@ -6,11 +6,15 @@ namespace ZombieSurvivor
 {
     internal sealed class TravelerArms : IDisposable
     {
+        private const int Sides = 10;
+        private static readonly float[] SleeveRadii = { .070f, .087f, .077f, .066f, .062f, .052f, .047f };
+        private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
         private readonly MeshRenderer renderer;
         private readonly Vector3[] positions;
         private readonly Vector3[] normals;
-        private readonly (Vector3[] vertices, Vector3[] normals)[] parts = new (Vector3[], Vector3[])[3];
+        private readonly Vector3[] handVertices;
+        private readonly Vector3[] handNormals;
         private readonly int armVertexCount;
         private Vector3 previousRight, previousLeft, previousOffset;
         private float previousRecoil = -1f, previousPitch;
@@ -28,18 +32,35 @@ namespace ZombieSurvivor
             mesh = new Mesh { name = "Traveler arms" };
             mesh.MarkDynamic();
 
+            var hand = ArenaModels.TravelerHand();
+            handVertices = hand.vertices;
+            handNormals = hand.normals;
+            int[] handIndices = hand.triangles;
+            Vector2[] handPalette = hand.uv;
+            UnityEngine.Object.Destroy(hand);
             var palette = new System.Collections.Generic.List<Vector2>();
             var indices = new System.Collections.Generic.List<int>();
             for (int arm = 0; arm < 2; arm++)
             {
-                for (int part = 0; part < parts.Length; part++)
+                int first = palette.Count;
+                for (int ring = 0; ring < SleeveRadii.Length; ring++)
                 {
-                    var source = ArenaModels.TravelerArmPart(part);
-                    if (arm == 0) parts[part] = (source.vertices, source.normals);
-                    foreach (int index in source.triangles) indices.Add(palette.Count + index);
-                    palette.AddRange(source.uv);
-                    UnityEngine.Object.Destroy(source);
+                    for (int edge = 0; edge < Sides; edge++)
+                    {
+                        palette.Add(ArenaModels.TravelerSleeveSwatch(ring >= SleeveRadii.Length - 2));
+                        if (ring == 0) continue;
+                        int a = first + (ring - 1) * Sides + edge;
+                        int b = first + (ring - 1) * Sides + (edge + 1) % Sides;
+                        indices.Add(a);
+                        indices.Add(b);
+                        indices.Add(a + Sides);
+                        indices.Add(b);
+                        indices.Add(b + Sides);
+                        indices.Add(a + Sides);
+                    }
                 }
+                foreach (int index in handIndices) indices.Add(palette.Count + index);
+                palette.AddRange(handPalette);
             }
             armVertexCount = palette.Count / 2;
             positions = new Vector3[palette.Count];
@@ -71,31 +92,61 @@ namespace ZombieSurvivor
 
         private void WriteArm(Vector3 wrist, float side, float recoil, float torsoPitch, Vector3 torsoOffset, int start)
         {
-            var shoulder = new Vector3(side * .188f, .206f, 0f);
+            var shoulder = new Vector3(side * .183f, .206f, 0f);
             Vector3 hip = Vector3.down * .36f;
-            shoulder = hip + torsoOffset + Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil) * (shoulder - hip);
-            Vector3 elbow = Vector3.Lerp(shoulder, wrist, .51f) + new Vector3(side * .055f, -.055f, -.07f);
-            WritePart(0, shoulder, elbow, true, ref start);
-            WritePart(1, elbow, wrist, true, ref start);
-            WritePart(2, wrist - (wrist - elbow).normalized * .045f, wrist + (wrist - elbow).normalized * .045f, false, ref start);
+            Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil);
+            shoulder = hip + torsoOffset + torso * (shoulder - hip);
+            Vector3 socket = shoulder + torso * new Vector3(-side * .080f, .021f, .007f);
+            Vector3 reach = wrist - shoulder;
+            Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
+            Vector3 pole = torso * new Vector3(side * .48f, -.36f, -.80f);
+            Vector3 bend = Vector3.ProjectOnPlane(pole, axis).normalized;
+            if (bend.sqrMagnitude < .01f)
+                bend = Vector3.ProjectOnPlane(torso * Vector3.right, axis).normalized;
+            float halfReach = reach.magnitude * .5f;
+            float bendDepth = Mathf.Sqrt(Mathf.Max(.0016f, .302f * .302f - halfReach * halfReach));
+            Vector3 elbow = (shoulder + wrist) * .5f + bend * bendDepth;
+            Vector3 upper = (elbow - shoulder).normalized;
+            Vector3 forearm = (wrist - elbow).normalized;
+            Vector3 frame = Vector3.Cross(bend, axis).normalized;
+
+            WriteRing(socket, upper, frame, 0, ref start);
+            WriteRing(Vector3.Lerp(shoulder, elbow, .12f), upper, frame, 1, ref start);
+            WriteRing(Vector3.Lerp(shoulder, elbow, .68f), upper, frame, 2, ref start);
+            WriteRing(elbow, axis, frame, 3, ref start);
+            WriteRing(Vector3.Lerp(elbow, wrist, .42f), forearm, frame, 4, ref start);
+            WriteRing(wrist - forearm * .045f, forearm, frame, 5, ref start);
+            WriteRing(wrist + forearm * .012f, forearm, frame, 6, ref start);
+
+            Quaternion handAngle = Quaternion.FromToRotation(Vector3.up, forearm);
+            Vector3 handCenter = wrist + forearm * .016f;
+            for (int i = 0; i < handVertices.Length; i++, start++)
+            {
+                positions[start] = handCenter + handAngle * handVertices[i];
+                normals[start] = handAngle * handNormals[i];
+            }
         }
 
-        private void WritePart(int index, Vector3 from, Vector3 to, bool scaleLength, ref int start)
+        private void WriteRing(Vector3 center, Vector3 tangent, Vector3 frame, int ring, ref int start)
         {
-            Vector3 offset = to - from;
-            Quaternion rotation = Quaternion.FromToRotation(Vector3.up, offset);
-            Vector3 center = (from + to) * .5f;
-            float length = scaleLength ? offset.magnitude + .035f : 1f;
-            var part = parts[index];
-            for (int i = 0; i < part.vertices.Length; i++, start++)
+            Vector3 across = Vector3.Cross(tangent, frame).normalized;
+            foreach (Vector2 point in Circle)
             {
-                Vector3 point = part.vertices[i];
-                point.y *= length;
-                positions[start] = center + rotation * point;
-                Vector3 normal = part.normals[i];
-                normal.y /= length;
-                normals[start] = (rotation * normal).normalized;
+                Vector3 normal = point.x * frame + point.y * across;
+                positions[start] = center + normal * SleeveRadii[ring];
+                normals[start++] = normal;
             }
+        }
+
+        private static Vector2[] BuildCircle()
+        {
+            var circle = new Vector2[Sides];
+            for (int i = 0; i < circle.Length; i++)
+            {
+                float angle = i * (2f * Mathf.PI / Sides);
+                circle[i] = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+            }
+            return circle;
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(mesh);

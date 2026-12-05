@@ -1493,7 +1493,21 @@ namespace ZombieSurvivor.Editor
             Check(!session.SettingsOpen && session.IsRunning && Time.timeScale == 1, "closing settings resumes play");
 
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
-            yield return new WaitForSeconds(.34f);
+            var traveler = player.BodyVisual.GetComponent<MeshFilter>();
+            bool sawLiftedBoot = false;
+            for (int frame = 0; frame < 21; frame++)
+            {
+                yield return null;
+                var pose = traveler.sharedMesh;
+                if (pose.name != "Traveler (turn step)") continue;
+                Vector3[] points = pose.vertices;
+                float leftSole = points.Where(p => p.x < -.04f).Min(p => p.y);
+                float rightSole = points.Where(p => p.x > .04f).Min(p => p.y);
+                sawLiftedBoot |= Mathf.Min(leftSole, rightSole) < -.99f
+                    && Mathf.Abs(leftSole - rightSole) > .035f;
+            }
+            Check(sawLiftedBoot && Vector3.Distance(player.transform.position, position) < .015f,
+                "turning in place lifts one boot while the other supports the stationary traveler");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.48f);
             Check(Vector3.Angle(player.TravelFacing, Vector3.forward) > 30f
