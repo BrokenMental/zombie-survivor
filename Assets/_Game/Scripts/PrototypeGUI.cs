@@ -17,7 +17,7 @@ namespace ZombieSurvivor
         private static GUIStyle shortcutStyle;
         private static Font koreanFont;
         internal const string EnterKeyLabel = "엔터";
-        internal const string EscapeKeyLabel = "이스케이프";
+        internal const string EscapeKeyLabel = "esc";
         internal const string ControlKeyLabel = "컨트롤";
         internal const string ShiftKeyLabel = "시프트";
         internal const string SpaceKeyLabel = "스페이스바";

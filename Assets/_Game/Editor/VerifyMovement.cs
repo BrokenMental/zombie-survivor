@@ -94,9 +94,17 @@ namespace ZombieSurvivor.Editor
             }
             Check(session.State == EncounterSession.SessionState.Ready && !player.enabled && session.ActiveCount == 0, "title waits for start");
             Check(!weaponRange.enabled && !zombieSight.enabled, "range markers are hidden at the title");
-            session.OpenSettings();
-            Check(session.SettingsOpen && Time.timeScale == 1, "settings are available at the title");
-            session.CloseSettings();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            yield return null;
+            Check(session.SettingsOpen && Time.timeScale == 1, "Escape opens settings from the title");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
+            yield return null;
+            yield return null;
+            Check(!session.SettingsOpen && session.State == EncounterSession.SessionState.Ready, "Escape returns to the title");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
             yield return VerifyAudioSettings(session);
