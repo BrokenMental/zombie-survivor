@@ -795,6 +795,10 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.12f);
             Check(enemy.Health.Current == initialHp, "the club cannot hit outside melee range");
             enemy.transform.position = street + Vector3.forward * (weapons.Club.range - .3f);
+            Quaternion readyRotation = weapons.GunVisual.localRotation;
+            yield return new WaitForSeconds(.10f);
+            Check(enemy.Health.Current == initialHp && Quaternion.Angle(readyRotation, weapons.GunVisual.localRotation) > 15f,
+                "the club winds up visibly before applying damage");
             yield return new WaitForSeconds(.15f);
             Check(enemy.Health.Current == initialHp - weapons.Club.damage && weapons.ShotsFired == 0
                 && weapons.ActiveProjectiles == 0, "the club damages a nearby target without firing a projectile");
@@ -1874,7 +1878,7 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
             player.transform.SetPositionAndRotation(new Vector3(-6, 1, 2), Quaternion.identity);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
-            yield return new WaitForSeconds(.32f);
+            yield return new WaitForSeconds(.44f);
             Check(player.transform.position.z > 4f && player.transform.position.z < 4.6f,
                 "roll stops at the supply crate without tunneling");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -1958,7 +1962,24 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return new WaitForSeconds(.3f);
+            var body = player.BodyVisual;
+            var filter = body.GetComponent<MeshFilter>();
+            float floor = start.y - 1f;
+            float deadline = Time.time + .43f;
+            float minHeight = float.PositiveInfinity, maxTilt = 0f, maxGap = 0f;
+            while (Time.time < deadline)
+            {
+                yield return null;
+                if (filter.sharedMesh.name != "Traveler (shoulder roll)") continue;
+                var points = filter.sharedMesh.vertices;
+                float lowest = points.Min(point => body.TransformPoint(point).y);
+                float highest = points.Max(point => body.TransformPoint(point).y);
+                maxGap = Mathf.Max(maxGap, Mathf.Abs(lowest - floor));
+                minHeight = Mathf.Min(minHeight, highest - lowest);
+                maxTilt = Mathf.Max(maxTilt, Mathf.Abs(Vector3.Dot(body.right, Vector3.up)));
+            }
+            Check(minHeight < 1.05f && maxTilt > .15f && maxGap < .03f,
+                $"shoulder roll tucks against the ground (height {minHeight:F2}, tilt {maxTilt:F2}, gap {maxGap:F2})");
             Check(Vector3.Distance(player.transform.position - start, screenUp * 4.5f) < .3f,
                 "roll travels in the initial camera-relative direction even if movement changes");
             Check(Vector3.Angle(player.BodyVisual.up, Vector3.up) < 1f, "roll ends upright within the breathing motion");
@@ -1972,6 +1993,17 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
             Check(player.RollCooldownRemaining == 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) < .1f,
                 "restart resets roll cooldown and animation");
+
+            var view = camera.GetComponent<FollowCamera>();
+            var previousMode = view.Mode;
+            view.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            yield return new WaitForSeconds(.17f);
+            Check(camera.transform.position.y < player.transform.position.y + .43f
+                && Mathf.Abs(camera.transform.right.y) < .01f, "first-person roll lowers the camera without spinning it");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            view.SetMode(previousMode, false);
+            RestartInStreet(session);
         }
     }
 }

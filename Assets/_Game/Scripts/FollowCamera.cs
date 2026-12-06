@@ -174,7 +174,8 @@ namespace ZombieSurvivor
             if (Mode == CameraMode.FirstPerson)
             {
                 float drop = player != null
-                    ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f + player.ShrubHideBlend * .74f
+                    ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f
+                        + player.ShrubHideBlend * .74f + player.RollTuck * .50f
                     : 0f;
                 Vector3 standEye = target.position + Vector3.up * (.54f - drop);
                 Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;

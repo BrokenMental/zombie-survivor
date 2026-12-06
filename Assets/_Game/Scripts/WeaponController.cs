@@ -7,6 +7,10 @@ namespace ZombieSurvivor
     [DefaultExecutionOrder(10)]
     public sealed class WeaponController : MonoBehaviour
     {
+        private const float ClubRaisedAt = .085f;
+        private const float ClubImpactAt = .14f;
+        private const float ClubFollowThroughAt = .24f;
+        private const float ClubRecoveredAt = .42f;
         internal static string WeaponName(WeaponSettings.WeaponModel model) => model switch
         {
             WeaponSettings.WeaponModel.Club => "몽둥이",
@@ -55,6 +59,21 @@ namespace ZombieSurvivor
         private FollowCamera view;
         private float lastVisualShot = float.NegativeInfinity;
         private float attackBlend;
+        private float clubStarted = float.NegativeInfinity;
+        private bool clubImpactPending;
+        private float ClubAge => Time.time - clubStarted;
+        internal Quaternion ClubTorsoRotation
+        {
+            get
+            {
+                float age = ClubAge;
+                if (age >= ClubRecoveredAt) return Quaternion.identity;
+                float raise = Phase(age, 0f, ClubRaisedAt);
+                float strike = Phase(age, ClubRaisedAt, ClubImpactAt);
+                float recover = 1f - Phase(age, ClubFollowThroughAt, ClubRecoveredAt);
+                return Quaternion.Euler(11f * strike * recover, (20f * raise - 35f * strike) * recover, 4f * strike * recover);
+            }
+        }
 
         private void Awake()
         {
@@ -109,6 +128,7 @@ namespace ZombieSurvivor
             muzzleFlash.transform.localPosition = Vector3.forward * muzzle;
             muzzleFlash.enabled = false;
             lastVisualShot = float.NegativeInfinity;
+            CancelClubSwing();
         }
 
         internal WeaponSettings.WeaponModel ModelFor(WeaponSettings weapon) =>
@@ -126,6 +146,7 @@ namespace ZombieSurvivor
         public void StopShotEffects()
         {
             lastVisualShot = float.NegativeInfinity;
+            CancelClubSwing();
             target = null;
             attackBlend = 0f;
             if (muzzleFlash != null) muzzleFlash.enabled = false;
@@ -154,6 +175,7 @@ namespace ZombieSurvivor
             if (!Session.IsRunning || SlotCount < 2) return;
             ActiveSlot = NextSlot;
             SwitchSequence++;
+            CancelClubSwing();
             target = null;
             nextScan = 0;
             RefreshWeaponModel();
@@ -164,29 +186,46 @@ namespace ZombieSurvivor
             if (!Session.IsRunning) return;
             if (Session.Player.IsResting || Session.Player.IsHiding)
             {
+                CancelClubSwing();
                 target = null;
                 nextScan = 0f;
                 return;
             }
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) SwitchWeapon();
             var settings = ActiveWeapon;
+            if (settings == Club && Session.Player.IsRolling)
+            {
+                CancelClubSwing();
+                target = null;
+                nextScan = 0f;
+                return;
+            }
             Vector3 origin = transform.position;
+            bool impact = settings == Club && clubImpactPending && ClubAge >= ClubImpactAt;
+            if (impact) nextScan = 0f;
             UpdateTarget(origin, settings.range);
             AimDirection = transform.forward;
+            if (impact) clubImpactPending = false;
             if (target == null) return;
 
             Vector3 towardTarget = target.transform.position - origin;
             Vector3 horizontal = Vector3.ProjectOnPlane(towardTarget, Vector3.up);
             if (horizontal.sqrMagnitude > .0001f) transform.forward = horizontal;
             if (towardTarget.sqrMagnitude > .0001f) AimDirection = towardTarget.normalized;
-            if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
-            nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
-            lastVisualShot = Time.time;
-            if (settings == Club)
+            if (impact)
             {
-                target.TakeHit(settings.damage, origin, settings.knockback, AimDirection);
+                target.TakeHit(Club.damage, origin, Club.knockback, AimDirection);
                 return;
             }
+            if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
+            nextShot = readyAt[ActiveSlot] = Time.time + settings.interval;
+            if (settings == Club)
+            {
+                clubStarted = Time.time;
+                clubImpactPending = true;
+                return;
+            }
+            lastVisualShot = Time.time;
 
             for (int i = 0; i < settings.pellets; i++)
             {
@@ -205,6 +244,12 @@ namespace ZombieSurvivor
                 shotAudio.pitch = settings.shotPitch;
                 shotAudio.PlayOneShot(settings.shotSound);
             }
+        }
+
+        private void CancelClubSwing()
+        {
+            clubStarted = float.NegativeInfinity;
+            clubImpactPending = false;
         }
 
         private void UpdateTarget(Vector3 origin, float range)
@@ -255,16 +300,18 @@ namespace ZombieSurvivor
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
             float carryBlend = player.IsHiding ? 1f : player.RestGripBlend;
-            bool attacking = Session.IsRunning && !passivePose && (target != null || age < .20f);
+            float clubAge = ClubAge;
+            bool clubSwing = melee && !passivePose && clubAge < ClubRecoveredAt;
+            bool attacking = !passivePose && (melee ? clubSwing : Session.IsRunning && (target != null || age < .20f));
             // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.
             if (attacking && age < .075f) attackBlend = 1f;
             else attackBlend = Mathf.MoveTowards(attackBlend, attacking ? 1f : 0f, Time.deltaTime / (attacking ? .14f : .32f));
             float draw = Mathf.SmoothStep(0f, 1f, attackBlend) * (1f - carryBlend);
+            if (melee) draw = clubSwing ? Phase(clubAge, 0f, ClubRaisedAt)
+                * (1f - Phase(clubAge, ClubFollowThroughAt, ClubRecoveredAt)) : 0f;
             float flinch = firstPerson ? player.HitReaction : 0f;
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg + 16f * flinch;
-            Quaternion aim = melee
-                ? Quaternion.Euler(pitch - 22f + 58f * kick, 12f - 42f * kick, -18f)
-                : Quaternion.Euler(pitch - 12f * kick, 0f, 0f);
+            Quaternion aim = Quaternion.Euler(pitch - 12f * kick, 0f, 0f);
             Vector3 barrel = gunModel.transform.localPosition;
             Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
             Pose standingCarry = CarryPose(model, player.ArmSwing, false, firearmLowReady);
@@ -289,10 +336,27 @@ namespace ZombieSurvivor
             float reachAround = Mathf.Sin(draw * Mathf.PI);
             mount += reachAround * new Vector3(firearmLowReady ? .035f : .12f, .04f, 0f);
             Quaternion rotation = Quaternion.Slerp(carry.rotation, aim, draw);
+            if (clubSwing)
+            {
+                Vector3 viewOffset = firstPerson ? new Vector3(.05f, -.12f, .25f) : Vector3.zero;
+                Vector3 crouchOffset = ArenaModels.CrouchTorsoOffset * player.CrouchPoseBlend;
+                Pose strike = ClubSwingPose(clubAge, carry, viewOffset + crouchOffset, pitch);
+                mount = strike.position;
+                rotation = strike.rotation;
+            }
+            float tuck = player.RollTuck;
+            if (tuck > 0f)
+            {
+                Vector3 tuckedGrip = firstPerson ? new Vector3(.23f, -.41f, .19f) : new Vector3(.16f, -.065f, .23f);
+                mount = Vector3.Lerp(mount, tuckedGrip, tuck);
+                rotation = Quaternion.Slerp(rotation, Quaternion.Euler(22f, -64f, -20f), tuck);
+            }
             Transform body = player.BodyVisual;
             bool followBody = body != null && !firstPerson;
-            Quaternion bodyRotation = followBody
-                ? Quaternion.Slerp(body.localRotation, player.StanceRotation, draw) : Quaternion.identity;
+            Quaternion bodyRotation = Quaternion.identity;
+            if (followBody)
+                bodyRotation = melee || player.IsRolling ? body.localRotation
+                    : Quaternion.Slerp(body.localRotation, player.StanceRotation, draw);
             Vector3 bodyOffset = followBody ? body.localPosition : Vector3.zero;
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
             bool oneHandedCarry = melee && !passivePose;
@@ -360,9 +424,16 @@ namespace ZombieSurvivor
                     freeRight = Vector3.Lerp(freeRight, new Vector3(.24f, -.54f, .14f + swing), cb);
                     freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.24f, -.54f, .14f - swing), cb);
                 }
+                if (tuck > 0f)
+                {
+                    torsoPitch = TravelerRig.RollTorsoPitch * tuck;
+                    torsoOffset = Vector3.down * (.075f * tuck);
+                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.14f, .02f, .25f), tuck);
+                }
                 float rightGrip = melee || firearmLowReady ? 1f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
-                float leftGrip = firearmLowReady ? 1f
+                float leftGrip = melee ? draw : firearmLowReady ? 1f
                     : attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
+                leftGrip *= 1f - tuck;
                 rightGrip *= 1f - carryBlend;
                 leftGrip *= 1f - carryBlend;
                 Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
@@ -379,6 +450,20 @@ namespace ZombieSurvivor
                 player.Arms.Pose(finalRight, finalLeft,
                     player.HitReaction, !firstPerson, torsoPitch, torsoOffset);
             }
+        }
+
+        private static float Phase(float age, float start, float end) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, age));
+
+        private static Pose ClubSwingPose(float age, Pose carry, Vector3 offset, float aimPitch)
+        {
+            Pose raised = new Pose(offset + new Vector3(.34f, .27f, .05f), Quaternion.Euler(-57f, 65f, 16f));
+            Pose impact = new Pose(offset + new Vector3(.09f, .03f, .49f), Quaternion.Euler(aimPitch + 12f, -6f, -16f));
+            Pose follow = new Pose(offset + new Vector3(-.23f, -.16f, .29f), Quaternion.Euler(aimPitch + 34f, -76f, -26f));
+            if (age < ClubRaisedAt) return BlendCarry(carry, raised, Phase(age, 0f, ClubRaisedAt));
+            if (age < ClubImpactAt) return BlendCarry(raised, impact, Phase(age, ClubRaisedAt, ClubImpactAt));
+            if (age < ClubFollowThroughAt) return BlendCarry(impact, follow, Phase(age, ClubImpactAt, ClubFollowThroughAt));
+            return BlendCarry(follow, carry, Phase(age, ClubFollowThroughAt, ClubRecoveredAt));
         }
 
         private static Pose BlendCarry(Pose from, Pose to, float weight) =>
