@@ -79,9 +79,11 @@ Shader "ZombieSurvivor/SightFog"
                 shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
                 float hazeWeight, mistAlpha, farMist;
                 EvaluateDarkHaze(position, night, hazeWeight, mistAlpha, farMist);
-                // Replace the sharp fan cut with an organic circular haze (tighter behind the back) when dark without a lamp.
-                shade = lerp(shade, wallShade, hazeWeight);
-                return max(shade, hazeWeight * mistAlpha);
+                // Remove the sharp fan cut whenever the player does not have a flashlight (both inside the starting house and outdoors).
+                float noLamp = _SurvivorDarkHaze.x;
+                float indoorBackShadow = noLamp * (1 - hazeWeight) * .22 * BlindSpotFactor(playerDelta, nearDistance) * smoothstep(1.2, 4.5, nearDistance);
+                shade = lerp(shade, wallShade, noLamp);
+                return max(shade, max(hazeWeight * mistAlpha, indoorBackShadow));
             }
         ENDHLSL
 
