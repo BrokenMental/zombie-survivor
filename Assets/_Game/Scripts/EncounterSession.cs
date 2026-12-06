@@ -84,6 +84,10 @@ namespace ZombieSurvivor
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private string pickupNotice;
         private float pickupNoticeUntil;
+        private string dialogueSpeaker;
+        private string dialogueLine;
+        private float dialogueUntil;
+        private bool lowBatteryWarned;
         private int lastInteractionFrame = -1;
         private int lastPickupFrame = -1;
         private int introStep;
@@ -331,6 +335,10 @@ namespace ZombieSurvivor
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
             pickupNoticeUntil = 0f;
+            dialogueSpeaker = null;
+            dialogueLine = null;
+            dialogueUntil = 0f;
+            lowBatteryWarned = false;
         }
 
         private void Update()
@@ -595,8 +603,7 @@ namespace ZombieSurvivor
             {
                 if (interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator && !PowerOn)
                 {
-                    pickupNotice = "전력이 꺼져 있음 · 발전기를 가동하세요";
-                    pickupNoticeUntil = Elapsed + 2.4f;
+                    ShowDialogue("주인공", "전기가 끊겨서 엘리베이터가 움직이지 않아. 발전기를 먼저 가동해야겠어.", 3.0f);
                     return;
                 }
                 Vector3 start = Player.transform.position;
@@ -616,16 +623,14 @@ namespace ZombieSurvivor
                     Player.TriggerReach(window.Target);
                     EmitNoise(window.Target, 28f);
                     Audio.PlayImpact(window.Target, melee: true);
-                    pickupNotice = "창문 파손 · 소음 발생!";
-                    pickupNoticeUntil = Elapsed + 2.2f;
+                    ShowDialogue("나레이션", "창문이 깨지며 큰 소음이 울려 퍼졌습니다. 이제 넘어갈 수 있습니다.", 2.6f);
                 }
                 else
                 {
                     Player.TriggerReach(window.Target);
                     EmitNoise(window.Target, 22f);
                     Audio.PlayImpact(window.Target, melee: true);
-                    pickupNotice = "창문이 두꺼워 깨지지 않음 (소음 발생!)";
-                    pickupNoticeUntil = Elapsed + 2.2f;
+                    ShowDialogue("주인공", "이 창문은 너무 두꺼워서 깨지지 않아…! 소리만 크게 났네.", 2.8f);
                 }
             }
             else if (interaction.door != null)
@@ -639,8 +644,7 @@ namespace ZombieSurvivor
                 Audio.PlayImpact(interaction.generator.Target, melee: false);
                 district.SetBeaconVisible(true);
                 foreach (var roomLight in district.BuildingLights) roomLight.SetOn(true);
-                pickupNotice = "발전기 가동! 구역 전력·엘리베이터·목적지 신호 활성화";
-                pickupNoticeUntil = Elapsed + 3.2f;
+                ShowDialogue("나레이션", "발전기가 가동되며 주변 전등과 엘리베이터에 전력이 들어왔습니다. 높은 곳에서 목적지 신호를 확인하세요.", 3.8f);
             }
             else if (interaction.prop != null)
             {
@@ -652,10 +656,16 @@ namespace ZombieSurvivor
                     Player.TriggerReach(prop.Target);
                     EmitNoise(prop.Target, prop.NoiseRange);
                     Audio.PlayImpact(prop.Target, melee: true);
-                    pickupNotice = $"{prop.DisplayName} 이동 (무게 소음 {Mathf.RoundToInt(prop.NoiseRange)}m)";
-                    pickupNoticeUntil = Elapsed + 1.8f;
+                    ShowDialogue("나레이션", $"{prop.DisplayName}을(를) 밀었습니다. 무게 때문에 반경 {Mathf.RoundToInt(prop.NoiseRange)}m에 소음이 퍼졌습니다.", 2.4f);
                 }
             }
+        }
+
+        public void ShowDialogue(string speaker, string line, float duration = 2.8f)
+        {
+            dialogueSpeaker = speaker;
+            dialogueLine = line;
+            dialogueUntil = Elapsed + Mathf.Max(1f, duration);
         }
 
         internal bool HealPlayer(int amount) => PlayerHealth != null && PlayerHealth.Heal(amount);
@@ -674,8 +684,7 @@ namespace ZombieSurvivor
             Vector3 dropPoint = Player.transform.position + Player.TravelFacing * 4.5f;
             EmitNoise(dropPoint, 40f);
             Audio.PlayImpact(dropPoint, melee: true);
-            pickupNotice = $"소음 유인기 작동! (남음 {DecoyCount}개)";
-            pickupNoticeUntil = Elapsed + 2.2f;
+            ShowDialogue("나레이션", $"소음 유인기가 큰 소리를 내며 좀비들을 유인합니다. (남음 {DecoyCount}개)", 2.5f);
         }
 
         internal ArenaDistrict.BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)
@@ -696,10 +705,7 @@ namespace ZombieSurvivor
         {
             Audio.PlayImpact(door.Target, melee: true);
             if (door.Damage(damage))
-            {
-                pickupNotice = "좀비가 문을 부쉈습니다!";
-                pickupNoticeUntil = Elapsed + 2.2f;
-            }
+                ShowDialogue("주인공", "문이 부서졌어! 빨리 다른 길로 빠져나가야 해!", 2.6f);
         }
 
         internal ArenaDistrict.PowerGenerator FindAlertingGenerator(Vector3 position)
@@ -726,13 +732,12 @@ namespace ZombieSurvivor
                 {
                     Player.TriggerElevatorFall();
                     PlayerHealth.TakeDamage(25);
-                    pickupNotice = "전력 차단! 엘리베이터 추락!";
+                    ShowDialogue("주인공", "으악! 전력이 끊겼어— 엘리베이터가 떨어진다!", 3.2f);
                 }
                 else
                 {
-                    pickupNotice = "발전기가 파괴되어 전력이 끊겼습니다!";
+                    ShowDialogue("나레이션", "발전기가 파괴되어 구역 전력이 차단되었습니다.", 3.0f);
                 }
-                pickupNoticeUntil = Elapsed + 3.0f;
             }
         }
 
@@ -754,10 +759,7 @@ namespace ZombieSurvivor
         {
             Audio.PlayImpact(prop.Target, melee: true);
             if (prop.Damage(damage))
-            {
-                pickupNotice = armed ? $"무장 좀비가 {prop.DisplayName}을(를) 부쉈습니다!" : $"강력한 좀비가 {prop.DisplayName}을(를) 부쉈습니다!";
-                pickupNoticeUntil = Elapsed + 2.4f;
-            }
+                ShowDialogue("주인공", armed ? $"무기를 든 좀비가 {prop.DisplayName}을(를) 부쉈어!" : $"강력한 좀비가 {prop.DisplayName}을(를) 부숴버렸어!", 2.8f);
         }
 
         private void PickUp()
@@ -1120,6 +1122,20 @@ namespace ZombieSurvivor
                     }
                 }
             }
+            if (Vision.HasFlashlight)
+            {
+                if (Vision.Battery > 25f) lowBatteryWarned = false;
+                else if (Vision.FlashlightOn && !lowBatteryWarned && Vision.Battery > 0f && Vision.Battery <= 20f)
+                {
+                    lowBatteryWarned = true;
+                    ShowDialogue("주인공", "손전등 배터리가 얼마 남지 않았어… 건전지를 찾아야 해.", 2.8f);
+                }
+                else if (Vision.Battery <= 0f && !lowBatteryWarned)
+                {
+                    lowBatteryWarned = true;
+                    ShowDialogue("주인공", "배터리가 다 닳아서 손전등이 꺼졌어!", 2.8f);
+                }
+            }
             nextSpawn -= deltaTime;
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
             if (nextSpawn <= 0)
@@ -1270,6 +1286,8 @@ namespace ZombieSurvivor
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
                     DrawBeaconMarker();
+                if (!string.IsNullOrEmpty(dialogueLine) && Elapsed < dialogueUntil && Event.current.type == EventType.Repaint)
+                    DrawDialogueBox(width, height, dialogueSpeaker, dialogueLine, showControls: false);
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "설정", compact: true, shortcut: PrototypeGUI.EscapeKeyLabel)) OpenSettings();
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
@@ -1414,15 +1432,29 @@ namespace ZombieSurvivor
         private void DrawIntroOverlay(float width, float height)
         {
             var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
-            float boxWidth = Mathf.Min(width - 28f, 440f);
-            float boxHeight = 112f;
+            DrawDialogueBox(width, height, beat.speaker, beat.line, showControls: true);
+        }
+
+        private void DrawDialogueBox(float width, float height, string speaker, string line, bool showControls)
+        {
+            bool tall = height >= 520f;
+            float boxWidth = showControls ? Mathf.Min(width - 28f, 440f)
+                : tall ? Mathf.Min(width - 28f, 420f)
+                : Mathf.Min(width - 290f, 360f);
+            float boxHeight = showControls ? 112f : 72f;
             float left = (width - boxWidth) * .5f;
-            float top = height - boxHeight - 20f;
+            float top = showControls ? height - boxHeight - 20f
+                : tall ? Mathf.Max(252f, PrototypeGUI.FlashlightMountButton.yMin - boxHeight - 12f)
+                : 14f;
             PrototypeGUI.Panel(new Rect(left, top, boxWidth, boxHeight), true);
-            GUI.Label(new Rect(left + 14f, top + 8f, boxWidth - 150f, 20f), beat.speaker, PrototypeGUI.SmallHeading);
+            bool isNarration = speaker == "나레이션";
+            PrototypeGUI.Fill(new Rect(left + 12f, top + 9f, 4f, 16f), isNarration ? new Color(.95f, .78f, .32f) : PrototypeGUI.Accent);
+            GUI.Label(new Rect(left + 22f, top + 7f, boxWidth - (showControls ? 160f : 34f), 20f),
+                string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.SmallHeading);
             openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
             openingText.fontSize = 12;
-            GUI.Label(new Rect(left + 14f, top + 30f, boxWidth - 28f, 46f), beat.line, openingText);
+            GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 64f : 36f)), line, openingText);
+            if (!showControls) return;
             if (PrototypeGUI.Button(new Rect(left + boxWidth - 144f, top + boxHeight - 32f, 64f, 24f), "다음", true, compact: true))
                 AdvanceIntroStep();
             if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 32f, 62f, 24f), "건너뛰기", compact: true))
