@@ -326,12 +326,14 @@ namespace ZombieSurvivor
             IntroPlaying = false;
             introStep = 0;
             introStepElapsed = 0f;
-            if (play && playIntro && district != null && district.StartingBed.HasValue)
+            bool lieInBed = district != null && district.StartingBed.HasValue
+                && ((!play && CurrentTheme == ArenaDistrict.Theme.SeasidePromenade) || (play && playIntro));
+            if (lieInBed)
             {
                 Player.StartLyingInBed(district.StartingBed.Value);
                 if (followCamera != null) followCamera.SnapToTarget();
                 district.SetTvOn(true);
-                IntroPlaying = true;
+                IntroPlaying = play && playIntro;
             }
             else district?.SetTvOn(false);
             Audio.Reset(play);
@@ -380,8 +382,7 @@ namespace ZombieSurvivor
             {
                 introStepElapsed += Time.deltaTime;
                 bool advanceKey = keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame);
-                if (advanceKey || introStepElapsed >= IntroLines[introStep].duration)
-                    AdvanceIntroStep();
+                if (advanceKey) AdvanceIntroStep();
                 return;
             }
             if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
@@ -1528,19 +1529,24 @@ namespace ZombieSurvivor
             float top = showControls ? height - boxHeight - 20f
                 : tall ? Mathf.Max(252f, PrototypeGUI.FlashlightMountButton.yMin - boxHeight - 12f)
                 : 14f;
-            PrototypeGUI.Panel(new Rect(left, top, boxWidth, boxHeight), true);
+            Rect boxRect = new Rect(left, top, boxWidth, boxHeight);
+            PrototypeGUI.Panel(boxRect, true);
             bool isNarration = speaker == "나레이션";
             PrototypeGUI.Fill(new Rect(left + 12f, top + 9f, 4f, 16f), isNarration ? new Color(.95f, .78f, .32f) : PrototypeGUI.Accent);
-            GUI.Label(new Rect(left + 22f, top + 7f, boxWidth - (showControls ? 160f : 34f), 20f),
+            GUI.Label(new Rect(left + 22f, top + 7f, boxWidth - (showControls ? 96f : 34f), 20f),
                 string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.SmallHeading);
             openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
             openingText.fontSize = 12;
-            GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 64f : 36f)), line, openingText);
+            GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)), line, openingText);
             if (!showControls) return;
-            if (PrototypeGUI.Button(new Rect(left + boxWidth - 144f, top + boxHeight - 32f, 64f, 24f), "다음", true, compact: true))
-                AdvanceIntroStep();
-            if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 32f, 62f, 24f), "건너뛰기", compact: true))
+            GUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f), "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
+            if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 30f, 62f, 22f), "건너뛰기", compact: true))
+            {
                 SkipIntro();
+                return;
+            }
+            if (GUI.Button(boxRect, GUIContent.none, GUIStyle.none))
+                AdvanceIntroStep();
         }
 
         internal static float FitOpeningHelp(GUIStyle text, float height, out float storyHeight, out float controlsHeight)
