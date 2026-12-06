@@ -48,6 +48,7 @@ namespace ZombieSurvivor
         private const float MaxKnockbackQueued = 1.2f;
         private float attackStarted;
         private float hitStarted;
+        private float nextStairClimb;
         private bool attackPending;
         private Vector3 knockbackRemaining;
         public bool IsChasing { get; private set; }
@@ -102,6 +103,7 @@ namespace ZombieSurvivor
             canLookTowardSoundAt = 0;
             attackStarted = float.NegativeInfinity;
             hitStarted = float.NegativeInfinity;
+            nextStairClimb = 0f;
             attackPending = false;
             knockbackRemaining = Vector3.zero;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
@@ -239,6 +241,16 @@ namespace ZombieSurvivor
                 return;
             }
             bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
+            if (alerted && Time.time >= nextStairClimb && Mathf.Abs(playerPosition.y - position.y) > 2.5f)
+            {
+                if (session.TryFindStairClimb(position, playerPosition.y, out Vector3 landing))
+                {
+                    transform.position = landing;
+                    nextStairClimb = Time.time + 2.5f;
+                    hasDetour = false;
+                    return;
+                }
+            }
             if (alerted && attackAge >= windup + recovery)
             {
                 var door = session.FindBlockingDoor(position, transform.forward);

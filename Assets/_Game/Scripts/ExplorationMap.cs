@@ -67,7 +67,7 @@ namespace ZombieSurvivor
             dirty = true;
         }
 
-        internal void Draw(Rect rect, Vector3 position, bool full)
+        internal void Draw(Rect rect, Vector3 position, bool full, ArenaDistrict district = null, bool powerOn = false, Vector3 rescuePoint = default)
         {
             if (Event.current.type != EventType.Repaint) return;
             if (dirty)
@@ -91,11 +91,30 @@ namespace ZombieSurvivor
             GUI.color = mapTint;
             GUI.DrawTextureWithTexCoords(rect, texture, view, true);
             GUI.color = previousColor;
+            if (district != null)
+            {
+                foreach (var gen in district.PowerGenerators)
+                    DrawMarker(rect, view, gen.Target, gen.IsRunning ? PrototypeGUI.Accent : new Color(1f, .78f, .24f), 5f);
+                foreach (var container in district.WeaponContainers)
+                    if (!container.IsOpen && container.OpenPrompt == "보물상자 열기")
+                        DrawMarker(rect, view, container.Target, new Color(.98f, .86f, .40f), 4f);
+                if (powerOn)
+                    DrawMarker(rect, view, rescuePoint, new Color(.35f, 1f, .95f), 7f);
+            }
             Vector2 marker = new Vector2(rect.x + rect.width * (point.x - view.x) / view.width,
                 rect.yMax - rect.height * (point.y - view.y) / view.height);
             marker.x = Mathf.Clamp(marker.x, rect.x + 9, rect.xMax - 9);
             marker.y = Mathf.Clamp(marker.y, rect.y + 9, rect.yMax - 9);
             PrototypeGUI.Fill(new Rect(marker.x - 3f, marker.y - 3f, 6f, 6f), Color.white);
+        }
+
+        private void DrawMarker(Rect rect, Rect view, Vector3 worldPosition, Color color, float size)
+        {
+            Vector2 map = MapPosition(worldPosition);
+            if (map.x < view.x || map.x > view.xMax || map.y < view.y || map.y > view.yMax) return;
+            float x = rect.x + rect.width * (map.x - view.x) / view.width;
+            float y = rect.yMax - rect.height * (map.y - view.y) / view.height;
+            PrototypeGUI.Fill(new Rect(x - size * .5f, y - size * .5f, size, size), color);
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(texture);

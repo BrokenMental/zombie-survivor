@@ -85,10 +85,12 @@ namespace ZombieSurvivor
         private Vector3 traversalEnd;
         private float traversalDuration;
         private float traversalElapsed;
+        private float traversalDelay;
         private bool traversalArc;
         private bool traversalIsElevator;
         public bool IsTraversing => traversalDuration > 0f;
         public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
+        public bool IsElevatorWaiting => traversalDuration > 0f && traversalIsElevator && traversalDelay > 0f;
         public bool IsResting => furniture.HasValue;
         internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying && restProgress >= .70f;
         public bool IsRestTransitioning => restPhase == RestPhase.Entering || restPhase == RestPhase.Exiting;
@@ -213,7 +215,7 @@ namespace ZombieSurvivor
             BedMountBlend = 0f;
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
-            traversalDuration = traversalElapsed = 0f;
+            traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
@@ -425,6 +427,7 @@ namespace ZombieSurvivor
             traversalEnd = end;
             traversalDuration = Mathf.Max(.15f, duration);
             traversalElapsed = 0f;
+            traversalDelay = isElevator ? .70f : 0f;
             traversalArc = arcVault;
             traversalIsElevator = isElevator;
             verticalSpeed = 0f;
@@ -440,7 +443,7 @@ namespace ZombieSurvivor
         internal void TriggerElevatorFall()
         {
             if (!IsRidingElevator) return;
-            traversalDuration = traversalElapsed = 0f;
+            traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
             IsGrounded = false;
             verticalSpeed = -9f;
@@ -661,6 +664,11 @@ namespace ZombieSurvivor
             }
             if (traversalDuration > 0f)
             {
+                if (traversalDelay > 0f)
+                {
+                    traversalDelay = Mathf.Max(0f, traversalDelay - dt);
+                    return;
+                }
                 traversalElapsed += dt;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(traversalElapsed / traversalDuration));
                 Vector3 pos = Vector3.Lerp(traversalStart, traversalEnd, t);

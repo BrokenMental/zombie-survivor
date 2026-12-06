@@ -21,6 +21,11 @@ namespace ZombieSurvivor
         private readonly AudioClip bulletImpact = Load("BulletImpact");
         private readonly AudioClip zombieIdle = Load("ZombieIdle");
         private readonly AudioClip zombieAttack = Load("ZombieAttack");
+        private readonly AudioClip glassBreak;
+        private readonly AudioClip switchClick;
+        private readonly AudioClip doorThud;
+        private readonly AudioClip generatorHum;
+        private readonly AudioClip propScrape;
         private readonly AudioClip[][] stepClips =
         {
             new[] { Load("WalkStep"), Load("WalkStep2"), Load("WalkStep3"), Load("WalkStep4") },
@@ -62,6 +67,11 @@ namespace ZombieSurvivor
             steps = CreateSource("Player steps");
             zombieVoices = CreateVoices("Zombie voice", 4);
             impactVoices = CreateVoices("Enemy impact", 4);
+            glassBreak = CreateGlassClip();
+            switchClick = CreateClickClip();
+            doorThud = CreateThudClip();
+            generatorHum = CreateGeneratorClip();
+            propScrape = CreateScrapeClip();
         }
 
         internal void SetMasterVolume(int percent)
@@ -277,6 +287,79 @@ namespace ZombieSurvivor
         }
 
         internal void PlayZombieAttack(EnemyController enemy) => PlayZombie(enemy, zombieAttack, .77f, attack: true);
+
+        internal void PlayGlassBreak(Vector3 position) =>
+            PlaySpatial(impactVoices, position, glassBreak, .82f, RandomPitch(.94f, 1.08f), firstChannel: 0);
+
+        internal void PlaySwitchClick(Vector3 position) =>
+            PlaySpatial(impactVoices, position, switchClick, .55f, RandomPitch(.96f, 1.04f), firstChannel: 0);
+
+        internal void PlayDoorThud(Vector3 position) =>
+            PlaySpatial(impactVoices, position, doorThud, .78f, RandomPitch(.90f, 1.06f), firstChannel: 0);
+
+        internal void PlayGeneratorStart(Vector3 position) =>
+            PlaySpatial(impactVoices, position, generatorHum, .74f, 1f, firstChannel: 0);
+
+        internal void PlayPropScrape(Vector3 position, float weight) =>
+            PlaySpatial(impactVoices, position, propScrape, Mathf.Clamp(.42f + weight * .14f, .4f, .88f),
+                Mathf.Lerp(1.18f, .72f, Mathf.InverseLerp(1f, 3.2f, weight)), firstChannel: 0);
+
+        private static AudioClip CreateClip(string name, float seconds, System.Func<float, float, float> sample)
+        {
+            const int rate = 22050;
+            int count = Mathf.Max(1, Mathf.RoundToInt(rate * seconds));
+            var data = new float[count];
+            for (int i = 0; i < count; i++) data[i] = Mathf.Clamp(sample(i / (float)rate, i / (float)count), -1f, 1f);
+            var clip = AudioClip.Create(name, count, 1, rate, false);
+            clip.SetData(data, 0);
+            return clip;
+        }
+
+        private static AudioClip CreateGlassClip()
+        {
+            var rng = new System.Random(101);
+            return CreateClip("GlassBreak", .34f, (t, u) =>
+            {
+                float env = Mathf.Exp(-t * 14f);
+                float noise = (float)(rng.NextDouble() * 2.0 - 1.0);
+                float chime = Mathf.Sin(t * 2f * Mathf.PI * 2650f) * .35f + Mathf.Sin(t * 2f * Mathf.PI * 4120f) * .25f;
+                return (noise * .75f + chime) * env;
+            });
+        }
+
+        private static AudioClip CreateClickClip() => CreateClip("SwitchClick", .045f, (t, u) =>
+            Mathf.Sin(t * 2f * Mathf.PI * (t < .012f ? 1800f : 1100f)) * Mathf.Exp(-t * 95f));
+
+        private static AudioClip CreateThudClip()
+        {
+            var rng = new System.Random(202);
+            return CreateClip("DoorThud", .22f, (t, u) =>
+            {
+                float body = Mathf.Sin(t * 2f * Mathf.PI * Mathf.Lerp(115f, 52f, u)) * Mathf.Exp(-t * 18f);
+                float crack = ((float)(rng.NextDouble() * 2.0 - 1.0)) * Mathf.Exp(-t * 42f) * .35f;
+                return body * .85f + crack;
+            });
+        }
+
+        private static AudioClip CreateGeneratorClip() => CreateClip("GeneratorHum", .75f, (t, u) =>
+        {
+            float freq = Mathf.Lerp(45f, 118f, Mathf.SmoothStep(0f, 1f, u));
+            float env = Mathf.Clamp01(u * 4f) * (1f - Mathf.SmoothStep(.75f, 1f, u));
+            return (Mathf.Sin(t * 2f * Mathf.PI * freq) * .55f + Mathf.Sin(t * 2f * Mathf.PI * freq * 2f) * .28f) * env;
+        });
+
+        private static AudioClip CreateScrapeClip()
+        {
+            var rng = new System.Random(303);
+            float lp = 0f;
+            return CreateClip("PropScrape", .32f, (t, u) =>
+            {
+                float raw = (float)(rng.NextDouble() * 2.0 - 1.0);
+                lp = lp * .78f + raw * .22f;
+                float env = Mathf.Sin(u * Mathf.PI);
+                return (lp * 1.4f + Mathf.Sin(t * 2f * Mathf.PI * 92f) * .25f) * env;
+            });
+        }
 
         private void PlayZombie(EnemyController enemy, AudioClip clip, float volume, bool attack)
         {

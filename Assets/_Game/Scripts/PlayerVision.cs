@@ -454,7 +454,13 @@ namespace ZombieSurvivor
             flashlight.range = BeamRadius;
             flashlight.spotAngle = fov + 8f;
             flashlight.innerSpotAngle = fov - 8f;
-            flashlight.intensity = BeamIntensity;
+            float flicker = 1f;
+            if (Battery > 0f && Battery <= 20f)
+            {
+                float wave = Mathf.Sin(Time.time * 27f) * Mathf.Sin(Time.time * 11.3f);
+                flicker = wave > .45f ? .28f : wave < -.55f ? .55f : 1f;
+            }
+            flashlight.intensity = BeamIntensity * flicker;
             Quaternion aim = Quaternion.LookRotation(facing - Vector3.up * .10f);
             flashlight.transform.SetPositionAndRotation(lampPosition, aim);
             Transform body = session.Player.BodyVisual;

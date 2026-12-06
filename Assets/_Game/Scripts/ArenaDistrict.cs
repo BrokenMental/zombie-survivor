@@ -67,6 +67,8 @@ namespace ZombieSurvivor
         private readonly List<MovableProp> movableProps = new();
         public IReadOnlyList<MovableProp> MovableProps => movableProps;
         private Renderer startingHouseRoof;
+        private Renderer tvRenderer;
+        private MaterialPropertyBlock tvBlock;
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
 
@@ -582,6 +584,14 @@ namespace ZombieSurvivor
             }
         }
 
+        internal void SetTvOn(bool on)
+        {
+            if (tvRenderer == null) return;
+            tvBlock ??= new MaterialPropertyBlock();
+            tvBlock.SetColor("_BaseColor", on ? new Color(1.15f, 1.25f, 1.35f) : new Color(.25f, .27f, .30f));
+            tvRenderer.SetPropertyBlock(tvBlock);
+        }
+
         internal void SetBeaconVisible(bool visible)
         {
             if (rescueBeacon != null && rescueBeacon.activeSelf != visible)
@@ -633,6 +643,8 @@ namespace ZombieSurvivor
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1f, 1.08f), false));
                 var tvObject = Place(districtRoot, tv, startingHousePosition + new Vector3(-2.85f, 0f, -1.65f),
                     new Vector3(1.38f, 1.32f, .44f), name: "House television");
+                tvRenderer = tvObject.GetComponent<Renderer>();
+                SetTvOn(true);
             }
 
             if (!startingHouse) PlaceFlashlight(At(-2.4f, .14f, 2.4f));
@@ -748,6 +760,7 @@ namespace ZombieSurvivor
             activeTheme = theme;
             StartPosition = At(0, 1f, 0);
             startingHouseRoof = null;
+            tvRenderer = null;
             shelters.Clear();
             mapStructures.Clear();
             mapParks.Clear();

@@ -45,9 +45,9 @@ namespace ZombieSurvivor
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
         public static Rect SettingsButton => new Rect(Width - 86, 16, 70, 33);
         public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
-        public static Rect FlashlightMountButton => new Rect(Width - 112f, FlashlightButton.yMin - 42f, 96f, 36f);
-        public static Rect FlashlightStrengthButton => new Rect(Width - 214f, FlashlightButton.yMin - 42f, 96f, 36f);
-        public static Rect DecoyButton => new Rect(Width - 214f, RollButton.yMin - 46f, 96f, 38f);
+        public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
+        public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);
+        public static Rect DecoyButton => new Rect(Width - 200f, RollButton.yMin - 46f, 84f, 38f);
         internal static Rect StatusPanel => new Rect(16, 16, 172, 55);
         internal static bool CompactMiniMap => Height < 460f;
         internal static float MiniMapSize => CompactMiniMap ? 108f : 160f;

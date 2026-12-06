@@ -111,6 +111,7 @@ namespace ZombieSurvivor
         private bool shownRescueReady;
         private float nextSpawn;
         private float nextGeneratorNoise;
+        private float nextHoldPush;
         private int spawnCount;
         private float resumeTimeScale;
         private ArenaDistrict district;
@@ -329,8 +330,10 @@ namespace ZombieSurvivor
             {
                 Player.StartLyingInBed(district.StartingBed.Value);
                 if (followCamera != null) followCamera.SnapToTarget();
+                district.SetTvOn(true);
                 IntroPlaying = true;
             }
+            else district?.SetTvOn(false);
             Audio.Reset(play);
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
@@ -389,6 +392,7 @@ namespace ZombieSurvivor
             ReadActionButtons();
             if (!IsRunning) return;
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
+            else if (keyboard != null && keyboard.fKey.isPressed && Time.time >= nextHoldPush) TryHoldPushProp();
             if (keyboard != null && keyboard.gKey.wasPressedThisFrame) PickUp();
             if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
             if (keyboard != null && keyboard.kKey.wasPressedThisFrame) CycleFlashlightMount();
@@ -598,6 +602,7 @@ namespace ZombieSurvivor
             {
                 interaction.light.Toggle();
                 Player.TriggerReach(interaction.light.Target);
+                Audio.PlaySwitchClick(interaction.light.Target);
             }
             else if (interaction.vertical != null)
             {
@@ -609,6 +614,7 @@ namespace ZombieSurvivor
                 Vector3 start = Player.transform.position;
                 Vector3 destination = interaction.vertical.ExitPoint(start);
                 bool isElevator = interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
+                if (isElevator) Audio.PlaySwitchClick(start);
                 Player.StartTraversal(start, destination, interaction.vertical.Duration, isElevator: isElevator);
             }
             else if (interaction.window != null)
@@ -622,14 +628,14 @@ namespace ZombieSurvivor
                 {
                     Player.TriggerReach(window.Target);
                     EmitNoise(window.Target, 28f);
-                    Audio.PlayImpact(window.Target, melee: true);
+                    Audio.PlayGlassBreak(window.Target);
                     ShowDialogue("나레이션", "창문이 깨지며 큰 소음이 울려 퍼졌습니다. 이제 넘어갈 수 있습니다.", 2.6f);
                 }
                 else
                 {
                     Player.TriggerReach(window.Target);
                     EmitNoise(window.Target, 22f);
-                    Audio.PlayImpact(window.Target, melee: true);
+                    Audio.PlayDoorThud(window.Target);
                     ShowDialogue("주인공", "이 창문은 너무 두꺼워서 깨지지 않아…! 소리만 크게 났네.", 2.8f);
                 }
             }
@@ -637,28 +643,38 @@ namespace ZombieSurvivor
             {
                 interaction.door.Toggle();
                 Player.TriggerReach(interaction.door.Target);
+                Audio.PlayDoorThud(interaction.door.Target);
             }
             else if (interaction.generator != null && interaction.generator.TryStart())
             {
                 Player.TriggerReach(interaction.generator.Target);
-                Audio.PlayImpact(interaction.generator.Target, melee: false);
+                Audio.PlayGeneratorStart(interaction.generator.Target);
                 district.SetBeaconVisible(true);
                 foreach (var roomLight in district.BuildingLights) roomLight.SetOn(true);
                 ShowDialogue("나레이션", "발전기가 가동되며 주변 전등과 엘리베이터에 전력이 들어왔습니다. 높은 곳에서 목적지 신호를 확인하세요.", 3.8f);
             }
             else if (interaction.prop != null)
             {
-                var prop = interaction.prop;
-                Vector3 pushDir = Vector3.ProjectOnPlane(prop.Target - Player.transform.position, Vector3.up);
-                if (pushDir.sqrMagnitude < .01f) pushDir = Player.TravelFacing;
-                if (prop.TryPush(pushDir, GroundBounds, out _))
-                {
-                    Player.TriggerReach(prop.Target);
-                    EmitNoise(prop.Target, prop.NoiseRange);
-                    Audio.PlayImpact(prop.Target, melee: true);
-                    ShowDialogue("나레이션", $"{prop.DisplayName}을(를) 밀었습니다. 무게 때문에 반경 {Mathf.RoundToInt(prop.NoiseRange)}m에 소음이 퍼졌습니다.", 2.4f);
-                }
+                PushProp(interaction.prop);
             }
+        }
+
+        private void TryHoldPushProp()
+        {
+            var interaction = FindInteraction();
+            if (interaction.prop != null) PushProp(interaction.prop);
+        }
+
+        private void PushProp(ArenaDistrict.MovableProp prop)
+        {
+            Vector3 pushDir = Vector3.ProjectOnPlane(prop.Target - Player.transform.position, Vector3.up);
+            if (pushDir.sqrMagnitude < .01f) pushDir = Player.TravelFacing;
+            if (!prop.TryPush(pushDir, GroundBounds, out _)) return;
+            nextHoldPush = Time.time + .28f;
+            Player.TriggerReach(prop.Target);
+            EmitNoise(prop.Target, prop.NoiseRange);
+            Audio.PlayPropScrape(prop.Target, prop.Weight);
+            ShowDialogue("나레이션", $"{prop.DisplayName}을(를) 밀었습니다. 무게 때문에 반경 {Mathf.RoundToInt(prop.NoiseRange)}m에 소음이 퍼졌습니다.", 2.2f);
         }
 
         public void ShowDialogue(string speaker, string line, float duration = 2.8f)
@@ -703,7 +719,7 @@ namespace ZombieSurvivor
 
         internal void DamageDoor(ArenaDistrict.BuildingDoor door, int damage)
         {
-            Audio.PlayImpact(door.Target, melee: true);
+            Audio.PlayDoorThud(door.Target);
             if (door.Damage(damage))
                 ShowDialogue("주인공", "문이 부서졌어! 빨리 다른 길로 빠져나가야 해!", 2.6f);
         }
@@ -757,9 +773,27 @@ namespace ZombieSurvivor
 
         internal void DamageProp(ArenaDistrict.MovableProp prop, int damage, bool armed)
         {
-            Audio.PlayImpact(prop.Target, melee: true);
+            Audio.PlayDoorThud(prop.Target);
             if (prop.Damage(damage))
                 ShowDialogue("주인공", armed ? $"무기를 든 좀비가 {prop.DisplayName}을(를) 부쉈어!" : $"강력한 좀비가 {prop.DisplayName}을(를) 부숴버렸어!", 2.8f);
+        }
+
+        internal bool TryFindStairClimb(Vector3 zombiePos, float targetY, out Vector3 landing)
+        {
+            landing = default;
+            if (district == null) return false;
+            bool wantUp = targetY > zombiePos.y + 2f;
+            for (int i = 0; i < district.VerticalAccesses.Count; i++)
+            {
+                var access = district.VerticalAccesses[i];
+                if (access.Kind != ArenaDistrict.VerticalAccessKind.Stairs) continue;
+                Vector3 entry = wantUp ? access.BottomPoint : access.TopPoint;
+                if (Mathf.Abs(entry.y - zombiePos.y) > 2f) continue;
+                if (Vector3.ProjectOnPlane(entry - zombiePos, Vector3.up).sqrMagnitude > 2.4f * 2.4f) continue;
+                landing = wantUp ? access.TopPoint : access.BottomPoint;
+                return true;
+            }
+            return false;
         }
 
         private void PickUp()
@@ -1211,7 +1245,11 @@ namespace ZombieSurvivor
             playerHit.Draw();
             using (new PrototypeGUI(true))
             {
-                if (IsRunning && Event.current.type == EventType.Repaint) DrawEnemyHealthBars();
+                if (IsRunning && Event.current.type == EventType.Repaint)
+                {
+                    DrawEnemyHealthBars();
+                    DrawStructureHealthBars();
+                }
                 DrawHUD();
             }
         }
@@ -1286,6 +1324,11 @@ namespace ZombieSurvivor
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
                 if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
                     DrawBeaconMarker();
+                if (Player.IsElevatorWaiting && Event.current.type == EventType.Repaint)
+                {
+                    PrototypeGUI.Panel(new Rect(width * .5f - 84f, height * .5f - 48f, 168f, 26f), true);
+                    GUI.Label(new Rect(width * .5f - 78f, height * .5f - 45f, 156f, 20f), "엘리베이터 문 닫히는 중…", PrototypeGUI.Caption);
+                }
                 if (!string.IsNullOrEmpty(dialogueLine) && Elapsed < dialogueUntil && Event.current.type == EventType.Repaint)
                     DrawDialogueBox(width, height, dialogueSpeaker, dialogueLine, showControls: false);
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "설정", compact: true, shortcut: PrototypeGUI.EscapeKeyLabel)) OpenSettings();
@@ -1369,7 +1412,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(new Rect(map.x, map.y - 28, size, 25), true);
             GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);
             GUI.Label(new Rect(map.xMax - 36, map.y - 26, 33, 21), "북 ↑", PrototypeGUI.Caption);
-            explorationMap.Draw(map, Player.transform.position, true);
+            explorationMap.Draw(map, Player.transform.position, true, district, PowerOn, RescuePoint);
             PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "닫기", true, shortcut: "M / " + PrototypeGUI.EscapeKeyLabel);
         }
 
@@ -1379,7 +1422,7 @@ namespace ZombieSurvivor
             float size = PrototypeGUI.MiniMapSize;
             PrototypeGUI.Panel(mini);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
-                Player.transform.position, false);
+                Player.transform.position, false, district, PowerOn, RescuePoint);
             PrototypeGUI.Control(new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15), "지도 M", compact: true);
         }
 
@@ -1425,14 +1468,53 @@ namespace ZombieSurvivor
         {
             introStep++;
             introStepElapsed = 0f;
-            if (introStep == 1 && Player != null && Player.IsResting) Player.TryStandUp();
+            if (introStep == 1)
+            {
+                district?.SetTvOn(false);
+                Audio.PlaySwitchClick(Player.transform.position);
+                if (Player != null && Player.IsResting) Player.TryStandUp();
+            }
             if (introStep >= IntroLines.Length) SkipIntro();
         }
 
         private void DrawIntroOverlay(float width, float height)
         {
             var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
+            if (introStep == 2 && Event.current.type == EventType.Repaint)
+            {
+                float pillW = 210f;
+                PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 20f, pillW, 28f), true);
+                GUI.Label(new Rect((width - pillW) * .5f + 12f, 24f, pillW - 24f, 20f), "전화 수신 중 · 대사관 구조팀", PrototypeGUI.Caption);
+            }
             DrawDialogueBox(width, height, beat.speaker, beat.line, showControls: true);
+        }
+
+        private void DrawStructureHealthBars()
+        {
+            if (district == null || ArenaCamera == null) return;
+            foreach (var door in district.BuildingDoors)
+                if (door.IsClosed && !door.IsBroken && door.Health < ArenaDistrict.BuildingDoor.MaxHealth)
+                    DrawWorldBar(door.Target + Vector3.up * .95f, door.Health / (float)ArenaDistrict.BuildingDoor.MaxHealth, new Color(.98f, .72f, .28f));
+            foreach (var prop in district.MovableProps)
+                if (!prop.IsBroken && prop.Health < prop.MaxHealth)
+                    DrawWorldBar(prop.Target + Vector3.up * .85f, prop.Health / (float)prop.MaxHealth, new Color(.98f, .72f, .28f));
+            foreach (var gen in district.PowerGenerators)
+                if (gen.IsRunning)
+                    DrawWorldBar(gen.Target + Vector3.up * .85f, gen.Health / (float)ArenaDistrict.PowerGenerator.MaxHealth, PrototypeGUI.Accent);
+        }
+
+        private void DrawWorldBar(Vector3 worldPoint, float fraction, Color fill)
+        {
+            Vector3 screen = ArenaCamera.WorldToScreenPoint(worldPoint);
+            if (screen.z <= 0f) return;
+            Vector2 point = PrototypeGUI.FromScreen(screen);
+            if (point.x < 0f || point.x > PrototypeGUI.Width || point.y < 0f || point.y > PrototypeGUI.Height) return;
+            if (ArenaCover.Blocks(ArenaCamera.transform.position, worldPoint)) return;
+            const float w = 34f;
+            const float h = 5f;
+            var bar = new Rect(point.x - w * .5f, point.y - h, w, h);
+            PrototypeGUI.Fill(bar, HealthTrack);
+            PrototypeGUI.Fill(new Rect(bar.x + 1f, bar.y + 1f, (w - 2f) * Mathf.Clamp01(fraction), h - 2f), fill);
         }
 
         private void DrawDialogueBox(float width, float height, string speaker, string line, bool showControls)
