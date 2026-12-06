@@ -126,44 +126,48 @@ namespace ZombieSurvivor
                 float forwardCycle = Mathf.Lerp(1.62f, 2.28f, runBlend);
                 float sideCycle = Mathf.Lerp(1.06f, 1.82f, runBlend);
                 float cycle = Mathf.Lerp(forwardCycle, sideCycle, lateral);
-                float stance = Mathf.Lerp(.55f, .38f, runBlend);
+                float stance = Mathf.Lerp(.58f, .40f, runBlend);
                 Phase = Mathf.Repeat(Phase + distance / cycle, 1f);
+                float walkBob = Mathf.Cos(Phase * Mathf.PI * 4f);
                 float airborne = stance < .5f
                     ? Mathf.Sin(Mathf.InverseLerp(stance * 2f, 1f, Mathf.Repeat(Phase * 2f, 1f)) * Mathf.PI) : 0f;
-                float targetDrop = Mathf.Lerp(.045f, .066f - airborne * .09f, runBlend);
-                hipDrop = Mathf.MoveTowards(hipDrop, targetDrop, dt * (runBlend > .01f ? 2.8f : .4f));
+                float targetDrop = Mathf.Lerp(.056f + .016f * walkBob, .072f - airborne * .075f, runBlend);
+                hipDrop = Mathf.MoveTowards(hipDrop, targetDrop, dt * (runBlend > .01f ? 2.8f : 1.2f));
+                // Keep horizontal stride inside real thigh+shin reach so the boot never stretches and knees flex naturally.
+                float maxStride = Mathf.Lerp(Mathf.Lerp(.21f, .265f, runBlend), Mathf.Lerp(.14f, .19f, runBlend), lateral);
+                float swingLift = Mathf.Lerp(Mathf.Lerp(.135f, .245f, runBlend), Mathf.Lerp(.095f, .165f, runBlend), lateral);
+                float pushLift = Mathf.Lerp(.028f, .052f, runBlend);
                 for (int i = 0; i < feet.Length; i++)
                 {
                     var foot = feet[i];
                     float phase = Mathf.Repeat(Phase + i * .5f, 1f);
-                    Vector3 landing = root + heading * (RestAnkle + foot.RestOffset * (1f + .32f * lateral))
-                        + travelDirection * (cycle * stance * .44f);
+                    Vector3 baseFoot = root + heading * (RestAnkle + foot.RestOffset * (1f + .26f * lateral));
+                    Vector3 frontFoot = baseFoot + travelDirection * maxStride;
+                    Vector3 backFoot = baseFoot - travelDirection * maxStride;
                     if (phase >= stance)
                     {
-                        if (!foot.Swinging)
-                        {
-                            foot.SwingStart = foot.Position;
-                            foot.SwingStartYaw = foot.Yaw;
-                        }
                         float t = Mathf.InverseLerp(stance, 1f, phase);
                         float weight = Mathf.SmoothStep(0f, 1f, t);
-                        foot.Position = Vector3.Lerp(foot.SwingStart, landing, weight);
-                        float arc = Mathf.Sin(t * Mathf.PI);
-                        foot.Position.y += arc * Mathf.Lerp(.076f, .24f, runBlend);
-                        foot.Pitch = arc * Mathf.Lerp(54f, -30f, t) * runBlend;
-                        foot.Yaw = Mathf.LerpAngle(foot.SwingStartYaw, yaw, weight);
+                        // Peak knee lift slightly before mid-swing for a natural pass-through fold.
+                        float liftCurve = Mathf.Sin(Mathf.Pow(t, .82f) * Mathf.PI);
+                        foot.Position = Vector3.Lerp(backFoot, frontFoot, weight);
+                        foot.Position.y = baseFoot.y + liftCurve * swingLift;
+                        float toeOffPitch = Mathf.Lerp(26f, 52f, runBlend);
+                        float strikePitch = Mathf.Lerp(-14f, -20f, runBlend);
+                        foot.Pitch = liftCurve * Mathf.Lerp(toeOffPitch, strikePitch, t);
+                        foot.Yaw = Mathf.LerpAngle(foot.Yaw, yaw, Mathf.Min(1f, dt * 16f));
                         foot.Swinging = true;
                     }
                     else
                     {
-                        if (foot.Swinging)
-                        {
-                            foot.Position = landing;
-                            foot.Yaw = yaw;
-                            FootPlanted = true;
-                        }
-                        foot.Position.y = landing.y;
-                        foot.Pitch = 0f;
+                        if (foot.Swinging) FootPlanted = true;
+                        float s = phase / stance;
+                        foot.Position = Vector3.Lerp(frontFoot, backFoot, s);
+                        float heelSettle = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .22f, s));
+                        float toePush = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.70f, 1f, s));
+                        foot.Position.y = baseFoot.y + toePush * pushLift;
+                        foot.Pitch = heelSettle * Mathf.Lerp(-12f, -16f, runBlend) + toePush * Mathf.Lerp(22f, 36f, runBlend);
+                        foot.Yaw = yaw;
                         foot.Swinging = false;
                     }
                 }
@@ -359,9 +363,16 @@ namespace ZombieSurvivor
             Vector3 reach = posedAnkle - posedHip;
             float length = Mathf.Max(.001f, reach.magnitude);
             Vector3 axis = reach / length;
-            float solveLength = Mathf.Clamp(length, Shin - Thigh + .001f, Thigh + Shin - .001f);
+            float maxReach = Thigh + Shin - .002f;
+            if (length > maxReach)
+            {
+                posedAnkle = posedHip + axis * maxReach;
+                length = maxReach;
+            }
+            float solveLength = Mathf.Clamp(length, Shin - Thigh + .001f, maxReach);
             float along = (Thigh * Thigh - Shin * Shin + solveLength * solveLength) / (2f * solveLength);
-            Vector3 bend = Vector3.ProjectOnPlane(Vector3.forward, axis).normalized;
+            Vector3 bend = Vector3.ProjectOnPlane(Vector3.forward, axis);
+            bend = bend.sqrMagnitude > .0001f ? bend.normalized : Vector3.up;
             Vector3 posedKnee = posedHip + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, Thigh * Thigh - along * along));
             Quaternion upper = Quaternion.FromToRotation(knee - hip, posedKnee - posedHip);
             Quaternion lower = Quaternion.FromToRotation(ankle - knee, posedAnkle - posedKnee);
