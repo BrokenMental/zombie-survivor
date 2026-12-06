@@ -48,10 +48,11 @@ namespace ZombieSurvivor
         private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
         private static readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1, 2];
-        private static Mesh survivor, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, flash;
+        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, flash;
         private static readonly (int start, int boot, int end)[] standingLegs = new (int, int, int)[2];
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor(recordStandingLegs: true);
+        internal static Mesh SurvivorSurprised => survivorSurprised != null ? survivorSurprised : survivorSurprised = CreateSurvivor(surprised: true);
         internal static (int start, int boot, int end) StandingLeg(int side) => standingLegs[side];
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
@@ -234,7 +235,7 @@ namespace ZombieSurvivor
         }
 
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false,
-            bool recordStandingLegs = false, float crouch = 0f)
+            bool recordStandingLegs = false, float crouch = 0f, bool surprised = false)
         {
             var model = new ModelBuilder();
             model.Profile(Vector3.zero, Paint.Jacket, .78f,
@@ -270,19 +271,26 @@ namespace ZombieSurvivor
             model.Profile(new Vector3(0f, .456f, .125f), Paint.TravelerSkin, 1f,
                 (-.024f, .011f, .009f, .002f), (-.015f, .017f, .018f, .010f),
                 (-.003f, .012f, .016f, .006f), (.030f, .007f, .009f, -.003f));
-            model.Box(0, .396f, .127f, .044f, .008f, .010f, Paint.Peach, .004f);
-            model.Box(0, .399f, .132f, .041f, .0025f, .005f, Paint.Rust, .001f);
+            if (surprised)
+            {
+                model.Box(0, .394f, .129f, .026f, .022f, .012f, Paint.Boots, .006f);
+            }
+            else
+            {
+                model.Box(0, .396f, .127f, .044f, .008f, .010f, Paint.Peach, .004f);
+                model.Box(0, .399f, .132f, .041f, .0025f, .005f, Paint.Rust, .001f);
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Profile(new Vector3(side * .110f, .458f, .008f), Paint.TravelerSkin, 1f,
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
                 model.RoundedBox(side * .119f, .461f, .024f, .009f, .029f, .009f, Paint.Peach, .004f);
-                Vector3 eyeAngle = new Vector3(0f, side * 26f, side * 5f);
-                model.Box(side * .053f, .500f, .117f, .036f, .006f, .006f, Paint.TravelerHair, .003f, eyeAngle);
-                model.Box(side * .051f, .480f, .116f, .035f, .011f, .012f, Paint.Peach, .005f, eyeAngle);
-                model.Box(side * .051f, .479f, .122f, .028f, .006f, .005f, Paint.Ivory, .0025f, eyeAngle);
-                model.Box(side * .050f, .479f, .126f, .010f, .007f, .004f, Paint.TravelerHair, .002f, eyeAngle);
+                Vector3 eyeAngle = new Vector3(0f, side * 26f, side * (surprised ? -9f : 5f));
+                model.Box(side * .053f, surprised ? .513f : .500f, .117f, .036f, .006f, .006f, Paint.TravelerHair, .003f, eyeAngle);
+                model.Box(side * .051f, .480f, .116f, .035f, surprised ? .015f : .011f, .012f, Paint.Peach, .005f, eyeAngle);
+                model.Box(side * .051f, .479f, .122f, .028f, surprised ? .012f : .006f, .005f, Paint.Ivory, .0025f, eyeAngle);
+                model.Box(side * .050f, .479f, .126f, .010f, surprised ? .010f : .007f, .004f, Paint.TravelerHair, .002f, eyeAngle);
                 model.Box(side * .113f, -.060f, .124f, .063f, .010f, .007f, Paint.DeepGreen, .003f,
                     new Vector3(0f, side * 25f, side * 18f));
                 model.Trim(.033f, Paint.Boots, new Vector3(side * .110f, -.176f, .105f),
@@ -558,8 +566,16 @@ namespace ZombieSurvivor
             model.Box(0f, .24f, 0f, 1.38f, .48f, .44f, Paint.Rust, .025f);
             model.Box(0f, .55f, 0f, .18f, .14f, .16f, Paint.Boots, .015f);
             model.Box(0f, .96f, 0f, 1.24f, .72f, .08f, Paint.Boots, .02f);
-            model.Box(0f, .96f, .042f, 1.14f, .62f, .015f, Paint.Cyan, .008f);
             return model.Build("House television");
+        }
+
+        internal static Mesh DeskPhone()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .04f, 0f, .22f, .08f, .24f, Paint.Boots, .015f);
+            model.Box(0f, .10f, -.04f, .24f, .05f, .06f, Paint.Rust, .012f);
+            model.Box(0f, .085f, .04f, .14f, .015f, .10f, Paint.Silver, .004f);
+            return model.Build("Desk phone");
         }
 
         internal static Mesh Staircase(float height)

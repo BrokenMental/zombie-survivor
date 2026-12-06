@@ -88,6 +88,7 @@ namespace ZombieSurvivor
         private float traversalDelay;
         private bool traversalArc;
         private bool traversalIsElevator;
+        private bool surprisedFace;
         public bool IsTraversing => traversalDuration > 0f;
         public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
         public bool IsElevatorWaiting => traversalDuration > 0f && traversalIsElevator && traversalDelay > 0f;
@@ -217,6 +218,7 @@ namespace ZombieSurvivor
             recoilRemaining = Vector3.zero;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
+            surprisedFace = false;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -445,9 +447,17 @@ namespace ZombieSurvivor
             if (!IsRidingElevator) return;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
+            surprisedFace = false;
             IsGrounded = false;
             verticalSpeed = -9f;
             hitStarted = Time.time;
+        }
+
+        internal void SetSurprisedExpression(bool surprised)
+        {
+            surprisedFace = surprised;
+            if (bodyModel != null && !IsResting && !IsHiding && !IsRolling)
+                bodyModel.sharedMesh = surprised ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
         }
 
         internal void StartLyingInBed(ArenaDistrict.RestSpot spot)
@@ -659,7 +669,21 @@ namespace ZombieSurvivor
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
             if (arena != null && arena.IntroPlaying)
             {
+                if (traversalDuration > 0f)
+                {
+                    traversalElapsed += dt;
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(traversalElapsed / traversalDuration));
+                    transform.position = Vector3.Lerp(traversalStart, traversalEnd, t);
+                    if (traversalElapsed >= traversalDuration)
+                    {
+                        transform.position = traversalEnd;
+                        traversalDuration = traversalElapsed = 0f;
+                    }
+                    return;
+                }
                 if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
+                else if (bodyModel != null)
+                    bodyModel.sharedMesh = surprisedFace ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
                 return;
             }
             if (traversalDuration > 0f)

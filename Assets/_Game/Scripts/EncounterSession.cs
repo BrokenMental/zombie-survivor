@@ -96,7 +96,7 @@ namespace ZombieSurvivor
         {
             ("TV 뉴스 속보", "긴급 속보입니다. 자연재해로 인해 좀비들이 발생했습니다.\n이 위치에 계시다면 지금 바로 도망가십시오—  [치지직... 방송 중단]", 4.8f),
             ("주인공", "잠깐... 저기는 지금 내가 있는 곳인데...?", 2.8f),
-            ("휴대폰 수신 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
+            ("책상 전화기 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
             ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
         };
         private GUIStyle openingText;
@@ -269,7 +269,13 @@ namespace ZombieSurvivor
         {
             if (!IntroPlaying) return;
             IntroPlaying = false;
-            if (Player != null && Player.IsResting) Player.TryStandUp();
+            district?.SetTvOn(false);
+            if (followCamera != null) followCamera.ClearCinematicShot();
+            if (Player != null)
+            {
+                Player.SetSurprisedExpression(false);
+                if (Player.IsResting) Player.TryStandUp();
+            }
         }
         public void ReturnToTitle()
         {
@@ -334,8 +340,13 @@ namespace ZombieSurvivor
                 if (followCamera != null) followCamera.SnapToTarget();
                 district.SetTvOn(true);
                 IntroPlaying = play && playIntro;
+                if (IntroPlaying) ApplyIntroBeatChoreography();
             }
-            else district?.SetTvOn(false);
+            else
+            {
+                followCamera?.ClearCinematicShot();
+                district?.SetTvOn(false);
+            }
             Audio.Reset(play);
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
@@ -381,6 +392,8 @@ namespace ZombieSurvivor
             if (IntroPlaying)
             {
                 introStepElapsed += Time.deltaTime;
+                if (introStep == 0) district?.AnimateTvReporter(Time.time);
+                UpdateIntroCamera();
                 bool advanceKey = keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame);
                 if (advanceKey) AdvanceIntroStep();
                 return;
@@ -1469,13 +1482,72 @@ namespace ZombieSurvivor
         {
             introStep++;
             introStepElapsed = 0f;
-            if (introStep == 1)
+            if (introStep >= IntroLines.Length)
             {
-                district?.SetTvOn(false);
-                Audio.PlaySwitchClick(Player.transform.position);
-                if (Player != null && Player.IsResting) Player.TryStandUp();
+                SkipIntro();
+                return;
             }
-            if (introStep >= IntroLines.Length) SkipIntro();
+            ApplyIntroBeatChoreography();
+        }
+
+        private void ApplyIntroBeatChoreography()
+        {
+            if (district == null || Player == null) return;
+            if (introStep == 0)
+            {
+                district.SetTvOn(true);
+                Player.SetSurprisedExpression(false);
+            }
+            else if (introStep == 1)
+            {
+                district.SetTvOn(false);
+                Audio.PlaySwitchClick(district.TvScreenCenter);
+                if (Player.IsResting) Player.TryStandUp();
+                Player.SetSurprisedExpression(false);
+            }
+            else if (introStep == 2)
+            {
+                Audio.PlayPhoneRing(district.DeskPhonePosition);
+                if (Player.IsResting) Player.TryStandUp();
+                Player.StartTraversal(Player.transform.position, district.DeskPhoneStandPoint, .65f);
+                Player.TriggerReach(district.DeskPhonePosition);
+                Player.SetSurprisedExpression(false);
+            }
+            else if (introStep == 3)
+            {
+                Player.transform.position = district.DeskPhoneStandPoint;
+                Player.FaceTravel(Vector3.back);
+                Player.SetSurprisedExpression(true);
+                Audio.PlaySwitchClick(district.DeskPhonePosition);
+            }
+            UpdateIntroCamera();
+        }
+
+        private void UpdateIntroCamera()
+        {
+            if (followCamera == null || district == null || Player == null) return;
+            if (introStep == 0)
+            {
+                Vector3 tv = district.TvScreenCenter;
+                followCamera.SetCinematicShot(tv + new Vector3(0f, .05f, 1.48f), tv);
+            }
+            else if (introStep == 1)
+            {
+                Vector3 p = Player.transform.position;
+                followCamera.SetCinematicShot(p + new Vector3(1.55f, .78f, -1.65f), p + Vector3.up * .25f);
+            }
+            else if (introStep == 2)
+            {
+                Vector3 phone = district.DeskPhonePosition;
+                Vector3 stand = district.DeskPhoneStandPoint;
+                followCamera.SetCinematicShot(stand + new Vector3(-1.35f, .68f, 1.35f), Vector3.Lerp(stand + Vector3.up * .25f, phone, .45f));
+            }
+            else if (introStep == 3)
+            {
+                Vector3 face = Player.transform.position + Vector3.up * .46f;
+                Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
+                followCamera.SetCinematicShot(face + front * .95f + Vector3.up * .04f, face);
+            }
         }
 
         private void DrawIntroOverlay(float width, float height)

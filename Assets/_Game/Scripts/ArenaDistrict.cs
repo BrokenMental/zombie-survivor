@@ -39,7 +39,7 @@ namespace ZombieSurvivor
         private int coverLayer;
         private Mesh lamp, tree, planter, bench, parasol, shrub;
         private Mesh chestBase, chestLid, binBase, binLid;
-        private Mesh deskBase, deskDrawer, bed, chair, tv;
+        private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
         private Mesh doorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
         private Mesh crateMesh, cabinetMesh, barrierMesh;
@@ -68,7 +68,14 @@ namespace ZombieSurvivor
         public IReadOnlyList<MovableProp> MovableProps => movableProps;
         private Renderer startingHouseRoof;
         private Renderer tvRenderer;
-        private MaterialPropertyBlock tvBlock;
+        private Material tvScreenMaterial;
+        private Texture2D tvReporterOpen;
+        private Texture2D tvReporterClosed;
+        private Texture2D tvScreenOff;
+        private bool tvIsOn;
+        internal Vector3 TvScreenCenter { get; private set; }
+        internal Vector3 DeskPhonePosition { get; private set; }
+        internal Vector3 DeskPhoneStandPoint { get; private set; }
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
 
@@ -586,10 +593,52 @@ namespace ZombieSurvivor
 
         internal void SetTvOn(bool on)
         {
-            if (tvRenderer == null) return;
-            tvBlock ??= new MaterialPropertyBlock();
-            tvBlock.SetColor("_BaseColor", on ? new Color(1.15f, 1.25f, 1.35f) : new Color(.25f, .27f, .30f));
-            tvRenderer.SetPropertyBlock(tvBlock);
+            tvIsOn = on;
+            if (tvScreenMaterial == null) return;
+            tvScreenMaterial.mainTexture = on ? tvReporterClosed : tvScreenOff;
+        }
+
+        internal void AnimateTvReporter(float time)
+        {
+            if (!tvIsOn || tvScreenMaterial == null) return;
+            bool mouthOpen = Mathf.Sin(time * 13f) > .05f;
+            tvScreenMaterial.mainTexture = mouthOpen ? tvReporterOpen : tvReporterClosed;
+        }
+
+        private static Texture2D CreateTvTexture(bool on, bool mouthOpen)
+        {
+            const int w = 64, h = 36;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var px = new Color32[w * h];
+            Color32 bg = on ? new Color32(28, 52, 88, 255) : new Color32(20, 22, 26, 255);
+            for (int i = 0; i < px.Length; i++) px[i] = bg;
+            if (on)
+            {
+                // Studio graphic panels & red breaking-news lower-third ticker
+                FillRect(px, w, h, 0, 0, w, 7, new Color32(182, 34, 38, 255));
+                FillRect(px, w, h, 4, 2, 26, 3, new Color32(245, 248, 252, 255));
+                FillRect(px, w, h, 3, h - 7, 13, 5, new Color32(215, 38, 42, 255));
+                FillRect(px, w, h, 44, 14, 16, 16, new Color32(46, 92, 128, 255));
+                // News anchor: suit, shirt, tie, head, hair, eyes, talking mouth
+                FillRect(px, w, h, 20, 7, 22, 11, new Color32(34, 42, 58, 255));
+                FillRect(px, w, h, 29, 7, 4, 10, new Color32(240, 244, 248, 255));
+                FillRect(px, w, h, 30, 8, 2, 8, new Color32(190, 42, 46, 255));
+                FillRect(px, w, h, 26, 18, 10, 11, new Color32(236, 198, 166, 255));
+                FillRect(px, w, h, 25, 27, 12, 4, new Color32(38, 30, 28, 255));
+                FillRect(px, w, h, 28, 24, 2, 2, new Color32(24, 24, 28, 255));
+                FillRect(px, w, h, 32, 24, 2, 2, new Color32(24, 24, 28, 255));
+                FillRect(px, w, h, 29, mouthOpen ? 19 : 20, 4, mouthOpen ? 3 : 1, new Color32(125, 38, 38, 255));
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false);
+            return tex;
+        }
+
+        private static void FillRect(Color32[] px, int w, int h, int x0, int y0, int rw, int rh, Color32 c)
+        {
+            for (int y = Mathf.Max(0, y0); y < Mathf.Min(h, y0 + rh); y++)
+                for (int x = Mathf.Max(0, x0); x < Mathf.Min(w, x0 + rw); x++)
+                    px[y * w + x] = c;
         }
 
         internal void SetBeaconVisible(bool visible)
@@ -626,6 +675,9 @@ namespace ZombieSurvivor
                 AddContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     firearms.Count > 1 ? firearms[1] : null, weapons, 90f);
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)));
+                DeskPhonePosition = desk.transform.TransformPoint(new Vector3(.34f, .96f, .02f));
+                DeskPhoneStandPoint = desk.transform.TransformPoint(new Vector3(.34f, 1f, 1.02f));
+                Place(districtRoot, deskPhone, DeskPhonePosition, name: "House desk phone");
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
                     new Vector3(2.1f, .8f, 3.25f));
@@ -643,7 +695,23 @@ namespace ZombieSurvivor
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1f, 1.08f), false));
                 var tvObject = Place(districtRoot, tv, startingHousePosition + new Vector3(-2.85f, 0f, -1.65f),
                     new Vector3(1.38f, 1.32f, .44f), name: "House television");
-                tvRenderer = tvObject.GetComponent<Renderer>();
+                TvScreenCenter = tvObject.transform.position + new Vector3(0f, .96f, .06f);
+                var screenQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
+                screenQuad.name = "TV broadcast screen";
+                Destroy(screenQuad.GetComponent<Collider>());
+                screenQuad.transform.SetParent(tvObject.transform, false);
+                screenQuad.transform.SetLocalPositionAndRotation(new Vector3(0f, .96f, .048f), Quaternion.Euler(0f, 180f, 0f));
+                screenQuad.transform.localScale = new Vector3(1.12f, .60f, 1f);
+                tvRenderer = screenQuad.GetComponent<Renderer>();
+                if (tvScreenMaterial == null)
+                {
+                    Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
+                    tvScreenMaterial = new Material(unlit);
+                    tvReporterOpen = CreateTvTexture(true, true);
+                    tvReporterClosed = CreateTvTexture(true, false);
+                    tvScreenOff = CreateTvTexture(false, false);
+                }
+                tvRenderer.sharedMaterial = tvScreenMaterial;
                 SetTvOn(true);
             }
 
@@ -728,6 +796,7 @@ namespace ZombieSurvivor
             bed = Keep(ArenaModels.Bed());
             chair = Keep(ArenaModels.Chair());
             tv = Keep(ArenaModels.Television());
+            deskPhone = Keep(ArenaModels.DeskPhone());
             windowFrameNormal = Keep(ArenaModels.WindowFrame(false));
             windowFrameThick = Keep(ArenaModels.WindowFrame(true));
             windowGlassNormal = Keep(ArenaModels.WindowGlass(false));

@@ -26,6 +26,7 @@ namespace ZombieSurvivor
         private readonly AudioClip doorThud;
         private readonly AudioClip generatorHum;
         private readonly AudioClip propScrape;
+        private readonly AudioClip phoneRing;
         private readonly AudioClip[][] stepClips =
         {
             new[] { Load("WalkStep"), Load("WalkStep2"), Load("WalkStep3"), Load("WalkStep4") },
@@ -72,6 +73,7 @@ namespace ZombieSurvivor
             doorThud = CreateThudClip();
             generatorHum = CreateGeneratorClip();
             propScrape = CreateScrapeClip();
+            phoneRing = CreatePhoneRingClip();
         }
 
         internal void SetMasterVolume(int percent)
@@ -304,6 +306,9 @@ namespace ZombieSurvivor
             PlaySpatial(impactVoices, position, propScrape, Mathf.Clamp(.42f + weight * .14f, .4f, .88f),
                 Mathf.Lerp(1.18f, .72f, Mathf.InverseLerp(1f, 3.2f, weight)), firstChannel: 0);
 
+        internal void PlayPhoneRing(Vector3 position) =>
+            PlaySpatial(impactVoices, position, phoneRing, .65f, 1f, firstChannel: 0);
+
         private static AudioClip CreateClip(string name, float seconds, System.Func<float, float, float> sample)
         {
             const int rate = 22050;
@@ -346,6 +351,13 @@ namespace ZombieSurvivor
             float freq = Mathf.Lerp(45f, 118f, Mathf.SmoothStep(0f, 1f, u));
             float env = Mathf.Clamp01(u * 4f) * (1f - Mathf.SmoothStep(.75f, 1f, u));
             return (Mathf.Sin(t * 2f * Mathf.PI * freq) * .55f + Mathf.Sin(t * 2f * Mathf.PI * freq * 2f) * .28f) * env;
+        });
+
+        private static AudioClip CreatePhoneRingClip() => CreateClip("PhoneRing", .62f, (t, u) =>
+        {
+            float burst = (t < .26f || (t > .34f && t < .60f)) ? 1f : 0f;
+            float ring = Mathf.Sin(t * 2f * Mathf.PI * 440f) * .45f + Mathf.Sin(t * 2f * Mathf.PI * 480f) * .45f;
+            return ring * burst * (.7f + .3f * Mathf.Sin(t * 2f * Mathf.PI * 20f));
         });
 
         private static AudioClip CreateScrapeClip()

@@ -26,6 +26,9 @@ namespace ZombieSurvivor
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
         private bool wasHiding;
+        private bool cinematicActive;
+        private Vector3 cinematicPosition;
+        private Vector3 cinematicLookAt;
         private Vector2 lastLookPosition;
         public CameraMode Mode { get; private set; }
         public bool UsesFacing => Mode == CameraMode.FollowFacing || Mode == CameraMode.FirstPerson;
@@ -72,6 +75,22 @@ namespace ZombieSurvivor
             focus = target.position;
             UpdateBodyVisibility();
             PlaceCamera();
+        }
+
+        internal void SetCinematicShot(Vector3 position, Vector3 lookAt)
+        {
+            cinematicActive = true;
+            cinematicPosition = position;
+            cinematicLookAt = lookAt;
+        }
+
+        internal void ClearCinematicShot()
+        {
+            if (!cinematicActive) return;
+            cinematicActive = false;
+            ApplyProjection();
+            UpdateBodyVisibility();
+            if (target != null) PlaceCamera();
         }
 
         private void ApplyProjection()
@@ -151,6 +170,23 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            if (cinematicActive)
+            {
+                var view = GetComponent<Camera>();
+                if (view != null)
+                {
+                    view.orthographic = false;
+                    view.fieldOfView = 48f;
+                }
+                if (bodyRenderer != null) bodyRenderer.forceRenderingOff = false;
+                float blend = 1f - Mathf.Exp(-7.5f * Time.unscaledDeltaTime);
+                Vector3 desiredPos = cinematicPosition;
+                Quaternion desiredRot = Quaternion.LookRotation(cinematicLookAt - cinematicPosition);
+                transform.SetPositionAndRotation(
+                    Vector3.Lerp(transform.position, desiredPos, blend),
+                    Quaternion.Slerp(transform.rotation, desiredRot, blend));
+                return;
+            }
             if (target == null) return;
             if (Time.deltaTime > 0)
             {
