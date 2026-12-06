@@ -36,6 +36,8 @@ namespace ZombieSurvivor
         private int interactionPressFrame = -1;
         private int pickupPressFrame = -1;
         private int lastFlashlightFrame = -1;
+        private int lastFlashlightMountFrame = -1;
+        private int lastFlashlightStrengthFrame = -1;
         internal bool CoversInteractionControl(Vector2 point) =>
             (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
@@ -81,7 +83,7 @@ namespace ZombieSurvivor
         private GUIStyle openingText;
         private const float OpeningPanelWidth = 416f;
         private const string OpeningStory = "지진으로 해안에 고립됐습니다. 좀비를 피해 식물원 동쪽 구조 부두까지 이동하세요. 밖으로 나가기 전에 책상 위의 손전등을 챙기세요.";
-        private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 지도 M\n앉기 C · 점프 X · 구르기 Shift · 달리기 Ctrl\n무기 교체 Space · 설정 Esc";
+        private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 위치 K · 세기 J · 지도 M\n앉기 C · 점프 X · 구르기 Shift · 달리기 Ctrl\n무기 교체 Space · 설정 Esc";
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
         private string rescueHudText;
@@ -290,6 +292,8 @@ namespace ZombieSurvivor
             if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
             if (keyboard != null && keyboard.gKey.wasPressedThisFrame) PickUp();
             if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
+            if (keyboard != null && keyboard.kKey.wasPressedThisFrame) CycleFlashlightMount();
+            if (keyboard != null && keyboard.jKey.wasPressedThisFrame) CycleFlashlightStrength();
             ListenToMovement();
             Advance(Time.deltaTime);
         }
@@ -447,6 +451,34 @@ namespace ZombieSurvivor
             lastFlashlightFrame = Time.frameCount;
             Vision.ToggleFlashlight();
         }
+
+        private void CycleFlashlightMount()
+        {
+            if (!Vision.HasFlashlight || lastFlashlightMountFrame == Time.frameCount) return;
+            lastFlashlightMountFrame = Time.frameCount;
+            Vision.CycleFlashlightMount();
+        }
+
+        private void CycleFlashlightStrength()
+        {
+            if (!Vision.HasFlashlight || lastFlashlightStrengthFrame == Time.frameCount) return;
+            lastFlashlightStrengthFrame = Time.frameCount;
+            Vision.CycleFlashlightStrength();
+        }
+
+        private static string FlashlightMountLabel(PlayerVision.FlashlightMount mount) => mount switch
+        {
+            PlayerVision.FlashlightMount.Head => "머리",
+            PlayerVision.FlashlightMount.Shoulder => "어깨",
+            _ => "왼손"
+        };
+
+        private static string FlashlightStrengthLabel(PlayerVision.FlashlightStrength strength) => strength switch
+        {
+            PlayerVision.FlashlightStrength.Low => "약함",
+            PlayerVision.FlashlightStrength.High => "강함",
+            _ => "보통"
+        };
 
         private void ListenToMovement()
         {
@@ -649,6 +681,8 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.CrouchButton.Contains(point)) Player.ToggleCrouch();
             else if (PrototypeGUI.FlashlightButton.Contains(point) && Vision.CanToggleFlashlight) ToggleFlashlight();
+            else if (PrototypeGUI.FlashlightMountButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightMount();
+            else if (PrototypeGUI.FlashlightStrengthButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightStrength();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
             else if (PrototypeGUI.InteractionButton.Contains(point) && ShowsInteractionControl)
             {
@@ -834,6 +868,13 @@ namespace ZombieSurvivor
                 if (Vision.CanToggleFlashlight)
                     PrototypeGUI.Control(PrototypeGUI.FlashlightButton, Vision.FlashlightOn ? "손전등 끄기" : "손전등 켜기",
                         Vision.FlashlightOn, compact: true, shortcut: "L");
+                if (Vision.HasFlashlight)
+                {
+                    PrototypeGUI.Control(PrototypeGUI.FlashlightMountButton, "위치 · " + FlashlightMountLabel(Vision.Mount),
+                        Vision.FlashlightOn, compact: true, shortcut: "K");
+                    PrototypeGUI.Control(PrototypeGUI.FlashlightStrengthButton, "세기 · " + FlashlightStrengthLabel(Vision.Strength),
+                        Vision.FlashlightOn, compact: true, shortcut: "J");
+                }
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (Event.current.type == EventType.Repaint)
                 {
@@ -967,7 +1008,7 @@ namespace ZombieSurvivor
         private void DrawSettings(float width, float height)
         {
             float left = width * .5f - 128;
-            float panelHeight = Vision.HasFlashlight ? 346f : 310f;
+            float panelHeight = Vision.HasFlashlight ? 384f : 310f;
             float top = (height - panelHeight) * .5f;
             PrototypeGUI.Panel(new Rect(left - 12, top, 280, panelHeight), true);
             GUI.Label(new Rect(left, top + 9, 256, 25), "설정", PrototypeGUI.Heading);
@@ -983,14 +1024,10 @@ namespace ZombieSurvivor
                 GUI.Label(new Rect(left + 4, top + 220, 248, 21), $"활동 중인 좀비 {ActiveCount}마리 · 처치 {Kills}마리", PrototypeGUI.Caption);
             if (Vision.HasFlashlight)
             {
-                string mount = Vision.Mount switch
-                {
-                    PlayerVision.FlashlightMount.Head => "머리",
-                    PlayerVision.FlashlightMount.Shoulder => "어깨",
-                    _ => "왼손"
-                };
-                if (PrototypeGUI.Button(new Rect(left, top + 245f, 256f, 32f), "손전등 위치 · " + mount))
-                    Vision.SetFlashlightMount((PlayerVision.FlashlightMount)(((int)Vision.Mount + 1) % 3));
+                if (PrototypeGUI.Button(new Rect(left, top + 245f, 256f, 32f), "손전등 위치 · " + FlashlightMountLabel(Vision.Mount)))
+                    Vision.CycleFlashlightMount();
+                if (PrototypeGUI.Button(new Rect(left, top + 283f, 256f, 32f), "손전등 세기 · " + FlashlightStrengthLabel(Vision.Strength)))
+                    Vision.CycleFlashlightStrength();
             }
             if (PrototypeGUI.Button(new Rect(left + 42, top + panelHeight - 55, 172, 39), State == SessionState.Playing ? "계속하기" : "돌아가기", shortcut: "Esc"))
                 CloseSettings();

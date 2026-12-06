@@ -1266,7 +1266,7 @@ namespace ZombieSurvivor.Editor
             float started = Time.time;
             yield return new WaitForSeconds(.25f);
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Check(walk > 3.6f && walk < 4.4f && !player.IsSprinting, "ordinary keyboard movement walks at four units per second");
+            Check(walk > 2.3f && walk < 2.9f && !player.IsSprinting, "ordinary keyboard movement walks calmly at 2.6 units per second");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return null;
             start = player.transform.position;
@@ -1322,13 +1322,19 @@ namespace ZombieSurvivor.Editor
             var flashlight = session.transform.Find("Flashlight").GetComponent<Light>();
             Quaternion sunrise = session.Sun.transform.rotation;
             var font = Resources.Load<Font>("NanumGothic-Regular");
-            Check(font != null && "좀비 서바이버 손전등 탈출 시작".All(font.HasCharacter), "the included HUD font renders Hangul");
+            Check(font != null && "좀비 서바이버 손전등 탈출 시작 위치 세기 약함 보통 강함 머리 어깨 왼손".All(font.HasCharacter), "the included HUD font renders Hangul");
             Check(session.Vision.TimeOfDay == "아침" && session.Sun.enabled && !flashlight.enabled
                 && session.Vision.CanSee(distant) && session.Vision.CanSee(outsideBeam), "morning keeps the full daylight cone");
             Vector4 openingFog = Shader.GetGlobalVector("_SurvivorNearSight");
+            Vector4 openingHaze = Shader.GetGlobalVector("_SurvivorDarkHaze");
             Vector4 house = Shader.GetGlobalVector("_SurvivorStartingHouse");
-            Check(openingFog.w == 1f && house.z > 0f && house.w > 0f,
-                "the uncollected flashlight leaves only the starting house exempt from opening darkness");
+            Check(openingFog.w == 1f && openingHaze.x == 1f && house.z > 0f && house.w > 0f,
+                "the uncollected flashlight applies murky haze outdoors while leaving the starting house clear");
+            yield return Press(Key.K);
+            yield return Press(Key.J);
+            Check(session.Vision.Mount == PlayerVision.FlashlightMount.Shoulder
+                && session.Vision.Strength == PlayerVision.FlashlightStrength.Medium,
+                "mount and strength shortcuts stay inactive before collecting the flashlight");
 
             session.Advance(30);
             yield return null;
@@ -1371,11 +1377,31 @@ namespace ZombieSurvivor.Editor
             view.SnapToTarget();
             yield return Press(Key.L);
             Vector4 night = Shader.GetGlobalVector("_SurvivorSightLighting");
-            Check(flashlight.enabled && night.x == 18f && night.y == 1f,
-                "L switches on the flashlight and enables the full beam at night");
+            Check(flashlight.enabled && night.x == 18f && night.y == 1f && Shader.GetGlobalVector("_SurvivorDarkHaze").x == 0f,
+                "L switches on the flashlight and enables the full beam at night without pre-lamp haze");
             Check(session.Vision.CanSee(origin + Vector3.forward * 8f) && !session.Vision.CanSee(distant)
                 && !session.Vision.CanSee(outsideBeam), "night visibility follows both the beam width and range");
+            float mediumIntensity = flashlight.intensity;
+            yield return Press(Key.J);
+            yield return null;
+            Vector4 highBeam = Shader.GetGlobalVector("_SurvivorSightLighting");
+            Check(session.Vision.Strength == PlayerVision.FlashlightStrength.High
+                && flashlight.intensity > mediumIntensity && highBeam.x == 25f && session.Vision.CanSee(distant),
+                "J increases flashlight strength, intensity and beam reach");
+            yield return Press(Key.J);
+            yield return null;
+            Vector4 lowBeam = Shader.GetGlobalVector("_SurvivorSightLighting");
+            Check(session.Vision.Strength == PlayerVision.FlashlightStrength.Low
+                && flashlight.intensity < mediumIntensity && lowBeam.x == 12f && !session.Vision.CanSee(origin + Vector3.forward * 14f),
+                "J cycles to low flashlight strength with shorter reach");
+            yield return Press(Key.J);
+            yield return null;
+            Check(session.Vision.Strength == PlayerVision.FlashlightStrength.Medium && flashlight.intensity == mediumIntensity,
+                "J wraps back to medium flashlight strength");
             Vector3 shoulder = flashlight.transform.position;
+            yield return Press(Key.K);
+            yield return null;
+            Check(session.Vision.Mount == PlayerVision.FlashlightMount.Hand, "K cycles flashlight mount after pickup");
             session.Vision.SetFlashlightMount(PlayerVision.FlashlightMount.Head);
             yield return null;
             yield return null;
@@ -1421,7 +1447,6 @@ namespace ZombieSurvivor.Editor
                 listener.transform.forward = Vector3.left;
                 yield return new WaitForSeconds(.2f);
                 Check(listener.IsInvestigating && !listener.IsChasing, "the beam triggers investigation beyond normal sight range");
-                session.Weapons.enabled = true;
             }
             var touch = InputSystem.AddDevice<Touchscreen>();
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
@@ -1436,11 +1461,21 @@ namespace ZombieSurvivor.Editor
             Check(!flashlight.enabled && !session.Vision.CanSee(origin + Vector3.right * 8f),
                 "tapping the flashlight button restores short night visibility");
             Check(!NoticesBeam(listenerPosition, Vector3.left), "a switched-off flashlight emits no alert");
+            if (listener != null)
+            {
+                Vector3 pausedPosition = listener.transform.position;
+                yield return new WaitForSeconds(.2f);
+                Check(!listener.IsInvestigating && listener.IsPausedByLostLight
+                    && Vector3.Distance(pausedPosition, listener.transform.position) < .01f,
+                    "turning off the flashlight stops a zombie that was approaching the beam");
+                session.Weapons.enabled = true;
+            }
             RestartInStreet(session);
             yield return null;
             Check(session.Vision.TimeOfDay == "아침" && session.Sun.enabled && !flashlight.enabled
                 && !session.Vision.HasFlashlight && pickup.activeSelf, "restart clears flashlight ownership and respawns the item");
             session.Vision.SetFlashlightMount(PlayerVision.FlashlightMount.Shoulder);
+            session.Vision.SetFlashlightStrength(PlayerVision.FlashlightStrength.Medium);
             InputSystem.RemoveDevice(lightKeyboard);
 
             bool NoticesBeam(Vector3 position, Vector3 heading) => (bool)beamAlerts.Invoke(session.Vision, new object[] { position, heading });

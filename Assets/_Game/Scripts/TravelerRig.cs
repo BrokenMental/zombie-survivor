@@ -107,10 +107,10 @@ namespace ZombieSurvivor
                 Vector3 travelDirection = travel / distance;
                 Vector3 planar = Quaternion.Inverse(heading) * travelDirection;
                 float lateral = Mathf.Abs(planar.x);
-                float cycle = Mathf.Lerp(Mathf.Lerp(.84f, 1.10f, runBlend), Mathf.Lerp(.49f, .62f, runBlend), lateral);
-                float stance = Mathf.Lerp(.58f, .49f, runBlend);
+                float cycle = Mathf.Lerp(Mathf.Lerp(1.12f, 1.22f, runBlend), Mathf.Lerp(.66f, .72f, runBlend), lateral);
+                float stance = Mathf.Lerp(.56f, .49f, runBlend);
                 Phase = Mathf.Repeat(Phase + distance / cycle, 1f);
-                hipDrop = Mathf.MoveTowards(hipDrop, Mathf.Lerp(.037f, .064f, runBlend), dt * .4f);
+                hipDrop = Mathf.MoveTowards(hipDrop, Mathf.Lerp(.048f, .064f, runBlend), dt * .4f);
                 for (int i = 0; i < feet.Length; i++)
                 {
                     var foot = feet[i];
@@ -127,7 +127,7 @@ namespace ZombieSurvivor
                         float t = Mathf.InverseLerp(stance, 1f, phase);
                         float weight = Mathf.SmoothStep(0f, 1f, t);
                         foot.Position = Vector3.Lerp(foot.SwingStart, landing, weight);
-                        foot.Position.y += Mathf.Sin(t * Mathf.PI) * Mathf.Lerp(.102f, .155f, runBlend);
+                        foot.Position.y += Mathf.Sin(t * Mathf.PI) * Mathf.Lerp(.076f, .155f, runBlend);
                         foot.Yaw = Mathf.LerpAngle(foot.SwingStartYaw, yaw, weight);
                         foot.Swinging = true;
                     }

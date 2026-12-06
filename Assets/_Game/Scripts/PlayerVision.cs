@@ -7,6 +7,7 @@ namespace ZombieSurvivor
     public sealed class PlayerVision : MonoBehaviour
     {
         public enum FlashlightMount { Head, Shoulder, Hand }
+        public enum FlashlightStrength { Low, Medium, High }
 
         public const float SightRadius = 32f;
         public const float FieldOfView = 120f;
@@ -15,7 +16,6 @@ namespace ZombieSurvivor
         private const float FlashlightLensOffset = .10f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
-        private static readonly float FlashlightHalfAngleCos = CosDegrees(FlashlightFieldOfView * .5f);
         private const float MorningEnd = 30f;
         private const float SunsetStart = 90f;
         private const float NightStart = 120f;
@@ -25,6 +25,7 @@ namespace ZombieSurvivor
         private static readonly int SightRays = Shader.PropertyToID("_SurvivorSightRays");
         private static readonly int SightLighting = Shader.PropertyToID("_SurvivorSightLighting");
         private static readonly int NearSight = Shader.PropertyToID("_SurvivorNearSight");
+        private static readonly int DarkHaze = Shader.PropertyToID("_SurvivorDarkHaze");
         private static readonly int StartingHouse = Shader.PropertyToID("_SurvivorStartingHouse");
         private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
         private static readonly int ArenaEdges = Shader.PropertyToID("_SurvivorArenaEdges");
@@ -53,6 +54,25 @@ namespace ZombieSurvivor
         public bool FlashlightOn { get; private set; }
         public bool CanToggleFlashlight => HasFlashlight && IsNight && session.IsRunning;
         public FlashlightMount Mount { get; private set; } = FlashlightMount.Shoulder;
+        public FlashlightStrength Strength { get; private set; } = FlashlightStrength.Medium;
+        public float BeamRadius => Strength switch
+        {
+            FlashlightStrength.Low => 12f,
+            FlashlightStrength.High => 25f,
+            _ => FlashlightRadius
+        };
+        public float BeamFieldOfView => Strength switch
+        {
+            FlashlightStrength.Low => 44f,
+            FlashlightStrength.High => 58f,
+            _ => FlashlightFieldOfView
+        };
+        public float BeamIntensity => Strength switch
+        {
+            FlashlightStrength.Low => 18f,
+            FlashlightStrength.High => 52f,
+            _ => 32f
+        };
         internal bool HoldingFlashlight => FlashlightOn && Mount == FlashlightMount.Hand;
         internal Vector3 FlashlightGrip => new Vector3(-.27f, -.08f, .36f)
             + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend;
@@ -85,6 +105,25 @@ namespace ZombieSurvivor
             if (mount < FlashlightMount.Head || mount > FlashlightMount.Hand || Mount == mount) return;
             Mount = mount;
             hasSample = false;
+        }
+
+        public void CycleFlashlightMount()
+        {
+            if (!HasFlashlight) return;
+            SetFlashlightMount((FlashlightMount)(((int)Mount + 1) % 3));
+        }
+
+        public void SetFlashlightStrength(FlashlightStrength strength)
+        {
+            if (strength < FlashlightStrength.Low || strength > FlashlightStrength.High || Strength == strength) return;
+            Strength = strength;
+            hasSample = false;
+        }
+
+        public void CycleFlashlightStrength()
+        {
+            if (!HasFlashlight) return;
+            SetFlashlightStrength((FlashlightStrength)(((int)Strength + 1) % 3));
         }
 
         public Vector3 Facing
@@ -147,7 +186,8 @@ namespace ZombieSurvivor
 
         internal bool CanShowEnemyMarker(Vector3 point)
         {
-            if (!IsOpeningWithoutLamp || IsNight || session.StartingHouseInterior.Contains(point)) return true;
+            bool darkWithoutLamp = !HasFlashlight && (IsOpeningWithoutLamp || NightBlend > .2f);
+            if (!darkWithoutLamp || (!IsNight && session.StartingHouseInterior.Contains(point))) return true;
             Vector3 offset = point - session.Player.transform.position;
             offset.y = 0f;
             return offset.sqrMagnitude < NearNightRadius * NearNightRadius;
@@ -162,9 +202,11 @@ namespace ZombieSurvivor
             Vector3 ray = eyes - lens;
             Vector3 flat = Vector3.ProjectOnPlane(ray, Vector3.up);
             float distanceSquared = flat.sqrMagnitude;
-            if (distanceSquared < .01f || distanceSquared > FlashlightRadius * FlashlightRadius) return false;
+            float beamRadius = BeamRadius;
+            if (distanceSquared < .01f || distanceSquared > beamRadius * beamRadius) return false;
             float distance = Mathf.Sqrt(distanceSquared);
-            return Vector3.Dot(facing, flat) >= FlashlightHalfAngleCos * distance
+            float halfAngleCos = CosDegrees(BeamFieldOfView * .5f);
+            return Vector3.Dot(facing, flat) >= halfAngleCos * distance
                 && Vector3.Dot(forward, -flat) >= .35f * distance && !ArenaCover.Blocks(lens, eyes);
         }
 
@@ -172,8 +214,8 @@ namespace ZombieSurvivor
 
         private void GetSightLimits(float night, out float radius, out float halfAngle)
         {
-            radius = Mathf.Lerp(SightRadius, FlashlightOn ? FlashlightRadius : 0f, night);
-            halfAngle = Mathf.Lerp(FieldOfView, FlashlightFieldOfView, night) * .5f;
+            radius = Mathf.Lerp(SightRadius, FlashlightOn ? BeamRadius : 0f, night);
+            halfAngle = Mathf.Lerp(FieldOfView, BeamFieldOfView, night) * .5f;
         }
 
         private Vector3 MountPosition()
@@ -277,7 +319,9 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, coneApex.x, coneApex.z));
             Vector3 playerPosition = session.Player.transform.position;
             float openingDarkness = IsOpeningWithoutLamp ? 1f - night : 0f;
+            float noLampDarkness = HasFlashlight ? 0f : Mathf.Max(openingDarkness, night);
             Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius * night, openingDarkness));
+            Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, openingDarkness, night, 0f));
             if (openingDarkness > 0f)
             {
                 Bounds house = session.StartingHouseInterior;
@@ -323,7 +367,11 @@ namespace ZombieSurvivor
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;
             if (!flashlight.enabled) return;
-            flashlight.intensity = 32f;
+            float fov = BeamFieldOfView;
+            flashlight.range = BeamRadius;
+            flashlight.spotAngle = fov + 8f;
+            flashlight.innerSpotAngle = fov - 8f;
+            flashlight.intensity = BeamIntensity;
             Quaternion aim = Quaternion.LookRotation(facing - Vector3.up * .10f);
             flashlight.transform.SetPositionAndRotation(lampPosition, aim);
             Transform body = session.Player.BodyVisual;
@@ -351,6 +399,7 @@ namespace ZombieSurvivor
         {
             Shader.SetGlobalVector(SightOrigin, Vector4.zero);
             Shader.SetGlobalVector(SightForward, Vector4.zero);
+            Shader.SetGlobalVector(DarkHaze, Vector4.zero);
             if (rayTexture != null) Destroy(rayTexture);
         }
     }

@@ -13,6 +13,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
+            float4 _SurvivorDarkHaze; // No-lamp darkness haze, opening exterior darkness, night blend
             float4 _SurvivorStartingHouse; // Starting house center and extents on XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
             float4 _SurvivorArenaEdges; // Arena center and extents on XZ
@@ -28,8 +29,22 @@ Shader "ZombieSurvivor/SightFog"
                 float sun = smoothstep(.9988, .9994, towardSun);
                 float glow = smoothstep(.966, 1, towardSun) * .45;
                 sky += half3(1, .66, .30) * (sun + glow);
-                sky = lerp(sky, half3(.028, .035, .056), _SurvivorNearSight.w);
-                return lerp(sky, half3(.006, .010, .024), night);
+                half3 murkySky = lerp(half3(.16, .19, .23), half3(.085, .105, .14), night);
+                sky = lerp(sky, murkySky, _SurvivorDarkHaze.x);
+                return lerp(sky, half3(.006, .010, .024), night * (1 - _SurvivorDarkHaze.x));
+            }
+
+            void EvaluateDarkHaze(float3 position, float night, out float hazeWeight, out float mistAlpha, out float farMist)
+            {
+                float nearDistance = length(position.xz - _SurvivorNearSight.xy);
+                float2 outsideHouse = abs(position.xz - _SurvivorStartingHouse.xy) - _SurvivorStartingHouse.zw;
+                float outdoors = smoothstep(-.05, .15, max(outsideHouse.x, outsideHouse.y));
+                float hazeArea = max(outdoors * _SurvivorDarkHaze.y, night);
+                hazeWeight = saturate(_SurvivorDarkHaze.x * hazeArea);
+                float nearMist = smoothstep(.6, 4.8, nearDistance);
+                farMist = smoothstep(4.0, 14.0, nearDistance);
+                mistAlpha = lerp(.26, .68, nearMist);
+                mistAlpha = lerp(mistAlpha, .985, farMist);
             }
 
             float SightShade(float3 position, float night)
@@ -53,10 +68,9 @@ Shader "ZombieSurvivor/SightFog"
                 float haze = lerp(.12, .58, smoothstep(18, 135, distance));
                 // Background mountains and water remain visible in daylight without extending combat vision.
                 shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
-                float2 outsideHouse = abs(position.xz - _SurvivorStartingHouse.xy) - _SurvivorStartingHouse.zw;
-                float outdoors = smoothstep(-.05, .15, max(outsideHouse.x, outsideHouse.y));
-                float dim = lerp(.89, .985, smoothstep(2, 10, nearDistance));
-                return max(shade, _SurvivorNearSight.w * outdoors * dim);
+                float hazeWeight, mistAlpha, farMist;
+                EvaluateDarkHaze(position, night, hazeWeight, mistAlpha, farMist);
+                return max(shade, hazeWeight * mistAlpha);
             }
         ENDHLSL
 
@@ -92,6 +106,12 @@ Shader "ZombieSurvivor/SightFog"
                     return half4(SkyColor(-GetWorldSpaceNormalizeViewDir(position), night), 1);
 
                 half3 fog = lerp(half3(.016, .025, .046), half3(.004, .007, .015), night);
+                float hazeWeight, mistAlpha, farMist;
+                EvaluateDarkHaze(position, night, hazeWeight, mistAlpha, farMist);
+                half3 nearMistColor = lerp(half3(.11, .135, .17), half3(.065, .08, .11), night);
+                half3 farMistColor = lerp(half3(.17, .20, .24), half3(.095, .115, .15), night);
+                half3 mistColor = lerp(nearMistColor, farMistColor, farMist);
+                fog = lerp(fog, mistColor, hazeWeight);
                 return half4(fog, SightShade(position, night));
             }
             ENDHLSL

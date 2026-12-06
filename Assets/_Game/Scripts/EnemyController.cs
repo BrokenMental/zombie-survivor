@@ -21,12 +21,15 @@ namespace ZombieSurvivor
         private const float MinimumInvestigationTime = 11f;
         private const float InvestigationDetourTime = 6f;
         private const float InvestigationRadius = 1.25f;
+        private const float LightLostPauseDuration = 1.6f;
         private float sightDot;
         private float nextSight;
         private float nextWanderTurn;
         private float lookTowardHitUntil;
+        private float lightPauseUntil;
         private float chaseUntil;
         private bool seesPlayer;
+        private bool investigatingLight;
         private Vector3 lastSeenPlayer;
         private Vector3 wanderHeading;
         private Vector3 heardPosition;
@@ -44,6 +47,7 @@ namespace ZombieSurvivor
         private Vector3 knockbackRemaining;
         public bool IsChasing { get; private set; }
         public bool IsInvestigating => alive && Time.time < heardUntil;
+        public bool IsPausedByLostLight => alive && Time.time < lightPauseUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
         internal float BodyRadius => settings.BodyRadius;
@@ -77,11 +81,13 @@ namespace ZombieSurvivor
             alive = true;
             IsChasing = false;
             seesPlayer = false;
+            investigatingLight = false;
             chaseUntil = 0;
             inShelter = false;
             alignedWithDoor = false;
             hasDetour = false;
             heardUntil = 0;
+            lightPauseUntil = 0;
             attackStarted = float.NegativeInfinity;
             hitStarted = float.NegativeInfinity;
             attackPending = false;
@@ -125,6 +131,8 @@ namespace ZombieSurvivor
             float distance = (source - transform.position).sqrMagnitude;
             if (distance > range * range) return;
             if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
+            investigatingLight = false;
+            lightPauseUntil = 0f;
             BeginInvestigation(source, distance);
         }
 
@@ -179,6 +187,11 @@ namespace ZombieSurvivor
 
             bool turningTowardImpact = Time.time < lookTowardHitUntil;
             bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
+            if (!alerted && !turningTowardImpact && Time.time < lightPauseUntil)
+            {
+                SetPose(0f);
+                return;
+            }
             if (!alerted && Time.time >= nextWanderTurn) ChooseWanderHeading();
             Vector3 heading = alerted ? AlertedHeading(position) : wanderHeading;
             if (!alerted && !turningTowardImpact && inShelter
@@ -216,12 +229,26 @@ namespace ZombieSurvivor
                 {
                     if (!IsChasing) hasDetour = false;
                     IsChasing = true;
+                    investigatingLight = false;
+                    lightPauseUntil = 0f;
                     lastSeenPlayer = playerPosition;
                     chaseUntil = Time.time + settings.chaseMemory;
                     heardUntil = 0;
                 }
                 else if (!IsChasing && session.Vision.BeamAlerts(position, transform.forward))
+                {
+                    investigatingLight = true;
+                    lightPauseUntil = 0f;
                     BeginInvestigation(playerPosition, FlatDistanceSquared(position, playerPosition));
+                }
+            }
+            if (IsInvestigating && investigatingLight && !IsChasing && !session.Vision.FlashlightOn)
+            {
+                heardUntil = 0f;
+                investigatingLight = false;
+                hasDetour = false;
+                lightPauseUntil = Time.time + LightLostPauseDuration;
+                nextWanderTurn = lightPauseUntil;
             }
             if (IsChasing && !seesPlayer && (Time.time >= chaseUntil || FlatDistanceSquared(position, lastSeenPlayer) <= .36f))
             {
@@ -232,6 +259,7 @@ namespace ZombieSurvivor
             if (IsInvestigating && FlatDistanceSquared(position, heardPosition) <= InvestigationRadius * InvestigationRadius)
             {
                 heardUntil = 0f;
+                investigatingLight = false;
                 hasDetour = false;
                 wanderHeading = transform.forward;
                 nextWanderTurn = Time.time;
@@ -315,6 +343,7 @@ namespace ZombieSurvivor
             if (towardSource.sqrMagnitude < .0001f) return;
             wanderHeading = towardSource.normalized;
             transform.forward = wanderHeading;
+            lightPauseUntil = 0f;
             lookTowardHitUntil = Time.time + HitLookDuration;
             nextWanderTurn = lookTowardHitUntil;
             nextSight = 0;

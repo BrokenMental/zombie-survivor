@@ -5,7 +5,7 @@ namespace ZombieSurvivor
 {
     public sealed class PlayerController : MonoBehaviour
     {
-        [SerializeField] private float speed = 4f;
+        [SerializeField] private float speed = 2.6f;
         [SerializeField] private float sprintSpeed = 6.5f;
         [SerializeField] private float rollSpeed = 18f;
         [SerializeField] private float rollDuration = .25f;
@@ -13,7 +13,7 @@ namespace ZombieSurvivor
         private const float JumpSpeed = 7f;
         private const float Gravity = 18f;
         private const float RollRecoveryDuration = .17f;
-        private const float CrouchSpeed = 2.4f;
+        private const float CrouchSpeed = 1.85f;
         private const float WallCreepSpeed = 1.8f;
         private const float SitTransitionDuration = .38f;
         private const float LieTransitionDuration = .78f;
@@ -665,15 +665,15 @@ namespace ZombieSurvivor
                 bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;
                 float stepAngle = (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
                 float armTarget = onFoot
-                    ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .10f
-                        : Mathf.Cos(stepAngle) * (IsSprinting ? .215f : .15f))
+                    ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .085f
+                        : Mathf.Cos(stepAngle) * (IsSprinting ? .215f : .105f))
                     : 0f;
                 ArmSwing = Mathf.MoveTowards(ArmSwing, armTarget, dt * 3.6f);
                 if (rollingTime <= 0f && !IsRolling && BodyVisual != null)
                 {
-                    float targetLean = onFoot ? (IsSprinting ? 9f : CrouchBlend >= .5f ? 2f : 3.5f) : 0f;
+                    float targetLean = onFoot ? (IsSprinting ? 9f : CrouchBlend >= .5f ? 2f : 2.2f) : 0f;
                     moveLean = Mathf.MoveTowards(moveLean, targetLean, dt * 45f);
-                    float sway = onFoot ? Mathf.Sin(stepAngle) * 1.5f : 0f;
+                    float sway = onFoot ? Mathf.Sin(stepAngle) * (IsSprinting ? 1.5f : 1.0f) : 0f;
                     float breathingTarget = IsGrounded && !onFoot && hitAge >= ArenaModels.HitDuration ? 1f : 0f;
                     idleBlend = Mathf.MoveTowards(idleBlend, breathingTarget, dt * 4f);
                     float breath = Mathf.Sin(Time.time * (2f * Mathf.PI / 3.6f)) * idleBlend;
