@@ -85,9 +85,13 @@ Arena에 `EncounterSession`, 플레이어 `Health`, 좀비 프리팹을 연결�
 
 ## 시작·웨이브·3분 승패
 
-Arena는 게임 목표와 조작법을 한글로 안내하는 시작 화면으로 열린다. ‘탈출 시작’ 또는 Enter를 누르면 해안 산책로의 집 안에서 시작하며, 정면 문으로 걸어 나갈 수 있다. 첫 두 맵을 클리어하면 ‘다음 구역’ 또는 Enter로 진행한다. 식물원에서는 HUD의 방향과 거리를 따라 동쪽 구조 구역으로 이동한다. ‘다시 시작’ 또는 R은 현재 맵을 재시작하고, ‘시작 화면’은 첫 맵의 시작 대기로 돌아간다.
+Arena는 게임 목표와 조작법을 한글로 안내하는 시작 화면으로 열린다. ‘탈출 시작’ 또는 엔터를 누르면 해안 산책로의 집 안에서 시작하며, 정면 문으로 걸어 나갈 수 있다. 첫 두 맵을 클리어하면 ‘다음 구역’ 또는 엔터로 진행한다. 식물원에서는 HUD의 방향과 거리를 따라 동쪽 구조 구역으로 이동한다. ‘다시 시작’ 또는 R은 현재 맵을 재시작하고, ‘시작 화면’은 첫 맵의 시작 대기로 돌아간다.
 
-시작 화면과 HUD는 [Google Fonts의 나눔고딕](https://github.com/google/fonts/tree/bd8f81ddb5c74d5c8897b36ad88b440266245103/ofl/nanumgothic)을 프로젝트에 포함해 한글 표시를 지원한다. 배포 조건은 [SIL Open Font License](NANUM_GOTHIC_OFL.txt)에 기록했다.
+시작·설정·지도·결과 화면과 전투 조작 버튼은 한글로 표시한다. 키 이름은 엔터·`esc`·컨트롤·시프트·스페이스바로 표기하고, WASD나 F 같은 글쇠는 키보드의 글자를 그대로 표시한다. 한글 표시에 [나눔고딕](https://github.com/google/fonts/tree/bd8f81ddb5c74d5c8897b36ad88b440266245103/ofl/nanumgothic)을 사용한다. 배포 조건은 [SIL Open Font License](NANUM_GOTHIC_OFL.txt)에 기록했다.
+
+전투 화면의 ‘설정’ 버튼이나 키보드의 `esc`로 설정을 열 수 있다. 음량 막대를 드래그해 전체 음량을 1% 단위로 조절한다. 같은 줄의 스피커 아이콘을 누르면 음소거가 전환된다. 음소거를 해제하면 선택해 둔 음량으로 돌아오며 두 설정은 게임을 다시 열어도 유지된다. 카메라 드롭다운에서 현재 선택된 모드는 청록색으로 표시한다.
+
+걷기 발소리 4종은 [sturmankin의 콘크리트 위 운동화 걷기 녹음](https://freesound.org/people/sturmankin/sounds/272259/)에서, 달리기 발소리 3종은 [Joseph Sardin의 콘크리트 위 운동화 달리기 녹음](https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html)에서 한 걸음씩 잘라 사용한다. 두 녹음은 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)이며, 게임용 파일에는 모노 변환과 가장자리 페이드를 적용했다.
 
 `PrototypeWaves.asset`은 시간별 생성 간격·동시 상한·괴물 배정을 관리한다. 각 괴물 에셋은 체력, 체형, 시야, 이동과 접촉 피해를 관리한다. 같은 풀에서 다시 나올 때 해당 유형의 상태를 초기화한다.
 

@@ -18,6 +18,7 @@ namespace ZombieSurvivor
         private readonly int armVertexCount;
         private Vector3 previousRight, previousLeft, previousOffset;
         private float previousRecoil = -1f, previousPitch;
+        private Quaternion previousTorsoTurn = Quaternion.identity;
 
         internal MeshFilter Filter { get; }
 
@@ -74,27 +75,30 @@ namespace ZombieSurvivor
         }
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
-            float torsoPitch = 0f, Vector3 torsoOffset = default)
+            float torsoPitch = 0f, Vector3 torsoOffset = default, Quaternion? torsoTurn = null)
         {
             renderer.forceRenderingOff = !visible;
+            Quaternion turn = torsoTurn ?? Quaternion.identity;
             if (!visible || (rightWrist == previousRight && leftWrist == previousLeft
-                && recoil == previousRecoil && torsoPitch == previousPitch && torsoOffset == previousOffset)) return;
+                && recoil == previousRecoil && torsoPitch == previousPitch && torsoOffset == previousOffset
+                && turn == previousTorsoTurn)) return;
             previousRight = rightWrist;
             previousLeft = leftWrist;
             previousRecoil = recoil;
             previousPitch = torsoPitch;
             previousOffset = torsoOffset;
-            WriteArm(rightWrist, 1f, recoil, torsoPitch, torsoOffset, 0);
-            WriteArm(leftWrist, -1f, recoil, torsoPitch, torsoOffset, armVertexCount);
+            previousTorsoTurn = turn;
+            Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil) * turn;
+            WriteArm(rightWrist, 1f, torso, torsoOffset, 0);
+            WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount);
             mesh.SetVertices(positions, 0, positions.Length, MeshUpdateFlags.DontRecalculateBounds);
             mesh.SetNormals(normals, 0, normals.Length, MeshUpdateFlags.DontRecalculateBounds);
         }
 
-        private void WriteArm(Vector3 wrist, float side, float recoil, float torsoPitch, Vector3 torsoOffset, int start)
+        private void WriteArm(Vector3 wrist, float side, Quaternion torso, Vector3 torsoOffset, int start)
         {
             var shoulder = new Vector3(side * .183f, .206f, 0f);
             Vector3 hip = Vector3.down * .36f;
-            Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil);
             shoulder = hip + torsoOffset + torso * (shoulder - hip);
             Vector3 socket = shoulder + torso * new Vector3(-side * .102f, .014f, .004f);
             Vector3 reach = wrist - shoulder;

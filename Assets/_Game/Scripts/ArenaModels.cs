@@ -958,19 +958,19 @@ namespace ZombieSurvivor
                 model.RoundedBox(0, -.024f, -.174f, .184f, .194f, .366f, Paint.Rust, .062f);
                 model.Box(0, -.027f, -.36f, .184f, .21f, .042f, Paint.Boots, .012f);
                 model.Box(0, .047f, .146f, .218f, .166f, .322f, Paint.Steel, .024f);
-                model.Box(0, .10f, .464f, .135f, .117f, .632f, Paint.Steel, .028f);
-                model.Box(0, .144f, .513f, .078f, .03f, .488f, Paint.Silver, .008f);
+                model.Barrel(0, .103f, .243f, .785f, .065f, Paint.Steel);
+                model.Box(0, .167f, .510f, .055f, .012f, .467f, Paint.Silver, .003f);
                 model.RoundedBox(0, -.004f, .437f, .246f, .145f, .287f, Paint.Rust, .040f);
                 for (int i = 0; i < 4; i++)
                     model.Box(0, -.004f, .352f + i * .053f, .249f, .102f, .013f, Paint.Boots, .005f);
-                model.Box(0, .10f, .778f, .084f, .066f, .02f, Paint.Ink, .008f);
                 model.Box(0, .17f, .72f, .037f, .035f, .034f, Paint.Amber, .008f);
+                AddReceiverDetail(model, .111f, .06f, .158f);
             }
             else
             {
                 model.Box(0, .021f, .132f, .194f, .111f, .432f, Paint.Steel, .020f);
-                model.Box(0, .105f, .154f, .185f, .112f, .551f, Paint.Silver, .025f);
-                model.Box(0, .10f, .432f, .121f, .073f, .016f, Paint.Ink, .007f);
+                model.RoundedBox(0, .105f, .142f, .185f, .112f, .520f, Paint.Silver, .027f);
+                model.Barrel(0, .105f, .373f, .443f, .054f, Paint.Steel);
                 model.Box(0, .171f, .355f, .039f, .034f, .042f, Paint.Amber, .006f);
                 model.Box(0, .169f, -.081f, .095f, .034f, .048f, Paint.Boots, .007f);
                 for (int i = 0; i < 4; i++)
@@ -979,6 +979,7 @@ namespace ZombieSurvivor
                 model.Box(0, -.11f, .129f, .132f, .031f, .153f, Paint.Boots, .008f);
                 model.Box(0, -.056f, .204f, .130f, .116f, .034f, Paint.Boots, .008f,
                     new Vector3(-13f, 0, 0));
+                AddReceiverDetail(model, .093f, .114f, .127f);
             }
             return model.Build(shotgun ? "Shotgun" : "Pistol");
         }
@@ -989,6 +990,10 @@ namespace ZombieSurvivor
             model.RoundedBox(.06f, -.09f, .20f, .105f, .11f, .57f, Paint.Rust, .026f);
             model.RoundedBox(.06f, -.09f, .54f, .18f, .18f, .41f, Paint.OchreSkin, .05f);
             model.RoundedBox(.06f, -.09f, -.013f, .118f, .121f, .17f, Paint.Boots, .03f);
+            for (int i = 0; i < 4; i++)
+                model.RoundedBox(.06f, -.09f, -.069f + i * .041f, .122f, .126f, .011f, Paint.Denim, .005f);
+            model.Box(.103f, -.012f, .56f, .013f, .007f, .20f, Paint.Rust, .002f, new Vector3(0f, 8f, 0f));
+            model.Box(.047f, .001f, .53f, .009f, .005f, .25f, Paint.Rust, .002f, new Vector3(0f, -4f, 0f));
             return model.Build("Club");
         }
 
@@ -1088,8 +1093,8 @@ namespace ZombieSurvivor
             model.Box(0, -.076f, .012f, .148f, .227f, .137f, Paint.Boots, .024f, new Vector3(17f, 0, 0));
             model.Box(0, .048f, .216f, compact ? .224f : .183f, .151f, .548f, Paint.Steel, .025f);
             model.Box(0, .099f, .206f, .183f, .074f, .523f, Paint.Silver, .022f);
-            model.Box(0, .099f, muzzle - .23f, .093f, .086f, .436f, Paint.Silver, .018f);
-            model.Box(0, .10f, muzzle - .035f, .127f, .109f, .070f, Paint.Ink, .014f);
+            model.Barrel(0, .099f, muzzle - .43f, muzzle - .046f, .045f, Paint.Silver);
+            model.Barrel(0, .099f, muzzle - .075f, muzzle, .060f, Paint.Steel);
             model.Box(0, -.123f, compact ? .28f : .189f, .127f, compact ? .296f : .222f,
                 compact ? .105f : .165f, Paint.Ink, .016f, new Vector3(compact ? -5f : -16f, 0, 0));
             float stock = compact ? -.188f : -.249f;
@@ -1103,16 +1108,28 @@ namespace ZombieSurvivor
                     compact ? .229f : .189f, .031f, .017f, Paint.Ink, .005f);
             if (compact)
             {
-                model.Box(0, .154f, .103f, .10f, .045f, .081f, Paint.Boots, .009f);
+                model.RoundedBox(0, .154f, .103f, .10f, .045f, .081f, Paint.Boots, .016f);
                 model.Box(0, .158f, .475f, .055f, .062f, .056f, Paint.Steel, .009f);
             }
             else
             {
                 model.Box(0, .145f, .23f, .115f, .061f, .182f, Paint.Steel, .012f);
-                model.RoundedBox(0, .207f, .221f, .123f, .105f, .284f, Paint.Ink, .042f);
-                model.Box(0, .206f, .368f, .093f, .077f, .018f, Paint.Cyan, .008f);
+                model.Barrel(0, .207f, .079f, .352f, .049f, Paint.Boots);
+                model.Barrel(0, .207f, .303f, .367f, .061f, Paint.Steel, Paint.Cyan);
+                model.Box(0, .259f, .221f, .046f, .029f, .036f, Paint.Silver, .008f);
             }
+            AddReceiverDetail(model, compact ? .113f : .093f, .064f, .28f);
+            for (int i = 0; i < 4; i++)
+                model.Box(0, .137f, .308f + i * .031f, .099f, .016f, .012f, Paint.Steel, .003f);
             return model.Build(compact ? "SMG" : "Rifle");
+        }
+
+        private static void AddReceiverDetail(ModelBuilder model, float width, float y, float z)
+        {
+            model.RoundedBox(width - .002f, y, z, .014f, .034f, .105f, Paint.Ink, .006f);
+            model.Box(width + .006f, y - .014f, z, .007f, .005f, .093f, Paint.Silver, .002f);
+            for (int side = -1; side <= 1; side += 2)
+                model.Box(side * width, y - .033f, z - .082f, .012f, .022f, .029f, Paint.Steel, .004f);
         }
 
         private sealed class ModelBuilder
@@ -1196,6 +1213,48 @@ namespace ZombieSurvivor
                     center + Mathf.Sign(front) * Mathf.Pow(Mathf.Abs(front), TravelerHeadRoundness) * depth);
             }
 
+            private static Vector3 FitHairToHead(Vector3 point, int edge)
+            {
+                if (point.y >= TravelerHead[^1].y) return point;
+                int ring = 1;
+                while (point.y > TravelerHead[ring].y) ring++;
+                var a = TravelerHead[ring - 1];
+                var b = TravelerHead[ring];
+                float blend = Mathf.InverseLerp(a.y, b.y, point.y);
+                float center = Mathf.Lerp(a.forward, b.forward, blend);
+                float theta = edge * (2f * Mathf.PI / ProfileSides);
+                float x = Mathf.Cos(theta), z = Mathf.Sin(theta);
+                float width = Mathf.Lerp(a.width, b.width, blend) + .007f;
+                float depth = Mathf.Lerp(a.depth, b.depth, blend) + .007f;
+                float xSign = Mathf.Sign(x), zSign = Mathf.Sign(z);
+                point.x = xSign * Mathf.Max(xSign * point.x, Mathf.Pow(Mathf.Abs(x), .85f) * width);
+                point.z = center + zSign * Mathf.Max(zSign * (point.z - center), Mathf.Pow(Mathf.Abs(z), .85f) * depth);
+                return point;
+            }
+
+            public void Barrel(float x, float y, float rear, float front, float radius, Paint paint, Paint recess = Paint.Ink)
+            {
+                const int sides = 12;
+                float lip = radius * .84f;
+                float opening = radius * .57f;
+                float bevel = Mathf.Min(.012f, (front - rear) * .24f);
+                var cap = new Vector3[sides];
+                for (int i = 0; i < sides; i++)
+                {
+                    Vector3 a = new(Mathf.Cos(i * 2f * Mathf.PI / sides), Mathf.Sin(i * 2f * Mathf.PI / sides), 0f);
+                    Vector3 b = new(Mathf.Cos((i + 1) * 2f * Mathf.PI / sides), Mathf.Sin((i + 1) * 2f * Mathf.PI / sides), 0f);
+                    Vector3 Back(Vector3 radial) => new Vector3(x, y, rear) + radial * radius;
+                    Vector3 Shoulder(Vector3 radial) => new Vector3(x, y, front - bevel) + radial * radius;
+                    Vector3 Rim(Vector3 radial) => new Vector3(x, y, front) + radial * lip;
+                    Vector3 Hole(Vector3 radial) => new Vector3(x, y, front) + radial * opening;
+                    Face(paint, Back(a), Back(b), Shoulder(b), Shoulder(a));
+                    Face(paint, Shoulder(a), Shoulder(b), Rim(b), Rim(a));
+                    Face(Paint.Silver, Rim(a), Rim(b), Hole(b), Hole(a));
+                    cap[i] = new Vector3(x, y, front - bevel * .5f) + a * opening;
+                }
+                Face(recess, cap);
+            }
+
             public void ApplyPose(Pose pose)
             {
                 for (int i = 0; i < vertices.Count; i++)
@@ -1209,10 +1268,12 @@ namespace ZombieSurvivor
                     Face(paint, path[i - 1] - side, path[i - 1] + side, path[i] + side, path[i] - side);
             }
 
+            private const int ProfileSides = 24;
+
             public void Profile(Vector3 center, Paint paint, float roundness,
                 params (float y, float width, float depth, float forward)[] rings)
             {
-                const int sides = 24;
+                const int sides = ProfileSides;
                 int first = vertices.Count;
                 var swatch = PaletteSwatch(paint);
                 for (int level = 0; level < rings.Length; level++)

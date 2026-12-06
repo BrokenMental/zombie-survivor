@@ -107,6 +107,7 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
+            yield return VerifyAudioSettings(session);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
@@ -135,6 +136,8 @@ namespace ZombieSurvivor.Editor
             yield return VerifyJump(session, player, coverLayer);
             yield return VerifyShopAndNoise(session, player, follow);
             yield return VerifySoundInvestigation(session);
+            yield return VerifyEnemySenses(session);
+            yield return VerifyBattleAudio(session);
             yield return VerifyActorCollision(session, player, follow);
             VerifySpawnsWithEntireArenaOnScreen(session, camera);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -1193,11 +1196,11 @@ namespace ZombieSurvivor.Editor
             Check(!roof.forceRenderingOff, "the roof is visible from the close third-person camera");
             session.enabled = false;
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(1.06f);
+            yield return new WaitForSeconds(1.32f);
             Check(player.transform.position.z > start.z + 3.8f && !InsideStartingHouse(player.transform.position),
                 "walking through the front door leaves the house");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
-            yield return new WaitForSeconds(1.06f);
+            yield return new WaitForSeconds(1.32f);
             Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
             InputSystem.QueueStateEvent(input, new KeyboardState());
             session.enabled = true;
@@ -1264,20 +1267,45 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Vector3 start = player.transform.position;
             float started = Time.time;
-            yield return new WaitForSeconds(.25f);
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var rig = typeof(PlayerController).GetField("travelerRig", instance).GetValue(player);
+            var footPlanted = rig.GetType().GetProperty("FootPlanted", instance);
+            int contacts = 0;
+            for (int frame = 0; frame < 60; frame++)
+            {
+                yield return null;
+                if ((bool)footPlanted.GetValue(rig)) contacts++;
+            }
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(walk > 2.3f && walk < 2.9f && !player.IsSprinting, "ordinary keyboard movement walks calmly at 2.6 units per second");
+            Check(contacts >= 3 && contacts <= 4, $"calm forward walking plants three to four steps per second (observed {contacts})");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
-            yield return null;
+            yield return new WaitForSeconds(.22f);
             start = player.transform.position;
             started = Time.time;
-            yield return new WaitForSeconds(.25f);
+            contacts = 0;
+            var torso = typeof(PlayerController).GetProperty("RunTorso", instance);
+            float leftTurn = 0f, rightTurn = 0f;
+            for (int frame = 0; frame < 40; frame++)
+            {
+                yield return null;
+                if ((bool)footPlanted.GetValue(rig)) contacts++;
+                var pose = (Pose)torso.GetValue(player);
+                float twist = Mathf.DeltaAngle(0f, pose.rotation.eulerAngles.y);
+                leftTurn = Mathf.Min(leftTurn, twist);
+                rightTurn = Mathf.Max(rightTurn, twist);
+            }
             float run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(run > 6f && run < 7f && player.IsSprinting, "holding Ctrl runs at six and a half units per second");
+            Check(contacts >= 3 && contacts <= 4, $"running uses longer strides at its existing movement speed (observed {contacts} contacts)");
+            Check(leftTurn < -12f && rightTurn > 12f && player.Stamina < PlayerController.MaxStamina,
+                "running consumes stamina and turns the chest in both directions");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
             yield return null;
             Check(!player.IsSprinting, "releasing Ctrl resumes walking");
             InputSystem.RemoveDevice(runKeyboard);
+
+            yield return VerifySprintStamina(session, player);
 
             RestartInStreet(session);
             var touch = InputSystem.AddDevice<Touchscreen>();
@@ -1308,6 +1336,37 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!player.IsSprinting, "releasing Run keeps the movement touch independent");
             InputSystem.RemoveDevice(touch);
+            RestartInStreet(session);
+        }
+
+        private IEnumerator VerifySprintStamina(EncounterSession session, PlayerController player)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            var sprint = InputSystem.AddDevice<Keyboard>();
+            Check(player.Stamina == PlayerController.MaxStamina, "a restart restores full stamina");
+            typeof(PlayerController).GetProperty("Stamina").GetSetMethod(true).Invoke(player, new object[] { 4f });
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.39f);
+            Check(!player.IsSprinting && player.Stamina == 0f, "exhaustion forces a held run input to walk");
+            session.OpenSettings();
+            yield return new WaitForSecondsRealtime(.12f);
+            Check(player.Stamina == 0f, "paused stamina does not recover");
+            session.CloseSettings();
+            InputSystem.QueueStateEvent(sprint, new KeyboardState());
+            yield return new WaitForSeconds(1f);
+            Check(player.Stamina > 0f && player.Stamina < 25f, "stamina starts recovering after a short delay");
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.18f);
+            Check(!player.IsSprinting, "partially recovering from exhaustion keeps the player walking");
+            InputSystem.QueueStateEvent(sprint, new KeyboardState());
+            yield return new WaitForSeconds(1.2f);
+            Check(player.Stamina >= 25f, "stamina reaches the sprint recovery threshold");
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.15f);
+            Check(player.IsSprinting, "running resumes after sufficient recovery");
+            InputSystem.RemoveDevice(sprint);
+            session.enabled = true;
             RestartInStreet(session);
         }
 
@@ -1714,7 +1773,7 @@ namespace ZombieSurvivor.Editor
             player.transform.position = shop.transform.position + new Vector3(0, 1, -halfDepth - 1.4f);
             camera.SnapToTarget();
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(.60f);
+            yield return new WaitForSeconds(.75f);
             Check(player.transform.position.z > shop.transform.position.z - halfDepth + .6f, "player can walk through a shop entrance");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             session.enabled = true;
@@ -1740,7 +1799,7 @@ namespace ZombieSurvivor.Editor
                 listener.transform.forward = Vector3.right;
                 Check(!listener.IsInvestigating && !listener.CanSee(player.transform.position), "sheltered zombie starts unaware behind a real wall");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
-                yield return new WaitForSeconds(.42f);
+                yield return new WaitForSeconds(.53f);
                 Check(listener.IsInvestigating, "movement noise alerts a zombie through a shop wall");
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return new WaitForSeconds(4.1f);
@@ -1820,6 +1879,234 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
         }
 
+        private IEnumerator VerifyEnemySenses(EncounterSession session)
+        {
+            RestartInStreet(session);
+            session.enabled = false;
+            session.Weapons.enabled = false;
+            Check(session.TrySpawn(), "spawn a zombie for sensory behavior checks");
+            var enemy = session.Enemies[0];
+            var variants = session.Waves.phases.SelectMany(phase => phase.variants);
+            var croucher = variants.First(variant => variant.kind == EnemySettings.EnemyKind.Croucher);
+            var armored = variants.First(variant => variant.kind == EnemySettings.EnemyKind.Armored);
+            var emit = typeof(EncounterSession).GetMethod("EmitNoise",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Vector3 origin = Vector3.up;
+            Vector3 sound = origin + Vector3.right * 4f;
+
+            enemy.Spawn(session, session.AmbusherSettings, origin);
+            enemy.transform.forward = Vector3.forward;
+            session.Player.transform.position = new Vector3(-20f, 1f, -15f);
+            emit.Invoke(session, new object[] { sound, 23f });
+            yield return new WaitForSeconds(.4f);
+            Check(!enemy.IsInvestigating && !enemy.IsChasing && Vector3.Distance(enemy.transform.position, origin) < .08f
+                && Vector3.Dot(enemy.transform.forward, Vector3.right) > .95f,
+                "a listening ambusher turns in place without approaching a sound");
+            session.Player.transform.position = sound;
+            yield return new WaitForSeconds(.28f);
+            Check(enemy.IsChasing, "a listening ambusher pursues once the sound direction reveals the player");
+
+            enemy.Spawn(session, armored, origin);
+            enemy.transform.forward = Vector3.forward;
+            session.Player.transform.position = sound;
+            emit.Invoke(session, new object[] { sound, 44f });
+            Check(!enemy.IsInvestigating, "an armored zombie ignores noise");
+            session.Player.transform.position = origin + Vector3.forward * 3f;
+            yield return FaceUntilDetected(session.Player, enemy);
+            Check(enemy.IsChasing, "an armored zombie still pursues a visible player");
+
+            enemy.Spawn(session, croucher, origin);
+            enemy.transform.forward = Vector3.forward;
+            session.Player.transform.position = origin + Vector3.forward * 3f;
+            yield return new WaitForSeconds(.3f);
+            Check(!enemy.CanSee(session.Player.transform.position) && !enemy.IsChasing,
+                "a blind zombie cannot see the player directly ahead");
+            emit.Invoke(session, new object[] { sound, 23f });
+            Vector3 before = enemy.transform.position;
+            yield return new WaitForSeconds(.55f);
+            Check(enemy.IsInvestigating && !enemy.IsChasing
+                && Vector3.Distance(enemy.transform.position, sound) < Vector3.Distance(before, sound) - .25f,
+                "a blind zombie approaches an audible source");
+            session.Player.transform.position = enemy.transform.position + enemy.transform.forward * 1.02f;
+            int hp = session.PlayerHealth.Current;
+            yield return new WaitForSeconds(.35f);
+            Check(session.PlayerHealth.Current < hp, "a blind zombie can strike at contact range");
+
+            session.enabled = true;
+            session.Weapons.enabled = true;
+            RestartInStreet(session);
+        }
+
+        private IEnumerator VerifyAudioSettings(EncounterSession session)
+        {
+            const string volumeKey = "Audio.MasterVolumePercent";
+            const string muteKey = "Audio.Muted";
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            const System.Reflection.BindingFlags staticMethod = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+            bool hadVolume = PlayerPrefs.HasKey(volumeKey);
+            bool hadMute = PlayerPrefs.HasKey(muteKey);
+            int savedVolume = PlayerPrefs.GetInt(volumeKey, 100);
+            int savedMute = PlayerPrefs.GetInt(muteKey, 0);
+            float expectedVolume = savedMute != 0 ? 0f : Mathf.Clamp(savedVolume, 0, 100) / 100f;
+            Check(Mathf.Approximately(AudioListener.volume, expectedVolume), "startup applies the saved master mix");
+
+            var sessionType = typeof(EncounterSession);
+            var audio = sessionType.GetProperty("Audio", instance).GetValue(session);
+            var setVolume = audio.GetType().GetMethod("SetMasterVolume", instance);
+            var setMuted = audio.GetType().GetMethod("SetMuted", instance);
+            var panelMethod = sessionType.GetMethod("SettingsPanel", instance);
+            var buttonsMethod = sessionType.GetMethod("SettingsAudioButtons", staticMethod);
+            var cameraButton = sessionType.GetMethod("CameraMenuButton", staticMethod);
+            var cameraOption = sessionType.GetMethod("CameraMenuOption", staticMethod);
+            var camera = session.ArenaCamera.GetComponent<FollowCamera>();
+            var savedMode = camera.Mode;
+            var touch = InputSystem.AddDevice<Touchscreen>();
+            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+            float scale = safe.width / PrototypeGUI.Width;
+
+            Rect Panel() => (Rect)panelMethod.Invoke(session, new object[] { PrototypeGUI.Width, PrototypeGUI.Height });
+
+            (Rect slider, Rect mute) Buttons() => ((Rect, Rect))buttonsMethod.Invoke(null, new object[] { Panel() });
+
+            Vector2 ScreenPoint(Vector2 point) => new Vector2(safe.x + point.x * scale, safe.yMax - point.y * scale);
+
+            Vector2 VolumePoint(Rect slider, float fraction)
+            {
+                float x = Mathf.LerpUnclamped(slider.xMin + 8f, slider.xMax - 8f, fraction);
+                return new Vector2(x, slider.center.y);
+            }
+
+            IEnumerator Drag(Vector2 start, Vector2 end)
+            {
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = ScreenPoint(start) });
+                yield return null;
+                yield return null;
+                if (start != end)
+                {
+                    InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = ScreenPoint(end) });
+                    yield return null;
+                    yield return null;
+                }
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = ScreenPoint(end) });
+                yield return null;
+                yield return null;
+            }
+
+            IEnumerator TapAt(Rect button) => Drag(button.center, button.center);
+
+            try
+            {
+                setVolume.Invoke(audio, new object[] { 60 });
+                setMuted.Invoke(audio, new object[] { false });
+                session.OpenSettings();
+                var titleButtons = Buttons();
+                yield return Drag(VolumePoint(titleButtons.slider, .6f), VolumePoint(titleButtons.slider, .37f));
+                Check(Mathf.Approximately(AudioListener.volume, .37f), "dragging the volume slider sets one-percent increments");
+                yield return Drag(VolumePoint(titleButtons.slider, .37f), VolumePoint(titleButtons.slider, 1.1f));
+                Check(Mathf.Approximately(AudioListener.volume, 1f), "dragging beyond the slider reaches full volume");
+                yield return TapAt(titleButtons.mute);
+                Check(AudioListener.volume == 0f, "the title mute button silences the listener");
+                yield return Drag(VolumePoint(titleButtons.slider, .9f), VolumePoint(titleButtons.slider, .64f));
+                session.CloseSettings();
+                Check(AudioListener.volume == 0f && PlayerPrefs.GetInt(volumeKey) == 64 && PlayerPrefs.GetInt(muteKey) == 1,
+                    "changing volume while muted stays silent and saves both preferences");
+                session.Restart();
+                Check(AudioListener.volume == 0f, "starting a game preserves mute");
+                typeof(PlayerVision).GetMethod("TryAcquireFlashlight", instance).Invoke(session.Vision, null);
+                session.OpenSettings();
+                yield return TapAt((Rect)cameraButton.Invoke(null, new object[] { Panel() }));
+                var smallestPanel = (Rect)panelMethod.Invoke(session, new object[] { 480f, 360f });
+                Check(smallestPanel.yMin >= 0f && smallestPanel.yMax <= 360f,
+                    "settings with the expanded camera menu and flashlight fit the shortest safe area");
+                yield return TapAt((Rect)cameraOption.Invoke(null, new object[] { Panel(), 2 }));
+                Check(camera.Mode == FollowCamera.CameraMode.FirstPerson, "choosing from the camera dropdown changes its mode");
+                yield return TapAt(Buttons().mute);
+                Check(Mathf.Approximately(AudioListener.volume, .64f) && session.SettingsOpen && !session.IsRunning,
+                    "the in-game mute button restores the selected volume while combat remains paused");
+            }
+            finally
+            {
+                setVolume.Invoke(audio, new object[] { savedVolume });
+                setMuted.Invoke(audio, new object[] { savedMute != 0 });
+                camera.SetMode(savedMode);
+                session.CloseSettings();
+                if (hadVolume) PlayerPrefs.SetInt(volumeKey, savedVolume);
+                else PlayerPrefs.DeleteKey(volumeKey);
+                if (hadMute) PlayerPrefs.SetInt(muteKey, savedMute);
+                else PlayerPrefs.DeleteKey(muteKey);
+                PlayerPrefs.Save();
+                InputSystem.RemoveDevice(touch);
+                session.ReturnToTitle();
+            }
+        }
+
+        private IEnumerator VerifyBattleAudio(EncounterSession session)
+        {
+            RestartInStreet(session);
+            session.Weapons.enabled = false;
+            var audioRoot = session.transform.Find("Battle audio");
+            var score = audioRoot.Find("Ambient score").GetComponent<AudioSource>();
+            var tension = audioRoot.Find("Tension score").GetComponent<AudioSource>();
+            var heart = audioRoot.Find("Heartbeat").GetComponent<AudioSource>();
+            var hurt = audioRoot.Find("Player hurt").GetComponent<AudioSource>();
+            Check(score.clip != null && tension.clip != null && score.loop && tension.loop
+                && score.clip.samples == tension.clip.samples && score.clip.frequency == tension.clip.frequency,
+                "score layers are imported as synchronized loops");
+            Check(heart.clip != null && heart.loop && Mathf.Approximately(heart.clip.length, 1f) && hurt.clip != null,
+                "heartbeat loop and separate player hurt clip are imported");
+            var steps = new[] { "WalkStep", "WalkStep2", "WalkStep3", "WalkStep4", "RunStep", "RunStep2", "RunStep3", "LandingStep" }
+                .Select(name => Resources.Load<AudioClip>("BattleAudio/" + name)).ToArray();
+            Check(steps.All(clip => clip != null) && steps.Distinct().Count() == steps.Length,
+                "the walking and running variations and landing use distinct imported clips");
+
+            Check(session.TrySpawn(), "spawn a zombie for the heartbeat detection check");
+            var enemy = session.Enemies[0];
+            enemy.enabled = false;
+            Vector3 player = session.Player.transform.position;
+            enemy.transform.position = player + Vector3.forward * 4f;
+            const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(EncounterSession).GetMethod("EmitNoise", instance).Invoke(session, new object[] { player, 23f });
+            yield return new WaitForSeconds(.22f);
+            Check(enemy.IsInvestigating && !heart.isPlaying && heart.volume == 0f,
+                "a nearby zombie that only heard the player does not start the heartbeat");
+            enemy.enabled = true;
+            yield return FaceUntilDetected(session.Player, enemy);
+            yield return new WaitForSeconds(.35f);
+            float nearVolume = heart.volume;
+            float nearPitch = heart.pitch;
+            Check(nearVolume > .1f && nearPitch > 1.2f && tension.volume > 0f,
+                "being spotted starts the heartbeat and fades in the tension layer");
+
+            var audioType = typeof(EncounterSession).Assembly.GetType("ZombieSurvivor.BattleAudio");
+            var motion = audioType.GetMethod("HeartbeatMotionAt", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            Vector2 At(float time) => (Vector2)motion.Invoke(null, new object[] { time });
+            Check(At(.065f).x > 2f && At(.26f).x < -1f && At(.5f) == Vector2.zero,
+                "the health bar moves in time with both transients in the heartbeat sample");
+
+            bool wasPlaying = heart.isPlaying;
+            session.OpenSettings();
+            yield return null;
+            Check(!heart.isPlaying && Mathf.Approximately(heart.volume, nearVolume), "settings pause the heartbeat and its mix");
+            session.CloseSettings();
+            if (wasPlaying) Check(heart.isPlaying, "closing settings resumes the heartbeat");
+            var cover = new GameObject("Heartbeat sight blocker", typeof(BoxCollider));
+            cover.layer = LayerMask.NameToLayer("ArenaCover");
+            cover.transform.position = player + Vector3.forward * 1.4f;
+            cover.GetComponent<BoxCollider>().size = new Vector3(6f, 3f, .3f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.38f);
+            Check(enemy.IsChasing && !heart.isPlaying && heart.volume == 0f,
+                "losing sight silences the heartbeat even while the zombie remembers the player");
+            cover.SetActive(false);
+            Destroy(cover);
+            Check(session.PlayerHealth.TakeDamage(1) && Mathf.Approximately(hurt.volume, .82f),
+                "accepted player damage triggers its own audio source");
+
+            session.Weapons.enabled = true;
+            RestartInStreet(session);
+            Check(heart.volume == 0f && heart.pitch == 1f, "restart clears heartbeat intensity and speed");
+        }
+
         private IEnumerator VerifyActorCollision(EncounterSession session, PlayerController player, FollowCamera follow)
         {
             RestartInStreet(session);
@@ -1893,13 +2180,13 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(.08f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
-            yield return new WaitForSeconds(.04f);
+            yield return new WaitForSeconds(.15f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.53f);
             Check(player.IsGrounded && player.transform.position.y > 1.58f && player.transform.position.y < 1.67f,
                 "player lands on the low obstacle without a second airborne jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(.72f);
+            yield return new WaitForSeconds(.88f);
             Check(player.IsGrounded && Mathf.Abs(player.transform.position.y - 1) < .02f && player.transform.position.z > 4,
                 "walking off a raised surface returns to the road height");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());

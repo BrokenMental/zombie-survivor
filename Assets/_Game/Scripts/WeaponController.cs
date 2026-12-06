@@ -153,6 +153,13 @@ namespace ZombieSurvivor
             if (shotAudio != null) shotAudio.Stop();
         }
 
+        internal void SetShotAudioPaused(bool paused)
+        {
+            if (shotAudio == null) return;
+            if (paused) shotAudio.Pause();
+            else shotAudio.UnPause();
+        }
+
         private void OnDisable() => StopShotEffects();
 
         public void ResetWeapons()
@@ -214,7 +221,7 @@ namespace ZombieSurvivor
             if (towardTarget.sqrMagnitude > .0001f) AimDirection = towardTarget.normalized;
             if (impact)
             {
-                target.TakeHit(Club.damage, origin, Club.knockback, AimDirection);
+                target.TakeHit(Club.damage, origin, Club.knockback, AimDirection, melee: true);
                 return;
             }
             if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
@@ -315,6 +322,23 @@ namespace ZombieSurvivor
             Vector3 barrel = gunModel.transform.localPosition;
             Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
             Pose standingCarry = CarryPose(model, player.ArmSwing, false, firearmLowReady);
+            float running = player.RunPoseWeight;
+            Pose runTorso = player.RunTorso;
+            Vector3 torsoPivot = Vector3.down * .36f;
+            if (running > 0f)
+            {
+                float swing = player.ArmSwing;
+                if (melee)
+                {
+                    standingCarry.position += new Vector3(0f, .09f + swing * .23f, swing * .50f) * running;
+                    standingCarry.rotation *= Quaternion.Euler(swing * 40f * running, 0f, 0f);
+                }
+                if (!firstPerson)
+                {
+                    standingCarry.position = torsoPivot + runTorso.position + runTorso.rotation * (standingCarry.position - torsoPivot);
+                    standingCarry.rotation = runTorso.rotation * standingCarry.rotation;
+                }
+            }
             Pose restingCarry = CarryPose(model, 0f, true, false);
             if (player.LieBlend > 0f)
                 restingCarry = BlendCarry(restingCarry, new Pose(new Vector3(.38f, -.38f, -.18f), Quaternion.identity), player.LieBlend);
@@ -359,6 +383,7 @@ namespace ZombieSurvivor
                     : Quaternion.Slerp(body.localRotation, player.StanceRotation, draw);
             Vector3 bodyOffset = followBody ? body.localPosition : Vector3.zero;
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
+            if (tuck > 0f && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
             bool oneHandedCarry = melee && !passivePose;
             bool showFirstPersonWeapon = !passivePose && (oneHandedCarry || draw > .04f);
             gunRenderer.forceRenderingOff = firstPerson && !showFirstPersonWeapon;
@@ -373,6 +398,14 @@ namespace ZombieSurvivor
                 Vector3 freeLeft = new Vector3(-.28f, -.36f, .055f - swing);
                 float torsoPitch = 0f;
                 Vector3 torsoOffset = Vector3.zero;
+                if (running > 0f)
+                {
+                    Vector3 rightPump = new Vector3(.23f, -.16f + swing * .55f, .19f + swing * .88f);
+                    Vector3 leftPump = new Vector3(-.23f, -.16f - swing * .55f, .19f - swing * .88f);
+                    freeRight = torsoPivot + runTorso.position + runTorso.rotation * (Vector3.Lerp(freeRight, rightPump, running) - torsoPivot);
+                    freeLeft = torsoPivot + runTorso.position + runTorso.rotation * (Vector3.Lerp(freeLeft, leftPump, running) - torsoPivot);
+                    torsoOffset = runTorso.position;
+                }
                 if (player.SitBlend > .001f)
                 {
                     freeRight = Vector3.Lerp(freeRight, new Vector3(.16f, -.39f, .31f), player.SitBlend);
@@ -448,7 +481,7 @@ namespace ZombieSurvivor
                 }
                 Vector3 finalLeft = holdsFlashlight ? Session.Vision.FlashlightGrip : Vector3.Lerp(freeLeft, left, leftGrip);
                 player.Arms.Pose(finalRight, finalLeft,
-                    player.HitReaction, !firstPerson, torsoPitch, torsoOffset);
+                    player.HitReaction * (1f - tuck), !firstPerson, torsoPitch, torsoOffset, runTorso.rotation);
             }
         }
 
@@ -464,6 +497,17 @@ namespace ZombieSurvivor
             if (age < ClubImpactAt) return BlendCarry(raised, impact, Phase(age, ClubRaisedAt, ClubImpactAt));
             if (age < ClubFollowThroughAt) return BlendCarry(impact, follow, Phase(age, ClubImpactAt, ClubFollowThroughAt));
             return BlendCarry(follow, carry, Phase(age, ClubFollowThroughAt, ClubRecoveredAt));
+        }
+
+        private void KeepWeaponAboveFloor(float floor)
+        {
+            Bounds bounds = gunModel.sharedMesh.bounds;
+            Matrix4x4 localToWorld = gunModel.transform.localToWorldMatrix;
+            Vector3 extents = bounds.extents;
+            float verticalRadius = Mathf.Abs(localToWorld.m10) * extents.x + Mathf.Abs(localToWorld.m11) * extents.y
+                + Mathf.Abs(localToWorld.m12) * extents.z;
+            float lowest = localToWorld.MultiplyPoint3x4(bounds.center).y - verticalRadius;
+            if (lowest < floor + .025f) GunVisual.position += Vector3.up * (floor + .025f - lowest);
         }
 
         private static Pose BlendCarry(Pose from, Pose to, float weight) =>

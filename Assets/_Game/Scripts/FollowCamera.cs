@@ -186,7 +186,7 @@ namespace ZombieSurvivor
                 transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
                 return;
             }
-            float low = player == null ? 0f : Mathf.Max(player.CrouchBlend, player.WallCoverBlend, player.ShrubHideBlend);
+            float low = player == null ? 0f : Mathf.Max(Mathf.Max(player.CrouchBlend, player.WallCoverBlend), Mathf.Max(player.ShrubHideBlend, player.RollTuck));
             Vector3 aimPoint = focus + Heading * .6f + Vector3.up * (.8f - .25f * low)
                 + Vector3.Cross(Vector3.up, Heading) * .62f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;

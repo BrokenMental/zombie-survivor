@@ -61,11 +61,11 @@ namespace ZombieSurvivor
             }
             GUI.color = originalColor;
 
-            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 10 };
-            float footer = button.yMax - 15f;
-            GUI.Label(new Rect(button.x + 8f, footer, 64f, 13f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
+            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 9 };
+            float footer = button.yMax - 13f;
+            GUI.Label(new Rect(button.x + 6f, footer, 55f, 11f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
             if (count > 1)
-                PrototypeGUI.ControlLabel(new Rect(button.xMax - 41f, button.yMax - 22f, 39f, 21f), "교체", true, "Space");
+                PrototypeGUI.ControlLabel(new Rect(button.xMax - 45f, button.yMax - 19f, 43f, 18f), "교체", true, PrototypeGUI.SpaceKeyLabel);
         }
 
         private void ArrangeIcons(Rect button, int count)

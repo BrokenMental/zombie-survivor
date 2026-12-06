@@ -13,6 +13,11 @@ namespace ZombieSurvivor
         private const float JumpSpeed = 7f;
         private const float Gravity = 18f;
         private const float RollRecoveryDuration = .17f;
+        public const float MaxStamina = 100f;
+        private const float SprintCostPerSecond = 16f;
+        private const float StaminaRecoveryPerSecond = 18f;
+        private const float StaminaRecoveryDelay = .7f;
+        private const float SprintRecoveryThreshold = 25f;
         private const float CrouchSpeed = 1.85f;
         private const float WallCreepSpeed = 1.8f;
         private const float SitTransitionDuration = .38f;
@@ -47,7 +52,8 @@ namespace ZombieSurvivor
         private bool sprintMouseHeld;
         private Vector3 rollDirection;
         private float rollRemaining;
-        private float rollPoseRemaining;
+        private float rollVisualRemaining;
+        private float staminaRecoveryRemaining;
         private bool rollRequested;
         private bool jumpRequested;
         private float verticalSpeed;
@@ -99,11 +105,16 @@ namespace ZombieSurvivor
         internal float BedMountBlend { get; private set; }
         internal MeshFilter UsedFurniture => furniture?.Furniture ?? hideFoliage;
         internal float ArmSwing { get; private set; }
-        internal bool IsRolling => rollPoseRemaining > 0f && IsGrounded;
+        internal bool IsRolling => rollVisualRemaining > 0f && IsGrounded;
+        internal float RunPoseWeight => useStandingRig && RollProgress == 0f && travelerRig != null ? travelerRig.RunWeight : 0f;
+        internal Pose RunTorso => RunPoseWeight > 0f ? travelerRig.RunTorso : Pose.identity;
         internal float RollTuck { get; private set; }
+        internal float RollProgress => rollVisualRemaining > 0f ? 1f - rollVisualRemaining / (rollDuration + RollRecoveryDuration) : 0f;
         internal Quaternion StanceRotation => stanceRotation;
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
+        public float Stamina { get; private set; } = MaxStamina;
+        internal bool StaminaExhausted { get; private set; }
         public float RollCooldownRemaining { get; private set; }
         public Vector3 TravelFacing { get; private set; } = Vector3.forward;
         internal float HitReaction => 1f - Mathf.Clamp01((Time.time - hitStarted) / ArenaModels.HitDuration);
@@ -160,13 +171,17 @@ namespace ZombieSurvivor
             sprintTouchId = -1;
             sprintMouseHeld = false;
             IsSprinting = false;
+            Stamina = MaxStamina;
+            StaminaExhausted = false;
+            staminaRecoveryRemaining = 0f;
             IsCrouching = false;
             CrouchBlend = 0f;
             rollRequested = false;
             jumpRequested = false;
             verticalSpeed = 0;
             IsGrounded = true;
-            rollRemaining = rollPoseRemaining = RollTuck = 0f;
+            rollRemaining = 0;
+            rollVisualRemaining = RollTuck = 0f;
             RollCooldownRemaining = 0;
             walkPhase = 0;
             ArmSwing = 0f;
@@ -533,7 +548,7 @@ namespace ZombieSurvivor
             canTurnInPlace = false;
             useStandingRig = false;
             RollCooldownRemaining = Mathf.Max(0, RollCooldownRemaining - dt);
-            rollPoseRemaining = Mathf.Max(0f, rollPoseRemaining - dt);
+            rollVisualRemaining = Mathf.Max(0f, rollVisualRemaining - dt);
             Vector2 input = move.ReadValue<Vector2>();
             bool sprintTouchHeld = false;
             var screen = Touchscreen.current;
@@ -585,11 +600,13 @@ namespace ZombieSurvivor
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
             if (furniture.HasValue)
             {
+                UpdateStamina(dt, false);
                 UpdateRestTransition(dt, direction);
                 return;
             }
             if (hideMode != HideMode.None)
             {
+                UpdateStamina(dt, false);
                 UpdateHideTransition(dt, direction);
                 return;
             }
@@ -606,7 +623,7 @@ namespace ZombieSurvivor
                 rollDirection = direction.sqrMagnitude > .01f ? direction.normalized : TravelFacing;
                 FaceTravel(rollDirection);
                 rollRemaining = rollDuration;
-                rollPoseRemaining = Mathf.Max(0f, rollDuration + RollRecoveryDuration - dt);
+                rollVisualRemaining = Mathf.Max(0f, rollDuration + RollRecoveryDuration - dt);
                 RollCooldownRemaining = Mathf.Max(rollCooldown, rollDuration);
             }
 
@@ -630,7 +647,8 @@ namespace ZombieSurvivor
             if (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld) IsCrouching = false;
             CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,
                 dt / CrouchTransitionDuration);
-            IsSprinting = rollingTime <= 0 && !IsCrouching && direction.sqrMagnitude > .01f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
+            IsSprinting = rollingTime <= 0 && !IsCrouching && !StaminaExhausted && direction.sqrMagnitude > .01f
+                && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
             float moveSpeed = IsSprinting ? sprintSpeed : Mathf.Lerp(speed, CrouchSpeed, CrouchBlend);
             Vector3 recoilStep = Vector3.ClampMagnitude(recoilRemaining, RecoilSpeed * dt);
             recoilRemaining -= recoilStep;
@@ -641,20 +659,29 @@ namespace ZombieSurvivor
             verticalSpeed -= Gravity * dt;
             if (rise > 0) ApplyVerticalMove(ref nextPosition, rise);
             nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds, arena);
-            if (rise <= 0) ApplyVerticalMove(ref nextPosition, rise);
+            if (rise <= 0)
+            {
+                bool wasInAir = !IsGrounded;
+                float landingSpeed = -verticalSpeed;
+                ApplyVerticalMove(ref nextPosition, rise);
+                if (wasInAir && IsGrounded && landingSpeed > 4f)
+                    arena?.Audio?.PlayStep(BattleAudio.StepSound.Land);
+            }
             transform.position = nextPosition;
+            Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
+            UpdateStamina(dt, IsSprinting && IsGrounded && Vector3.Dot(travel, direction.normalized) > .1f * dt);
 
             if (bodyModel != null)
             {
-                Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
                 float moved = travel.magnitude;
                 float walked = rollingTime > 0 || direction.sqrMagnitude <= .01f ? 0f : moved;
                 float hitAge = Time.time - hitStarted;
+                bool posingRoll = rollVisualRemaining > 0f && IsGrounded;
                 useStandingRig = IsGrounded && rollingTime <= 0f && CrouchBlend <= .01f
                     && hitAge >= ArenaModels.HitDuration;
                 canTurnInPlace = moved <= .001f;
                 gaitTravel = walked > .001f ? travel : Vector3.zero;
-                if (!useStandingRig && !IsRolling)
+                if (!useStandingRig && !posingRoll)
                 {
                     bodyModel.sharedMesh = hitAge < ArenaModels.HitDuration
                         ? ArenaModels.SurvivorHitPose(hitAge)
@@ -666,12 +693,12 @@ namespace ZombieSurvivor
                 float stepAngle = (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
                 float armTarget = onFoot
                     ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .085f
-                        : Mathf.Cos(stepAngle) * (IsSprinting ? .215f : .105f))
+                        : Mathf.Cos(stepAngle) * (IsSprinting ? .28f : .105f))
                     : 0f;
-                ArmSwing = Mathf.MoveTowards(ArmSwing, armTarget, dt * 3.6f);
-                if (rollingTime <= 0f && !IsRolling && BodyVisual != null)
+                ArmSwing = Mathf.MoveTowards(ArmSwing, armTarget, dt * (IsSprinting ? 5f : 3.6f));
+                if (rollingTime <= 0f && !posingRoll && BodyVisual != null)
                 {
-                    float targetLean = onFoot ? (IsSprinting ? 9f : CrouchBlend >= .5f ? 2f : 2.2f) : 0f;
+                    float targetLean = onFoot ? (IsSprinting ? 16f : CrouchBlend >= .5f ? 2f : 2.2f) : 0f;
                     moveLean = Mathf.MoveTowards(moveLean, targetLean, dt * 45f);
                     float sway = onFoot ? Mathf.Sin(stepAngle) * (IsSprinting ? 1.5f : 1.0f) : 0f;
                     float breathingTarget = IsGrounded && !onFoot && hitAge >= ArenaModels.HitDuration ? 1f : 0f;
@@ -681,6 +708,21 @@ namespace ZombieSurvivor
                     BodyVisual.localPosition = Vector3.up * (breath * .008f);
                 }
             }
+        }
+
+        private void UpdateStamina(float dt, bool sprinting)
+        {
+            if (sprinting)
+            {
+                Stamina = Mathf.Max(0f, Stamina - SprintCostPerSecond * dt);
+                StaminaExhausted = Stamina <= 0f;
+                staminaRecoveryRemaining = StaminaRecoveryDelay;
+                return;
+            }
+            float recoveryTime = Mathf.Max(0f, dt - staminaRecoveryRemaining);
+            staminaRecoveryRemaining = Mathf.Max(0f, staminaRecoveryRemaining - dt);
+            Stamina = Mathf.Min(MaxStamina, Stamina + StaminaRecoveryPerSecond * recoveryTime);
+            if (Stamina >= SprintRecoveryThreshold) StaminaExhausted = false;
         }
 
         private void LateUpdate()
@@ -717,18 +759,20 @@ namespace ZombieSurvivor
             Mesh pose = travelerRig.Advance(transform.position, gaitTravel, renderedYaw, IsSprinting,
                 canTurnInPlace, Time.deltaTime);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+            if (travelerRig.FootPlanted)
+                arena?.Audio?.PlayStep(IsSprinting ? BattleAudio.StepSound.Run : BattleAudio.StepSound.Walk);
         }
 
         private void PoseShoulderRoll(float yaw)
         {
-            float progress = 1f - rollPoseRemaining / (rollDuration + RollRecoveryDuration);
+            float progress = RollProgress;
             float entry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .24f, progress));
             float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.15f, .72f, progress));
             float rise = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.62f, .96f, progress));
             RollTuck = entry * (1f - rise);
+            float rollYaw = Mathf.Atan2(rollDirection.x, rollDirection.z) * Mathf.Rad2Deg;
             float shoulder = Mathf.Sin(turn * Mathf.PI);
             float angle = 62f * entry + 251f * turn + 47f * rise;
-            float rollYaw = Mathf.Atan2(rollDirection.x, rollDirection.z) * Mathf.Rad2Deg;
             Quaternion travel = Quaternion.Euler(0f, Mathf.DeltaAngle(yaw, rollYaw) * (1f - rise), 0f);
             Quaternion rotation = travel * Quaternion.AngleAxis(angle, Vector3.right)
                 * Quaternion.Euler(0f, -23f * shoulder, -40f * shoulder);

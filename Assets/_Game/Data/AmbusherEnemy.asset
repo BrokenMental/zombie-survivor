@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: AmbusherEnemy
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.EnemySettings
   kind: 3
+  hearing: 1
   health: 28
   speed: 2.55
   contactDamage: 14

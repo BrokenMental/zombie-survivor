@@ -22,6 +22,8 @@ namespace ZombieSurvivor
         private const float InvestigationDetourTime = 6f;
         private const float InvestigationRadius = 1.25f;
         private const float LightLostPauseDuration = 1.6f;
+        private const float SoundLookDuration = .9f;
+        private const float SoundLookCooldown = 1.2f;
         private float sightDot;
         private float nextSight;
         private float nextWanderTurn;
@@ -34,6 +36,8 @@ namespace ZombieSurvivor
         private Vector3 wanderHeading;
         private Vector3 heardPosition;
         private float heardUntil;
+        private float lookTowardSoundUntil;
+        private float canLookTowardSoundAt;
         private ArenaDistrict.Shelter shelter;
         private bool inShelter;
         private bool alignedWithDoor;
@@ -46,11 +50,13 @@ namespace ZombieSurvivor
         private bool attackPending;
         private Vector3 knockbackRemaining;
         public bool IsChasing { get; private set; }
+        internal bool HasPlayerInSight => alive && seesPlayer;
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool IsPausedByLostLight => alive && Time.time < lightPauseUntil;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
         internal float BodyRadius => settings.BodyRadius;
+        private float TouchRange => BodyRadius + ArenaCover.BodyRadius + .1f;
         internal float FrameTravelLimit => (settings.speed * Mathf.Max(1f, settings.sprintMultiplier)
             + (knockbackRemaining.sqrMagnitude > .0001f ? KnockbackSpeed : 0f)) * Time.deltaTime;
 
@@ -88,6 +94,8 @@ namespace ZombieSurvivor
             hasDetour = false;
             heardUntil = 0;
             lightPauseUntil = 0;
+            lookTowardSoundUntil = 0;
+            canLookTowardSoundAt = 0;
             attackStarted = float.NegativeInfinity;
             hitStarted = float.NegativeInfinity;
             attackPending = false;
@@ -127,10 +135,18 @@ namespace ZombieSurvivor
 
         internal void Hear(Vector3 source, float range)
         {
-            if (!alive || IsChasing) return;
+            if (!alive || IsChasing || settings.hearing == EnemySettings.HearingBehavior.Deaf) return;
             float distance = (source - transform.position).sqrMagnitude;
             if (distance > range * range) return;
             if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
+            if (settings.hearing == EnemySettings.HearingBehavior.LookOnly)
+            {
+                if (Time.time < canLookTowardSoundAt || Time.time < lookTowardHitUntil) return;
+                heardPosition = source;
+                lookTowardSoundUntil = Time.time + SoundLookDuration;
+                canLookTowardSoundAt = lookTowardSoundUntil + SoundLookCooldown;
+                return;
+            }
             investigatingLight = false;
             lightPauseUntil = 0f;
             BeginInvestigation(source, distance);
@@ -176,16 +192,28 @@ namespace ZombieSurvivor
                 }
                 return;
             }
-            if (seesPlayer && InAttackRange(position, playerPosition, delta) && CanSee(playerPosition))
+            // Blind zombies can strike when they physically contact the player.
+            bool sensesTarget = settings.blind ? delta.sqrMagnitude <= TouchRange * TouchRange : seesPlayer;
+            if (sensesTarget && InAttackRange(position, playerPosition, delta)
+                && (settings.blind || CanSee(playerPosition)))
             {
                 attackStarted = Time.time;
                 attackPending = true;
+                session.Audio?.PlayZombieAttack(this);
                 if (delta.sqrMagnitude > .0001f) transform.forward = delta;
                 SetPose(0f, 0f);
                 return;
             }
 
             bool turningTowardImpact = Time.time < lookTowardHitUntil;
+            if (!IsChasing && !turningTowardImpact && Time.time < lookTowardSoundUntil)
+            {
+                Vector3 towardSound = Vector3.ProjectOnPlane(heardPosition - position, Vector3.up);
+                if (towardSound.sqrMagnitude > .01f)
+                    transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(towardSound), 540f * Time.deltaTime);
+                SetPose(0f);
+                return;
+            }
             bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
             if (!alerted && !turningTowardImpact && Time.time < lightPauseUntil)
             {
@@ -234,6 +262,7 @@ namespace ZombieSurvivor
                     lastSeenPlayer = playerPosition;
                     chaseUntil = Time.time + settings.chaseMemory;
                     heardUntil = 0;
+                    lookTowardSoundUntil = 0;
                 }
                 else if (!IsChasing && session.Vision.BeamAlerts(position, transform.forward))
                 {
@@ -256,7 +285,8 @@ namespace ZombieSurvivor
                 hasDetour = false;
                 nextWanderTurn = lookTowardHitUntil;
             }
-            if (IsInvestigating && FlatDistanceSquared(position, heardPosition) <= InvestigationRadius * InvestigationRadius)
+            float arrivalRadius = settings.blind ? Mathf.Min(TouchRange, settings.contactRadius) : InvestigationRadius;
+            if (IsInvestigating && FlatDistanceSquared(position, heardPosition) <= arrivalRadius * arrivalRadius)
             {
                 heardUntil = 0f;
                 investigatingLight = false;
@@ -323,9 +353,12 @@ namespace ZombieSurvivor
             return detour - position;
         }
 
-        internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default)
+        internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default,
+            bool melee = false)
         {
-            if (!alive || !Health.TakeDamage(damage) || Health.IsDead) return;
+            if (!alive || !Health.TakeDamage(damage)) return;
+            session.Audio?.PlayImpact(transform.position, melee);
+            if (Health.IsDead) return;
             if (knockback > 0f)
             {
                 Vector3 push = pushDirection.sqrMagnitude > .0001f
@@ -339,6 +372,7 @@ namespace ZombieSurvivor
                         knockbackRemaining + push.normalized * (knockback * resistance), MaxKnockbackQueued);
                 }
             }
+            if (settings.blind) return;
             Vector3 towardSource = Vector3.ProjectOnPlane(source - transform.position, Vector3.up);
             if (towardSource.sqrMagnitude < .0001f) return;
             wanderHeading = towardSource.normalized;
@@ -351,12 +385,13 @@ namespace ZombieSurvivor
 
         public bool CanSee(Vector3 point)
         {
+            if (!alive || settings.blind) return false;
             Vector3 position = transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(point - position, Vector3.up);
             float sightRange = settings.sightDistance;
             if (session != null && session.Player != null && FlatDistanceSquared(point, session.Player.transform.position) < .25f)
                 sightRange *= session.Player.VisibilityScale;
-            return alive && delta.sqrMagnitude <= sightRange * sightRange
+            return delta.sqrMagnitude <= sightRange * sightRange
                 && (delta.sqrMagnitude < .01f || Vector3.Dot(transform.forward, delta.normalized) >= sightDot)
                 && !ArenaCover.Blocks(position, point);
         }

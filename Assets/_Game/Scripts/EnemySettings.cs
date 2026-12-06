@@ -6,7 +6,10 @@ namespace ZombieSurvivor
     public sealed class EnemySettings : ScriptableObject
     {
         public enum EnemyKind { Walker, Runner, Brute, Ambusher, Croucher, Tracker, Brawler, Charger, Armored, Lunger }
+        public enum HearingBehavior { Investigate, LookOnly, Deaf }
         public EnemyKind kind;
+        public bool blind;
+        public HearingBehavior hearing;
         [Min(1)] public int health = 30;
         [Min(0)] public float speed = 2f;
         [Min(1)] public int contactDamage = 10;
