@@ -21,6 +21,8 @@
 
 ## 상세 작업 기록
 
+[2026-12-07](todo_logs/todo_log_2026-12-07.md)
+
 [2026-12-05](todo_logs/todo_log_2026-12-05.md)
 
 [2026-12-04](todo_logs/todo_log_2026-12-04.md)

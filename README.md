@@ -4,6 +4,10 @@ Unity 기반 모바일 좀비 생존 액션 게임. 프로젝트 이름은 가�
 
 플레이어는 몽둥이로 시작해 몰려오는 좀비를 피하며 총기를 획득한다. 장착한 무기가 가까운 적을 자동으로 공격한다.
 
+## 개발 환경
+
+**Unity 6000.6.12f1** (`ab2f669eaf9f`), C#, **URP 17.6.0**, **Input System 1.20.1**을 사용한다. 새로 클론했다면 Unity Hub에서 같은 에디터 버전을 선택한다. Android 빌드가 필요하면 그 에디터에 Android Build Support, Android SDK & NDK Tools, OpenJDK를 추가한다. [클론 후 설정과 버전 확인](docs/SETUP.md)
+
 - [게임 설계 문서](docs/GAME_DESIGN.md)
 - [프로젝트 작업 지침](AGENTS.md)
 - [Codex 작업 지침](codex.md)

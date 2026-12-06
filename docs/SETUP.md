@@ -1,18 +1,31 @@
 # 개발 환경
 
-- 기준 에디터는 Unity 6000.6.12f1이다. 에디터가 프로젝트를 가져오는 과정에서 URP를 17.6.0으로 갱신했다. Input System은 1.20.1을 사용한다. 정확한 버전은 `ProjectSettings/ProjectVersion.txt`, `Packages/manifest.json`, `Packages/packages-lock.json`에서 확인한다.
-- 기존 Android 개발 빌드와 에뮬레이터 검증은 Unity 6000.3.27f2 환경에서 실행했다. 현재 Windows의 6000.6.12f1 설치에는 Android Build Support가 추가되어 있지 않다.
-- Git에서 에셋·프로젝트 설정·패키지 파일을 관리한다. Unity 생성물·개인 설정·설치 로그는 제외한다.
+| 항목 | 현재 기준 | 저장소 기준 파일 |
+| --- | --- | --- |
+| Unity 에디터 | **6000.6.12f1** (`ab2f669eaf9f`) | [ProjectVersion.txt](../ProjectSettings/ProjectVersion.txt) |
+| 언어와 렌더링 | C#, URP 3D 17.6.0 | [manifest.json](../Packages/manifest.json) |
+| 입력 | Input System 1.20.1 | [manifest.json](../Packages/manifest.json) |
+| 복원할 패키지 | 전이 의존성을 포함한 고정 버전 | [packages-lock.json](../Packages/packages-lock.json) |
+| Android 플레이어 | 세로 화면, IL2CPP, 최소 API 25, 대상 API 자동 선택 | [ProjectSettings.asset](../ProjectSettings/ProjectSettings.asset) |
 
-## 활성화 후 진행
+## 클론 후 처음 열기
 
-1. Unity Hub에서 로그인하고 무료 Personal 등 자격에 맞는 라이선스를 활성화한다. 무료 버전도 활성화가 필요하다. https://docs.unity.com/en-us/hub/manage-license
-2. Hub에서 이 프로젝트 폴더를 추가하고 6000.6.12f1로 연다.
-3. 패키지 복원과 컴파일 결과를 확인한다. Input System 활성화 요청이 나타나면 적용하고 재시작한다.
-4. Project 창에서 `Assets/_Game/Scenes/Arena.unity`를 연다.
-5. Play를 누른 뒤 Start/Enter로 시작한다. WASD/방향키로 이동하며 Ctrl을 누른 동안 달린다. X로 점프, Shift로 구르기, Space로 무기를 교체한다. Q/E 또는 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고, 이동 중 오른쪽의 Run 버튼을 누르면 달린다. 오른쪽 빈 공간 드래그로 시점을 조절한다.
+1. 작업할 브랜치를 체크아웃하고 `ProjectSettings/ProjectVersion.txt`의 `m_EditorVersion`을 확인한다. 브랜치를 바꾼 뒤에도 에디터를 열기 전에 이 값을 다시 확인한다.
+2. Unity Hub의 **Installs**에서 같은 버전이 설치되어 있으면 재사용한다. 설치되어 있지 않으면 공식 릴리스 페이지에서 해당 버전만 설치한다. [Unity 6000.6.12f1 다운로드](https://unity.com/releases/editor/whats-new/6000.6.12f1)
+3. Unity Hub에서 로그인해 자격에 맞는 라이선스를 활성화한다. **Projects**에 `Assets`, `Packages`, `ProjectSettings`가 있는 저장소 루트를 추가하고 확인한 에디터 버전을 선택한다. 다른 버전으로 변환하라는 안내가 뜨면 취소하고 선택한 에디터와 체크아웃한 브랜치를 확인한다. [Unity Hub 라이선스 관리](https://docs.unity.com/en-us/hub/manage-license)
+4. 패키지 복원과 컴파일이 끝나면 Console과 `git status --short`를 확인한다. 처음 열기만 했는데 프로젝트 버전, 패키지 파일, 씬이나 설정에 변경이 생겼다면 커밋 전에 `git diff`로 원인을 확인한다. Unity가 생성하는 `Library`, 캐시, 개인 설정은 Git에서 제외한다.
+5. Project 창에서 [`Assets/_Game/Scenes/Arena.unity`](../Assets/_Game/Scenes/Arena.unity)를 연다. Play를 누른 뒤 ‘탈출 시작’ 또는 Enter로 시작한다. WASD/방향키로 이동하며 Ctrl을 누른 동안 달린다. X로 점프, Shift로 구르기, Space로 무기를 교체한다. Q/E 또는 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고, 이동 중 오른쪽의 달리기 버튼을 누르면 달린다. 오른쪽 빈 공간 드래그로 시점을 조절한다.
 6. 설정에서 ‘3인칭 · 자유 회전’, ‘3인칭 · 방향 추적’, ‘1인칭’, ‘위에서 보기 · 24도’를 선택한다. 전투 중에는 상단 설정 또는 Esc를 눌러 멈춘 뒤 모드를 바꿀 수 있다. ‘계속하기’ 또는 Esc로 돌아오며 카메라 선택은 다시 실행해도 유지된다.
-7. Android 기기를 선정하고 세로 화면·터치 입력을 빌드로 검증한다.
+
+## Android 빌드용 모듈
+
+에디터에서 Play만 할 때는 Android 모듈 설치를 건너뛴다. APK를 빌드할 때는 Unity Hub의 **Installs**에서 같은 에디터의 **Add modules**를 열고 **Android Build Support**, **Android SDK & NDK Tools**, **OpenJDK**를 추가한다. Unity의 **Preferences > External Tools**에서 해당 에디터에 포함된 SDK·NDK·JDK 경로를 선택한다. [Unity Android 의존성 설치 안내](https://docs.unity3d.com/kr/current/Manual/android-install-dependencies.html)
+
+기존 Android 개발 빌드와 에뮬레이터 검증은 Unity 6000.3.27f2에서 진행했다. [Play-Android.ps1](../tools/Play-Android.ps1)과 [Measure-Android.ps1](../tools/Measure-Android.ps1)을 현재 환경에서 쓸 때는 `-Adb`에 설치한 에디터의 `Editor/Data/PlaybackEngines/AndroidPlayer/SDK/platform-tools/adb.exe` 전체 경로를 전달한다.
+
+## 버전 변경
+
+에디터나 패키지를 올리는 작업은 별도 변경으로 진행한다. 전환 후 `ProjectVersion.txt`, `manifest.json`, `packages-lock.json`의 변경을 검토하고 README와 이 문서의 버전, 필요한 빌드 모듈과 검증 결과를 같은 변경에 반영한다.
 
 ## 현재 검증 한계
 
@@ -22,10 +35,13 @@
 
 ## 이동 플레이 모드 검증
 
-`ZombieSurvivor.Editor.VerifyMovement.Run`을 `-batchmode -nographics -executeMethod`로 실행한다. 이 검증은 완료 후 직접 종료하므로 `-quit`을 함께 전달하지 않는다. 예를 들어 다음 인수를 Unity.exe에 전달한다.
+`ZombieSurvivor.Editor.VerifyMovement.Run`을 `-batchmode -nographics -executeMethod`로 실행한다. 이 검증은 완료 후 직접 종료하므로 `-quit`을 함께 전달하지 않는다. 저장소 루트에서 PowerShell로 실행한다. Hub 설치 경로가 다르면 실행 파일 경로를 해당 설치 위치에 맞춘다.
 
-```text
--batchmode -nographics -projectPath C:\dev\zombie-survivor -executeMethod ZombieSurvivor.Editor.VerifyMovement.Run -logFile C:\dev\zombie-survivor\unity-movement.log
+```powershell
+& 'C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity.exe' `
+  -batchmode -nographics -projectPath $PWD.Path `
+  -executeMethod ZombieSurvivor.Editor.VerifyMovement.Run `
+  -logFile (Join-Path $PWD.Path 'unity-movement.log')
 ```
 
 Unity 6000.6.12f1에서 실제 Input System 키보드 상태 이벤트로 이동·정지, 카메라 추적, 제자리 회전에서 지지 발과 들어 올린 발을 확인했다. 옆걸음 검증은 바닥에 디딘 발의 월드 위치를 연속 프레임에서 비교한다. 비그래픽 모드와 DX11 모드에서 각각 터치·세션·무기·조우·이동 검증이 모두 통과했고 에디터 종료 코드는 0이었다. 검증 과정의 포커스 설정은 배치 검증용으로만 적용한다.

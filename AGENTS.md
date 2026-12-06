@@ -44,7 +44,7 @@
 ## Unity와 에셋 관리
 
 - 기술 기본안은 Unity, C#, URP 3D, Input System이다. 프로젝트 생성 시 지원 상태와 호환성을 확인해 정확한 에디터·패키지 버전을 고정한다.
-- 생성 후 `ProjectSettings/ProjectVersion.txt`, `Packages/manifest.json`, `Packages/packages-lock.json`을 실제 버전의 기준으로 삼는다. 요청과 무관한 업그레이드를 하지 않는다.
+- `ProjectSettings/ProjectVersion.txt`, `Packages/manifest.json`, `Packages/packages-lock.json`을 실제 버전의 기준으로 삼는다. 클론하거나 브랜치를 바꾼 뒤에는 [개발 환경 안내](docs/SETUP.md#클론-후-처음-열기)에 따라 현재 체크아웃에 지정된 에디터 버전을 확인한 후 연다. 의도적으로 버전을 변경할 때는 README와 개발 환경 문서도 같은 변경에 갱신한다.
 - 프로젝트 고유 자산은 `Assets/_Game/` 아래에 두고 세부 구조는 게임 설계 문서의 권장 구성을 따른다. 아직 없는 경로를 구현 완료된 구조로 설명하지 않는다.
 - `Assets`의 자산과 `.meta` 파일은 함께 관리한다. 이동·이름 변경 시 GUID를 보존하고 씬·프리팹 참조가 끊기지 않는지 확인한다.
 - Git 도입 시 `Assets`와 그 `.meta`, `Packages`, `ProjectSettings`를 포함하고 `Library`, `Temp`, `Logs`, `Obj`, 빌드 출력과 개인 IDE 캐시는 제외한다.
