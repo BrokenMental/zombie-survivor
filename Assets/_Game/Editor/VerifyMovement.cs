@@ -61,14 +61,14 @@ namespace ZombieSurvivor.Editor
             InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
             InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
             keyboard = InputSystem.AddDevice<Keyboard>();
-            var player = FindFirstObjectByType<PlayerController>();
+            var player = FindAnyObjectByType<PlayerController>();
             var camera = Camera.main;
             if (player == null || camera == null) { EditorApplication.Exit(1); yield break; }
             camera.aspect = 16f / 9f;
             var follow = camera.GetComponent<FollowCamera>();
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             yield return null;
-            var session = FindFirstObjectByType<EncounterSession>();
+            var session = FindAnyObjectByType<EncounterSession>();
             if (session == null) { EditorApplication.Exit(1); yield break; }
             var weaponRange = session.transform.Find("Weapon Range").GetComponent<MeshRenderer>();
             var zombieSight = session.transform.Find("Zombie Sight").GetComponent<MeshRenderer>();
@@ -78,7 +78,7 @@ namespace ZombieSurvivor.Editor
             var playerIdle = body.sharedMesh;
             int coverLayer = LayerMask.NameToLayer("ArenaCover");
             int buildingCount = 0;
-            foreach (var renderer in FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None))
+            foreach (var renderer in FindObjectsByType<MeshRenderer>())
                 if (renderer.gameObject.layer == coverLayer && renderer.name.StartsWith("Building ")) buildingCount++;
             Check(buildingCount == 36, "coastal city includes enterable shops and four parks");
             Check(GameObject.Find("Raised garden") != null && GameObject.Find("Park tree") != null

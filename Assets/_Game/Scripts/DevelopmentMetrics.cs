@@ -1,4 +1,3 @@
-#if DEVELOPMENT_BUILD || UNITY_EDITOR
 using System.Collections.Generic;
 using System.Collections;
 using UnityEngine;
@@ -10,7 +9,11 @@ namespace ZombieSurvivor
     public sealed class DevelopmentMetrics : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Install() => new GameObject("Development Metrics").AddComponent<DevelopmentMetrics>();
+        private static void Install()
+        {
+            if (Debug.isDebugBuild)
+                new GameObject("Development Metrics").AddComponent<DevelopmentMetrics>();
+        }
         private EncounterSession session;
         private readonly List<float> frames = new List<float>(4096);
         private float nextReport;
@@ -22,7 +25,7 @@ namespace ZombieSurvivor
         private IEnumerator Start()
         {
             yield return null;
-            session = FindFirstObjectByType<EncounterSession>();
+            session = FindAnyObjectByType<EncounterSession>();
             nextReport = Time.realtimeSinceStartup + 30;
 #if UNITY_ANDROID && !UNITY_EDITOR
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
@@ -78,4 +81,3 @@ namespace ZombieSurvivor
         }
     }
 }
-#endif
