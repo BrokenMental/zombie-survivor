@@ -254,6 +254,16 @@ namespace ZombieSurvivor
         private Vector3 MountPosition()
         {
             var player = session.Player;
+            if (player.AvatarRig != null && player.AvatarRig.IsValid)
+            {
+                Transform socket = Mount switch
+                {
+                    FlashlightMount.Head => player.AvatarRig.HeadSocket,
+                    FlashlightMount.Shoulder => player.AvatarRig.ShoulderSocket,
+                    _ => player.AvatarRig.LeftHandSocket
+                };
+                if (socket != null) return socket.position;
+            }
             if (player.BodyVisual == null) return Eye;
             var local = Mount switch
             {

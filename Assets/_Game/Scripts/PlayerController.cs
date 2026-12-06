@@ -32,6 +32,9 @@ namespace ZombieSurvivor
         private enum RestPhase { None, Entering, Resting, Exiting }
         private enum HideMode { None, WallCover, ShrubProne }
         public Transform BodyVisual;
+        [SerializeField] private GameObject humanoidPrefab;
+        private CharacterAvatarRig avatarRig;
+        public CharacterAvatarRig AvatarRig => avatarRig;
         private InputAction move;
         private Transform view;
         private FollowCamera followCamera;
@@ -151,6 +154,15 @@ namespace ZombieSurvivor
                 travelerRig = new TravelerRig(BodyVisual);
                 if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
                     Arms = new TravelerArms(BodyVisual, body.sharedMaterial);
+                if (humanoidPrefab != null)
+                {
+                    var instance = Instantiate(humanoidPrefab, BodyVisual);
+                    instance.transform.SetLocalPositionAndRotation(Vector3.down, Quaternion.identity);
+                    avatarRig = gameObject.AddComponent<CharacterAvatarRig>();
+                    avatarRig.Bind(instance);
+                    if (avatarRig.IsValid && BodyVisual.TryGetComponent<MeshRenderer>(out var procRenderer))
+                        procRenderer.forceRenderingOff = true;
+                }
             }
             if (TryGetComponent(out health)) health.Damaged += ShowHitReaction;
         }
@@ -172,6 +184,7 @@ namespace ZombieSurvivor
         private void ShowHitReaction()
         {
             hitStarted = Time.time;
+            avatarRig?.TriggerHit();
             if (IsResting) TryStandUp();
             if (IsHiding) ExitHide();
         }
@@ -869,6 +882,11 @@ namespace ZombieSurvivor
             Mesh pose = travelerRig.Advance(transform.position, gaitTravel, renderedYaw, IsSprinting,
                 canTurnInPlace, Time.deltaTime);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+            if (avatarRig != null && avatarRig.IsValid)
+            {
+                float planarSpeed = Time.deltaTime > 0f ? gaitTravel.magnitude / Time.deltaTime : 0f;
+                avatarRig.SyncState(planarSpeed, IsSprinting, IsCrouching || IsHiding, IsGrounded, IsRolling, IsResting, surprisedFace);
+            }
             if (travelerRig.FootPlanted)
                 arena?.Audio?.PlayStep(IsSprinting ? BattleAudio.StepSound.Run : BattleAudio.StepSound.Walk);
         }
