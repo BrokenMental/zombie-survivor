@@ -50,10 +50,10 @@ Shader "ZombieSurvivor/SightFog"
                 float outdoors = smoothstep(-.05, .15, max(outsideHouse.x, outsideHouse.y));
                 float hazeArea = max(outdoors * _SurvivorDarkHaze.y, night);
                 hazeWeight = saturate(_SurvivorDarkHaze.x * hazeArea);
-                float effectiveDistance = nearDistance * lerp(1.0, 1.45, BlindSpotFactor(playerDelta, nearDistance));
-                float nearMist = smoothstep(2.4, 6.2, effectiveDistance);
-                farMist = smoothstep(5.0, 14.5, effectiveDistance);
-                mistAlpha = lerp(.04, .62, nearMist);
+                float effectiveDistance = nearDistance * lerp(1.0, 1.25, BlindSpotFactor(playerDelta, nearDistance));
+                float nearMist = smoothstep(4.2, 8.8, effectiveDistance);
+                farMist = smoothstep(7.2, 16.5, effectiveDistance);
+                mistAlpha = lerp(.02, .56, nearMist);
                 mistAlpha = lerp(mistAlpha, .985, farMist);
             }
 
@@ -78,8 +78,8 @@ Shader "ZombieSurvivor/SightFog"
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
                 float2 playerDelta = position.xz - _SurvivorNearSight.xy;
                 float nearDistance = length(playerDelta);
-                float nearRadius = _SurvivorNearSight.z * lerp(1.0, .70, BlindSpotFactor(playerDelta, nearDistance));
-                float nearLight = nearRadius > .01 ? lerp(.92, .82, night) * (1 - smoothstep(nearRadius * .42, nearRadius, nearDistance)) : 0;
+                float nearRadius = _SurvivorNearSight.z * lerp(1.0, .85, BlindSpotFactor(playerDelta, nearDistance));
+                float nearLight = nearRadius > .01 ? lerp(.96, .88, night) * (1 - smoothstep(nearRadius * .58, nearRadius, nearDistance)) : 0;
                 float shade = max(wallShade, min(max(radiusShade, coneShade), 1 - nearLight));
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));

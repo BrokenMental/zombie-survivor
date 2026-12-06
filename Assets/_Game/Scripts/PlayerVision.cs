@@ -12,7 +12,7 @@ namespace ZombieSurvivor
         public const float SightRadius = 32f;
         public const float FieldOfView = 120f;
         private const float DayConeOffset = .36f;
-        private const float NearNightRadius = 4.6f;
+        private const float NearNightRadius = 8.5f;
         private const float FlashlightLensOffset = .10f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
@@ -304,7 +304,7 @@ namespace ZombieSurvivor
             float nearDistance = near.magnitude;
             float backDot = nearDistance > .001f ? Vector3.Dot(near / nearDistance, facing) : 1f;
             float backFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, -.85f, backDot));
-            float nearRadius = NearNightRadius * Mathf.Lerp(1f, .70f, backFactor);
+            float nearRadius = NearNightRadius * Mathf.Lerp(1f, .85f, backFactor);
             return nearDistance < nearRadius && !ArenaCover.Blocks(rayOrigin, point);
         }
 

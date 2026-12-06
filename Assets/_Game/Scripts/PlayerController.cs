@@ -81,6 +81,12 @@ namespace ZombieSurvivor
         private Vector3 reachTarget;
         private float reachStarted = float.NegativeInfinity;
         private Vector3 recoilRemaining;
+        private Vector3 traversalStart;
+        private Vector3 traversalEnd;
+        private float traversalDuration;
+        private float traversalElapsed;
+        private bool traversalArc;
+        public bool IsTraversing => traversalDuration > 0f;
         public bool IsResting => furniture.HasValue;
         internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying && restProgress >= .70f;
         public bool IsRestTransitioning => restPhase == RestPhase.Entering || restPhase == RestPhase.Exiting;
@@ -205,6 +211,8 @@ namespace ZombieSurvivor
             BedMountBlend = 0f;
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
+            traversalDuration = traversalElapsed = 0f;
+            traversalArc = false;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -407,6 +415,41 @@ namespace ZombieSurvivor
             }
         }
 
+        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool arcVault = false)
+        {
+            if (IsResting) TryStandUp();
+            if (IsHiding) ExitHide();
+            traversalStart = start;
+            traversalEnd = end;
+            traversalDuration = Mathf.Max(.15f, duration);
+            traversalElapsed = 0f;
+            traversalArc = arcVault;
+            verticalSpeed = 0f;
+            IsGrounded = true;
+            IsCrouching = false;
+            IsSprinting = false;
+            rollRemaining = rollVisualRemaining = RollTuck = 0f;
+            recoilRemaining = Vector3.zero;
+            Vector3 flat = Vector3.ProjectOnPlane(end - start, Vector3.up);
+            if (flat.sqrMagnitude > .01f) FaceTravel(flat);
+        }
+
+        internal void StartLyingInBed(ArenaDistrict.RestSpot spot)
+        {
+            ResetMovement();
+            previousStandingPoint = spot.StandPoint;
+            restStartPosition = spot.StandPoint;
+            restStartRotation = Quaternion.LookRotation(spot.Forward);
+            restExitPoint = spot.StandPoint;
+            furniture = spot;
+            restPhase = RestPhase.Resting;
+            restProgress = 1f;
+            FaceTravel(spot.Forward);
+            transform.SetPositionAndRotation(spot.Position, Quaternion.LookRotation(spot.Forward));
+            if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            UpdateBedPose(1f);
+        }
+
         internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
         {
             if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f || !arena.IsPlayerSpaceFree(spot.Position)) return;
@@ -598,6 +641,23 @@ namespace ZombieSurvivor
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
+            if (traversalDuration > 0f)
+            {
+                traversalElapsed += dt;
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(traversalElapsed / traversalDuration));
+                Vector3 pos = Vector3.Lerp(traversalStart, traversalEnd, t);
+                if (traversalArc) pos.y += Mathf.Sin(t * Mathf.PI) * .52f;
+                transform.position = pos;
+                IsGrounded = !traversalArc || t >= 1f;
+                if (traversalElapsed >= traversalDuration)
+                {
+                    transform.position = traversalEnd;
+                    traversalDuration = traversalElapsed = 0f;
+                    traversalArc = false;
+                    IsGrounded = true;
+                }
+                return;
+            }
             if (furniture.HasValue)
             {
                 UpdateStamina(dt, false);

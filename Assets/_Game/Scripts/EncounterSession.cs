@@ -29,6 +29,7 @@ namespace ZombieSurvivor
         public Bounds GroundBounds { get; private set; }
         public bool ShowCombatDiagnostics => rangeOverlay != null && rangeOverlay.DiagnosticsVisible;
         public SessionState State { get; private set; }
+        public bool IntroPlaying { get; private set; }
         public bool SettingsOpen { get; private set; }
         public bool MapOpen { get; private set; }
         public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen;
@@ -83,6 +84,15 @@ namespace ZombieSurvivor
         private float pickupNoticeUntil;
         private int lastInteractionFrame = -1;
         private int lastPickupFrame = -1;
+        private int introStep;
+        private float introStepElapsed;
+        private static readonly (string speaker, string line, float duration)[] IntroLines =
+        {
+            ("TV 뉴스 속보", "긴급 속보입니다. 자연재해로 인해 좀비들이 발생했습니다.\n이 위치에 계시다면 지금 바로 도망가십시오—  [치지직... 방송 중단]", 4.8f),
+            ("주인공", "잠깐... 저기는 지금 내가 있는 곳인데...?", 2.8f),
+            ("휴대폰 수신 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
+            ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
+        };
         private GUIStyle openingText;
         private const float OpeningPanelWidth = 416f;
         private const string OpeningStory = "지진으로 해안에 고립됐습니다. 좀비를 피해 식물원 동쪽 구조 부두까지 이동하세요. 밖으로 나가기 전에 책상 위의 손전등을 챙기세요.";
@@ -245,21 +255,28 @@ namespace ZombieSurvivor
             Audio.StopEncounter();
         }
 
-        public void Restart() => ResetEncounter(true);
+        public void Restart() => ResetEncounter(true, false);
+        public void StartNewEscape() => ResetEncounter(true, CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
+        public void SkipIntro()
+        {
+            if (!IntroPlaying) return;
+            IntroPlaying = false;
+            if (Player != null && Player.IsResting) Player.TryStandUp();
+        }
         public void ReturnToTitle()
         {
             CurrentTheme = ArenaDistrict.Theme.SeasidePromenade;
-            ResetEncounter(false);
+            ResetEncounter(false, false);
         }
 
         public void AdvanceToNextMap()
         {
             if (!CanAdvance) return;
             CurrentTheme++;
-            ResetEncounter(true);
+            ResetEncounter(true, false);
         }
 
-        private void ResetEncounter(bool play)
+        private void ResetEncounter(bool play, bool playIntro = false)
         {
             CloseSettings();
             CloseMap();
@@ -296,6 +313,15 @@ namespace ZombieSurvivor
             DeferredSpawns = 0;
             Vision.ResetSight();
             State = play ? SessionState.Playing : SessionState.Ready;
+            IntroPlaying = false;
+            introStep = 0;
+            introStepElapsed = 0f;
+            if (play && playIntro && district != null && district.StartingBed.HasValue)
+            {
+                Player.StartLyingInBed(district.StartingBed.Value);
+                if (followCamera != null) followCamera.SnapToTarget();
+                IntroPlaying = true;
+            }
             Audio.Reset(play);
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
@@ -328,10 +354,18 @@ namespace ZombieSurvivor
             {
                 if (keyboard != null)
                 {
-                    if (State == SessionState.Ready && keyboard.enterKey.wasPressedThisFrame) Restart();
+                    if (State == SessionState.Ready && keyboard.enterKey.wasPressedThisFrame) StartNewEscape();
                     else if (CanAdvance && keyboard.enterKey.wasPressedThisFrame) AdvanceToNextMap();
                     else if (State != SessionState.Ready && keyboard.rKey.wasPressedThisFrame) Restart();
                 }
+                return;
+            }
+            if (IntroPlaying)
+            {
+                introStepElapsed += Time.deltaTime;
+                bool advanceKey = keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame);
+                if (advanceKey || introStepElapsed >= IntroLines[introStep].duration)
+                    AdvanceIntroStep();
                 return;
             }
             if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
@@ -351,37 +385,60 @@ namespace ZombieSurvivor
             if (IsRunning) Audio.Tick();
         }
 
-        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest, ArenaDistrict.BuildingLight light) FindInteraction()
+        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
+            ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window) FindInteraction()
         {
-            if (Player.IsResting) return ("일어나기", null, null, null);
+            if (Player.IsTraversing) return default;
+            if (Player.IsResting) return ("일어나기", null, null, null, null, null);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
             float bestDistance = reachSquared;
-            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest, ArenaDistrict.BuildingLight light) nearest = default;
+            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
+                ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window) nearest = default;
             foreach (var container in district.WeaponContainers)
             {
                 if (container.IsOpen) continue;
                 float distance = (container.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target)) continue;
                 bestDistance = distance;
-                nearest = (container.OpenPrompt, container, null, null);
+                nearest = (container.OpenPrompt, container, null, null, null, null);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
                 bestDistance = distance;
-                nearest = (rest.Prompt, null, rest, null);
+                nearest = (rest.Prompt, null, rest, null, null, null);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null)
             {
                 float distance = (room.Target - position).sqrMagnitude;
                 if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target))
-                    nearest = (room.Prompt, null, null, room);
+                {
+                    bestDistance = distance;
+                    nearest = (room.Prompt, null, null, room, null, null);
+                }
+            }
+            foreach (var access in district.VerticalAccesses)
+            {
+                Vector3 entry = access.EntryPoint(position);
+                if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
+                float distance = (entry - position).sqrMagnitude;
+                if (distance > bestDistance) continue;
+                bestDistance = distance;
+                nearest = (access.PromptFor(position), null, null, null, access, null);
+            }
+            foreach (var window in district.BuildingWindows)
+            {
+                if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
+                float distance = (window.Target - position).sqrMagnitude;
+                if (distance > bestDistance) continue;
+                bestDistance = distance;
+                nearest = (window.Prompt, null, null, null, null, window);
             }
             return nearest;
         }
@@ -501,6 +558,36 @@ namespace ZombieSurvivor
             {
                 interaction.light.Toggle();
                 Player.TriggerReach(interaction.light.Target);
+            }
+            else if (interaction.vertical != null)
+            {
+                Vector3 start = Player.transform.position;
+                Vector3 destination = interaction.vertical.ExitPoint(start);
+                Player.StartTraversal(start, destination, interaction.vertical.Duration);
+            }
+            else if (interaction.window != null)
+            {
+                var window = interaction.window;
+                if (window.IsBroken)
+                {
+                    Player.StartTraversal(Player.transform.position, window.VaultDestination(Player.transform.position), .42f, arcVault: true);
+                }
+                else if (window.TryBreak())
+                {
+                    Player.TriggerReach(window.Target);
+                    EmitNoise(window.Target, 28f);
+                    Audio.PlayImpact(window.Target, melee: true);
+                    pickupNotice = "창문 파손 · 소음 발생!";
+                    pickupNoticeUntil = Elapsed + 2.2f;
+                }
+                else
+                {
+                    Player.TriggerReach(window.Target);
+                    EmitNoise(window.Target, 22f);
+                    Audio.PlayImpact(window.Target, melee: true);
+                    pickupNotice = "창문이 두꺼워 깨지지 않음 (소음 발생!)";
+                    pickupNoticeUntil = Elapsed + 2.2f;
+                }
             }
         }
 
@@ -839,7 +926,7 @@ namespace ZombieSurvivor
 
         public void Advance(float deltaTime)
         {
-            if (!IsRunning || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
+            if (!IsRunning || IntroPlaying || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
             var previousWave = CurrentWave;
             bool requiresRescue = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden;
             Elapsed += deltaTime;
@@ -990,6 +1077,11 @@ namespace ZombieSurvivor
                 hudStatsText = Vision.TimeOfDay;
             }
             DrawStatus(currentHp, maxHp);
+            if (IsRunning && IntroPlaying)
+            {
+                DrawIntroOverlay(width, height);
+                return;
+            }
             if (IsRunning)
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
@@ -1116,7 +1208,33 @@ namespace ZombieSurvivor
             y += 22f;
             GUI.Label(new Rect(left + 20f, y, contentWidth, controlsHeight + 2f), OpeningControls, openingText);
             y += controlsHeight + 16f;
-            if (PrototypeGUI.Button(new Rect(left + 20f, y, contentWidth, 38f), "탈출 시작", true, shortcut: PrototypeGUI.EnterKeyLabel)) Restart();
+            if (PrototypeGUI.Button(new Rect(left + 20f, y, contentWidth, 38f), "탈출 시작", true, shortcut: PrototypeGUI.EnterKeyLabel)) StartNewEscape();
+        }
+
+        private void AdvanceIntroStep()
+        {
+            introStep++;
+            introStepElapsed = 0f;
+            if (introStep == 1 && Player != null && Player.IsResting) Player.TryStandUp();
+            if (introStep >= IntroLines.Length) SkipIntro();
+        }
+
+        private void DrawIntroOverlay(float width, float height)
+        {
+            var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
+            float boxWidth = Mathf.Min(width - 28f, 440f);
+            float boxHeight = 112f;
+            float left = (width - boxWidth) * .5f;
+            float top = height - boxHeight - 20f;
+            PrototypeGUI.Panel(new Rect(left, top, boxWidth, boxHeight), true);
+            GUI.Label(new Rect(left + 14f, top + 8f, boxWidth - 150f, 20f), beat.speaker, PrototypeGUI.SmallHeading);
+            openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+            openingText.fontSize = 12;
+            GUI.Label(new Rect(left + 14f, top + 30f, boxWidth - 28f, 46f), beat.line, openingText);
+            if (PrototypeGUI.Button(new Rect(left + boxWidth - 144f, top + boxHeight - 32f, 64f, 24f), "다음", true, compact: true))
+                AdvanceIntroStep();
+            if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 32f, 62f, 24f), "건너뛰기", compact: true))
+                SkipIntro();
         }
 
         internal static float FitOpeningHelp(GUIStyle text, float height, out float storyHeight, out float controlsHeight)

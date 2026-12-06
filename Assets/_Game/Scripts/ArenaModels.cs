@@ -551,6 +551,95 @@ namespace ZombieSurvivor
             return model.Build("Light switch");
         }
 
+        internal static Mesh Television()
+        {
+            var model = new ModelBuilder();
+            // Low cabinet stand + flat-screen TV facing +Z.
+            model.Box(0f, .24f, 0f, 1.38f, .48f, .44f, Paint.Rust, .025f);
+            model.Box(0f, .55f, 0f, .18f, .14f, .16f, Paint.Boots, .015f);
+            model.Box(0f, .96f, 0f, 1.24f, .72f, .08f, Paint.Boots, .02f);
+            model.Box(0f, .96f, .042f, 1.14f, .62f, .015f, Paint.Cyan, .008f);
+            return model.Build("House television");
+        }
+
+        internal static Mesh Staircase(float height)
+        {
+            var model = new ModelBuilder();
+            int steps = Mathf.Max(8, Mathf.RoundToInt(height * 2.5f));
+            float run = Mathf.Min(5.2f, height * .68f);
+            float stepH = height / steps;
+            float stepD = run / steps;
+            for (int i = 0; i < steps; i++)
+                model.Box(0f, (i + .5f) * stepH, (i + .5f) * stepD, 1.36f, stepH, stepD + .04f, Paint.Silver, .012f);
+            for (int side = -1; side <= 1; side += 2)
+                model.Limb(new Vector3(side * .68f, .88f, 0f), new Vector3(side * .68f, height + .88f, run), .045f, Paint.Boots);
+            return model.Build("Staircase");
+        }
+
+        internal static Mesh Escalator(float height)
+        {
+            var model = new ModelBuilder();
+            int steps = Mathf.Max(8, Mathf.RoundToInt(height * 2.5f));
+            float run = Mathf.Min(5.4f, height * .72f);
+            float stepH = height / steps;
+            float stepD = run / steps;
+            for (int i = 0; i < steps; i++)
+                model.Box(0f, (i + .5f) * stepH, (i + .5f) * stepD, 1.30f, stepH * .85f, stepD + .02f, Paint.Steel, .01f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.Limb(new Vector3(side * .72f, .45f, 0f), new Vector3(side * .72f, height + .45f, run), .11f, Paint.Cyan);
+                model.Limb(new Vector3(side * .72f, .92f, 0f), new Vector3(side * .72f, height + .92f, run), .055f, Paint.Boots);
+            }
+            return model.Build("Escalator");
+        }
+
+        internal static Mesh Ladder(float height)
+        {
+            var model = new ModelBuilder();
+            for (int side = -1; side <= 1; side += 2)
+                model.Box(side * .26f, height * .5f, 0f, .06f, height, .06f, Paint.Steel, .01f);
+            int rungs = Mathf.Max(6, Mathf.RoundToInt(height * 2.6f));
+            for (int i = 1; i < rungs; i++)
+                model.Box(0f, i * (height / rungs), 0f, .52f, .045f, .045f, Paint.Amber, .008f);
+            return model.Build("Ladder");
+        }
+
+        internal static Mesh ElevatorShaft(float height)
+        {
+            var model = new ModelBuilder();
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    model.Box(sx * .78f, height * .5f, sz * .78f, .10f, height, .10f, Paint.Boots, .015f);
+            model.Box(0f, 1.15f, 0f, 1.46f, 2.25f, 1.46f, Paint.Silver, .03f);
+            model.Box(0f, 1.15f, .74f, 1.05f, 1.95f, .06f, Paint.Cyan, .012f);
+            model.Box(0f, height + .12f, 0f, 1.72f, .24f, 1.72f, Paint.Navy, .02f);
+            return model.Build("Elevator shaft");
+        }
+
+        internal static Mesh WindowFrame(bool thick)
+        {
+            var model = new ModelBuilder();
+            Paint frame = thick ? Paint.Boots : Paint.Ivory;
+            float bar = thick ? .14f : .08f;
+            model.Box(0f, .76f, 0f, 1.56f, bar, .44f, frame, .012f);
+            model.Box(0f, -.76f, 0f, 1.56f, bar, .44f, frame, .012f);
+            model.Box(-.74f, 0f, 0f, bar, 1.56f, .44f, frame, .012f);
+            model.Box(.74f, 0f, 0f, bar, 1.56f, .44f, frame, .012f);
+            if (thick)
+            {
+                model.Box(-.26f, 0f, 0f, .07f, 1.44f, .12f, Paint.Steel, .01f);
+                model.Box(.26f, 0f, 0f, .07f, 1.44f, .12f, Paint.Steel, .01f);
+            }
+            return model.Build(thick ? "Reinforced window frame" : "Window frame");
+        }
+
+        internal static Mesh WindowGlass(bool thick)
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, 0f, 0f, 1.38f, 1.40f, thick ? .10f : .04f, thick ? Paint.Navy : Paint.Cyan, .008f);
+            return model.Build(thick ? "Thick window glass" : "Window glass");
+        }
+
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f)
         {
@@ -725,6 +814,21 @@ namespace ZombieSurvivor
             model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
             model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
             roof.Box(w * .20f, h + .09f, -d * .18f, w * .22f, .24f, d * .19f, Paint.Silver, .075f);
+            if (!isHouse && h > 5.5f)
+            {
+                // Multi-story floor separator bands and rooftop safety parapet.
+                int stories = Mathf.RoundToInt(h / 3.4f);
+                for (int floor = 1; floor < stories; floor++)
+                {
+                    float bandY = floor * (h / stories);
+                    model.Box(0f, bandY, 0f, w + .18f, .16f, d + .18f, trim, .02f);
+                }
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    model.Box(0f, h + .35f, side * (d * .5f - .08f), w, .70f, .14f, trim, .02f);
+                    model.Box(side * (w * .5f - .08f), h + .35f, 0f, .14f, .70f, d, trim, .02f);
+                }
+            }
 
             for (int side = -1; side <= 1; side += 2)
             {

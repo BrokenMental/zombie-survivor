@@ -39,7 +39,8 @@ namespace ZombieSurvivor
         private int coverLayer;
         private Mesh lamp, tree, planter, bench, parasol, shrub;
         private Mesh chestBase, chestLid, binBase, binLid;
-        private Mesh deskBase, deskDrawer, bed, chair;
+        private Mesh deskBase, deskDrawer, bed, chair, tv;
+        private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
         private readonly List<WeaponContainer> weaponContainers = new();
         internal IReadOnlyList<WeaponContainer> WeaponContainers => weaponContainers;
         private readonly List<PickableItem> pickables = new();
@@ -51,6 +52,10 @@ namespace ZombieSurvivor
         internal IReadOnlyList<ShrubSpot> ShrubSpots => shrubSpots;
         private readonly List<BuildingLight> buildingLights = new();
         internal IReadOnlyList<BuildingLight> BuildingLights => buildingLights;
+        private readonly List<VerticalAccess> verticalAccesses = new();
+        public IReadOnlyList<VerticalAccess> VerticalAccesses => verticalAccesses;
+        private readonly List<BuildingWindow> buildingWindows = new();
+        public IReadOnlyList<BuildingWindow> BuildingWindows => buildingWindows;
         private Renderer startingHouseRoof;
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
@@ -58,6 +63,7 @@ namespace ZombieSurvivor
         internal IReadOnlyList<Shelter> Shelters => shelters;
         internal Bounds StartingHouseInterior => startingHouseInterior;
         internal Vector3 StartPosition { get; private set; }
+        internal RestSpot? StartingBed => restSpots.Count > 0 && restSpots[0].Lying ? restSpots[0] : (RestSpot?)null;
 
         internal BuildingLight BuildingAt(Vector3 point)
         {
@@ -279,6 +285,89 @@ namespace ZombieSurvivor
             }
         }
 
+        public enum VerticalAccessKind { Stairs, Escalator, Ladder, Elevator }
+
+        public sealed class VerticalAccess
+        {
+            public VerticalAccessKind Kind { get; }
+            public Vector3 BottomPoint { get; }
+            public Vector3 TopPoint { get; }
+            public float Duration { get; }
+
+            internal VerticalAccess(VerticalAccessKind kind, Vector3 bottomPoint, Vector3 topPoint)
+            {
+                Kind = kind;
+                BottomPoint = bottomPoint;
+                TopPoint = topPoint;
+                Duration = kind switch
+                {
+                    VerticalAccessKind.Stairs => 1.15f,
+                    VerticalAccessKind.Escalator => 1.35f,
+                    VerticalAccessKind.Ladder => 1.45f,
+                    _ => 1.55f
+                };
+            }
+
+            public bool IsAtBottom(Vector3 playerPosition) =>
+                Mathf.Abs(playerPosition.y - BottomPoint.y) <= Mathf.Abs(playerPosition.y - TopPoint.y);
+
+            public Vector3 EntryPoint(Vector3 playerPosition) => IsAtBottom(playerPosition) ? BottomPoint : TopPoint;
+            public Vector3 ExitPoint(Vector3 playerPosition) => IsAtBottom(playerPosition) ? TopPoint : BottomPoint;
+
+            public string PromptFor(Vector3 playerPosition)
+            {
+                bool goingUp = IsAtBottom(playerPosition);
+                return Kind switch
+                {
+                    VerticalAccessKind.Stairs => goingUp ? "계단 오르기" : "계단 내려가기",
+                    VerticalAccessKind.Escalator => goingUp ? "에스컬레이터 오르기" : "에스컬레이터 내려가기",
+                    VerticalAccessKind.Ladder => goingUp ? "사다리 오르기" : "사다리 내려가기",
+                    _ => goingUp ? "엘리베이터 올라가기" : "엘리베이터 내려가기"
+                };
+            }
+        }
+
+        public sealed class BuildingWindow
+        {
+            public Vector3 Target { get; }
+            public Vector3 OutsidePoint { get; }
+            public Vector3 InsidePoint { get; }
+            public bool IsThick { get; }
+            public bool StartsBroken { get; }
+            public bool IsBroken { get; private set; }
+            public string Prompt => IsBroken ? "창문 넘기" : "창문 깨기";
+            private readonly GameObject glassObject;
+
+            internal BuildingWindow(Vector3 target, Vector3 outsidePoint, Vector3 insidePoint,
+                bool isThick, bool startsBroken, GameObject glassObject)
+            {
+                Target = target;
+                OutsidePoint = outsidePoint;
+                InsidePoint = insidePoint;
+                IsThick = isThick;
+                StartsBroken = startsBroken;
+                this.glassObject = glassObject;
+                Reset();
+            }
+
+            public Vector3 VaultDestination(Vector3 from) =>
+                (from - OutsidePoint).sqrMagnitude <= (from - InsidePoint).sqrMagnitude ? InsidePoint : OutsidePoint;
+
+            public bool TryBreak()
+            {
+                if (IsBroken || IsThick) return false;
+                IsBroken = true;
+                if (glassObject != null) glassObject.SetActive(false);
+                return true;
+            }
+
+            internal void Reset()
+            {
+                IsBroken = StartsBroken;
+                if (glassObject != null) glassObject.SetActive(!IsBroken);
+            }
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -322,6 +411,8 @@ namespace ZombieSurvivor
                 backCollider.size = new Vector3(.55f, .49f, .09f);
                 restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1f, 1.08f), false));
+                var tvObject = Place(districtRoot, tv, startingHousePosition + new Vector3(-2.85f, 0f, -1.65f),
+                    new Vector3(1.38f, 1.32f, .44f), name: "House television");
             }
 
             if (!startingHouse) PlaceFlashlight(At(-2.4f, .14f, 2.4f));
@@ -378,6 +469,7 @@ namespace ZombieSurvivor
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
             flashlightPickup?.Reset(true);
             foreach (var light in buildingLights) light.Reset(true);
+            foreach (var window in buildingWindows) window.Reset();
         }
 
         internal void Build(Collider ground, Material material)
@@ -399,6 +491,11 @@ namespace ZombieSurvivor
             deskDrawer = Keep(ArenaModels.DeskDrawer());
             bed = Keep(ArenaModels.Bed());
             chair = Keep(ArenaModels.Chair());
+            tv = Keep(ArenaModels.Television());
+            windowFrameNormal = Keep(ArenaModels.WindowFrame(false));
+            windowFrameThick = Keep(ArenaModels.WindowFrame(true));
+            windowGlassNormal = Keep(ArenaModels.WindowGlass(false));
+            windowGlassThick = Keep(ArenaModels.WindowGlass(true));
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
@@ -426,6 +523,8 @@ namespace ZombieSurvivor
             restSpots.Clear();
             shrubSpots.Clear();
             buildingLights.Clear();
+            verticalAccesses.Clear();
+            buildingWindows.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -494,8 +593,10 @@ namespace ZombieSurvivor
 
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
         {
-            mapStructures.Add(new Bounds(position, size));
             bool isStartingHouse = activeTheme == Theme.SeasidePromenade && block == StartingHouseBlock;
+            if (!isStartingHouse)
+                size.y = block % 3 == 0 ? 10.2f : 7.0f;
+            mapStructures.Add(new Bounds(position, size));
             buildingCover.Clear();
             var mesh = ArenaModels.Building(size, block, buildingCover, isStartingHouse, out var roof);
             districtMeshes.Add(mesh);
@@ -509,6 +610,7 @@ namespace ZombieSurvivor
                 box.size = part.size;
             }
             PlaceBuildingSwitch(position, size, block, isStartingHouse);
+            PlaceBuildingWindows(position, size, block, isStartingHouse);
             if (isStartingHouse)
             {
                 StartPosition = position + new Vector3(0, 1f, size.z * .5f - 3.4f);
@@ -518,12 +620,81 @@ namespace ZombieSurvivor
                 startingHouseRoof = Place(districtRoot, roof, position).GetComponent<Renderer>();
                 return;
             }
+            PlaceVerticalAccess(position, size, block);
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 center = position + new Vector3(0, 1f, side * size.z * .20f);
                 Vector3 exit = position + new Vector3(0, 1f, side * (size.z * .5f + 1.65f));
                 Vector3 doorApproach = position + new Vector3(0, 1f, side * (size.z * .5f - 2.1f));
                 shelters.Add(new Shelter(center, exit, true, doorApproach));
+            }
+        }
+
+        private void PlaceVerticalAccess(Vector3 position, Vector3 size, int block)
+        {
+            var kind = (VerticalAccessKind)(block % 4);
+            float sideSign = (block & 1) == 0 ? 1f : -1f;
+            float wallX = size.x * .5f;
+            float run = Mathf.Min(5.2f, size.y * .68f);
+            float baseZ = -run * .5f;
+            Mesh accessMesh = kind switch
+            {
+                VerticalAccessKind.Stairs => ArenaModels.Staircase(size.y),
+                VerticalAccessKind.Escalator => ArenaModels.Escalator(size.y),
+                VerticalAccessKind.Ladder => ArenaModels.Ladder(size.y),
+                _ => ArenaModels.ElevatorShaft(size.y)
+            };
+            districtMeshes.Add(accessMesh);
+
+            Vector3 anchor;
+            Vector3 bottomPoint;
+            Vector3 topPoint;
+            Quaternion rotation = Quaternion.identity;
+            if (kind == VerticalAccessKind.Ladder)
+            {
+                anchor = position + new Vector3(sideSign * (wallX + .06f), 0f, 0f);
+                rotation = Quaternion.LookRotation(Vector3.right * sideSign);
+                bottomPoint = position + new Vector3(sideSign * (wallX + .95f), 1f, 0f);
+                topPoint = position + new Vector3(sideSign * (wallX - 1.1f), size.y + 1f, 0f);
+            }
+            else if (kind == VerticalAccessKind.Elevator)
+            {
+                anchor = position + new Vector3(sideSign * (wallX + .90f), 0f, 0f);
+                rotation = Quaternion.LookRotation(Vector3.right * sideSign);
+                bottomPoint = position + new Vector3(sideSign * (wallX + 1.85f), 1f, 0f);
+                topPoint = position + new Vector3(sideSign * (wallX - 1.1f), size.y + 1f, 0f);
+            }
+            else
+            {
+                anchor = position + new Vector3(sideSign * (wallX + .74f), 0f, baseZ);
+                bottomPoint = position + new Vector3(sideSign * (wallX + .74f), 1f, baseZ - .95f);
+                topPoint = position + new Vector3(sideSign * (wallX - 1.1f), size.y + 1f, baseZ + run);
+            }
+            var obj = Place(districtRoot, accessMesh, anchor, name: $"{kind} - Building {block + 1}");
+            obj.transform.rotation = rotation;
+            verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint));
+        }
+
+        private void PlaceBuildingWindows(Vector3 position, Vector3 size, int block, bool isStartingHouse)
+        {
+            float wallX = size.x * .5f;
+            float zOffset = isStartingHouse ? -1.4f : 0f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int seed = block * 3 + (side > 0 ? 1 : 0);
+                bool isThick = !isStartingHouse && seed % 3 == 0;
+                bool startsBroken = !isThick && seed % 4 == 1;
+                Vector3 center = position + new Vector3(side * wallX, 1.25f, zOffset);
+                Quaternion rot = Quaternion.LookRotation(Vector3.right * side);
+                var frameObj = Place(districtRoot, isThick ? windowFrameThick : windowFrameNormal, center,
+                    name: $"Window frame - Building {block + 1}");
+                frameObj.transform.rotation = rot;
+                var glassObj = Place(districtRoot, isThick ? windowGlassThick : windowGlassNormal, center,
+                    name: $"Window glass - Building {block + 1}");
+                glassObj.transform.rotation = rot;
+                Vector3 outside = position + new Vector3(side * (wallX + 1.05f), 1f, zOffset);
+                Vector3 inside = position + new Vector3(side * (wallX - 1.05f), 1f, zOffset);
+                buildingWindows.Add(new BuildingWindow(center, outside, inside, isThick, startsBroken, glassObj));
             }
         }
 

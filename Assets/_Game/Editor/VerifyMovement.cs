@@ -111,7 +111,12 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
-            Check(session.IsRunning && player.enabled, "Enter starts play");
+            Check(session.IsRunning && player.enabled && session.IntroPlaying && player.IsResting,
+                "Enter starts the bed-TV-phone opening intro");
+            session.SkipIntro();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Check(!session.IntroPlaying && session.IsRunning && player.enabled, "skipping intro enters active play");
             yield return VerifyMapControls(session, player);
             yield return VerifyWeaponSearch(session, keyboard);
             yield return VerifyHouseFurniture(session, keyboard);
@@ -1444,8 +1449,8 @@ namespace ZombieSurvivor.Editor
             Check(session.Vision.TimeOfDay == "밤" && !session.Sun.enabled && !flashlight.enabled && !session.Vision.CanToggleFlashlight
                 && session.Vision.CanSee(origin + Vector3.back) && session.Vision.CanSee(origin + Vector3.right)
                 && session.Vision.CanSee(origin + Vector3.forward * 2.5f) && session.Vision.CanSee(origin + Vector3.back * 2.5f)
-                && !session.Vision.CanSee(origin + Vector3.back * 4f)
-                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "night without a flashlight keeps immediate surroundings clear while tightening behind the back");
+                && !session.Vision.CanSee(origin + Vector3.back * 9f)
+                && !session.Vision.CanSee(origin + Vector3.forward * 9f), "night without a flashlight keeps immediate surroundings clear while hiding distant threats");
 
             var pickup = GameObject.Find("Loot - Flashlight");
             var desk = GameObject.Find("House desk").transform;
