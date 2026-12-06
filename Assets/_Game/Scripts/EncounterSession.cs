@@ -101,7 +101,7 @@ namespace ZombieSurvivor
         };
         private GUIStyle openingText;
         private const float OpeningPanelWidth = 416f;
-        private const string OpeningStory = "지진으로 해안에 고립됐습니다. 좀비를 피해 식물원 동쪽 구조 부두까지 이동하세요. 밖으로 나가기 전에 책상 위의 손전등을 챙기세요.";
+        private const string OpeningStory = "자연재해로 인해 관광지 일대에 좀비가 발생했습니다. 좀비를 피해 살아남아 구조 지점까지 탈출하세요.";
         private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 위치 K · 세기 J · 지도 M\n앉기 C · 점프 X · 구르기 "
             + PrototypeGUI.ShiftKeyLabel + " · 달리기 " + PrototypeGUI.ControlKeyLabel
             + "\n무기 교체 " + PrototypeGUI.SpaceKeyLabel + " · 설정 " + PrototypeGUI.EscapeKeyLabel;
