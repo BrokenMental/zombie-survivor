@@ -640,6 +640,70 @@ namespace ZombieSurvivor
             return model.Build(thick ? "Thick window glass" : "Window glass");
         }
 
+        internal static Mesh BuildingDoor()
+        {
+            var model = new ModelBuilder();
+            // Pivots on the left hinge (x = 0) and spans the 2.45m doorway.
+            model.Box(1.225f, 1.24f, 0f, 2.42f, 2.46f, .12f, Paint.Rust, .02f);
+            model.Box(1.225f, 1.80f, 0f, 1.90f, .72f, .14f, Paint.Navy, .012f);
+            model.Box(2.18f, 1.12f, 0f, .14f, .07f, .24f, Paint.Amber, .01f);
+            return model.Build("Building door");
+        }
+
+        internal static Mesh Generator()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .46f, 0f, 1.56f, .92f, .96f, Paint.Amber, .04f);
+            model.Box(0f, .98f, 0f, 1.44f, .12f, .86f, Paint.Boots, .02f);
+            model.Box(-.52f, .52f, .49f, .36f, .42f, .06f, Paint.Steel, .01f);
+            model.Box(.46f, .56f, .49f, .38f, .32f, .06f, Paint.Cyan, .01f);
+            model.Box(.62f, 1.18f, -.25f, .12f, .36f, .12f, Paint.Boots, .015f);
+            return model.Build("Power generator");
+        }
+
+        internal static Mesh RooftopBridge(float length)
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, -.08f, 0f, 1.85f, .16f, length, Paint.OchreSkin, .02f);
+            for (int side = -1; side <= 1; side += 2)
+                model.Box(side * .88f, .46f, 0f, .09f, .92f, length, Paint.Steel, .015f);
+            return model.Build("Rooftop bridge");
+        }
+
+        internal static Mesh RescueBeacon()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, 7f, 0f, .55f, 14f, .55f, Paint.Cyan, .08f);
+            model.Box(0f, 14.4f, 0f, 1.4f, 1.4f, 1.4f, Paint.Amber, .12f);
+            return model.Build("Rescue beacon");
+        }
+
+        internal static Mesh BatteryPack()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .08f, 0f, .18f, .16f, .10f, Paint.Amber, .015f);
+            model.Box(-.04f, .17f, 0f, .04f, .03f, .04f, Paint.Silver, .005f);
+            model.Box(.04f, .17f, 0f, .04f, .03f, .04f, Paint.Boots, .005f);
+            return model.Build("Battery pack");
+        }
+
+        internal static Mesh Medkit()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .09f, 0f, .34f, .18f, .24f, Paint.Ivory, .02f);
+            model.Box(0f, .185f, 0f, .16f, .02f, .05f, Paint.Rust, .004f);
+            model.Box(0f, .185f, 0f, .05f, .02f, .16f, Paint.Rust, .004f);
+            return model.Build("Medkit");
+        }
+
+        internal static Mesh DecoyCan()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .10f, 0f, .14f, .20f, .14f, Paint.Cyan, .02f);
+            model.Box(0f, .21f, 0f, .10f, .04f, .10f, Paint.Amber, .008f);
+            return model.Build("Noise decoy");
+        }
+
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f)
         {

@@ -41,6 +41,9 @@ namespace ZombieSurvivor
         private Mesh chestBase, chestLid, binBase, binLid;
         private Mesh deskBase, deskDrawer, bed, chair, tv;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
+        private Mesh doorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
+        private GameObject rescueBeacon;
+        private readonly List<(Vector3 position, Vector3 size)> multiStoryRoofs = new();
         private readonly List<WeaponContainer> weaponContainers = new();
         internal IReadOnlyList<WeaponContainer> WeaponContainers => weaponContainers;
         private readonly List<PickableItem> pickables = new();
@@ -56,6 +59,10 @@ namespace ZombieSurvivor
         public IReadOnlyList<VerticalAccess> VerticalAccesses => verticalAccesses;
         private readonly List<BuildingWindow> buildingWindows = new();
         public IReadOnlyList<BuildingWindow> BuildingWindows => buildingWindows;
+        private readonly List<BuildingDoor> buildingDoors = new();
+        public IReadOnlyList<BuildingDoor> BuildingDoors => buildingDoors;
+        private readonly List<PowerGenerator> powerGenerators = new();
+        public IReadOnlyList<PowerGenerator> PowerGenerators => powerGenerators;
         private Renderer startingHouseRoof;
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
@@ -368,6 +375,131 @@ namespace ZombieSurvivor
             }
         }
 
+        public sealed class BuildingDoor
+        {
+            public const int MaxHealth = 45;
+            public Vector3 Target { get; }
+            public bool IsClosed { get; private set; }
+            public bool IsBroken { get; private set; }
+            public int Health { get; private set; } = MaxHealth;
+            public string Prompt => IsClosed ? "문 열기" : "문 닫기";
+            private readonly Transform hinge;
+            private readonly Collider blocker;
+            private readonly Quaternion closedRotation;
+            private readonly Quaternion openRotation;
+
+            internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation)
+            {
+                Target = target;
+                this.hinge = hinge;
+                this.blocker = blocker;
+                this.closedRotation = closedRotation;
+                this.openRotation = openRotation;
+                Reset();
+            }
+
+            public void Toggle()
+            {
+                if (IsBroken) return;
+                IsClosed = !IsClosed;
+                ApplyState();
+            }
+
+            public bool Damage(int amount)
+            {
+                if (!IsClosed || IsBroken || amount <= 0) return false;
+                Health = Mathf.Max(0, Health - amount);
+                if (Health > 0) return false;
+                IsBroken = true;
+                IsClosed = false;
+                ApplyState();
+                return true;
+            }
+
+            internal void Reset()
+            {
+                Health = MaxHealth;
+                IsBroken = false;
+                IsClosed = false;
+                ApplyState();
+            }
+
+            private void ApplyState()
+            {
+                if (hinge != null)
+                {
+                    hinge.gameObject.SetActive(!IsBroken);
+                    hinge.rotation = IsClosed ? closedRotation : openRotation;
+                }
+                if (blocker != null) blocker.enabled = IsClosed && !IsBroken;
+            }
+        }
+
+        public sealed class PowerGenerator
+        {
+            public const int MaxHealth = 100;
+            public const float AlertDelay = 10f;
+            public Vector3 Target { get; }
+            public bool IsRunning { get; private set; }
+            public int Health { get; private set; } = MaxHealth;
+            public float RunElapsed { get; private set; }
+            public bool AlertActive => IsRunning && RunElapsed >= AlertDelay;
+            public string Prompt => IsRunning ? $"발전기 가동 중 ({Health}%)" : "발전기 가동";
+
+            internal PowerGenerator(Vector3 target)
+            {
+                Target = target;
+                Reset();
+            }
+
+            public bool TryStart()
+            {
+                if (IsRunning) return false;
+                IsRunning = true;
+                Health = MaxHealth;
+                RunElapsed = 0f;
+                return true;
+            }
+
+            internal void Tick(float dt)
+            {
+                if (IsRunning) RunElapsed += dt;
+            }
+
+            public bool Damage(int amount)
+            {
+                if (!IsRunning || amount <= 0) return false;
+                Health = Mathf.Max(0, Health - amount);
+                if (Health > 0) return false;
+                IsRunning = false;
+                RunElapsed = 0f;
+                return true;
+            }
+
+            internal void Reset()
+            {
+                IsRunning = false;
+                Health = MaxHealth;
+                RunElapsed = 0f;
+            }
+        }
+
+        internal bool AnyGeneratorRunning
+        {
+            get
+            {
+                for (int i = 0; i < powerGenerators.Count; i++)
+                    if (powerGenerators[i].IsRunning) return true;
+                return false;
+            }
+        }
+
+        internal void SetBeaconVisible(bool visible)
+        {
+            if (rescueBeacon != null && rescueBeacon.activeSelf != visible)
+                rescueBeacon.SetActive(visible);
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -470,6 +602,9 @@ namespace ZombieSurvivor
             flashlightPickup?.Reset(true);
             foreach (var light in buildingLights) light.Reset(true);
             foreach (var window in buildingWindows) window.Reset();
+            foreach (var door in buildingDoors) door.Reset();
+            foreach (var gen in powerGenerators) gen.Reset();
+            SetBeaconVisible(false);
         }
 
         internal void Build(Collider ground, Material material)
@@ -496,6 +631,12 @@ namespace ZombieSurvivor
             windowFrameThick = Keep(ArenaModels.WindowFrame(true));
             windowGlassNormal = Keep(ArenaModels.WindowGlass(false));
             windowGlassThick = Keep(ArenaModels.WindowGlass(true));
+            doorMesh = Keep(ArenaModels.BuildingDoor());
+            generatorMesh = Keep(ArenaModels.Generator());
+            beaconMesh = Keep(ArenaModels.RescueBeacon());
+            batteryMesh = Keep(ArenaModels.BatteryPack());
+            medkitMesh = Keep(ArenaModels.Medkit());
+            decoyMesh = Keep(ArenaModels.DecoyCan());
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
@@ -525,6 +666,10 @@ namespace ZombieSurvivor
             buildingLights.Clear();
             verticalAccesses.Clear();
             buildingWindows.Clear();
+            buildingDoors.Clear();
+            powerGenerators.Clear();
+            multiStoryRoofs.Clear();
+            rescueBeacon = null;
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -587,6 +732,8 @@ namespace ZombieSurvivor
             }
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
             BuildFurniture(weapons);
+            BuildRooftopBridgesAndChests();
+            BuildGeneratorsAndBeacon();
             BuildOutskirtShelters();
             Physics.SyncTransforms();
         }
@@ -611,6 +758,7 @@ namespace ZombieSurvivor
             }
             PlaceBuildingSwitch(position, size, block, isStartingHouse);
             PlaceBuildingWindows(position, size, block, isStartingHouse);
+            PlaceBuildingDoors(position, size, block);
             if (isStartingHouse)
             {
                 StartPosition = position + new Vector3(0, 1f, size.z * .5f - 3.4f);
@@ -620,6 +768,7 @@ namespace ZombieSurvivor
                 startingHouseRoof = Place(districtRoot, roof, position).GetComponent<Renderer>();
                 return;
             }
+            multiStoryRoofs.Add((position, size));
             PlaceVerticalAccess(position, size, block);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -696,6 +845,100 @@ namespace ZombieSurvivor
                 Vector3 inside = position + new Vector3(side * (wallX - 1.05f), 1f, zOffset);
                 buildingWindows.Add(new BuildingWindow(center, outside, inside, isThick, startsBroken, glassObj));
             }
+        }
+
+        private void PlaceBuildingDoors(Vector3 position, Vector3 size, int block)
+        {
+            const float doorHalf = 1.225f;
+            float facadeOffset = size.z * .5f - .18f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 hingePos = position + new Vector3(-doorHalf, 0f, side * facadeOffset);
+                var doorObj = Place(districtRoot, doorMesh, hingePos, name: $"Door - Building {block + 1}");
+                doorObj.layer = coverLayer;
+                var blocker = doorObj.AddComponent<BoxCollider>();
+                blocker.center = new Vector3(doorHalf, 1.24f, 0f);
+                blocker.size = new Vector3(2.42f, 2.46f, .24f);
+                Quaternion closed = Quaternion.identity;
+                Quaternion open = Quaternion.Euler(0f, side > 0 ? 95f : -95f, 0f);
+                Vector3 target = position + new Vector3(0f, 1.1f, side * facadeOffset);
+                buildingDoors.Add(new BuildingDoor(target, doorObj.transform, blocker, closed, open));
+            }
+        }
+
+        private void BuildRooftopBridgesAndChests()
+        {
+            int chestIndex = 0;
+            for (int i = 0; i < multiStoryRoofs.Count; i++)
+            {
+                var a = multiStoryRoofs[i];
+                if (i % 3 == 0)
+                {
+                    PlaceSupplyChest(a.position + new Vector3(0f, a.size.y, 0f), chestIndex++);
+                }
+                for (int j = i + 1; j < multiStoryRoofs.Count; j++)
+                {
+                    var b = multiStoryRoofs[j];
+                    if (Mathf.Abs(a.size.y - b.size.y) > .5f) continue;
+                    float dx = Mathf.Abs(a.position.x - b.position.x);
+                    float dz = Mathf.Abs(a.position.z - b.position.z);
+                    bool xAligned = dz < 4f && dx > (a.size.x + b.size.x) * .5f + 1f && dx < (a.size.x + b.size.x) * .5f + 16f;
+                    bool zAligned = dx < 4f && dz > (a.size.z + b.size.z) * .5f + 1f && dz < (a.size.z + b.size.z) * .5f + 16f;
+                    if (!xAligned && !zAligned) continue;
+                    Vector3 from = new Vector3(a.position.x, a.size.y, a.position.z);
+                    Vector3 to = new Vector3(b.position.x, b.size.y, b.position.z);
+                    Vector3 dir = (to - from).normalized;
+                    float span = Vector3.Distance(from, to) - (xAligned ? (a.size.x + b.size.x) * .45f : (a.size.z + b.size.z) * .45f);
+                    if (span < 1.5f) continue;
+                    Vector3 mid = (from + to) * .5f;
+                    Mesh bridgeMesh = ArenaModels.RooftopBridge(span + 1.2f);
+                    districtMeshes.Add(bridgeMesh);
+                    var bridge = Place(districtRoot, bridgeMesh, mid, name: $"Rooftop bridge {i}-{j}");
+                    bridge.transform.rotation = Quaternion.LookRotation(dir);
+                    bridge.layer = coverLayer;
+                    var deck = bridge.AddComponent<BoxCollider>();
+                    deck.center = new Vector3(0f, -.08f, 0f);
+                    deck.size = new Vector3(1.85f, .24f, span + 1.2f);
+                    break;
+                }
+            }
+            // Extra ground-level supply chests for easy discovery.
+            PlaceSupplyChest(At(-6.2f, 0f, 6.2f), chestIndex++);
+            PlaceSupplyChest(At(14f, 0f, -8f), chestIndex++);
+        }
+
+        private void PlaceSupplyChest(Vector3 position, int index)
+        {
+            var container = Place(districtRoot, chestBase, position, new Vector3(1.06f, .52f, .64f), name: "Supply chest " + (index + 1));
+            var lid = Place(container.transform, chestLid, new Vector3(0f, .52f, -.32f), name: "Supply lid");
+            int kind = index % 3;
+            Mesh itemMesh = kind == 0 ? batteryMesh : kind == 1 ? medkitMesh : decoyMesh;
+            string itemName = kind == 0 ? "건전지" : kind == 1 ? "응급 키트" : "소음 유인기";
+            var itemObj = Place(container.transform, itemMesh, new Vector3(0f, .56f, 0f), name: "Loot - " + itemName);
+            System.Func<EncounterSession, bool> onCollect = kind == 0
+                ? session => session.Vision.TryAddBattery(50f)
+                : kind == 1
+                    ? session => session.HealPlayer(35)
+                    : session => session.AddDecoy(1);
+            var pickable = new PickableItem(itemName, itemObj.transform, Vector3.zero,
+                itemObj.GetComponent<MeshFilter>(), onCollect);
+            pickables.Add(pickable);
+            weaponContainers.Add(new WeaponContainer(null, itemObj, lid.transform, false,
+                position + Vector3.up * .48f, "보물상자 열기", pickable));
+        }
+
+        private void BuildGeneratorsAndBeacon()
+        {
+            Vector3[] sites = { At(7.5f, 0f, 8.5f), At(-24f, 0f, -20f) };
+            for (int i = 0; i < sites.Length; i++)
+            {
+                var genObj = Place(districtRoot, generatorMesh, sites[i], new Vector3(1.56f, 1.05f, .96f),
+                    name: "Power generator " + (i + 1));
+                powerGenerators.Add(new PowerGenerator(genObj.transform.position + Vector3.up * .7f));
+            }
+            Vector3 rescue = RescuePoint(bounds);
+            rescueBeacon = Place(districtRoot, beaconMesh, new Vector3(rescue.x, 0f, rescue.z), name: "Rescue beacon");
+            rescueBeacon.SetActive(false);
         }
 
         private void PlaceBuildingSwitch(Vector3 position, Vector3 size, int block, bool isStartingHouse)

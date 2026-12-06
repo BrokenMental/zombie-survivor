@@ -86,7 +86,9 @@ namespace ZombieSurvivor
         private float traversalDuration;
         private float traversalElapsed;
         private bool traversalArc;
+        private bool traversalIsElevator;
         public bool IsTraversing => traversalDuration > 0f;
+        public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
         public bool IsResting => furniture.HasValue;
         internal bool IsLyingDown => furniture.HasValue && furniture.Value.Lying && restProgress >= .70f;
         public bool IsRestTransitioning => restPhase == RestPhase.Entering || restPhase == RestPhase.Exiting;
@@ -212,7 +214,7 @@ namespace ZombieSurvivor
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
             traversalDuration = traversalElapsed = 0f;
-            traversalArc = false;
+            traversalArc = traversalIsElevator = false;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -415,7 +417,7 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool arcVault = false)
+        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool arcVault = false, bool isElevator = false)
         {
             if (IsResting) TryStandUp();
             if (IsHiding) ExitHide();
@@ -424,6 +426,7 @@ namespace ZombieSurvivor
             traversalDuration = Mathf.Max(.15f, duration);
             traversalElapsed = 0f;
             traversalArc = arcVault;
+            traversalIsElevator = isElevator;
             verticalSpeed = 0f;
             IsGrounded = true;
             IsCrouching = false;
@@ -432,6 +435,16 @@ namespace ZombieSurvivor
             recoilRemaining = Vector3.zero;
             Vector3 flat = Vector3.ProjectOnPlane(end - start, Vector3.up);
             if (flat.sqrMagnitude > .01f) FaceTravel(flat);
+        }
+
+        internal void TriggerElevatorFall()
+        {
+            if (!IsRidingElevator) return;
+            traversalDuration = traversalElapsed = 0f;
+            traversalArc = traversalIsElevator = false;
+            IsGrounded = false;
+            verticalSpeed = -9f;
+            hitStarted = Time.time;
         }
 
         internal void StartLyingInBed(ArenaDistrict.RestSpot spot)
@@ -653,7 +666,7 @@ namespace ZombieSurvivor
                 {
                     transform.position = traversalEnd;
                     traversalDuration = traversalElapsed = 0f;
-                    traversalArc = false;
+                    traversalArc = traversalIsElevator = false;
                     IsGrounded = true;
                 }
                 return;

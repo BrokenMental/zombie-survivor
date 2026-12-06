@@ -21,6 +21,13 @@ namespace ZombieSurvivor
             nextDamageTime = float.NegativeInfinity;
         }
 
+        public bool Heal(int amount)
+        {
+            if (amount <= 0 || IsDead || Current >= Maximum) return false;
+            Current = Mathf.Min(Maximum, Current + amount);
+            return true;
+        }
+
         public bool TakeDamage(int damage)
         {
             if (damage <= 0 || IsDead || Time.time < nextDamageTime) return false;

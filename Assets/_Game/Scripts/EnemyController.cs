@@ -215,6 +215,25 @@ namespace ZombieSurvivor
                 return;
             }
             bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
+            if (alerted && attackAge >= windup + recovery)
+            {
+                var door = session.FindBlockingDoor(position, transform.forward);
+                if (door != null)
+                {
+                    attackStarted = Time.time;
+                    session.DamageDoor(door, settings.contactDamage);
+                    SetPose(0f, .25f);
+                    return;
+                }
+                var generator = session.FindAlertingGenerator(position);
+                if (generator != null)
+                {
+                    attackStarted = Time.time;
+                    session.DamageGenerator(generator, settings.contactDamage);
+                    SetPose(0f, .25f);
+                    return;
+                }
+            }
             if (!alerted && !turningTowardImpact && Time.time < lightPauseUntil)
             {
                 SetPose(0f);

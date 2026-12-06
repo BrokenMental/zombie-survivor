@@ -55,7 +55,9 @@ namespace ZombieSurvivor
         public bool HasFlashlight { get; private set; }
         public bool IsNight => session.Elapsed >= NightStart;
         public bool FlashlightOn { get; private set; }
-        public bool CanToggleFlashlight => HasFlashlight && IsNight && session.IsRunning;
+        public float Battery { get; private set; } = 100f;
+        public bool HasBattery => Battery > .01f;
+        public bool CanToggleFlashlight => HasFlashlight && IsNight && session.IsRunning && (FlashlightOn || HasBattery);
         public FlashlightMount Mount { get; private set; } = FlashlightMount.Shoulder;
         public FlashlightStrength Strength { get; private set; } = FlashlightStrength.Medium;
         public float BeamRadius => Strength switch
@@ -76,6 +78,12 @@ namespace ZombieSurvivor
             FlashlightStrength.High => 52f,
             _ => 32f
         };
+        private float BatteryDrainPerSecond => Strength switch
+        {
+            FlashlightStrength.Low => 1.2f,
+            FlashlightStrength.High => 4.5f,
+            _ => 2.4f
+        };
         internal bool HoldingFlashlight => FlashlightOn && Mount == FlashlightMount.Hand;
         internal Vector3 FlashlightGrip => new Vector3(-.27f, -.08f, .36f)
             + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend;
@@ -93,6 +101,13 @@ namespace ZombieSurvivor
         {
             if (HasFlashlight) return false;
             HasFlashlight = true;
+            return true;
+        }
+
+        internal bool TryAddBattery(float amount)
+        {
+            if (Battery >= 99.9f) return false;
+            Battery = Mathf.Min(100f, Battery + amount);
             return true;
         }
 
@@ -312,6 +327,7 @@ namespace ZombieSurvivor
         {
             HasFlashlight = false;
             FlashlightOn = false;
+            Battery = 100f;
             flashlight.enabled = false;
             flashlightRenderer.forceRenderingOff = true;
             hasSample = false;
@@ -320,6 +336,15 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            if (FlashlightOn && session.IsRunning && !session.IntroPlaying && Time.deltaTime > 0f)
+            {
+                Battery = Mathf.Max(0f, Battery - BatteryDrainPerSecond * Time.deltaTime);
+                if (Battery <= 0f)
+                {
+                    FlashlightOn = false;
+                    hasSample = false;
+                }
+            }
             float night = NightBlend;
             Vector3 facing = Facing;
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
@@ -413,9 +438,10 @@ namespace ZombieSurvivor
                 interiorLight.intensity = Mathf.Lerp(2.4f, 4.2f, night);
             }
             float localLight = roomDark ? .42f : Mathf.Max(night, IsOpeningWithoutLamp ? .45f : 0f);
+            if (session.PowerOn && !roomDark) localLight = Mathf.Max(localLight, .85f);
             nearbyLight.enabled = localLight > 0f;
-            nearbyLight.range = NearNightRadius + 1.5f;
-            nearbyLight.intensity = 1.05f * localLight;
+            nearbyLight.range = NearNightRadius + (session.PowerOn ? 6f : 1.5f);
+            nearbyLight.intensity = (session.PowerOn ? 1.45f : 1.05f) * localLight;
             nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .35f;
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;

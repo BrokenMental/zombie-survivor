@@ -44,6 +44,8 @@ namespace ZombieSurvivor
             (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
+        public bool PowerOn => district != null && district.AnyGeneratorRunning;
+        public int DecoyCount { get; private set; }
         internal Bounds StartingHouseInterior => district.StartingHouseInterior;
         public ArenaDistrict.BuildingLight CurrentBuilding => district != null && Player != null ? district.BuildingAt(Player.transform.position) : null;
         internal ArenaDistrict.BuildingLight BuildingAt(Vector3 point) => district != null ? district.BuildingAt(point) : null;
@@ -104,6 +106,7 @@ namespace ZombieSurvivor
         private string rescueHudText;
         private bool shownRescueReady;
         private float nextSpawn;
+        private float nextGeneratorNoise;
         private int spawnCount;
         private float resumeTimeScale;
         private ArenaDistrict district;
@@ -308,6 +311,8 @@ namespace ZombieSurvivor
             Player.enabled = play;
             Elapsed = 0;
             Kills = 0;
+            DecoyCount = 0;
+            nextGeneratorNoise = 0f;
             nextSpawn = Waves.At(0).spawnInterval;
             spawnCount = 0;
             DeferredSpawns = 0;
@@ -380,16 +385,18 @@ namespace ZombieSurvivor
             if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
             if (keyboard != null && keyboard.kKey.wasPressedThisFrame) CycleFlashlightMount();
             if (keyboard != null && keyboard.jKey.wasPressedThisFrame) CycleFlashlightStrength();
+            if (keyboard != null && keyboard.tKey.wasPressedThisFrame) UseDecoy();
             ListenToMovement();
             Advance(Time.deltaTime);
             if (IsRunning) Audio.Tick();
         }
 
         private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
-            ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window) FindInteraction()
+            ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
+            ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator) FindInteraction()
         {
             if (Player.IsTraversing) return default;
-            if (Player.IsResting) return ("일어나기", null, null, null, null, null);
+            if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
@@ -397,21 +404,22 @@ namespace ZombieSurvivor
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
             float bestDistance = reachSquared;
             (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
-                ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window) nearest = default;
+                ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
+                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator) nearest = default;
             foreach (var container in district.WeaponContainers)
             {
                 if (container.IsOpen) continue;
                 float distance = (container.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target)) continue;
                 bestDistance = distance;
-                nearest = (container.OpenPrompt, container, null, null, null, null);
+                nearest = (container.OpenPrompt, container, null, null, null, null, null, null);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
                 bestDistance = distance;
-                nearest = (rest.Prompt, null, rest, null, null, null);
+                nearest = (rest.Prompt, null, rest, null, null, null, null, null);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null)
@@ -420,7 +428,7 @@ namespace ZombieSurvivor
                 if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target))
                 {
                     bestDistance = distance;
-                    nearest = (room.Prompt, null, null, room, null, null);
+                    nearest = (room.Prompt, null, null, room, null, null, null, null);
                 }
             }
             foreach (var access in district.VerticalAccesses)
@@ -430,7 +438,7 @@ namespace ZombieSurvivor
                 float distance = (entry - position).sqrMagnitude;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
-                nearest = (access.PromptFor(position), null, null, null, access, null);
+                nearest = (access.PromptFor(position), null, null, null, access, null, null, null);
             }
             foreach (var window in district.BuildingWindows)
             {
@@ -438,7 +446,23 @@ namespace ZombieSurvivor
                 float distance = (window.Target - position).sqrMagnitude;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
-                nearest = (window.Prompt, null, null, null, null, window);
+                nearest = (window.Prompt, null, null, null, null, window, null, null);
+            }
+            foreach (var door in district.BuildingDoors)
+            {
+                if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
+                float distance = (door.Target - position).sqrMagnitude;
+                if (distance > bestDistance) continue;
+                bestDistance = distance;
+                nearest = (door.Prompt, null, null, null, null, null, door, null);
+            }
+            foreach (var generator in district.PowerGenerators)
+            {
+                if (generator.IsRunning || Mathf.Abs(generator.Target.y - position.y) > 1.5f) continue;
+                float distance = (generator.Target - position).sqrMagnitude;
+                if (distance > bestDistance) continue;
+                bestDistance = distance;
+                nearest = (generator.Prompt, null, null, null, null, null, null, generator);
             }
             return nearest;
         }
@@ -561,9 +585,16 @@ namespace ZombieSurvivor
             }
             else if (interaction.vertical != null)
             {
+                if (interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator && !PowerOn)
+                {
+                    pickupNotice = "전력이 꺼져 있음 · 발전기를 가동하세요";
+                    pickupNoticeUntil = Elapsed + 2.4f;
+                    return;
+                }
                 Vector3 start = Player.transform.position;
                 Vector3 destination = interaction.vertical.ExitPoint(start);
-                Player.StartTraversal(start, destination, interaction.vertical.Duration);
+                bool isElevator = interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
+                Player.StartTraversal(start, destination, interaction.vertical.Duration, isElevator: isElevator);
             }
             else if (interaction.window != null)
             {
@@ -588,6 +619,98 @@ namespace ZombieSurvivor
                     pickupNotice = "창문이 두꺼워 깨지지 않음 (소음 발생!)";
                     pickupNoticeUntil = Elapsed + 2.2f;
                 }
+            }
+            else if (interaction.door != null)
+            {
+                interaction.door.Toggle();
+                Player.TriggerReach(interaction.door.Target);
+            }
+            else if (interaction.generator != null && interaction.generator.TryStart())
+            {
+                Player.TriggerReach(interaction.generator.Target);
+                Audio.PlayImpact(interaction.generator.Target, melee: false);
+                district.SetBeaconVisible(true);
+                foreach (var roomLight in district.BuildingLights) roomLight.SetOn(true);
+                pickupNotice = "발전기 가동! 구역 전력·엘리베이터·목적지 신호 활성화";
+                pickupNoticeUntil = Elapsed + 3.2f;
+            }
+        }
+
+        internal bool HealPlayer(int amount) => PlayerHealth != null && PlayerHealth.Heal(amount);
+
+        internal bool AddDecoy(int count)
+        {
+            if (count <= 0) return false;
+            DecoyCount += count;
+            return true;
+        }
+
+        private void UseDecoy()
+        {
+            if (!IsRunning || IntroPlaying || DecoyCount <= 0) return;
+            DecoyCount--;
+            Vector3 dropPoint = Player.transform.position + Player.TravelFacing * 4.5f;
+            EmitNoise(dropPoint, 40f);
+            Audio.PlayImpact(dropPoint, melee: true);
+            pickupNotice = $"소음 유인기 작동! (남음 {DecoyCount}개)";
+            pickupNoticeUntil = Elapsed + 2.2f;
+        }
+
+        internal ArenaDistrict.BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)
+        {
+            if (district == null) return null;
+            for (int i = 0; i < district.BuildingDoors.Count; i++)
+            {
+                var door = district.BuildingDoors[i];
+                if (!door.IsClosed || door.IsBroken) continue;
+                Vector3 offset = Vector3.ProjectOnPlane(door.Target - position, Vector3.up);
+                if (offset.sqrMagnitude <= 1.55f * 1.55f && Vector3.Dot(forward, offset.normalized) > .2f)
+                    return door;
+            }
+            return null;
+        }
+
+        internal void DamageDoor(ArenaDistrict.BuildingDoor door, int damage)
+        {
+            Audio.PlayImpact(door.Target, melee: true);
+            if (door.Damage(damage))
+            {
+                pickupNotice = "좀비가 문을 부쉈습니다!";
+                pickupNoticeUntil = Elapsed + 2.2f;
+            }
+        }
+
+        internal ArenaDistrict.PowerGenerator FindAlertingGenerator(Vector3 position)
+        {
+            if (district == null) return null;
+            for (int i = 0; i < district.PowerGenerators.Count; i++)
+            {
+                var gen = district.PowerGenerators[i];
+                if (!gen.AlertActive) continue;
+                Vector3 offset = Vector3.ProjectOnPlane(gen.Target - position, Vector3.up);
+                if (offset.sqrMagnitude <= 2.1f * 2.1f) return gen;
+            }
+            return null;
+        }
+
+        internal void DamageGenerator(ArenaDistrict.PowerGenerator generator, int damage)
+        {
+            Audio.PlayImpact(generator.Target, melee: true);
+            if (!generator.Damage(damage)) return;
+            if (!PowerOn)
+            {
+                district.SetBeaconVisible(false);
+                if (Player.IsRidingElevator)
+                {
+                    Player.TriggerElevatorFall();
+                    PlayerHealth.TakeDamage(25);
+                    pickupNotice = "전력 차단! 엘리베이터 추락!";
+                }
+                else
+                {
+                    pickupNotice = "발전기가 파괴되어 전력이 끊겼습니다!";
+                }
+                pickupNoticeUntil = Elapsed + 3.0f;
             }
         }
 
@@ -842,6 +965,7 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.FlashlightButton.Contains(point) && Vision.CanToggleFlashlight) ToggleFlashlight();
             else if (PrototypeGUI.FlashlightMountButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightMount();
             else if (PrototypeGUI.FlashlightStrengthButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightStrength();
+            else if (PrototypeGUI.DecoyButton.Contains(point) && DecoyCount > 0) UseDecoy();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
             else if (PrototypeGUI.InteractionButton.Contains(point) && ShowsInteractionControl)
             {
@@ -936,6 +1060,19 @@ namespace ZombieSurvivor
             {
                 Finish(SessionState.Won);
                 return;
+            }
+            if (district != null)
+            {
+                for (int i = 0; i < district.PowerGenerators.Count; i++)
+                {
+                    var gen = district.PowerGenerators[i];
+                    gen.Tick(deltaTime);
+                    if (gen.AlertActive && Elapsed >= nextGeneratorNoise)
+                    {
+                        EmitNoise(gen.Target, 45f);
+                        nextGeneratorNoise = Elapsed + 2.0f;
+                    }
+                }
             }
             nextSpawn -= deltaTime;
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
@@ -1098,9 +1235,16 @@ namespace ZombieSurvivor
                     hudRollText = rollTenths > 0 ? $"구르기 {rollTenths * .1f:F1}초" : "구르기";
                 }
                 PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true, shortcut: PrototypeGUI.ShiftKeyLabel);
-                if (Vision.CanToggleFlashlight)
-                    PrototypeGUI.Control(PrototypeGUI.FlashlightButton, Vision.FlashlightOn ? "손전등 끄기" : "손전등 켜기",
+                if (Vision.CanToggleFlashlight || (Vision.HasFlashlight && Vision.IsNight))
+                {
+                    int pct = Mathf.CeilToInt(Vision.Battery);
+                    string lampLabel = !Vision.HasBattery ? "배터리 방전"
+                        : Vision.FlashlightOn ? $"손전등 끄기 {pct}%" : $"손전등 켜기 {pct}%";
+                    PrototypeGUI.Control(PrototypeGUI.FlashlightButton, lampLabel,
                         Vision.FlashlightOn, compact: true, shortcut: "L");
+                }
+                if (DecoyCount > 0)
+                    PrototypeGUI.Control(PrototypeGUI.DecoyButton, $"유인기 ({DecoyCount})", true, compact: true, shortcut: "T");
                 if (Vision.HasFlashlight)
                 {
                     PrototypeGUI.Control(PrototypeGUI.FlashlightMountButton, "위치 · " + FlashlightMountLabel(Vision.Mount),
