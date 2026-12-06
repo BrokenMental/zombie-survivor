@@ -393,10 +393,10 @@ namespace ZombieSurvivor
 
         private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
             ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
-            ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator) FindInteraction()
+            ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) FindInteraction()
         {
             if (Player.IsTraversing) return default;
-            if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null);
+            if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null, null);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
@@ -405,21 +405,21 @@ namespace ZombieSurvivor
             float bestDistance = reachSquared;
             (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
                 ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
-                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator) nearest = default;
+                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) nearest = default;
             foreach (var container in district.WeaponContainers)
             {
                 if (container.IsOpen) continue;
                 float distance = (container.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target)) continue;
                 bestDistance = distance;
-                nearest = (container.OpenPrompt, container, null, null, null, null, null, null);
+                nearest = (container.OpenPrompt, container, null, null, null, null, null, null, null);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
                 bestDistance = distance;
-                nearest = (rest.Prompt, null, rest, null, null, null, null, null);
+                nearest = (rest.Prompt, null, rest, null, null, null, null, null, null);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null)
@@ -428,7 +428,7 @@ namespace ZombieSurvivor
                 if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target))
                 {
                     bestDistance = distance;
-                    nearest = (room.Prompt, null, null, room, null, null, null, null);
+                    nearest = (room.Prompt, null, null, room, null, null, null, null, null);
                 }
             }
             foreach (var access in district.VerticalAccesses)
@@ -438,7 +438,7 @@ namespace ZombieSurvivor
                 float distance = (entry - position).sqrMagnitude;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
-                nearest = (access.PromptFor(position), null, null, null, access, null, null, null);
+                nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null);
             }
             foreach (var window in district.BuildingWindows)
             {
@@ -446,7 +446,7 @@ namespace ZombieSurvivor
                 float distance = (window.Target - position).sqrMagnitude;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
-                nearest = (window.Prompt, null, null, null, null, window, null, null);
+                nearest = (window.Prompt, null, null, null, null, window, null, null, null);
             }
             foreach (var door in district.BuildingDoors)
             {
@@ -454,7 +454,7 @@ namespace ZombieSurvivor
                 float distance = (door.Target - position).sqrMagnitude;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
-                nearest = (door.Prompt, null, null, null, null, null, door, null);
+                nearest = (door.Prompt, null, null, null, null, null, door, null, null);
             }
             foreach (var generator in district.PowerGenerators)
             {
@@ -462,7 +462,15 @@ namespace ZombieSurvivor
                 float distance = (generator.Target - position).sqrMagnitude;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
-                nearest = (generator.Prompt, null, null, null, null, null, null, generator);
+                nearest = (generator.Prompt, null, null, null, null, null, null, generator, null);
+            }
+            foreach (var prop in district.MovableProps)
+            {
+                if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
+                float distance = (prop.Target - position).sqrMagnitude;
+                if (distance > bestDistance) continue;
+                bestDistance = distance;
+                nearest = (prop.Prompt, null, null, null, null, null, null, null, prop);
             }
             return nearest;
         }
@@ -634,6 +642,20 @@ namespace ZombieSurvivor
                 pickupNotice = "발전기 가동! 구역 전력·엘리베이터·목적지 신호 활성화";
                 pickupNoticeUntil = Elapsed + 3.2f;
             }
+            else if (interaction.prop != null)
+            {
+                var prop = interaction.prop;
+                Vector3 pushDir = Vector3.ProjectOnPlane(prop.Target - Player.transform.position, Vector3.up);
+                if (pushDir.sqrMagnitude < .01f) pushDir = Player.TravelFacing;
+                if (prop.TryPush(pushDir, GroundBounds, out _))
+                {
+                    Player.TriggerReach(prop.Target);
+                    EmitNoise(prop.Target, prop.NoiseRange);
+                    Audio.PlayImpact(prop.Target, melee: true);
+                    pickupNotice = $"{prop.DisplayName} 이동 (무게 소음 {Mathf.RoundToInt(prop.NoiseRange)}m)";
+                    pickupNoticeUntil = Elapsed + 1.8f;
+                }
+            }
         }
 
         internal bool HealPlayer(int amount) => PlayerHealth != null && PlayerHealth.Heal(amount);
@@ -711,6 +733,30 @@ namespace ZombieSurvivor
                     pickupNotice = "발전기가 파괴되어 전력이 끊겼습니다!";
                 }
                 pickupNoticeUntil = Elapsed + 3.0f;
+            }
+        }
+
+        internal ArenaDistrict.MovableProp FindBlockingProp(Vector3 position, Vector3 forward)
+        {
+            if (district == null) return null;
+            for (int i = 0; i < district.MovableProps.Count; i++)
+            {
+                var prop = district.MovableProps[i];
+                if (prop.IsBroken) continue;
+                Vector3 offset = Vector3.ProjectOnPlane(prop.Target - position, Vector3.up);
+                if (offset.sqrMagnitude <= 1.85f * 1.85f && Vector3.Dot(forward, offset.normalized) > .25f)
+                    return prop;
+            }
+            return null;
+        }
+
+        internal void DamageProp(ArenaDistrict.MovableProp prop, int damage, bool armed)
+        {
+            Audio.PlayImpact(prop.Target, melee: true);
+            if (prop.Damage(damage))
+            {
+                pickupNotice = armed ? $"무장 좀비가 {prop.DisplayName}을(를) 부쉈습니다!" : $"강력한 좀비가 {prop.DisplayName}을(를) 부쉈습니다!";
+                pickupNoticeUntil = Elapsed + 2.4f;
             }
         }
 

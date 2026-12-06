@@ -704,6 +704,31 @@ namespace ZombieSurvivor
             return model.Build("Noise decoy");
         }
 
+        internal static Mesh MovableCrate()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .52f, 0f, 1.04f, 1.04f, 1.04f, Paint.OchreSkin, .03f);
+            model.Box(0f, .52f, 0f, 1.08f, .16f, 1.08f, Paint.Rust, .015f);
+            return model.Build("Wooden crate");
+        }
+
+        internal static Mesh MovableCabinet()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .86f, 0f, 1.24f, 1.72f, .72f, Paint.Steel, .03f);
+            model.Box(0f, 1.25f, .37f, 1.06f, .04f, .03f, Paint.Boots, .008f);
+            model.Box(0f, .55f, .37f, 1.06f, .04f, .03f, Paint.Boots, .008f);
+            return model.Build("Metal cabinet");
+        }
+
+        internal static Mesh MovableBarrier()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .54f, 0f, 2.05f, 1.08f, .74f, Paint.Silver, .04f);
+            model.Box(0f, .86f, 0f, 2.08f, .18f, .78f, Paint.Amber, .015f);
+            return model.Build("Heavy barrier");
+        }
+
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f)
         {

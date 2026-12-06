@@ -42,6 +42,7 @@ namespace ZombieSurvivor
         private Mesh deskBase, deskDrawer, bed, chair, tv;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
         private Mesh doorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
+        private Mesh crateMesh, cabinetMesh, barrierMesh;
         private GameObject rescueBeacon;
         private readonly List<(Vector3 position, Vector3 size)> multiStoryRoofs = new();
         private readonly List<WeaponContainer> weaponContainers = new();
@@ -63,6 +64,8 @@ namespace ZombieSurvivor
         public IReadOnlyList<BuildingDoor> BuildingDoors => buildingDoors;
         private readonly List<PowerGenerator> powerGenerators = new();
         public IReadOnlyList<PowerGenerator> PowerGenerators => powerGenerators;
+        private readonly List<MovableProp> movableProps = new();
+        public IReadOnlyList<MovableProp> MovableProps => movableProps;
         private Renderer startingHouseRoof;
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
@@ -484,6 +487,89 @@ namespace ZombieSurvivor
             }
         }
 
+        public sealed class MovableProp
+        {
+            public string DisplayName { get; }
+            public float Weight { get; }
+            public float NoiseRange => 10f + Weight * 8f;
+            public float PushStep => Mathf.Lerp(.95f, .52f, Mathf.InverseLerp(1f, 3.2f, Weight));
+            public int MaxHealth { get; }
+            public int Health { get; private set; }
+            public bool IsBroken { get; private set; }
+            public Transform Transform { get; }
+            public Vector3 Target => Transform.position + Vector3.up * .7f;
+            public string Prompt => $"{DisplayName} 밀기";
+            private readonly Vector3 initialPosition;
+            private readonly Vector3 halfExtents;
+            private readonly Collider blocker;
+            private readonly int coverMask;
+
+            internal MovableProp(string displayName, float weight, int maxHealth, Transform transform,
+                Vector3 halfExtents, Collider blocker, int coverMask)
+            {
+                DisplayName = displayName;
+                Weight = weight;
+                MaxHealth = maxHealth;
+                Transform = transform;
+                initialPosition = transform.position;
+                this.halfExtents = halfExtents;
+                this.blocker = blocker;
+                this.coverMask = coverMask;
+                Reset();
+            }
+
+            public bool TryPush(Vector3 direction, Bounds groundBounds, out float movedDistance)
+            {
+                movedDistance = 0f;
+                if (IsBroken || Transform == null) return false;
+                Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
+                if (flat.sqrMagnitude < .01f) return false;
+                Vector3 dir = flat.normalized;
+                float step = PushStep;
+                bool wasEnabled = blocker != null && blocker.enabled;
+                if (blocker != null) blocker.enabled = false;
+                Vector3 center = Transform.position + Vector3.up * (halfExtents.y + .06f);
+                Vector3 castHalf = new Vector3(Mathf.Max(.2f, halfExtents.x - .05f), Mathf.Max(.2f, halfExtents.y - .05f),
+                    Mathf.Max(.2f, halfExtents.z - .05f));
+                if (Physics.BoxCast(center, castHalf, dir, out var hit, Transform.rotation, step + .04f,
+                    coverMask, QueryTriggerInteraction.Ignore))
+                    step = Mathf.Max(0f, hit.distance - .05f);
+                if (blocker != null) blocker.enabled = wasEnabled;
+                if (step < .08f) return false;
+                Vector3 next = Transform.position + dir * step;
+                next.x = Mathf.Clamp(next.x, groundBounds.min.x + 1.5f, groundBounds.max.x - 1.5f);
+                next.z = Mathf.Clamp(next.z, groundBounds.min.z + 1.5f, groundBounds.max.z - 1.5f);
+                movedDistance = Vector3.Distance(Transform.position, next);
+                if (movedDistance < .05f) return false;
+                Transform.position = next;
+                Physics.SyncTransforms();
+                return true;
+            }
+
+            public bool Damage(int amount)
+            {
+                if (IsBroken || amount <= 0) return false;
+                Health = Mathf.Max(0, Health - amount);
+                if (Health > 0) return false;
+                IsBroken = true;
+                if (Transform != null) Transform.gameObject.SetActive(false);
+                if (blocker != null) blocker.enabled = false;
+                return true;
+            }
+
+            internal void Reset()
+            {
+                Health = MaxHealth;
+                IsBroken = false;
+                if (Transform != null)
+                {
+                    Transform.position = initialPosition;
+                    Transform.gameObject.SetActive(true);
+                }
+                if (blocker != null) blocker.enabled = true;
+            }
+        }
+
         internal bool AnyGeneratorRunning
         {
             get
@@ -604,6 +690,7 @@ namespace ZombieSurvivor
             foreach (var window in buildingWindows) window.Reset();
             foreach (var door in buildingDoors) door.Reset();
             foreach (var gen in powerGenerators) gen.Reset();
+            foreach (var prop in movableProps) prop.Reset();
             SetBeaconVisible(false);
         }
 
@@ -637,6 +724,9 @@ namespace ZombieSurvivor
             batteryMesh = Keep(ArenaModels.BatteryPack());
             medkitMesh = Keep(ArenaModels.Medkit());
             decoyMesh = Keep(ArenaModels.DecoyCan());
+            crateMesh = Keep(ArenaModels.MovableCrate());
+            cabinetMesh = Keep(ArenaModels.MovableCabinet());
+            barrierMesh = Keep(ArenaModels.MovableBarrier());
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
@@ -668,6 +758,7 @@ namespace ZombieSurvivor
             buildingWindows.Clear();
             buildingDoors.Clear();
             powerGenerators.Clear();
+            movableProps.Clear();
             multiStoryRoofs.Clear();
             rescueBeacon = null;
             districtRoot = new GameObject(ThemeName(theme)).transform;
@@ -759,6 +850,7 @@ namespace ZombieSurvivor
             PlaceBuildingSwitch(position, size, block, isStartingHouse);
             PlaceBuildingWindows(position, size, block, isStartingHouse);
             PlaceBuildingDoors(position, size, block);
+            PlaceBuildingMovableProps(position, size, block, isStartingHouse);
             if (isStartingHouse)
             {
                 StartPosition = position + new Vector3(0, 1f, size.z * .5f - 3.4f);
@@ -939,6 +1031,43 @@ namespace ZombieSurvivor
             Vector3 rescue = RescuePoint(bounds);
             rescueBeacon = Place(districtRoot, beaconMesh, new Vector3(rescue.x, 0f, rescue.z), name: "Rescue beacon");
             rescueBeacon.SetActive(false);
+        }
+
+        private void PlaceBuildingMovableProps(Vector3 position, Vector3 size, int block, bool isStartingHouse)
+        {
+            int coverMask = 1 << coverLayer;
+            // Indoor movable prop near the doorway for quick barricading.
+            if (isStartingHouse)
+            {
+                PlaceMovableProp("나무 상자", 1.0f, 45, crateMesh, position + new Vector3(-1.9f, 0f, -2.1f),
+                    new Vector3(1.04f, 1.04f, 1.04f), coverMask);
+                return;
+            }
+            if (block % 2 == 0)
+            {
+                PlaceMovableProp("철제 캐비닛", 2.0f, 75, cabinetMesh, position + new Vector3(-size.x * .26f, 0f, size.z * .22f),
+                    new Vector3(1.24f, 1.72f, .72f), coverMask);
+            }
+            else
+            {
+                PlaceMovableProp("나무 상자", 1.0f, 45, crateMesh, position + new Vector3(size.x * .24f, 0f, -size.z * .22f),
+                    new Vector3(1.04f, 1.04f, 1.04f), coverMask);
+            }
+            if (block % 3 == 0)
+            {
+                // Outdoor heavy barrier near building entrance.
+                PlaceMovableProp("대형 바리케이드", 3.2f, 120, barrierMesh,
+                    position + new Vector3(2.4f, 0f, size.z * .5f + 2.2f),
+                    new Vector3(2.05f, 1.08f, .74f), coverMask);
+            }
+        }
+
+        private void PlaceMovableProp(string displayName, float weight, int maxHealth, Mesh mesh,
+            Vector3 position, Vector3 colliderSize, int coverMask)
+        {
+            var obj = Place(districtRoot, mesh, position, colliderSize, name: "Movable - " + displayName);
+            var box = obj.GetComponent<BoxCollider>();
+            movableProps.Add(new MovableProp(displayName, weight, maxHealth, obj.transform, colliderSize * .5f, box, coverMask));
         }
 
         private void PlaceBuildingSwitch(Vector3 position, Vector3 size, int block, bool isStartingHouse)

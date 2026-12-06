@@ -15,6 +15,7 @@ namespace ZombieSurvivor
         private EnemySettings.EnemyKind modelKind;
         private float walkPhase;
         private Renderer modelRenderer;
+        private Renderer weaponRenderer;
         private bool alive;
         private const float SightInterval = .16f;
         private const float HitLookDuration = .65f;
@@ -53,6 +54,9 @@ namespace ZombieSurvivor
         internal bool HasPlayerInSight => alive && seesPlayer;
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool IsPausedByLostLight => alive && Time.time < lightPauseUntil;
+        public bool HasWeapon { get; private set; }
+        public bool CanBreakProps => HasWeapon || settings.kind == EnemySettings.EnemyKind.Brute
+            || settings.kind == EnemySettings.EnemyKind.Armored || settings.kind == EnemySettings.EnemyKind.Charger;
         public bool VisibleToPlayer { get; private set; }
         internal int ActiveIndex = -1;
         internal float BodyRadius => settings.BodyRadius;
@@ -116,6 +120,9 @@ namespace ZombieSurvivor
             }
             else appearance.SetColor("_BaseColor", data.color);
             modelRenderer.SetPropertyBlock(appearance);
+            HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler
+                || (data.kind == EnemySettings.EnemyKind.Walker && (owner.SpawnedCount % 4 == 0));
+            UpdateWeaponVisual();
             SetPlayerVisibility(owner.Vision == null || owner.Vision.CanSee(position));
             gameObject.SetActive(true);
             owner.RegisterActiveEnemy(this);
@@ -125,6 +132,23 @@ namespace ZombieSurvivor
         {
             VisibleToPlayer = visible;
             modelRenderer.forceRenderingOff = !visible;
+            if (weaponRenderer != null) weaponRenderer.forceRenderingOff = !visible || !HasWeapon;
+        }
+
+        private void UpdateWeaponVisual()
+        {
+            if (weaponRenderer == null && HasWeapon && useCharacterModel)
+            {
+                var club = new GameObject("Zombie weapon", typeof(MeshFilter), typeof(MeshRenderer));
+                club.transform.SetParent(transform, false);
+                club.transform.localPosition = new Vector3(.26f, -.08f, .34f);
+                club.transform.localRotation = Quaternion.Euler(28f, 0f, -12f);
+                club.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
+                weaponRenderer = club.GetComponent<MeshRenderer>();
+                weaponRenderer.sharedMaterial = modelRenderer.sharedMaterial;
+                weaponRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            if (weaponRenderer != null) weaponRenderer.enabled = HasWeapon;
         }
 
         internal void HideIn(ArenaDistrict.Shelter source)
@@ -232,6 +256,18 @@ namespace ZombieSurvivor
                     session.DamageGenerator(generator, settings.contactDamage);
                     SetPose(0f, .25f);
                     return;
+                }
+                if (CanBreakProps)
+                {
+                    var prop = session.FindBlockingProp(position, transform.forward);
+                    if (prop != null)
+                    {
+                        attackStarted = Time.time;
+                        int propDamage = settings.contactDamage + (HasWeapon ? 8 : 14);
+                        session.DamageProp(prop, propDamage, HasWeapon);
+                        SetPose(0f, .25f);
+                        return;
+                    }
                 }
             }
             if (!alerted && !turningTowardImpact && Time.time < lightPauseUntil)
