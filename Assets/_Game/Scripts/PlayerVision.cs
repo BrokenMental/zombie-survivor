@@ -15,6 +15,7 @@ namespace ZombieSurvivor
         private const float FlashlightLensOffset = .10f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
+        private static readonly float FlashlightHalfAngleCos = CosDegrees(FlashlightFieldOfView * .5f);
         private const float MorningEnd = 30f;
         private const float SunsetStart = 90f;
         private const float NightStart = 120f;
@@ -24,6 +25,7 @@ namespace ZombieSurvivor
         private static readonly int SightRays = Shader.PropertyToID("_SurvivorSightRays");
         private static readonly int SightLighting = Shader.PropertyToID("_SurvivorSightLighting");
         private static readonly int NearSight = Shader.PropertyToID("_SurvivorNearSight");
+        private static readonly int StartingHouse = Shader.PropertyToID("_SurvivorStartingHouse");
         private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
         private static readonly int ArenaEdges = Shader.PropertyToID("_SurvivorArenaEdges");
         private static readonly Color MorningLight = new Color(1f, .74f, .53f);
@@ -44,6 +46,7 @@ namespace ZombieSurvivor
 
         private Vector3 Eye => session.Player.transform.position + Vector3.up * .50f;
         private float NightBlend => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SunsetStart, NightStart, session.Elapsed));
+        private bool IsOpeningWithoutLamp => !HasFlashlight && session.CurrentTheme == ArenaDistrict.Theme.SeasidePromenade;
 
         public bool HasFlashlight { get; private set; }
         public bool IsNight => session.Elapsed >= NightStart;
@@ -140,6 +143,29 @@ namespace ZombieSurvivor
             GetSightLimits(night, out float radius, out float halfAngle);
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
             return CanSeeFrom(rayOrigin, coneApex, facing, point, radius * radius, CosDegrees(halfAngle), night);
+        }
+
+        internal bool CanShowEnemyMarker(Vector3 point)
+        {
+            if (!IsOpeningWithoutLamp || IsNight || session.StartingHouseInterior.Contains(point)) return true;
+            Vector3 offset = point - session.Player.transform.position;
+            offset.y = 0f;
+            return offset.sqrMagnitude < NearNightRadius * NearNightRadius;
+        }
+
+        internal bool BeamAlerts(Vector3 position, Vector3 forward)
+        {
+            if (!FlashlightOn) return false;
+            Vector3 facing = Facing;
+            GetSightOrigins(facing, out Vector3 lens, out _);
+            Vector3 eyes = position + Vector3.up * .32f;
+            Vector3 ray = eyes - lens;
+            Vector3 flat = Vector3.ProjectOnPlane(ray, Vector3.up);
+            float distanceSquared = flat.sqrMagnitude;
+            if (distanceSquared < .01f || distanceSquared > FlashlightRadius * FlashlightRadius) return false;
+            float distance = Mathf.Sqrt(distanceSquared);
+            return Vector3.Dot(facing, flat) >= FlashlightHalfAngleCos * distance
+                && Vector3.Dot(forward, -flat) >= .35f * distance && !ArenaCover.Blocks(lens, eyes);
         }
 
         private static float CosDegrees(float degrees) => Mathf.Cos(degrees * Mathf.Deg2Rad);
@@ -250,7 +276,13 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
             Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, coneApex.x, coneApex.z));
             Vector3 playerPosition = session.Player.transform.position;
-            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius * night, 0f));
+            float openingDarkness = IsOpeningWithoutLamp ? 1f - night : 0f;
+            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius * night, openingDarkness));
+            if (openingDarkness > 0f)
+            {
+                Bounds house = session.StartingHouseInterior;
+                Shader.SetGlobalVector(StartingHouse, new Vector4(house.center.x, house.center.z, house.extents.x, house.extents.z));
+            }
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 

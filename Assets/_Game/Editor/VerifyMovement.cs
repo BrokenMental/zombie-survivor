@@ -1321,6 +1321,10 @@ namespace ZombieSurvivor.Editor
             Check(font != null && "좀비 서바이버 손전등 탈출 시작".All(font.HasCharacter), "the included HUD font renders Hangul");
             Check(session.Vision.TimeOfDay == "아침" && session.Sun.enabled && !flashlight.enabled
                 && session.Vision.CanSee(distant) && session.Vision.CanSee(outsideBeam), "morning keeps the full daylight cone");
+            Vector4 openingFog = Shader.GetGlobalVector("_SurvivorNearSight");
+            Vector4 house = Shader.GetGlobalVector("_SurvivorStartingHouse");
+            Check(openingFog.w == 1f && house.z > 0f && house.w > 0f,
+                "the uncollected flashlight leaves only the starting house exempt from opening darkness");
 
             session.Advance(30);
             yield return null;
@@ -1391,7 +1395,30 @@ namespace ZombieSurvivor.Editor
             blocker.GetComponent<BoxCollider>().size = new Vector3(.6f, 3.2f, 2f);
             Physics.SyncTransforms();
             Check(!session.Vision.CanSee(origin + Vector3.right * 8f), "cover blocks the flashlight sightline");
+            var beamAlerts = typeof(PlayerVision).GetMethod("BeamAlerts",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Vector3 listenerPosition = origin + Vector3.right * 13f;
+            Check(!NoticesBeam(listenerPosition, Vector3.left), "a wall shields the zombie from the beam");
             Destroy(blocker);
+            yield return null;
+            Physics.SyncTransforms();
+            Check(NoticesBeam(listenerPosition, Vector3.left) && !NoticesBeam(listenerPosition, Vector3.right)
+                && !NoticesBeam(origin + Vector3.forward * 8f, Vector3.back),
+                "a zombie notices the unobstructed beam when it faces the light inside the beam");
+            var listener = session.Enemies.FirstOrDefault(enemy => enemy.gameObject.activeSelf);
+            if (listener == null && session.TrySpawn()) listener = session.Enemies.First(enemy => enemy.gameObject.activeSelf);
+            Check(listener != null, "a zombie is available to verify light investigation");
+            if (listener != null)
+            {
+                session.Weapons.enabled = false;
+                listener.Spawn(session, session.Settings, listenerPosition);
+                typeof(EnemyController).GetField("wanderHeading", System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.NonPublic).SetValue(listener, Vector3.left);
+                listener.transform.forward = Vector3.left;
+                yield return new WaitForSeconds(.2f);
+                Check(listener.IsInvestigating && !listener.IsChasing, "the beam triggers investigation beyond normal sight range");
+                session.Weapons.enabled = true;
+            }
             var touch = InputSystem.AddDevice<Touchscreen>();
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
             float scale = safe.width / PrototypeGUI.Width;
@@ -1404,12 +1431,15 @@ namespace ZombieSurvivor.Editor
             InputSystem.RemoveDevice(touch);
             Check(!flashlight.enabled && !session.Vision.CanSee(origin + Vector3.right * 8f),
                 "tapping the flashlight button restores short night visibility");
+            Check(!NoticesBeam(listenerPosition, Vector3.left), "a switched-off flashlight emits no alert");
             RestartInStreet(session);
             yield return null;
             Check(session.Vision.TimeOfDay == "아침" && session.Sun.enabled && !flashlight.enabled
                 && !session.Vision.HasFlashlight && pickup.activeSelf, "restart clears flashlight ownership and respawns the item");
             session.Vision.SetFlashlightMount(PlayerVision.FlashlightMount.Shoulder);
             InputSystem.RemoveDevice(lightKeyboard);
+
+            bool NoticesBeam(Vector3 position, Vector3 heading) => (bool)beamAlerts.Invoke(session.Vision, new object[] { position, heading });
 
             IEnumerator Press(Key key)
             {

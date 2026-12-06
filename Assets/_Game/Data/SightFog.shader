@@ -12,7 +12,8 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorSightOrigin;
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
-            float4 _SurvivorNearSight; // Player XZ and short night visibility radius
+            float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
+            float4 _SurvivorStartingHouse; // Starting house center and extents on XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
             float4 _SurvivorArenaEdges; // Arena center and extents on XZ
 
@@ -27,6 +28,7 @@ Shader "ZombieSurvivor/SightFog"
                 float sun = smoothstep(.9988, .9994, towardSun);
                 float glow = smoothstep(.966, 1, towardSun) * .45;
                 sky += half3(1, .66, .30) * (sun + glow);
+                sky = lerp(sky, half3(.028, .035, .056), _SurvivorNearSight.w);
                 return lerp(sky, half3(.006, .010, .024), night);
             }
 
@@ -50,7 +52,11 @@ Shader "ZombieSurvivor/SightFog"
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
                 float haze = lerp(.12, .58, smoothstep(18, 135, distance));
                 // Background mountains and water remain visible in daylight without extending combat vision.
-                return lerp(shade, max(coneShade, haze), backdrop * (1 - night));
+                shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
+                float2 outsideHouse = abs(position.xz - _SurvivorStartingHouse.xy) - _SurvivorStartingHouse.zw;
+                float outdoors = smoothstep(-.05, .15, max(outsideHouse.x, outsideHouse.y));
+                float dim = lerp(.89, .985, smoothstep(2, 10, nearDistance));
+                return max(shade, _SurvivorNearSight.w * outdoors * dim);
             }
         ENDHLSL
 

@@ -125,9 +125,14 @@ namespace ZombieSurvivor
             float distance = (source - transform.position).sqrMagnitude;
             if (distance > range * range) return;
             if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
+            BeginInvestigation(source, distance);
+        }
+
+        private void BeginInvestigation(Vector3 source, float distanceSquared)
+        {
             if (!IsInvestigating || FlatDistanceSquared(source, heardPosition) > 16f) hasDetour = false;
             heardPosition = source;
-            float travelTime = Mathf.Sqrt(distance) / Mathf.Max(.1f, settings.speed);
+            float travelTime = Mathf.Sqrt(distanceSquared) / Mathf.Max(.1f, settings.speed);
             heardUntil = Time.time + Mathf.Max(MinimumInvestigationTime, travelTime + InvestigationDetourTime);
         }
 
@@ -215,6 +220,8 @@ namespace ZombieSurvivor
                     chaseUntil = Time.time + settings.chaseMemory;
                     heardUntil = 0;
                 }
+                else if (!IsChasing && session.Vision.BeamAlerts(position, transform.forward))
+                    BeginInvestigation(playerPosition, FlatDistanceSquared(position, playerPosition));
             }
             if (IsChasing && !seesPlayer && (Time.time >= chaseUntil || FlatDistanceSquared(position, lastSeenPlayer) <= .36f))
             {

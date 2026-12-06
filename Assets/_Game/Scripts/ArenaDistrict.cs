@@ -54,6 +54,7 @@ namespace ZombieSurvivor
         private Vector3 startingHousePosition;
 
         internal IReadOnlyList<Shelter> Shelters => shelters;
+        internal Bounds StartingHouseInterior => startingHouseInterior;
         internal Vector3 StartPosition { get; private set; }
 
         public static string ThemeName(Theme theme) => theme switch

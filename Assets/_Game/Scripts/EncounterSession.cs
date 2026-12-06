@@ -40,6 +40,7 @@ namespace ZombieSurvivor
             (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
+        internal Bounds StartingHouseInterior => district.StartingHouseInterior;
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
@@ -79,7 +80,7 @@ namespace ZombieSurvivor
         private int lastPickupFrame = -1;
         private GUIStyle openingText;
         private const float OpeningPanelWidth = 416f;
-        private const string OpeningStory = "지진으로 해안에 고립됐습니다. 좀비를 피해 식물원 동쪽 구조 부두까지 이동하세요. 밤에 대비해 집 안 책상 위의 손전등을 챙기세요.";
+        private const string OpeningStory = "지진으로 해안에 고립됐습니다. 좀비를 피해 식물원 동쪽 구조 부두까지 이동하세요. 밖으로 나가기 전에 책상 위의 손전등을 챙기세요.";
         private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 지도 M\n앉기 C · 점프 X · 구르기 Shift · 달리기 Ctrl\n무기 교체 Space · 설정 Esc";
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
@@ -763,7 +764,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < activeEnemies.Count; i++)
             {
                 var enemy = activeEnemies[i];
-                if (enemy.Health.IsDead || !enemy.VisibleToPlayer) continue;
+                if (enemy.Health.IsDead || !enemy.VisibleToPlayer || !Vision.CanShowEnemyMarker(enemy.transform.position)) continue;
                 Vector3 head = enemy.transform.position + Vector3.up * 1.35f;
                 Vector3 screen = ArenaCamera.WorldToScreenPoint(head);
                 if (screen.z <= 0) continue;
