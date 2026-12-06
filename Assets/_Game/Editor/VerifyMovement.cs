@@ -1358,7 +1358,8 @@ namespace ZombieSurvivor.Editor
             yield return Press(Key.L);
             Check(session.Vision.TimeOfDay == "밤" && !session.Sun.enabled && !flashlight.enabled && !session.Vision.CanToggleFlashlight
                 && session.Vision.CanSee(origin + Vector3.back) && session.Vision.CanSee(origin + Vector3.right)
-                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "night without a flashlight reveals only the immediate surroundings");
+                && session.Vision.CanSee(origin + Vector3.forward * 2.5f) && !session.Vision.CanSee(origin + Vector3.back * 2.5f)
+                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "night without a flashlight reveals a soft circle that tightens behind the back");
 
             var pickup = GameObject.Find("Loot - Flashlight");
             var desk = GameObject.Find("House desk").transform;

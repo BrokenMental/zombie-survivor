@@ -271,8 +271,11 @@ namespace ZombieSurvivor
                 return !ArenaCover.Blocks(rayOrigin, point);
             Vector3 near = point - session.Player.transform.position;
             near.y = 0f;
-            float nearRadius = NearNightRadius * night;
-            return near.sqrMagnitude < nearRadius * nearRadius && !ArenaCover.Blocks(rayOrigin, point);
+            float nearDistance = near.magnitude;
+            float backDot = nearDistance > .001f ? Vector3.Dot(near / nearDistance, facing) : 1f;
+            float backFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, -.85f, backDot));
+            float nearRadius = NearNightRadius * night * Mathf.Lerp(1f, .62f, backFactor);
+            return nearDistance < nearRadius && !ArenaCover.Blocks(rayOrigin, point);
         }
 
         internal void ResetSight()
