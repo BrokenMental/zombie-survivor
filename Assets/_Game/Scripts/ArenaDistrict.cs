@@ -280,7 +280,9 @@ namespace ZombieSurvivor
 
             internal bool ContainsPlanar(Vector3 point) =>
                 Mathf.Abs(point.x - Interior.center.x) <= Interior.extents.x
-                && Mathf.Abs(point.z - Interior.center.z) <= Interior.extents.z;
+                && Mathf.Abs(point.z - Interior.center.z) <= Interior.extents.z
+                && point.y >= Interior.min.y - .25f
+                && point.y <= Interior.max.y - .35f;
 
             internal void Toggle() => IsOn = !IsOn;
             internal void SetOn(bool on) => IsOn = on;
@@ -931,6 +933,7 @@ namespace ZombieSurvivor
                     name: $"Window frame - Building {block + 1}");
                 frameObj.transform.rotation = rot;
                 var glassObj = Place(districtRoot, isThick ? windowGlassThick : windowGlassNormal, center,
+                    new Vector3(1.42f, 1.44f, isThick ? .14f : .08f),
                     name: $"Window glass - Building {block + 1}");
                 glassObj.transform.rotation = rot;
                 Vector3 outside = position + new Vector3(side * (wallX + 1.05f), 1f, zOffset);

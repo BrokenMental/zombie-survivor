@@ -923,7 +923,19 @@ namespace ZombieSurvivor
             {
                 float facade = side * (d * .5f - thickness * .5f);
                 model.Box(side * (door * .5f + .16f), .065f, 0, .085f, .022f, d - .2f, Paint.Peach, .008f);
-                Part(new Vector3(side * (w - thickness) * .5f, h * .5f, 0), new Vector3(thickness, h, d), wall);
+                float sideX = side * (w - thickness) * .5f;
+                float winZ = isHouse ? -1.4f : 0f;
+                const float winHalf = .75f;
+                const float winBottom = .50f;
+                const float winTop = 2.00f;
+                float southLen = (winZ - winHalf) - (-d * .5f);
+                float northLen = (d * .5f) - (winZ + winHalf);
+                if (southLen > .1f)
+                    Part(new Vector3(sideX, h * .5f, -d * .5f + southLen * .5f), new Vector3(thickness, h, southLen), wall);
+                if (northLen > .1f)
+                    Part(new Vector3(sideX, h * .5f, winZ + winHalf + northLen * .5f), new Vector3(thickness, h, northLen), wall);
+                Part(new Vector3(sideX, winBottom * .5f, winZ), new Vector3(thickness, winBottom, winHalf * 2f), wall);
+                Part(new Vector3(sideX, (h + winTop) * .5f, winZ), new Vector3(thickness, h - winTop, winHalf * 2f), wall);
                 Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
                 model.Box(0, 2.54f, facade + side * .24f, door + .36f, .18f, .45f, trim, .035f);
                 model.Box(0, 2.73f, facade + side * .56f, door + .65f, .15f, 1.2f, canopy, .05f);

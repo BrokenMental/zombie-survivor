@@ -684,7 +684,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < district.BuildingDoors.Count; i++)
             {
                 var door = district.BuildingDoors[i];
-                if (!door.IsClosed || door.IsBroken) continue;
+                if (!door.IsClosed || door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 2.2f) continue;
                 Vector3 offset = Vector3.ProjectOnPlane(door.Target - position, Vector3.up);
                 if (offset.sqrMagnitude <= 1.55f * 1.55f && Vector3.Dot(forward, offset.normalized) > .2f)
                     return door;
@@ -708,7 +708,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < district.PowerGenerators.Count; i++)
             {
                 var gen = district.PowerGenerators[i];
-                if (!gen.AlertActive) continue;
+                if (!gen.AlertActive || Mathf.Abs(gen.Target.y - position.y) > 2.2f) continue;
                 Vector3 offset = Vector3.ProjectOnPlane(gen.Target - position, Vector3.up);
                 if (offset.sqrMagnitude <= 2.1f * 2.1f) return gen;
             }
@@ -742,7 +742,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < district.MovableProps.Count; i++)
             {
                 var prop = district.MovableProps[i];
-                if (prop.IsBroken) continue;
+                if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 2.2f) continue;
                 Vector3 offset = Vector3.ProjectOnPlane(prop.Target - position, Vector3.up);
                 if (offset.sqrMagnitude <= 1.85f * 1.85f && Vector3.Dot(forward, offset.normalized) > .25f)
                     return prop;
@@ -1268,6 +1268,8 @@ namespace ZombieSurvivor
             if (IsRunning)
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
+                if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
+                    DrawBeaconMarker();
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "설정", compact: true, shortcut: PrototypeGUI.EscapeKeyLabel)) OpenSettings();
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
@@ -1438,6 +1440,19 @@ namespace ZombieSurvivor
                 float panelHeight = 147f + storyHeight + controlsHeight;
                 if (panelHeight <= height - 16f || size == 9) return panelHeight;
             }
+        }
+
+        private void DrawBeaconMarker()
+        {
+            Vector3 beaconTop = RescuePoint + Vector3.up * 13.5f;
+            Vector3 screen = ArenaCamera.WorldToScreenPoint(beaconTop);
+            if (screen.z <= 0f) return;
+            Vector2 point = PrototypeGUI.FromScreen(screen);
+            point.x = Mathf.Clamp(point.x, 48f, PrototypeGUI.Width - 48f);
+            point.y = Mathf.Clamp(point.y, 44f, PrototypeGUI.Height - 90f);
+            int dist = Mathf.CeilToInt(Vector3.ProjectOnPlane(RescuePoint - Player.transform.position, Vector3.up).magnitude);
+            PrototypeGUI.Panel(new Rect(point.x - 58f, point.y - 13f, 116f, 24f), true);
+            GUI.Label(new Rect(point.x - 54f, point.y - 11f, 108f, 20f), $"목적지 신호 · {dist}m", PrototypeGUI.Caption);
         }
 
         private void DrawRescueObjective()

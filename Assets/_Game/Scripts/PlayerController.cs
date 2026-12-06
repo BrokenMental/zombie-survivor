@@ -654,6 +654,11 @@ namespace ZombieSurvivor
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
+            if (arena != null && arena.IntroPlaying)
+            {
+                if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
+                return;
+            }
             if (traversalDuration > 0f)
             {
                 traversalElapsed += dt;

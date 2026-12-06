@@ -16,6 +16,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorDarkHaze; // No-lamp darkness haze, opening exterior darkness, night blend
             float4 _SurvivorBuildingLight; // x: dark interior, y: lit interior, z: flashlight on
             float4 _SurvivorBuildingBounds; // Current building center and extents on XZ
+            float4 _SurvivorBeacon; // Rescue beacon XZ, power active, player elevated
             float4 _SurvivorStartingHouse; // Starting house center and extents on XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
             float4 _SurvivorArenaEdges; // Arena center and extents on XZ
@@ -103,6 +104,12 @@ Shader "ZombieSurvivor/SightFog"
                     float beamCut = max(radiusShade, coneShade);
                     darkRoom *= lerp(1.0, beamCut, _SurvivorBuildingLight.z);
                     shade = max(shade, inRoom * _SurvivorBuildingLight.x * darkRoom);
+                }
+                if (_SurvivorBeacon.z > .5 && position.y > 1.5)
+                {
+                    float beaconDist = length(position.xz - _SurvivorBeacon.xy);
+                    float beaconGlow = (1 - smoothstep(1.2, 4.5, beaconDist)) * lerp(.55, 1.0, _SurvivorBeacon.w);
+                    shade *= (1 - beaconGlow);
                 }
                 return shade;
             }

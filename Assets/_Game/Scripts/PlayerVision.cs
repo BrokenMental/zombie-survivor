@@ -28,6 +28,7 @@ namespace ZombieSurvivor
         private static readonly int DarkHaze = Shader.PropertyToID("_SurvivorDarkHaze");
         private static readonly int BuildingLightId = Shader.PropertyToID("_SurvivorBuildingLight");
         private static readonly int BuildingBoundsId = Shader.PropertyToID("_SurvivorBuildingBounds");
+        private static readonly int BeaconId = Shader.PropertyToID("_SurvivorBeacon");
         private static readonly int StartingHouse = Shader.PropertyToID("_SurvivorStartingHouse");
         private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
         private static readonly int ArenaEdges = Shader.PropertyToID("_SurvivorArenaEdges");
@@ -384,6 +385,9 @@ namespace ZombieSurvivor
                 ? new Vector4(currentRoom.Interior.center.x, currentRoom.Interior.center.z,
                     currentRoom.Interior.extents.x, currentRoom.Interior.extents.z)
                 : Vector4.zero);
+            Vector3 rescue = session.RescuePoint;
+            float elevated = playerPosition.y >= 4.5f ? 1f : 0f;
+            Shader.SetGlobalVector(BeaconId, new Vector4(rescue.x, rescue.z, session.PowerOn ? 1f : 0f, elevated));
             float openingDarkness = IsOpeningWithoutLamp ? 1f - night : 0f;
             float noLampDarkness = HasFlashlight ? 0f : Mathf.Max(openingDarkness, night);
             Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius, openingDarkness));
@@ -481,6 +485,7 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(DarkHaze, Vector4.zero);
             Shader.SetGlobalVector(BuildingLightId, Vector4.zero);
             Shader.SetGlobalVector(BuildingBoundsId, Vector4.zero);
+            Shader.SetGlobalVector(BeaconId, Vector4.zero);
             if (rayTexture != null) Destroy(rayTexture);
         }
     }
