@@ -44,6 +44,8 @@ namespace ZombieSurvivor
             || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         internal Bounds StartingHouseInterior => district.StartingHouseInterior;
+        public ArenaDistrict.BuildingLight CurrentBuilding => district != null && Player != null ? district.BuildingAt(Player.transform.position) : null;
+        internal ArenaDistrict.BuildingLight BuildingAt(Vector3 point) => district != null ? district.BuildingAt(point) : null;
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
@@ -349,30 +351,37 @@ namespace ZombieSurvivor
             if (IsRunning) Audio.Tick();
         }
 
-        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) FindInteraction()
+        private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest, ArenaDistrict.BuildingLight light) FindInteraction()
         {
-            if (Player.IsResting) return ("일어나기", null, null);
+            if (Player.IsResting) return ("일어나기", null, null, null);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
             float bestDistance = reachSquared;
-            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest) nearest = default;
+            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest, ArenaDistrict.BuildingLight light) nearest = default;
             foreach (var container in district.WeaponContainers)
             {
                 if (container.IsOpen) continue;
                 float distance = (container.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target)) continue;
                 bestDistance = distance;
-                nearest = (container.OpenPrompt, container, null);
+                nearest = (container.OpenPrompt, container, null, null);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
                 bestDistance = distance;
-                nearest = (rest.Prompt, null, rest);
+                nearest = (rest.Prompt, null, rest, null);
+            }
+            var room = district.BuildingAt(position);
+            if (room != null && room.SwitchTransform != null)
+            {
+                float distance = (room.Target - position).sqrMagnitude;
+                if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target))
+                    nearest = (room.Prompt, null, null, room);
             }
             return nearest;
         }
@@ -453,6 +462,13 @@ namespace ZombieSurvivor
                 item = pickable.Visual;
                 bestDistance = distance;
             }
+            if (item == null)
+            {
+                var room = district.BuildingAt(position);
+                if (room != null && room.Visual != null && (room.Target - position).sqrMagnitude <= 4.2f * 4.2f
+                    && !ArenaCover.Blocks(position + Vector3.up * .35f, room.Target))
+                    item = room.Visual;
+            }
             return item;
         }
 
@@ -480,6 +496,11 @@ namespace ZombieSurvivor
             else if (interaction.rest.HasValue)
             {
                 Player.TryUseFurniture(interaction.rest.Value);
+            }
+            else if (interaction.light != null)
+            {
+                interaction.light.Toggle();
+                Player.TriggerReach(interaction.light.Target);
             }
         }
 

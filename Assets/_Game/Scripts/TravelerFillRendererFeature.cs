@@ -73,12 +73,12 @@ namespace ZombieSurvivor
                 properties.SetTexture(TravelerPalette, palette);
                 data.Mesh = showTraveler ? filter.sharedMesh : null;
                 data.Arms = showTraveler ? player.Arms?.Filter.sharedMesh : null;
-                if (showTraveler && player.TryGetComponent<WeaponController>(out var weapons) && weapons.VisibleWeapon is MeshFilter weapon)
+                if (showTraveler && player.TryGetComponent<WeaponController>(out var weapons) && weapons.VisibleWeapon is MeshFilter weapon && weapon != null)
                 {
                     data.Weapon = weapon.sharedMesh;
                     data.WeaponTransform = weapon.transform.localToWorldMatrix;
                 }
-                if (showTraveler && player.UsedFurniture is MeshFilter furniture)
+                if (showTraveler && player.UsedFurniture is MeshFilter furniture && furniture != null)
                 {
                     data.Furniture = furniture.sharedMesh;
                     data.FurnitureTransform = furniture.transform.localToWorldMatrix;

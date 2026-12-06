@@ -112,8 +112,10 @@ namespace ZombieSurvivor
         public static Mesh Flash => flash != null ? flash : flash = CreateFlash();
         private static Mesh flashlight;
         private static Mesh handheldFlashlight;
+        private static Mesh lightSwitch;
         public static Mesh Flashlight => flashlight != null ? flashlight : flashlight = CreateFlashlight(false);
         internal static Mesh HandheldFlashlight => handheldFlashlight != null ? handheldFlashlight : handheldFlashlight = CreateFlashlight(true);
+        internal static Mesh LightSwitch => lightSwitch != null ? lightSwitch : lightSwitch = CreateLightSwitch();
 
         internal static Vector3 WeaponGrip(WeaponSettings.WeaponModel weapon, bool support)
         {
@@ -537,6 +539,16 @@ namespace ZombieSurvivor
                 model.RoundedBox(0f, -.024f, -.025f, .075f, .073f, .093f, Paint.TravelerSkin, .031f);
             }
             return model.Build("Flashlight");
+        }
+
+        private static Mesh CreateLightSwitch()
+        {
+            var model = new ModelBuilder();
+            // Wall plate facing +Z, dark rocker toggle and a small indicator dot.
+            model.Box(0f, 0f, .012f, .16f, .24f, .024f, Paint.Ivory, .008f);
+            model.Box(0f, -.018f, .030f, .062f, .095f, .026f, Paint.Boots, .006f);
+            model.Box(0f, .068f, .028f, .042f, .024f, .016f, Paint.Cyan, .004f);
+            return model.Build("Light switch");
         }
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,

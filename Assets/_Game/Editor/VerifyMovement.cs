@@ -1195,12 +1195,38 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!roof.forceRenderingOff, "the roof is visible from the close third-person camera");
             session.enabled = false;
+            var room = session.CurrentBuilding;
+            Check(room != null && room.IsOn && room.SwitchTransform != null,
+                "starting house begins lit with an interior wall switch");
+            if (room != null)
+            {
+                Vector3 switchTarget = room.Target;
+                Vector3 approach = switchTarget + room.SwitchTransform.forward * .9f;
+                player.transform.position = new Vector3(approach.x, 1f, approach.z);
+                yield return null;
+                InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
+                yield return null;
+                InputSystem.QueueStateEvent(input, new KeyboardState());
+                yield return null;
+                Vector4 darkRoom = Shader.GetGlobalVector("_SurvivorBuildingLight");
+                Check(!room.IsOn && darkRoom.x == 1f && darkRoom.y == 0f,
+                    "pressing F near a building switch turns off the interior light and darkens the room");
+                InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
+                yield return null;
+                InputSystem.QueueStateEvent(input, new KeyboardState());
+                yield return null;
+                Vector4 litRoom = Shader.GetGlobalVector("_SurvivorBuildingLight");
+                Check(room.IsOn && litRoom.x == 0f && litRoom.y == 1f,
+                    "pressing F again turns the interior light back on");
+                player.transform.position = start;
+                yield return null;
+            }
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(1.32f);
+            yield return new WaitForSeconds(1.8f);
             Check(player.transform.position.z > start.z + 3.8f && !InsideStartingHouse(player.transform.position),
                 "walking through the front door leaves the house");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
-            yield return new WaitForSeconds(1.32f);
+            yield return new WaitForSeconds(1.8f);
             Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
             InputSystem.QueueStateEvent(input, new KeyboardState());
             session.enabled = true;

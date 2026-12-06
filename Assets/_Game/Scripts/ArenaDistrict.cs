@@ -49,6 +49,8 @@ namespace ZombieSurvivor
         internal IReadOnlyList<RestSpot> RestSpots => restSpots;
         private readonly List<ShrubSpot> shrubSpots = new();
         internal IReadOnlyList<ShrubSpot> ShrubSpots => shrubSpots;
+        private readonly List<BuildingLight> buildingLights = new();
+        internal IReadOnlyList<BuildingLight> BuildingLights => buildingLights;
         private Renderer startingHouseRoof;
         private Bounds startingHouseInterior;
         private Vector3 startingHousePosition;
@@ -56,6 +58,16 @@ namespace ZombieSurvivor
         internal IReadOnlyList<Shelter> Shelters => shelters;
         internal Bounds StartingHouseInterior => startingHouseInterior;
         internal Vector3 StartPosition { get; private set; }
+
+        internal BuildingLight BuildingAt(Vector3 point)
+        {
+            for (int i = 0; i < buildingLights.Count; i++)
+            {
+                var room = buildingLights[i];
+                if (room.ContainsPlanar(point)) return room;
+            }
+            return null;
+        }
 
         public static string ThemeName(Theme theme) => theme switch
         {
@@ -226,6 +238,47 @@ namespace ZombieSurvivor
             }
         }
 
+        public sealed class BuildingLight
+        {
+            public Bounds Interior { get; }
+            public Vector3 CeilingCenter { get; }
+            public bool IsStartingHouse { get; }
+            public bool IsOn { get; private set; }
+            public Transform SwitchTransform { get; }
+            internal MeshFilter Visual { get; }
+            public Vector3 Target => SwitchTransform.position;
+            public string Prompt => IsOn ? "불 끄기" : "불 켜기";
+            private readonly Pose[] candidates;
+
+            internal BuildingLight(Bounds interior, Vector3 ceilingCenter, bool isStartingHouse,
+                Transform switchTransform, MeshFilter visual, Pose[] candidates)
+            {
+                Interior = interior;
+                CeilingCenter = ceilingCenter;
+                IsStartingHouse = isStartingHouse;
+                SwitchTransform = switchTransform;
+                Visual = visual;
+                this.candidates = candidates;
+                Reset(true);
+            }
+
+            internal bool ContainsPlanar(Vector3 point) =>
+                Mathf.Abs(point.x - Interior.center.x) <= Interior.extents.x
+                && Mathf.Abs(point.z - Interior.center.z) <= Interior.extents.z;
+
+            internal void Toggle() => IsOn = !IsOn;
+            internal void SetOn(bool on) => IsOn = on;
+
+            internal void Reset(bool randomize)
+            {
+                IsOn = IsStartingHouse;
+                if (candidates == null || candidates.Length == 0 || SwitchTransform == null) return;
+                int index = randomize ? Random.Range(0, candidates.Length) : 0;
+                var pose = candidates[index];
+                SwitchTransform.SetPositionAndRotation(pose.position, pose.rotation);
+            }
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
@@ -324,6 +377,7 @@ namespace ZombieSurvivor
         {
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
             flashlightPickup?.Reset(true);
+            foreach (var light in buildingLights) light.Reset(true);
         }
 
         internal void Build(Collider ground, Material material)
@@ -371,6 +425,7 @@ namespace ZombieSurvivor
             pickables.Clear();
             restSpots.Clear();
             shrubSpots.Clear();
+            buildingLights.Clear();
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
@@ -453,6 +508,7 @@ namespace ZombieSurvivor
                 box.center = part.center;
                 box.size = part.size;
             }
+            PlaceBuildingSwitch(position, size, block, isStartingHouse);
             if (isStartingHouse)
             {
                 StartPosition = position + new Vector3(0, 1f, size.z * .5f - 3.4f);
@@ -469,6 +525,36 @@ namespace ZombieSurvivor
                 Vector3 doorApproach = position + new Vector3(0, 1f, side * (size.z * .5f - 2.1f));
                 shelters.Add(new Shelter(center, exit, true, doorApproach));
             }
+        }
+
+        private void PlaceBuildingSwitch(Vector3 position, Vector3 size, int block, bool isStartingHouse)
+        {
+            const float wallInset = .37f;
+            const float switchHeight = 1.24f;
+            float innerX = size.x * .5f - wallInset;
+            float innerZ = size.z * .5f - wallInset;
+            float doorOffset = Mathf.Min(innerX - .45f, 1.95f);
+            var candidates = new List<Pose>(8)
+            {
+                new Pose(position + new Vector3(-innerX, switchHeight, -size.z * .24f), Quaternion.LookRotation(Vector3.right)),
+                new Pose(position + new Vector3(innerX, switchHeight, -size.z * .24f), Quaternion.LookRotation(Vector3.left)),
+                new Pose(position + new Vector3(innerX, switchHeight, 0f), Quaternion.LookRotation(Vector3.left)),
+                new Pose(position + new Vector3(-doorOffset, switchHeight, -innerZ), Quaternion.LookRotation(Vector3.forward)),
+                new Pose(position + new Vector3(doorOffset, switchHeight, -innerZ), Quaternion.LookRotation(Vector3.forward)),
+                new Pose(position + new Vector3(-doorOffset, switchHeight, innerZ), Quaternion.LookRotation(Vector3.back))
+            };
+            if (!isStartingHouse)
+            {
+                candidates.Add(new Pose(position + new Vector3(-innerX, switchHeight, size.z * .24f), Quaternion.LookRotation(Vector3.right)));
+                candidates.Add(new Pose(position + new Vector3(doorOffset, switchHeight, innerZ), Quaternion.LookRotation(Vector3.back)));
+            }
+            var switchObject = Place(districtRoot, ArenaModels.LightSwitch, candidates[0].position,
+                name: "Light switch - Building " + (block + 1));
+            var interior = new Bounds(position + Vector3.up * (size.y * .5f),
+                new Vector3(Mathf.Max(1f, size.x - .36f), size.y, Mathf.Max(1f, size.z - .36f)));
+            Vector3 ceiling = position + Vector3.up * (size.y - .65f);
+            buildingLights.Add(new BuildingLight(interior, ceiling, isStartingHouse,
+                switchObject.transform, switchObject.GetComponent<MeshFilter>(), candidates.ToArray()));
         }
 
         internal void UpdateStartingHouseRoof(Vector3 playerPosition, bool overview)
