@@ -9,7 +9,7 @@ namespace ZombieSurvivor
         {
             Boots, Denim, Jacket, GreenSkin, DeepGreen, Ivory, Ink, Bandage,
             Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber,
-            TravelerSkin, TravelerHair
+            TravelerSkin, TravelerHair, TravelerHairTaper = 21
         }
 
         private static Vector2 PaletteSwatch(Paint paint)
@@ -20,6 +20,16 @@ namespace ZombieSurvivor
 
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
         private const int WalkFrames = 16;
+        private const float TravelerHeadRoundness = .85f;
+        private static readonly (float y, float width, float depth, float forward)[] TravelerHead =
+        {
+            (.258f, .066f, .061f, -.008f), (.300f, .061f, .062f, -.006f),
+            (.324f, .065f, .073f, .008f), (.357f, .086f, .096f, .024f),
+            (.400f, .104f, .111f, .016f), (.447f, .115f, .124f, .006f),
+            (.485f, .114f, .120f, .004f), (.519f, .115f, .122f, .002f),
+            (.561f, .099f, .106f, -.007f), (.603f, .048f, .069f, -.012f),
+            (.617f, .013f, .027f, -.012f)
+        };
         private static readonly Mesh[,] walkMeshes = new Mesh[ZombieKinds, WalkFrames];
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private const int AttackFrames = 9;
@@ -253,26 +263,24 @@ namespace ZombieSurvivor
                 model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
                 model.Box(.15f, .067f, -.252f, .053f, .031f, .063f, Paint.Steel, .009f);
             }
-            model.Profile(Vector3.zero, Paint.TravelerSkin, .85f,
-                (.258f, .066f, .061f, -.008f), (.300f, .061f, .062f, -.006f),
-                (.324f, .067f, .074f, .008f), (.361f, .091f, .099f, .022f),
-                (.406f, .110f, .113f, .015f), (.462f, .115f, .125f, .006f),
-                (.516f, .117f, .124f, .002f), (.561f, .099f, .106f, -.007f),
-                (.603f, .048f, .069f, -.012f), (.617f, .013f, .027f, -.012f));
+            model.Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, TravelerHead);
             model.ShortHair();
             model.Profile(new Vector3(0f, .456f, .125f), Paint.TravelerSkin, 1f,
-                (-.028f, .007f, .009f, .002f), (-.018f, .020f, .022f, .010f),
-                (.002f, .015f, .019f, .007f), (.028f, .007f, .009f, -.003f));
-            model.Box(0, .398f, .13f, .054f, .006f, .008f, Paint.Rust, .003f);
+                (-.024f, .011f, .009f, .002f), (-.015f, .017f, .018f, .010f),
+                (-.003f, .012f, .016f, .006f), (.030f, .007f, .009f, -.003f));
+            model.Box(0, .396f, .127f, .044f, .008f, .010f, Paint.Peach, .004f);
+            model.Box(0, .399f, .132f, .041f, .0025f, .005f, Paint.Rust, .001f);
             for (int side = -1; side <= 1; side += 2)
             {
-                model.Profile(new Vector3(side * .114f, .458f, .008f), Paint.TravelerSkin, 1f,
+                model.Profile(new Vector3(side * .110f, .458f, .008f), Paint.TravelerSkin, 1f,
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
-                Vector3 eyelidAngle = new Vector3(0f, side * 26f, 0f);
-                model.Box(side * .055f, .498f, .123f, .038f, .007f, .008f, Paint.TravelerHair, .003f, eyelidAngle);
-                model.Box(side * .053f, .479f, .122f, .033f, .010f, .013f, Paint.Ivory, .004f, eyelidAngle);
-                model.Box(side * .051f, .479f, .131f, .013f, .010f, .005f, Paint.Ink, .002f, eyelidAngle);
+                model.RoundedBox(side * .119f, .461f, .024f, .009f, .029f, .009f, Paint.Peach, .004f);
+                Vector3 eyeAngle = new Vector3(0f, side * 26f, side * 5f);
+                model.Box(side * .053f, .500f, .117f, .036f, .006f, .006f, Paint.TravelerHair, .003f, eyeAngle);
+                model.Box(side * .051f, .480f, .116f, .035f, .011f, .012f, Paint.Peach, .005f, eyeAngle);
+                model.Box(side * .051f, .479f, .122f, .028f, .006f, .005f, Paint.Ivory, .0025f, eyeAngle);
+                model.Box(side * .050f, .479f, .126f, .010f, .007f, .004f, Paint.TravelerHair, .002f, eyeAngle);
                 model.Box(side * .113f, -.060f, .124f, .063f, .010f, .007f, Paint.DeepGreen, .003f,
                     new Vector3(0f, side * 25f, side * 18f));
                 model.Trim(.033f, Paint.Boots, new Vector3(side * .110f, -.176f, .105f),
@@ -1117,23 +1125,75 @@ namespace ZombieSurvivor
 
             public void ShortHair()
             {
+                const int sides = 32;
+                const int levels = 12;
                 int first = VertexCount;
-                Profile(Vector3.zero, Paint.TravelerHair, .94f,
-                    (.518f, .122f, .131f, -.006f), (.552f, .130f, .130f, -.005f),
-                    (.581f, .118f, .113f, -.007f), (.611f, .087f, .086f, -.009f),
-                    (.632f, .042f, .044f, -.005f), (.637f, .014f, .020f, -.003f));
-                for (int i = first; i < vertices.Count; i++)
+                Vector2 color = PaletteSwatch(Paint.TravelerHair);
+                Vector2 taperColor = PaletteSwatch(Paint.TravelerHairTaper);
+                for (int level = 0; level < levels; level++)
                 {
-                    Vector3 point = vertices[i];
-                    float angle = Mathf.Atan2(point.x, point.z);
-                    float front = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.02f, .10f, point.z));
-                    float lower = 1f - Mathf.InverseLerp(.518f, .605f, point.y);
-                    float sweep = Mathf.Sin(angle * 3f + .7f) * .006f + Mathf.Sin(angle * 7f) * .0018f;
-                    point.y += lower * (Mathf.Lerp(-.063f, .025f, front) + sweep)
-                        + Mathf.InverseLerp(.55f, .637f, point.y) * (-point.x * .16f + sweep);
-                    point.x -= Mathf.InverseLerp(.59f, .637f, point.y) * .014f;
-                    vertices[i] = point;
+                    float climb = level / (float)(levels - 1);
+                    for (int edge = 0; edge < sides; edge++)
+                    {
+                        float angle = edge * (2f * Mathf.PI / sides);
+                        float side = Mathf.Cos(angle);
+                        float front = Mathf.Sin(angle);
+                        float forehead = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, .9f, front));
+                        // A short sideburn in front of the ear and an uneven, swept front edge.
+                        float sideburn = Mathf.Clamp01(1f - Mathf.Abs(front - .31f) / .26f);
+                        float back = Mathf.Max(0f, -front);
+                        float hairline = .472f + .075f * forehead - .021f * sideburn
+                            + forehead * (.019f * side + .005f * Mathf.Sin(angle * 7f))
+                            + back * (.034f * Mathf.Abs(side) - .021f);
+                        float y = Mathf.Lerp(hairline, .615f, climb);
+                        float top = Mathf.Sin(climb * Mathf.PI);
+                        float volume = top * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.512f, .596f, y));
+                        float sweep = .5f + .5f * Mathf.Cos(angle * 8f + climb * 5f);
+                        float length = Mathf.Lerp(.7f, 1.2f, .5f - .5f * side);
+                        y += volume * (1f - climb) * (.008f + .014f * forehead * length + .003f * sweep);
+                        Vector3 scalp = ScalpPoint(y, side, front);
+                        float thickness = Mathf.Lerp(.005f, .011f, climb)
+                            + volume * (.006f + .012f * forehead * length + .005f * sweep);
+                        vertices.Add(new Vector3(scalp.x + side * thickness, y, scalp.z + front * thickness));
+                        float taper = (1f - forehead) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .36f, climb)));
+                        // Intermediate swatches soften the transition between the cropped sides and the top.
+                        uv.Add(Vector2.Lerp(color, taperColor, taper));
+                        if (level == 0) continue;
+                        int lower = first + (level - 1) * sides + edge;
+                        int next = lower - edge + (edge + 1) % sides;
+                        triangles.Add(lower);
+                        triangles.Add(lower + sides);
+                        triangles.Add(next + sides);
+                        triangles.Add(lower);
+                        triangles.Add(next + sides);
+                        triangles.Add(next);
+                    }
                 }
+
+                int crown = VertexCount;
+                vertices.Add(new Vector3(0f, .631f, -.012f));
+                uv.Add(color);
+                int last = first + (levels - 1) * sides;
+                for (int edge = 0; edge < sides; edge++)
+                {
+                    triangles.Add(crown);
+                    triangles.Add(last + (edge + 1) % sides);
+                    triangles.Add(last + edge);
+                }
+            }
+
+            private static Vector3 ScalpPoint(float y, float side, float front)
+            {
+                int ring = 1;
+                while (TravelerHead[ring].y < y) ring++;
+                var lower = TravelerHead[ring - 1];
+                var upper = TravelerHead[ring];
+                float blend = Mathf.InverseLerp(lower.y, upper.y, y);
+                float width = Mathf.Lerp(lower.width, upper.width, blend);
+                float depth = Mathf.Lerp(lower.depth, upper.depth, blend);
+                float center = Mathf.Lerp(lower.forward, upper.forward, blend);
+                return new Vector3(Mathf.Sign(side) * Mathf.Pow(Mathf.Abs(side), TravelerHeadRoundness) * width, y,
+                    center + Mathf.Sign(front) * Mathf.Pow(Mathf.Abs(front), TravelerHeadRoundness) * depth);
             }
 
             public void ApplyPose(Pose pose)
