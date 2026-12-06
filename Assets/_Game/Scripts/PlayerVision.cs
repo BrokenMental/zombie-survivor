@@ -12,7 +12,7 @@ namespace ZombieSurvivor
         public const float SightRadius = 32f;
         public const float FieldOfView = 120f;
         private const float DayConeOffset = .36f;
-        private const float NearNightRadius = 3.2f;
+        private const float NearNightRadius = 4.6f;
         private const float FlashlightLensOffset = .10f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
@@ -273,8 +273,8 @@ namespace ZombieSurvivor
             near.y = 0f;
             float nearDistance = near.magnitude;
             float backDot = nearDistance > .001f ? Vector3.Dot(near / nearDistance, facing) : 1f;
-            float backFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, -.85f, backDot));
-            float nearRadius = NearNightRadius * night * Mathf.Lerp(1f, .62f, backFactor);
+            float backFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, -.85f, backDot));
+            float nearRadius = NearNightRadius * Mathf.Lerp(1f, .70f, backFactor);
             return nearDistance < nearRadius && !ArenaCover.Blocks(rayOrigin, point);
         }
 
@@ -323,7 +323,7 @@ namespace ZombieSurvivor
             Vector3 playerPosition = session.Player.transform.position;
             float openingDarkness = IsOpeningWithoutLamp ? 1f - night : 0f;
             float noLampDarkness = HasFlashlight ? 0f : Mathf.Max(openingDarkness, night);
-            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius * night, openingDarkness));
+            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius, openingDarkness));
             Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, openingDarkness, night, 0f));
             if (openingDarkness > 0f)
             {
@@ -364,9 +364,11 @@ namespace ZombieSurvivor
                 session.Sun.enabled = night < 1f;
             }
 
-            nearbyLight.enabled = night > 0f;
-            nearbyLight.intensity = .7f * night;
-            nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .20f;
+            float localLight = Mathf.Max(night, IsOpeningWithoutLamp ? .45f : 0f);
+            nearbyLight.enabled = localLight > 0f;
+            nearbyLight.range = NearNightRadius + 1.5f;
+            nearbyLight.intensity = 1.05f * localLight;
+            nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .35f;
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;
             if (!flashlight.enabled) return;

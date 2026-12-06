@@ -1222,8 +1222,8 @@ namespace ZombieSurvivor.Editor
             Check(!vision.CanSee(origin + Vector3.right * 10f) && !vision.CanSee(origin + Vector3.left * 10f), "directional sight hides both sides");
             Check(!vision.CanSee(origin + Vector3.back * 10f), "directional sight hides behind the player");
             Check(vision.CanSee(origin + Vector3.forward * .75f)
-                && !vision.CanSee(origin + Vector3.right * .75f) && !vision.CanSee(origin + Vector3.back * .75f),
-                "the daylight cone begins in front of the player's feet");
+                && vision.CanSee(origin + Vector3.right * .75f) && vision.CanSee(origin + Vector3.back * .75f),
+                "immediate surroundings stay visible around the player even behind the back");
 
             session.TrySpawn();
             session.TrySpawn();
@@ -1417,8 +1417,9 @@ namespace ZombieSurvivor.Editor
             yield return Press(Key.L);
             Check(session.Vision.TimeOfDay == "밤" && !session.Sun.enabled && !flashlight.enabled && !session.Vision.CanToggleFlashlight
                 && session.Vision.CanSee(origin + Vector3.back) && session.Vision.CanSee(origin + Vector3.right)
-                && session.Vision.CanSee(origin + Vector3.forward * 2.5f) && !session.Vision.CanSee(origin + Vector3.back * 2.5f)
-                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "night without a flashlight reveals a soft circle that tightens behind the back");
+                && session.Vision.CanSee(origin + Vector3.forward * 2.5f) && session.Vision.CanSee(origin + Vector3.back * 2.5f)
+                && !session.Vision.CanSee(origin + Vector3.back * 4f)
+                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "night without a flashlight keeps immediate surroundings clear while tightening behind the back");
 
             var pickup = GameObject.Find("Loot - Flashlight");
             var desk = GameObject.Find("House desk").transform;

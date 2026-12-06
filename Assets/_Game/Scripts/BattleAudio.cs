@@ -263,7 +263,7 @@ namespace ZombieSurvivor
             AudioClip clip = clips[index];
             if (clip == null) return;
             steps.pitch = RandomPitch(.98f, 1.02f);
-            float gain = step == StepSound.Walk ? .36f : step == StepSound.Run ? .52f : .66f;
+            float gain = step == StepSound.Walk ? .09f : step == StepSound.Run ? .34f : .48f;
             steps.PlayOneShot(clip, gain);
         }
 

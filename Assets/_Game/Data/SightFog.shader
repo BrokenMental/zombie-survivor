@@ -37,7 +37,7 @@ Shader "ZombieSurvivor/SightFog"
             float BlindSpotFactor(float2 playerDelta, float nearDistance)
             {
                 float backDot = dot(playerDelta / max(nearDistance, .0001), _SurvivorSightForward.xy);
-                return smoothstep(.35, -.85, backDot);
+                return smoothstep(.25, -.85, backDot);
             }
 
             void EvaluateDarkHaze(float3 position, float night, out float hazeWeight, out float mistAlpha, out float farMist)
@@ -48,10 +48,10 @@ Shader "ZombieSurvivor/SightFog"
                 float outdoors = smoothstep(-.05, .15, max(outsideHouse.x, outsideHouse.y));
                 float hazeArea = max(outdoors * _SurvivorDarkHaze.y, night);
                 hazeWeight = saturate(_SurvivorDarkHaze.x * hazeArea);
-                float effectiveDistance = nearDistance * lerp(1.0, 2.15, BlindSpotFactor(playerDelta, nearDistance));
-                float nearMist = smoothstep(.55, 4.8, effectiveDistance);
-                farMist = smoothstep(3.8, 13.5, effectiveDistance);
-                mistAlpha = lerp(.24, .66, nearMist);
+                float effectiveDistance = nearDistance * lerp(1.0, 1.45, BlindSpotFactor(playerDelta, nearDistance));
+                float nearMist = smoothstep(2.4, 6.2, effectiveDistance);
+                farMist = smoothstep(5.0, 14.5, effectiveDistance);
+                mistAlpha = lerp(.04, .62, nearMist);
                 mistAlpha = lerp(mistAlpha, .985, farMist);
             }
 
@@ -69,8 +69,8 @@ Shader "ZombieSurvivor/SightFog"
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
                 float2 playerDelta = position.xz - _SurvivorNearSight.xy;
                 float nearDistance = length(playerDelta);
-                float nearRadius = _SurvivorNearSight.z * lerp(1.0, .62, BlindSpotFactor(playerDelta, nearDistance));
-                float nearLight = nearRadius > .01 ? .42 * (1 - smoothstep(nearRadius * .55, nearRadius, nearDistance)) : 0;
+                float nearRadius = _SurvivorNearSight.z * lerp(1.0, .70, BlindSpotFactor(playerDelta, nearDistance));
+                float nearLight = nearRadius > .01 ? lerp(.92, .82, night) * (1 - smoothstep(nearRadius * .42, nearRadius, nearDistance)) : 0;
                 float shade = max(wallShade, min(max(radiusShade, coneShade), 1 - nearLight));
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
@@ -81,7 +81,7 @@ Shader "ZombieSurvivor/SightFog"
                 EvaluateDarkHaze(position, night, hazeWeight, mistAlpha, farMist);
                 // Remove the sharp fan cut whenever the player does not have a flashlight (both inside the starting house and outdoors).
                 float noLamp = _SurvivorDarkHaze.x;
-                float indoorBackShadow = noLamp * (1 - hazeWeight) * .22 * BlindSpotFactor(playerDelta, nearDistance) * smoothstep(1.2, 4.5, nearDistance);
+                float indoorBackShadow = noLamp * (1 - hazeWeight) * .18 * BlindSpotFactor(playerDelta, nearDistance) * smoothstep(2.4, 5.5, nearDistance);
                 shade = lerp(shade, wallShade, noLamp);
                 return max(shade, max(hazeWeight * mistAlpha, indoorBackShadow));
             }
