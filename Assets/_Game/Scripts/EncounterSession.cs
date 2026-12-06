@@ -926,7 +926,6 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(left + 20f, y, contentWidth, controlsHeight + 2f), OpeningControls, openingText);
             y += controlsHeight + 16f;
             if (PrototypeGUI.Button(new Rect(left + 20f, y, contentWidth, 38f), "탈출 시작", true, shortcut: "Enter")) Restart();
-            if (PrototypeGUI.Button(new Rect(left + 20f, y + 45f, contentWidth, 32f), "설정", shortcut: "Esc")) OpenSettings();
         }
 
         internal static float FitOpeningHelp(GUIStyle text, float height, out float storyHeight, out float controlsHeight)
@@ -937,7 +936,7 @@ namespace ZombieSurvivor
                 text.fontSize = size;
                 storyHeight = text.CalcHeight(new GUIContent(OpeningStory), contentWidth);
                 controlsHeight = text.CalcHeight(new GUIContent(OpeningControls), contentWidth);
-                float panelHeight = 184f + storyHeight + controlsHeight;
+                float panelHeight = 147f + storyHeight + controlsHeight;
                 if (panelHeight <= height - 16f || size == 9) return panelHeight;
             }
         }
