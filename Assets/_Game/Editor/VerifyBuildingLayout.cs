@@ -84,7 +84,7 @@ namespace ZombieSurvivor.Editor
             Check(hotelStairs.Length == 4, "four flights connect the hotel floors");
             var follow = Camera.main.GetComponent<FollowCamera>();
             follow.SetMode(FollowCamera.CameraMode.Overview, false);
-            player.transform.position = suite.transform.position + new Vector3(0f, 1.025f, 0f);
+            player.transform.position = suite.transform.position + new Vector3(-3.5f, 1.025f, 4.2f);
             follow.SnapToTarget();
             yield return null;
             Check(!suite.GetComponent<Renderer>().forceRenderingOff &&
@@ -92,13 +92,45 @@ namespace ZombieSurvivor.Editor
                 "hotel overview reveals the occupied floor");
             SavePortrait(follow.GetComponent<Camera>(), "hotel-suite");
 
+            // Verify Room 501 enclosed room door, bathroom door, and openable sliding balcony window.
+            Vector3 suiteOrigin = suite.transform.position;
+            Vector3 roomDoorFrom = suiteOrigin + new Vector3(-2.855f, 1.03f, 2.0f);
+            Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door starts closed");
+            yield return PressFAt(roomDoorFrom);
+            Check(Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door opens with F into the corridor");
+
+            Vector3 bathDoorFrom = suiteOrigin + new Vector3(-5.40f, 1.03f, 2.50f);
+            Check(!Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door starts closed");
+            yield return PressFAt(bathDoorFrom);
+            Check(Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door opens with F");
+
+            const float westBalconyX = -3.55f;
+            Vector3 suiteBalconyFrom = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
+            Check(!Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window starts closed");
+            yield return PressFAt(suiteBalconyFrom);
+            Check(Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window slides open with F");
+            Vector3 suiteBalconyDeck = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
+            Check(Physics.Raycast(suiteBalconyDeck, Vector3.down, out var suiteDeckHit, 1.25f, cover)
+                && Mathf.Abs(suiteDeckHit.point.y - suiteOrigin.y) < .05f, "Room 501 balcony has a walkable deck");
+            Check(!Clear(suiteBalconyDeck - Vector3.up * .3f, Vector3.forward, .90f),
+                "Room 501 balcony railing blocks movement");
+
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.SetPositionAndRotation(suiteOrigin + new Vector3(-3.8f, 1.025f, 5.2f), Quaternion.Euler(0f, -25f, 0f));
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "hotel-bedroom");
+            player.transform.SetPositionAndRotation(suiteBalconyDeck, Quaternion.identity);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "hotel-balcony");
+
             Vector3 suiteLanding = hotelStairs.Last().TopPoint;
-            Vector3 suiteApproach = new Vector3(hotel.x, suiteLanding.y, suiteLanding.z);
-            Check(Clear(suiteApproach, Vector3.right, suiteLanding.x - suiteApproach.x), "suite foyer opens directly onto the stairs");
+            Vector3 suiteFoyer = new Vector3(hotel.x + 4.45f, suiteLanding.y, suiteLanding.z);
+            Check(Clear(suiteFoyer, Vector3.right, suiteLanding.x - suiteFoyer.x), "suite stairwell foyer opens onto the stairs");
             Check(!Clear(suiteLanding - Vector3.right * 1.5f, Vector3.forward, .65f),
                 "unused suite stair lane is guarded");
-            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
-            player.transform.SetPositionAndRotation(suiteApproach + Vector3.right * 3.2f, Quaternion.Euler(0f, 90f, 0f));
+            player.transform.SetPositionAndRotation(suiteFoyer, Quaternion.Euler(0f, 90f, 0f));
             follow.SnapToTarget();
             yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "hotel-stair-landing");
@@ -109,21 +141,39 @@ namespace ZombieSurvivor.Editor
             for (int floor = 2; floor <= 4; floor++)
             {
                 Vector3 origin = GameObject.Find($"Seaview Resort - Floor {floor}").transform.position;
-                Vector3 front = origin + Vector3.up * 1.03f;
-                Check(Clear(front - Vector3.right * 2.35f, Vector3.forward, 2f), $"hotel floor {floor} corridor opens into a guest room");
-                Check(!Clear(front - Vector3.right * 4.0f, Vector3.forward, 2f), $"hotel floor {floor} room partition blocks movement");
-                Vector3 balcony = new Vector3(-hotelSize.x / 5f, 1.03f, hotelSize.z * .5f);
-                Check(Clear(origin + balcony - Vector3.forward, Vector3.forward, 1.45f), $"hotel floor {floor} balcony doorway is clear");
-                Check(Physics.Raycast(origin + balcony + Vector3.forward * .58f, Vector3.down, out var deck, 1.25f, cover)
-                    && Mathf.Abs(deck.point.y - origin.y) < .04f, $"hotel floor {floor} balcony has a deck collider");
-                Check(!Clear(origin + balcony + Vector3.forward * .58f - Vector3.up * .3f, Vector3.forward, .80f),
+                Vector3 corridor = origin + Vector3.up * 1.03f;
+                Check(Clear(corridor + new Vector3(-5.5f, 0f, 0f), Vector3.right, 9.5f),
+                    $"hotel floor {floor} central corridor is clear");
+                Check(!Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
+                    $"hotel floor {floor} west room door starts closed");
+                yield return PressFAt(corridor + new Vector3(-2.855f, 0f, .5f));
+                Check(Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
+                    $"hotel floor {floor} west room door opens with F");
+                Check(!Clear(corridor + new Vector3(2.57f, 0f, .5f), Vector3.forward, 1.4f),
+                    $"hotel floor {floor} east room door starts closed");
+                Check(!Clear(corridor + new Vector3(-2.5f, 0f, 5.0f), Vector3.right, 1.6f),
+                    $"hotel floor {floor} partition separates west and east rooms");
+
+                Vector3 westBalc = origin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
+                Check(!Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} balcony window starts closed");
+                yield return PressFAt(westBalc);
+                Check(Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} balcony window opens with F");
+                Vector3 deckPos = origin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
+                Check(Physics.Raycast(deckPos, Vector3.down, out var deck, 1.25f, cover)
+                    && Mathf.Abs(deck.point.y - origin.y) < .05f, $"hotel floor {floor} balcony has a deck collider");
+                Check(!Clear(deckPos - Vector3.up * .3f, Vector3.forward, .90f),
                     $"hotel floor {floor} balcony railing blocks movement");
             }
             Vector3 roomFloor = GameObject.Find("Seaview Resort - Floor 3").transform.position;
-            player.transform.position = roomFloor + new Vector3(0f, 1.025f, 0f);
+            player.transform.position = roomFloor + new Vector3(-1.5f, 1.025f, 0f);
             follow.SnapToTarget();
             yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "hotel-corridor");
+
+            player.transform.position = hotel + new Vector3(-1.0f, 1.025f, 1.0f);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "hotel-lobby");
 
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             player.transform.SetPositionAndRotation(hotel + new Vector3(0f, 1.025f, hotelSize.z * .5f - 3.5f), Quaternion.identity);
@@ -179,6 +229,19 @@ namespace ZombieSurvivor.Editor
                 "third-person restores the upper floor and rooftop props");
             Debug.Log(failed ? "Building layout verification failed" : "Building layout verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator PressFAt(Vector3 point)
+        {
+            player.transform.position = point;
+            Physics.SyncTransforms();
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            Physics.SyncTransforms();
+            yield return null;
         }
 
         private IEnumerator Traverse(Vector3 entry, Vector3 exit)

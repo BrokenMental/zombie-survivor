@@ -123,10 +123,10 @@ namespace ZombieSurvivor
 
             Vector3 local = point - startingHousePosition;
             float halfDepth = startingHouseInterior.extents.z;
-            float bayWidth = startingHouseInterior.size.x / 5f;
             int floor = Mathf.FloorToInt(local.y / ArenaModels.HotelStoreyHeight) + 1;
-            return floor > 1 && floor <= HotelFloors && Mathf.Abs(local.z) <= halfDepth + ArenaModels.HotelBalconyDepth
-                && Mathf.Abs(local.x + bayWidth) <= (bayWidth - .25f) * .5f ? floor : 0;
+            return floor > 1 && floor <= HotelFloors
+                && Mathf.Abs(local.z) <= halfDepth + ArenaModels.HotelBalconyDepth + .12f
+                && Mathf.Abs(local.x) <= startingHouseInterior.extents.x ? floor : 0;
         }
 
         internal string TowerFloorLabel(Vector3 point)
@@ -524,14 +524,20 @@ namespace ZombieSurvivor
             public bool IsClosed { get; private set; }
             public bool IsBroken { get; private set; }
             public int Health { get; private set; } = MaxHealth;
-            public string Prompt => IsJammed ? "잔해에 막힌 문" : IsClosed ? "문 열기" : "문 닫기";
+            public string Prompt => IsJammed ? "잔해에 막힌 문" : IsClosed ? openPrompt : closePrompt;
             private readonly Transform hinge;
             private readonly Collider blocker;
             private readonly Quaternion closedRotation;
             private readonly Quaternion openRotation;
+            private readonly Vector3 closedLocalPosition;
+            private readonly Vector3 openLocalPosition;
+            private readonly bool isSliding;
+            private readonly bool startsClosed;
+            private readonly string openPrompt;
+            private readonly string closePrompt;
 
             internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation,
-                bool isJammed)
+                bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기")
             {
                 Target = target;
                 this.hinge = hinge;
@@ -539,6 +545,24 @@ namespace ZombieSurvivor
                 this.closedRotation = closedRotation;
                 this.openRotation = openRotation;
                 IsJammed = isJammed;
+                this.startsClosed = isJammed || startsClosed;
+                this.openPrompt = openPrompt;
+                this.closePrompt = closePrompt;
+                Reset();
+            }
+
+            internal BuildingDoor(Vector3 target, Transform panel, Collider blocker, Vector3 closedLocalPosition,
+                Vector3 openLocalPosition, bool startsClosed, string openPrompt, string closePrompt)
+            {
+                Target = target;
+                hinge = panel;
+                this.blocker = blocker;
+                this.closedLocalPosition = closedLocalPosition;
+                this.openLocalPosition = openLocalPosition;
+                isSliding = true;
+                this.startsClosed = startsClosed;
+                this.openPrompt = openPrompt;
+                this.closePrompt = closePrompt;
                 Reset();
             }
 
@@ -564,7 +588,7 @@ namespace ZombieSurvivor
             {
                 Health = MaxHealth;
                 IsBroken = false;
-                IsClosed = IsJammed;
+                IsClosed = startsClosed;
                 ApplyState();
             }
 
@@ -573,7 +597,8 @@ namespace ZombieSurvivor
                 if (hinge != null)
                 {
                     hinge.gameObject.SetActive(!IsBroken);
-                    hinge.rotation = IsClosed ? closedRotation : openRotation;
+                    if (isSliding) hinge.localPosition = IsClosed ? closedLocalPosition : openLocalPosition;
+                    else hinge.localRotation = IsClosed ? closedRotation : openRotation;
                 }
                 if (blocker != null) blocker.enabled = IsClosed && !IsBroken;
             }
@@ -1092,14 +1117,14 @@ namespace ZombieSurvivor
             {
                 Transform suite = hotelFloors[HotelFloors - 1];
                 Vector3 suiteOrigin = suite.position;
-                var chest = Place(suite, chestBase, StartPosition + new Vector3(-2.8f, -1f, .75f),
+                var chest = Place(suite, chestBase, suiteOrigin + new Vector3(-7.45f, 0f, 4.55f),
                     new Vector3(1.2f, .70f, .74f), "House chest");
                 var lid = Place(chest.transform, chestLid, chest.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "House chest lid").transform;
                 AddSupplyContainer(chest, lid, false, "상자 열기", new Vector3(0f, .78f, .04f),
                     batteryMesh, "건전지", session => session.Vision.TryAddBattery(50f));
 
-                var desk = Place(suite, deskBase, suiteOrigin + new Vector3(3.1f, 0f, 3.15f),
+                var desk = Place(suite, deskBase, suiteOrigin + new Vector3(-2.35f, 0f, 5.45f),
                     new Vector3(1.53f, .93f, .86f), "House desk");
                 desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer").transform;
@@ -1108,7 +1133,7 @@ namespace ZombieSurvivor
                     decoyMesh, "소음 유인기", session => session.AddDecoy(1));
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)), suite);
 
-                var bedObject = Place(suite, bed, suiteOrigin + new Vector3(-2.9f, 0f, 2.2f),
+                var bedObject = Place(suite, bed, suiteOrigin + new Vector3(-5.65f, 0f, 6.20f),
                     new Vector3(2.1f, .8f, 3.25f));
                 var headboard = bedObject.AddComponent<BoxCollider>();
                 headboard.center = new Vector3(0f, .70f, 1.58f);
@@ -1117,7 +1142,7 @@ namespace ZombieSurvivor
                     new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1.035f, .1f), true,
                     new Vector3(.96f, 1.30f, .15f), Vector3.right));
 
-                var chairObject = Place(suite, chair, suiteOrigin + new Vector3(2.75f, 0f, 1.42f),
+                var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.20f, 0f, 5.45f),
                     new Vector3(.58f, .55f, .59f));
                 chairObject.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var backCollider = chairObject.AddComponent<BoxCollider>();
@@ -1125,7 +1150,7 @@ namespace ZombieSurvivor
                 backCollider.size = new Vector3(.55f, .49f, .09f);
                 restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1.035f, 1.08f), false));
-                var tvObject = Place(suite, tv, suiteOrigin + new Vector3(-2.85f, 0f, -1.65f),
+                var tvObject = Place(suite, tv, suiteOrigin + new Vector3(-4.85f, 0f, 1.78f),
                     new Vector3(1.38f, 1.32f, .44f), name: "House television");
                 TvScreenCenter = tvObject.transform.position + new Vector3(0f, .96f, .06f);
                 var screenQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -1722,20 +1747,24 @@ namespace ZombieSurvivor
             startingHouseInterior = new Bounds(position + Vector3.up * (fullHeight * .5f),
                 new Vector3(footprint.x, fullHeight, footprint.y));
             mapStructures.Add(startingHouseInterior);
-            StartPosition = position + new Vector3(0f, (HotelFloors - 1) * levelHeight + 1f, 2.28f);
+            StartPosition = position + new Vector3(-4.00f, (HotelFloors - 1) * levelHeight + 1f, 6.20f);
             var steps = ArenaModels.StoreyStairs(levelHeight);
             districtMeshes.Add(steps);
             var panes = new List<Bounds>();
+            var openings = new List<ArenaModels.HotelOpening>();
+            var doorMeshes = new Dictionary<(int kind, int wCm, int hCm), Mesh>();
             for (int floor = 0; floor < HotelFloors; floor++)
             {
                 Vector3 origin = position + Vector3.up * (floor * levelHeight);
                 buildingCover.Clear();
                 panes.Clear();
-                var storey = ArenaModels.HotelStorey(footprint, floor, stairLeft, stairRight, buildingCover, panes);
+                openings.Clear();
+                var storey = ArenaModels.HotelStorey(footprint, floor, stairLeft, stairRight, buildingCover, panes, openings);
                 districtMeshes.Add(storey);
                 var hotelFloor = Place(districtRoot, storey, origin, name: $"Seaview Resort - Floor {floor + 1}");
                 AddBoxCover(hotelFloor, buildingCover);
                 PlaceGlazing(hotelFloor.transform, panes);
+                PlaceHotelOpenings(hotelFloor.transform, origin, floor + 1, openings, doorMeshes);
                 hotelFloors.Add(hotelFloor.transform);
                 PlaceBuildingSwitch(origin, new Vector3(footprint.x, levelHeight, footprint.y), block, true, hotelFloor.transform);
                 if (floor < HotelFloors - 1)
@@ -1753,6 +1782,66 @@ namespace ZombieSurvivor
             districtMeshes.Add(pool);
             Place(hotelFloors[0], pool, position + new Vector3(-4.95f, 0f, -footprint.y * .5f - 2.17f),
                 new Vector3(6.15f, .48f, 3.56f));
+        }
+
+        private void PlaceHotelOpenings(Transform floorTransform, Vector3 floorOrigin, int floorNumber,
+            List<ArenaModels.HotelOpening> openings, Dictionary<(int kind, int wCm, int hCm), Mesh> cache)
+        {
+            Mesh Cached(int kind, float width, float height, System.Func<Mesh> build)
+            {
+                var key = (kind, Mathf.RoundToInt(width * 100f), Mathf.RoundToInt(height * 100f));
+                if (!cache.TryGetValue(key, out var mesh))
+                {
+                    mesh = build();
+                    districtMeshes.Add(mesh);
+                    cache[key] = mesh;
+                }
+                return mesh;
+            }
+
+            for (int i = 0; i < openings.Count; i++)
+            {
+                var op = openings[i];
+                Vector3 worldTarget = floorOrigin + op.TargetOffset;
+                if (op.IsSliding)
+                {
+                    var frameMesh = Cached(2, op.Width, op.Height, () => ArenaModels.SlidingBalconyFrame(op.Width, op.Height));
+                    var glassMesh = Cached(3, op.Width, op.Height, () => ArenaModels.SlidingBalconyGlass(op.Width, op.Height));
+                    var panel = Place(floorTransform, frameMesh, floorOrigin + op.LocalPosition,
+                        name: $"Hotel F{floorNumber} Balcony Window {i + 1}");
+                    panel.layer = coverLayer;
+                    var blocker = panel.AddComponent<BoxCollider>();
+                    blocker.center = new Vector3(0f, op.Height * .5f, 0f);
+                    blocker.size = new Vector3(op.Width, op.Height, .14f);
+                    var glass = Place(panel.transform, glassMesh, panel.transform.position, name: "Balcony glass");
+                    SetGlazingMaterial(glass);
+                    buildingDoors.Add(new BuildingDoor(worldTarget, panel.transform, blocker,
+                        op.LocalPosition, op.LocalPosition + op.SlideOffset, op.StartsClosed,
+                        op.OpenPrompt, op.ClosePrompt));
+                }
+                else
+                {
+                    Mesh frameMesh = op.IsGlass
+                        ? Cached(1, op.Width, op.Height, () => ArenaModels.LobbyGlassDoorFrame(op.Width, op.Height))
+                        : Cached(0, op.Width, op.Height, () => ArenaModels.BuildingDoor(op.Width));
+                    var doorObj = Place(floorTransform, frameMesh, floorOrigin + op.LocalPosition,
+                        name: $"Hotel F{floorNumber} Door {i + 1}");
+                    doorObj.layer = coverLayer;
+                    var blocker = doorObj.AddComponent<BoxCollider>();
+                    blocker.center = new Vector3(op.Width * .5f, op.Height * .5f, 0f);
+                    blocker.size = new Vector3(op.Width, op.Height, .14f);
+                    if (op.IsGlass)
+                    {
+                        var glassMesh = Cached(4, op.Width, op.Height, () => ArenaModels.LobbyGlassDoorPane(op.Width, op.Height));
+                        var pane = Place(doorObj.transform, glassMesh, doorObj.transform.position, name: "Lobby door glass");
+                        SetGlazingMaterial(pane);
+                    }
+                    Quaternion closed = Quaternion.Euler(0f, op.ClosedYaw, 0f);
+                    Quaternion open = Quaternion.Euler(0f, op.ClosedYaw + op.OpenSwing, 0f);
+                    buildingDoors.Add(new BuildingDoor(worldTarget, doorObj.transform, blocker, closed, open,
+                        isJammed: false, startsClosed: op.StartsClosed, openPrompt: op.OpenPrompt, closePrompt: op.ClosePrompt));
+                }
+            }
         }
 
         private Transform PlaceTower(Vector3 position, Vector2 footprint, int block)

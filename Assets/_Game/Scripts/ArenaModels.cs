@@ -975,6 +975,46 @@ namespace ZombieSurvivor
             return model.Build("Building door");
         }
 
+        internal static Mesh LobbyGlassDoorFrame(float width, float height)
+        {
+            var model = new ModelBuilder();
+            const float bar = .085f;
+            model.Box(width * .5f, height - bar * .5f, 0f, width - .02f, bar, .09f, Paint.Denim, .01f);
+            model.Box(width * .5f, bar * .5f + .02f, 0f, width - .02f, bar, .09f, Paint.Denim, .01f);
+            model.Box(bar * .5f + .01f, height * .5f, 0f, bar, height - .04f, .09f, Paint.Denim, .01f);
+            model.Box(width - bar * .5f - .01f, height * .5f, 0f, bar, height - .04f, .09f, Paint.Denim, .01f);
+            model.Box(width * .5f, 1.04f, 0f, width - .14f, .07f, .10f, Paint.Steel, .01f);
+            model.Box(width - .16f, 1.04f, 0f, .045f, .34f, .18f, Paint.Amber, .01f);
+            return model.Build("Lobby glass door frame");
+        }
+
+        internal static Mesh LobbyGlassDoorPane(float width, float height)
+        {
+            var model = new ModelBuilder();
+            model.Box(width * .5f, height * .5f, 0f, width - .18f, height - .20f, .04f, Paint.Cyan);
+            return model.Build("Lobby glass door pane");
+        }
+
+        internal static Mesh SlidingBalconyFrame(float width, float height)
+        {
+            var model = new ModelBuilder();
+            const float bar = .085f;
+            model.Box(0f, height - bar * .5f, 0f, width, bar, .09f, Paint.Denim, .01f);
+            model.Box(0f, bar * .5f, 0f, width, bar, .09f, Paint.Denim, .01f);
+            model.Box(-width * .5f + bar * .5f, height * .5f, 0f, bar, height, .09f, Paint.Denim, .01f);
+            model.Box(width * .5f - bar * .5f, height * .5f, 0f, bar, height, .09f, Paint.Denim, .01f);
+            model.Box(0f, height * .5f, 0f, .06f, height - bar * 2f, .08f, Paint.Denim, .008f);
+            model.Box(-width * .5f + .16f, 1.08f, 0f, .05f, .28f, .16f, Paint.Amber, .01f);
+            return model.Build("Balcony sliding window frame");
+        }
+
+        internal static Mesh SlidingBalconyGlass(float width, float height)
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, height * .5f, 0f, width - .18f, height - .18f, .038f, Paint.Cyan);
+            return model.Build("Balcony sliding window glass");
+        }
+
         internal static Mesh Generator()
         {
             var model = new ModelBuilder();
@@ -1906,143 +1946,481 @@ namespace ZombieSurvivor
             return model.Build("House bed");
         }
 
-        internal const float HotelBalconyDepth = 1.14f;
+        internal const float HotelBalconyDepth = 1.35f;
         internal const float StairShaftInset = 3.48f;
         private const float SuiteWallOffset = .10f;
+        internal const float HotelCorridorHalf = 1.20f;
+        internal const float HotelRoomSplitX = -1.775f;
+        internal const float HotelFoyerLeftX = 3.65f;
+        internal const float HotelWestBalconyX = -3.55f;
+        internal const float HotelEastBalconyX = 0f;
+
+        internal readonly struct HotelOpening
+        {
+            internal readonly Vector3 LocalPosition;
+            internal readonly Vector3 TargetOffset;
+            internal readonly float Width;
+            internal readonly float Height;
+            internal readonly float ClosedYaw;
+            internal readonly float OpenSwing;
+            internal readonly Vector3 SlideOffset;
+            internal readonly bool IsSliding;
+            internal readonly bool StartsClosed;
+            internal readonly bool IsGlass;
+            internal readonly string OpenPrompt;
+            internal readonly string ClosePrompt;
+
+            internal static HotelOpening Hinged(Vector3 hingeLocal, Vector3 targetLocal, float width, float height,
+                float closedYaw, float openSwing, bool startsClosed, bool isGlass = false,
+                string openPrompt = "문 열기", string closePrompt = "문 닫기") =>
+                new HotelOpening(hingeLocal, targetLocal, width, height, closedYaw, openSwing, Vector3.zero,
+                    false, startsClosed, isGlass, openPrompt, closePrompt);
+
+            internal static HotelOpening Sliding(Vector3 centerLocal, float width, float height, Vector3 slideOffset,
+                bool startsClosed = true, string openPrompt = "발코니 창문 열기", string closePrompt = "발코니 창문 닫기") =>
+                new HotelOpening(centerLocal, centerLocal + Vector3.up * 1.08f, width, height, 0f, 0f, slideOffset,
+                    true, startsClosed, true, openPrompt, closePrompt);
+
+            private HotelOpening(Vector3 localPosition, Vector3 targetOffset, float width, float height,
+                float closedYaw, float openSwing, Vector3 slideOffset, bool isSliding, bool startsClosed, bool isGlass,
+                string openPrompt, string closePrompt)
+            {
+                LocalPosition = localPosition;
+                TargetOffset = targetOffset;
+                Width = width;
+                Height = height;
+                ClosedYaw = closedYaw;
+                OpenSwing = openSwing;
+                SlideOffset = slideOffset;
+                IsSliding = isSliding;
+                StartsClosed = startsClosed;
+                IsGlass = isGlass;
+                OpenPrompt = openPrompt;
+                ClosePrompt = closePrompt;
+            }
+        }
 
         internal static Mesh HotelStorey(Vector2 footprint, int floor, float stairLeft, float stairRight,
-            List<Bounds> cover, List<Bounds> panes)
+            List<Bounds> cover, List<Bounds> panes, List<HotelOpening> openings)
         {
             var model = new ModelBuilder();
             float w = footprint.x, d = footprint.y, hx = w * .5f, hz = d * .5f;
-            const float h = HotelStoreyHeight, wall = .31f, doorWidth = 2.82f;
+            const float h = HotelStoreyHeight, wall = .31f, inWall = .16f, lobbyDoorWidth = 2.60f;
+            float stairWallX = stairLeft - SuiteWallOffset;
+            int landingSide = (floor & 1) == 0 ? -1 : 1;
             Paint stone = floor == 0 ? Paint.Silver : Paint.Ivory;
             AddStoreySlab(model, cover, hx, hz, stairLeft, stairRight, floor, hasUpperFloor: floor < 4);
 
+            // Exterior walls (west/east and south/north)
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * (hx - wall * .5f);
                 float z = side * (hz - wall * .5f);
                 if (floor == 0)
-                    BoxCover(x, h * .5f, 0f, wall, h, d, stone);
+                {
+                    if (side < 0)
+                    {
+                        float bayDepth = d / 3f;
+                        for (int bay = -1; bay <= 1; bay++)
+                            AddWindowBay(model, cover, panes, x, bay * bayDepth, bayDepth, bayDepth - .92f,
+                                .62f, 2.48f, h, wall, stone, Paint.Denim, alongX: false);
+                    }
+                    else
+                    {
+                        BoxCover(x, h * .5f, 0f, wall, h, d, stone);
+                    }
+                }
                 else
                 {
                     float bayDepth = d / 3f;
                     for (int bay = -1; bay <= 1; bay++)
                     {
                         float center = bay * bayDepth;
-                        float openingWidth = bayDepth - .78f;
+                        float openingWidth = bayDepth - .86f;
                         AddWindowBay(model, cover, panes, x, center, bayDepth, openingWidth,
                             .85f, 2.47f, h, wall, stone, Paint.Denim, alongX: false);
                     }
                 }
+
                 if (floor == 0)
                 {
-                    float sideWall = (w - doorWidth) * .5f;
+                    float sideWall = (w - lobbyDoorWidth) * .5f;
                     for (int wing = -1; wing <= 1; wing += 2)
-                        AddWindowBay(model, cover, panes, z, wing * (doorWidth + sideWall) * .5f,
+                        AddWindowBay(model, cover, panes, z, wing * (lobbyDoorWidth + sideWall) * .5f,
                             sideWall, sideWall - 1.45f, .55f, 2.42f, h, wall, stone, Paint.Denim);
-                    BoxCover(0f, (h + 2.38f) * .5f, z, doorWidth, h - 2.38f, wall, Paint.Denim);
+                    BoxCover(0f, (h + 2.38f) * .5f, z, lobbyDoorWidth, h - 2.38f, wall, Paint.Denim);
+                    // Double lobby glass doors (start open for smooth exit, closable with F).
+                    float leafWidth = lobbyDoorWidth * .5f;
+                    openings.Add(HotelOpening.Hinged(
+                        new Vector3(-leafWidth, 0f, z),
+                        new Vector3(-leafWidth * .5f, 1.05f, z),
+                        leafWidth, 2.34f, 0f, side > 0 ? 96f : -96f,
+                        startsClosed: false, isGlass: true, openPrompt: "로비 문 열기", closePrompt: "로비 문 닫기"));
+                    openings.Add(HotelOpening.Hinged(
+                        new Vector3(leafWidth, 0f, z),
+                        new Vector3(leafWidth * .5f, 1.05f, z),
+                        leafWidth, 2.34f, 180f, side > 0 ? -96f : 96f,
+                        startsClosed: false, isGlass: true, openPrompt: "로비 문 열기", closePrompt: "로비 문 닫기"));
+
                     model.Box(0f, 2.83f, z + side * 1.06f, 5.25f, .24f, 2.45f, Paint.Denim, .065f);
                     model.Box(0f, 2.81f, z + side * 2.25f, 5.19f, .095f, .10f, Paint.Amber, .015f);
                     for (int wing = -1; wing <= 1; wing += 2)
-                    {
                         BoxCover(wing * 2.43f, 1.37f, z + side * 1.86f, .23f, 2.74f, .26f, Paint.Steel);
-                    }
                 }
                 else
                 {
-                    float bayWidth = w / 5f;
-                    for (int bay = -2; bay <= 2; bay++)
-                    {
-                        float center = bay * bayWidth;
-                        bool balcony = bay == -1;
-                        float openingWidth = bayWidth - .64f;
-                        AddWindowBay(model, cover, panes, z, center, bayWidth, openingWidth,
-                            balcony ? 0f : .74f, 2.55f, h, wall, stone, Paint.Denim, glazed: !balcony);
-                        if (!balcony) continue;
-                        float deckWidth = bayWidth - .25f;
-                        float deckCenter = side * (hz + HotelBalconyDepth * .5f);
-                        float railZ = side * (hz + HotelBalconyDepth - .06f);
-                        BoxCover(center, -.10f, deckCenter, deckWidth, .20f, HotelBalconyDepth, stone);
-                        BoxCover(center, .52f, railZ, deckWidth, 1.04f, .12f, Paint.Denim);
-                        for (int end = -1; end <= 1; end += 2)
-                            BoxCover(center + end * (deckWidth - .12f) * .5f, .52f, deckCenter,
-                                .12f, 1.04f, HotelBalconyDepth, Paint.Denim);
-                    }
+                    // 4 room-aligned exterior bays on north/south facades:
+                    // West bedroom window, West balcony sliding door, East balcony sliding door, East/Foyer/Stair windows.
+                    AddWindowBay(model, cover, panes, z, -7.10f, 3.55f, 2.35f, .78f, 2.48f, h, wall, stone, Paint.Denim);
+                    AddBalconyBay(z, side, HotelWestBalconyX, 3.55f, slideDir: -1f);
+                    AddBalconyBay(z, side, HotelEastBalconyX, 3.55f, slideDir: 1f);
+                    AddWindowBay(model, cover, panes, z, 2.7125f, 1.875f, 1.12f, .82f, 2.48f, h, wall, stone, Paint.Denim);
+                    AddWindowBay(model, cover, panes, z, 4.4725f, 1.645f, .88f, .88f, 2.44f, h, wall, stone, Paint.Denim);
+                    AddWindowBay(model, cover, panes, z, (stairWallX + hx) * .5f, hx - stairWallX, 2.15f,
+                        .82f, 2.48f, h, wall, stone, Paint.Denim);
                 }
                 model.Box(0f, h - .12f, z + side * .28f, w + .33f, .24f, .32f, Paint.Denim, .018f);
             }
 
             AddStairWayfinding(model, stairLeft, stairRight, floor, hasUpperFloor: floor < 4);
+
+            // Stairwell enclosure along stairWallX on ALL floors (only the active landing has a doorway).
+            {
+                const float doorHalf = .78f;
+                float doorCenter = landingSide * 3.85f;
+                float doorMin = Mathf.Min(doorCenter - doorHalf, doorCenter + doorHalf);
+                float doorMax = Mathf.Max(doorCenter - doorHalf, doorCenter + doorHalf);
+                if (landingSide < 0)
+                {
+                    WallZ(stairWallX, -hz + wall, doorMin, Paint.Peach);
+                    WallZ(stairWallX, doorMax, hz - wall, Paint.Peach);
+                }
+                else
+                {
+                    WallZ(stairWallX, -hz + wall, doorMin, Paint.Peach);
+                    WallZ(stairWallX, doorMax, hz - wall, Paint.Peach);
+                }
+                BoxCover(stairWallX, (h + 2.18f) * .5f, doorCenter, inWall, h - 2.18f, doorHalf * 2f, Paint.Denim);
+                model.Box(stairWallX, .017f, doorCenter, .50f, .026f, doorHalf * 2f, Paint.Amber);
+                openings.Add(HotelOpening.Hinged(
+                    new Vector3(stairWallX, 0f, doorCenter - doorHalf),
+                    new Vector3(stairWallX, 1.05f, doorCenter),
+                    doorHalf * 2f, 2.15f, -90f, 92f,
+                    startsClosed: false, isGlass: false, openPrompt: "계단실 문 열기", closePrompt: "계단실 문 닫기"));
+            }
+
             if (floor == 0)
             {
-                BoxCover(-hx + 2.65f, .53f, -1.55f, 3.80f, 1.06f, .86f, Paint.Rust);
-                model.Box(-hx + 2.65f, 1.1f, -1.55f, 3.97f, .12f, 1.02f, Paint.OchreSkin, .027f);
-                model.Box(-hx + 2.90f, 1.32f, -1.49f, .49f, .33f, .105f, Paint.Ink, .019f);
-                model.Box(0f, .025f, 0f, 2.48f, .04f, d * .91f, Paint.Denim, .055f);
-                HotelSeat(-hx + 2.25f, 2.9f);
-                HotelSeat(2.82f, -3.55f);
-            }
-            else if (floor < 4)
-            {
-                const float corridorHalfDepth = 1.21f;
-                const float roomEdge = 1.22f;
-                const float doorCenter = -2.35f;
-                const float doorHalf = .83f;
-                model.Box((-hx + roomEdge) * .5f, .016f, 0f, hx + roomEdge, .027f, 1.64f, Paint.Denim);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float z = side * corridorHalfDepth;
-                    RoomWall(-hx, doorCenter - doorHalf, z);
-                    RoomWall(doorCenter + doorHalf, roomEdge, z);
-                    BoxCover(doorCenter, (h + 2.18f) * .5f, z, doorHalf * 2f, h - 2.18f, .16f, Paint.Denim);
-                    model.Box(doorCenter, .017f, z, doorHalf * 2f, .028f, .50f, Paint.Amber);
-                    float roomLength = hz - corridorHalfDepth;
-                    BoxCover(roomEdge, h * .5f, side * (hz + corridorHalfDepth) * .5f, .16f, h, roomLength, Paint.Peach);
-                    float bedX = -hx + 2.00f;
-                    float bedZ = side * (hz - 1.84f);
-                    BoxCover(bedX, .25f, bedZ, 1.46f, .50f, 2.46f, Paint.Rust);
-                    model.Box(bedX, .52f, bedZ, 1.40f, .16f, 2.34f, Paint.Ivory, .065f);
-                    model.Box(bedX, .64f, bedZ + side * .74f, .90f, .12f, .48f, Paint.Silver, .050f);
-                }
-
-                void RoomWall(float left, float right, float z) =>
-                    BoxCover((left + right) * .5f, h * .5f, z, right - left, h, .16f, Paint.Peach);
+                BuildLobbyInterior();
             }
             else
             {
-                float suiteEdge = stairLeft - SuiteWallOffset;
-                BoxCover(suiteEdge, h * .5f, 0f, .16f, h, HotelStairOpening * 2f, Paint.Peach);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    const float entrance = HotelStairOpening + .64f;
-                    const float doorHalf = .81f;
-                    BoxCover(suiteEdge, h * .5f, side * (entrance + doorHalf + hz) * .5f,
-                        .16f, h, hz - entrance - doorHalf, Paint.Peach);
-                    BoxCover(suiteEdge, (h + 2.18f) * .5f, side * entrance,
-                        .16f, h - 2.18f, doorHalf * 2f, Paint.Denim);
-                    model.Box(suiteEdge, .017f, side * entrance, .56f, .026f, doorHalf * 2f, Paint.Amber);
-                }
+                BuildGuestFloorInterior();
             }
-            if (floor < 4)
-            {
-                var planter = new Vector3(-hx + 1.44f, .23f, hz - 1.43f);
-                BoxCover(planter.x, planter.y, planter.z, .79f, .46f, .79f, Paint.Silver);
-                model.Limb(planter + Vector3.up * .22f, planter + new Vector3(.18f, 1.30f, -.08f), .084f, Paint.Rust);
-                model.RoundedBox(planter.x + .19f, 1.43f, planter.z - .08f, .95f, .68f, .73f, Paint.Jacket, .31f);
-                model.RoundedBox(planter.x - .17f, 1.19f, planter.z + .12f, .74f, .65f, .64f, Paint.GreenSkin, .29f);
-            }
+
             return model.Build($"Seaview Resort floor {floor + 1}");
 
             void BoxCover(float x, float y, float z, float width, float height, float depth, Paint color)
                 => AddBuildingBox(model, cover, new Vector3(x, y, z), new Vector3(width, height, depth), color);
 
-            void HotelSeat(float x, float z)
+            void WallX(float left, float right, float z, Paint paint)
             {
-                BoxCover(x, .27f, z, 2.06f, .54f, .91f, Paint.Rust);
-                BoxCover(x, .66f, z - .35f, 2.06f, .56f, .22f, Paint.Denim);
-                model.RoundedBox(x, .52f, z + .05f, 1.91f, .17f, .71f, Paint.OchreSkin, .11f);
+                if (right - left <= .02f) return;
+                BoxCover((left + right) * .5f, h * .5f, z, right - left, h, inWall, paint);
+            }
+
+            void WallZ(float x, float back, float front, Paint paint)
+            {
+                if (front - back <= .02f) return;
+                BoxCover(x, h * .5f, (back + front) * .5f, inWall, h, front - back, paint);
+            }
+
+            void AddBalconyBay(float z, int side, float center, float bayWidth, float slideDir)
+            {
+                const float openingWidth = 2.00f;
+                const float lintel = 2.40f;
+                AddWindowBay(model, cover, panes, z, center, bayWidth, openingWidth,
+                    .04f, lintel, h, wall, stone, Paint.Denim, glazed: false);
+                // Bottom aluminum sliding track
+                model.Box(center, .025f, z, openingWidth, .05f, wall + .02f, Paint.Steel);
+                openings.Add(HotelOpening.Sliding(
+                    new Vector3(center, .04f, z),
+                    openingWidth, lintel - .04f,
+                    new Vector3(slideDir * 1.65f, 0f, 0f),
+                    startsClosed: true));
+
+                float deckWidth = bayWidth - .26f;
+                float deckCenter = side * (hz + HotelBalconyDepth * .5f);
+                float railZ = side * (hz + HotelBalconyDepth - .06f);
+                BoxCover(center, -.10f, deckCenter, deckWidth, .20f, HotelBalconyDepth, stone);
+                // Balcony railing (lower guard + top rail + corner posts)
+                BoxCover(center, .52f, railZ, deckWidth, 1.04f, .12f, Paint.Denim);
+                model.Box(center, 1.05f, railZ, deckWidth + .04f, .06f, .16f, Paint.Steel);
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    BoxCover(center + end * (deckWidth - .12f) * .5f, .52f, deckCenter,
+                        .12f, 1.04f, HotelBalconyDepth, Paint.Denim);
+                }
+                // Small balcony café table & stool in the corner away from the walkway
+                float tableX = center - slideDir * (deckWidth * .5f - .56f);
+                float tableZ = side * (hz + HotelBalconyDepth * .54f);
+                model.Limb(new Vector3(tableX, 0f, tableZ), new Vector3(tableX, .66f, tableZ), .06f, Paint.Steel);
+                model.RoundedBox(tableX, .68f, tableZ, .56f, .07f, .56f, Paint.Ivory, .22f);
+            }
+
+            void AddElevatorDoors(float x, float z, float facingSign)
+            {
+                float trimX = x + facingSign * .09f;
+                model.Box(trimX, 1.18f, z, .07f, 2.36f, 1.72f, Paint.Denim, .015f);
+                model.Box(trimX + facingSign * .02f, 1.12f, z - .38f, .04f, 2.16f, .72f, Paint.Steel, .01f);
+                model.Box(trimX + facingSign * .02f, 1.12f, z + .38f, .04f, 2.16f, .72f, Paint.Steel, .01f);
+                model.Box(trimX + facingSign * .03f, 2.48f, z, .05f, .20f, .56f, Paint.Ink, .01f);
+                model.Box(trimX + facingSign * .04f, 2.48f, z, .04f, .09f, .24f, Paint.Amber);
+            }
+
+            void AddBathroomFixtures(float left, float right, float nearZ, float farZ, int side)
+            {
+                float midX = (left + right) * .5f;
+                float midZ = (nearZ + farZ) * .5f;
+                float width = right - left;
+                float depth = Mathf.Abs(farZ - nearZ);
+                // Tiled bathroom floor
+                model.Box(midX, .016f, midZ, width - .08f, .024f, depth - .08f, Paint.Silver);
+                model.Box(midX, .022f, midZ, width - .26f, .016f, depth - .26f, Paint.Ivory);
+
+                // Toilet against the near wall
+                float toiletX = left + .58f;
+                float toiletZ = nearZ + side * .44f;
+                BoxCover(toiletX, .22f, toiletZ, .44f, .44f, .54f, Paint.Ivory);
+                model.RoundedBox(toiletX, .44f, toiletZ + side * .06f, .42f, .08f, .44f, Paint.Ivory, .04f);
+                model.Box(toiletX, .62f, toiletZ - side * .20f, .44f, .46f, .20f, Paint.Ivory, .03f);
+                model.Box(toiletX + .14f, .86f, toiletZ - side * .20f, .08f, .04f, .06f, Paint.Steel);
+
+                // Bathtub along the west wall
+                float tubX = left + .60f;
+                float tubZ = farZ - side * .86f;
+                BoxCover(tubX, .28f, tubZ, .86f, .56f, 1.44f, Paint.Ivory);
+                model.Box(tubX, .50f, tubZ, .66f, .16f, 1.24f, Paint.Silver, .02f);
+                model.Box(tubX - .30f, .76f, tubZ - side * .52f, .14f, .10f, .14f, Paint.Steel);
+
+                // Vanity sink + mirror against the far wall
+                float sinkX = left + 1.66f;
+                float sinkZ = farZ - side * .36f;
+                BoxCover(sinkX, .40f, sinkZ, .84f, .80f, .52f, Paint.Rust);
+                model.Box(sinkX, .82f, sinkZ, .90f, .08f, .56f, Paint.Ivory, .02f);
+                model.Box(sinkX, .86f, sinkZ, .46f, .04f, .34f, Paint.Silver, .02f);
+                model.Box(sinkX, .94f, sinkZ + side * .16f, .06f, .16f, .08f, Paint.Steel);
+                model.Box(sinkX, 1.54f, farZ - side * .11f, .76f, .78f, .05f, Paint.Silver, .015f);
+                model.Box(sinkX, 1.54f, farZ - side * .135f, .64f, .66f, .025f, Paint.Cyan);
+            }
+
+            void BuildLobbyInterior()
+            {
+                // Central carpeted lobby promenade & branch to stairwell
+                model.Box(0f, .022f, 0f, 2.48f, .036f, d * .92f, Paint.Denim, .04f);
+                model.Box(0f, .026f, 0f, 2.08f, .032f, d * .90f, Paint.Amber, .02f);
+                model.Box(0f, .030f, 0f, 1.92f, .030f, d * .89f, Paint.Denim, .02f);
+                model.Box(2.85f, .022f, -3.85f, 4.70f, .032f, 1.48f, Paint.Denim, .03f);
+
+                // Elevator doors on the stairwell wall facing the lobby
+                AddElevatorDoors(stairWallX, 0f, -1f);
+
+                // Reception desk & back office (south-west quadrant)
+                float innerWest = -hx + wall;
+                float innerSouth = -hz + wall;
+                float innerNorth = hz - wall;
+                BoxCover(-5.65f, .53f, -2.35f, 4.45f, 1.06f, .88f, Paint.Rust);
+                model.Box(-5.65f, 1.10f, -2.35f, 4.60f, .12f, 1.02f, Paint.OchreSkin, .025f);
+                model.Box(-6.35f, 1.32f, -2.28f, .48f, .34f, .10f, Paint.Ink, .015f);
+                model.Box(-4.85f, 1.32f, -2.28f, .48f, .34f, .10f, Paint.Ink, .015f);
+                // Side return counter
+                BoxCover(-3.55f, .53f, -3.45f, .76f, 1.06f, 1.50f, Paint.Rust);
+                model.Box(-3.55f, 1.10f, -3.45f, .86f, .12f, 1.58f, Paint.OchreSkin, .02f);
+                // Back-office partition wall behind reception with staff doorway
+                WallX(innerWest, -4.15f, -4.65f, Paint.Peach);
+                WallX(-2.85f, -2.25f, -4.65f, Paint.Peach);
+                WallZ(-2.25f, innerSouth, -4.65f, Paint.Peach);
+                BoxCover(-3.50f, (h + 2.16f) * .5f, -4.65f, 1.30f, h - 2.16f, inWall, Paint.Denim);
+                // Key rack / hotel board on back wall behind counter
+                model.Box(-6.00f, 1.65f, -4.53f, 2.30f, 1.05f, .08f, Paint.Rust, .015f);
+                model.Box(-6.00f, 1.65f, -4.48f, 2.08f, .84f, .05f, Paint.Denim, .01f);
+                // Back-office desk & filing cabinet
+                BoxCover(-6.95f, .40f, -6.55f, 1.65f, .80f, .82f, Paint.Rust);
+                BoxCover(-3.20f, .68f, -7.40f, .92f, 1.36f, .64f, Paint.Steel);
+
+                // Waiting lounge (north-west quadrant)
+                model.Box(-5.55f, .020f, 4.70f, 4.85f, .028f, 4.30f, Paint.DeepGreen, .06f);
+                HotelSeat(-5.55f, 6.20f, 1f);
+                HotelSeat(-5.55f, 3.20f, -1f);
+                BoxCover(-5.55f, .24f, 4.70f, 1.55f, .48f, .88f, Paint.Rust);
+                model.Box(-5.55f, .50f, 4.70f, 1.64f, .08f, .96f, Paint.OchreSkin, .02f);
+                // Potted palms in lobby corners
+                AddPlanter(-hx + 1.35f, hz - 1.35f);
+                AddPlanter(-2.80f, hz - 1.35f);
+                // Luggage cart near front entrance
+                BoxCover(-2.90f, .18f, 2.15f, 1.10f, .36f, .68f, Paint.Amber);
+                model.Limb(new Vector3(-3.36f, .34f, 2.15f), new Vector3(-3.36f, 1.52f, 2.15f), .045f, Paint.Amber);
+                model.Limb(new Vector3(-2.44f, .34f, 2.15f), new Vector3(-2.44f, 1.52f, 2.15f), .045f, Paint.Amber);
+                model.Limb(new Vector3(-3.36f, 1.52f, 2.15f), new Vector3(-2.44f, 1.52f, 2.15f), .045f, Paint.Amber);
+
+                // Lobby public restroom (north-east quadrant, x: 2.15 .. stairWallX, z: 3.70 .. innerNorth)
+                const float restLeft = 2.15f;
+                const float restSouth = 3.70f;
+                const float restDoorCenter = 3.35f;
+                const float restDoorHalf = .50f;
+                WallZ(restLeft, restSouth, innerNorth, Paint.Peach);
+                WallX(restLeft, restDoorCenter - restDoorHalf, restSouth, Paint.Peach);
+                WallX(restDoorCenter + restDoorHalf, stairWallX, restSouth, Paint.Peach);
+                BoxCover(restDoorCenter, (h + 2.15f) * .5f, restSouth, restDoorHalf * 2f, h - 2.15f, inWall, Paint.Denim);
+                openings.Add(HotelOpening.Hinged(
+                    new Vector3(restDoorCenter - restDoorHalf, 0f, restSouth),
+                    new Vector3(restDoorCenter, 1.05f, restSouth),
+                    restDoorHalf * 2f, 2.12f, 0f, -92f,
+                    startsClosed: true, isGlass: false, openPrompt: "화장실 문 열기", closePrompt: "화장실 문 닫기"));
+                AddBathroomFixtures(restLeft + .08f, stairWallX - .08f, restSouth + .08f, innerNorth, 1);
+            }
+
+            void BuildGuestFloorInterior()
+            {
+                float innerWest = -hx + wall;
+                float innerNorth = hz - wall;
+                float innerSouth = -hz + wall;
+
+                // Central corridor carpet & stairwell foyer carpet
+                model.Box((-hx + stairWallX) * .5f, .016f, 0f, hx + stairWallX - .5f, .026f, 1.58f, Paint.Denim);
+                model.Box((-hx + stairWallX) * .5f, .020f, 0f, hx + stairWallX - .7f, .022f, 1.18f, Paint.Amber);
+                model.Box((-hx + stairWallX) * .5f, .024f, 0f, hx + stairWallX - .8f, .020f, 1.02f, Paint.Denim);
+                float foyerCenterX = (HotelFoyerLeftX + stairWallX) * .5f;
+                model.Box(foyerCenterX, .018f, landingSide * 2.15f, 1.10f, .024f, 3.85f, Paint.Denim);
+
+                // Stairwell foyer enclosure walls
+                // Close foyer beyond stairwell doorway on the landing side
+                WallX(HotelFoyerLeftX, stairWallX, landingSide * 4.75f, Paint.Peach);
+                // Close opposite side of foyer at corridor wall & add elevator doors facing corridor
+                WallX(HotelFoyerLeftX, stairWallX, -landingSide * HotelCorridorHalf, Paint.Peach);
+                // Elevator doors on the wall closing the non-landing side of the foyer
+                float elevZ = -landingSide * (HotelCorridorHalf - .09f);
+                model.Box(foyerCenterX, 1.18f, elevZ, 1.44f, 2.36f, .07f, Paint.Denim, .015f);
+                model.Box(foyerCenterX - .33f, 1.12f, elevZ + landingSide * .02f, .62f, 2.16f, .04f, Paint.Steel, .01f);
+                model.Box(foyerCenterX + .33f, 1.12f, elevZ + landingSide * .02f, .62f, 2.16f, .04f, Paint.Steel, .01f);
+                model.Box(foyerCenterX, 2.48f, elevZ + landingSide * .03f, .48f, .18f, .05f, Paint.Ink, .01f);
+                model.Box(foyerCenterX, 2.48f, elevZ + landingSide * .04f, .20f, .08f, .04f, Paint.Amber);
+
+                // Separate East Rooms from the foyer/utility core along HotelFoyerLeftX
+                WallZ(HotelFoyerLeftX, HotelCorridorHalf, innerNorth, Paint.Peach);
+                WallZ(HotelFoyerLeftX, innerSouth, -HotelCorridorHalf, Paint.Peach);
+                // Separate West Rooms from East Rooms along HotelRoomSplitX
+                WallZ(HotelRoomSplitX, HotelCorridorHalf, innerNorth, Paint.Peach);
+                WallZ(HotelRoomSplitX, innerSouth, -HotelCorridorHalf, Paint.Peach);
+
+                // Build 4 full enclosed guest rooms per floor (2 north, 2 south)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    BuildGuestRoom(innerWest, HotelRoomSplitX - .08f, side, isWest: true,
+                        isStartingSuite: floor == 4 && side == 1);
+                    BuildGuestRoom(HotelRoomSplitX + .08f, HotelFoyerLeftX - .08f, side, isWest: false,
+                        isStartingSuite: false);
+                }
+
+                void BuildGuestRoom(float left, float right, int side, bool isWest, bool isStartingSuite)
+                {
+                    float corridorZ = side * HotelCorridorHalf;
+                    float outerZ = side > 0 ? innerNorth : innerSouth;
+                    const float doorHalf = .58f;
+                    float doorCenter = right - 1.00f;
+
+                    // Corridor wall with room entry door
+                    WallX(left - .08f, doorCenter - doorHalf, corridorZ, Paint.Peach);
+                    WallX(doorCenter + doorHalf, right + .08f, corridorZ, Paint.Peach);
+                    BoxCover(doorCenter, (h + 2.16f) * .5f, corridorZ, doorHalf * 2f, h - 2.16f, inWall, Paint.Denim);
+                    model.Box(doorCenter, .017f, corridorZ, doorHalf * 2f, .026f, .36f, Paint.Amber);
+                    openings.Add(HotelOpening.Hinged(
+                        new Vector3(doorCenter - doorHalf, 0f, corridorZ),
+                        new Vector3(doorCenter, 1.05f, corridorZ),
+                        doorHalf * 2f, 2.14f, 0f, side > 0 ? -92f : 92f,
+                        startsClosed: true, isGlass: false, openPrompt: "객실 문 열기", closePrompt: "객실 문 닫기"));
+
+                    // En-suite bathroom in the inner-west corner of the room
+                    float bathWallX = left + 2.40f;
+                    float bathOuterZ = side * 3.72f;
+                    const float bathDoorHalf = .47f;
+                    float bathDoorCenter = side * 2.50f;
+                    WallX(left, bathWallX, bathOuterZ, Paint.Peach);
+                    float nearWallZ = side * (HotelCorridorHalf + .08f);
+                    float dMin = Mathf.Min(bathDoorCenter - bathDoorHalf, bathDoorCenter + bathDoorHalf);
+                    float dMax = Mathf.Max(bathDoorCenter - bathDoorHalf, bathDoorCenter + bathDoorHalf);
+                    if (side > 0)
+                    {
+                        WallZ(bathWallX, nearWallZ, dMin, Paint.Peach);
+                        WallZ(bathWallX, dMax, bathOuterZ, Paint.Peach);
+                    }
+                    else
+                    {
+                        WallZ(bathWallX, bathOuterZ, dMin, Paint.Peach);
+                        WallZ(bathWallX, dMax, nearWallZ, Paint.Peach);
+                    }
+                    BoxCover(bathWallX, (h + 2.12f) * .5f, bathDoorCenter, inWall, h - 2.12f, bathDoorHalf * 2f, Paint.Denim);
+                    openings.Add(HotelOpening.Hinged(
+                        new Vector3(bathWallX, 0f, bathDoorCenter - bathDoorHalf),
+                        new Vector3(bathWallX, 1.05f, bathDoorCenter),
+                        bathDoorHalf * 2f, 2.10f, -90f, 92f,
+                        startsClosed: true, isGlass: false, openPrompt: "화장실 문 열기", closePrompt: "화장실 문 닫기"));
+                    AddBathroomFixtures(left, bathWallX - .08f, nearWallZ, bathOuterZ - side * .08f, side);
+
+                    if (isStartingSuite) return;
+
+                    // Standard guest room bedroom furniture (clear of the balcony sliding window!)
+                    float bedX = isWest ? left + 1.50f : right - 1.08f;
+                    float bedZ = side * 6.45f;
+                    // Bedroom rug
+                    model.Box(bedX, .016f, bedZ - side * .45f, 2.60f, .020f, 3.10f,
+                        (floor + (isWest ? 0 : 1)) % 2 == 0 ? Paint.Denim : Paint.DeepGreen, .04f);
+                    // Bed frame, headboard, mattress, blanket, pillows
+                    BoxCover(bedX, .24f, bedZ, 1.62f, .48f, 2.32f, Paint.Rust);
+                    BoxCover(bedX, .62f, bedZ + side * 1.12f, 1.66f, .86f, .16f, Paint.Rust);
+                    model.Box(bedX, .52f, bedZ, 1.54f, .16f, 2.20f, Paint.Ivory, .06f);
+                    model.Box(bedX, .61f, bedZ - side * .28f, 1.50f, .08f, 1.48f,
+                        side > 0 ? Paint.Denim : Paint.DeepGreen, .03f);
+                    for (int p = -1; p <= 1; p += 2)
+                        model.RoundedBox(bedX + p * .38f, .64f, bedZ + side * .72f, .58f, .11f, .38f, Paint.Ivory, .045f);
+
+                    // Nightstand & lamp beside bed
+                    float standX = isWest ? bedX + 1.24f : bedX - 1.24f;
+                    float standZ = side * 7.12f;
+                    BoxCover(standX, .28f, standZ, .56f, .56f, .54f, Paint.Rust);
+                    model.Limb(new Vector3(standX, .56f, standZ), new Vector3(standX, .96f, standZ), .045f, Paint.Boots);
+                    model.RoundedBox(standX, .98f, standZ, .32f, .24f, .32f, Paint.Ivory, .12f);
+
+                    // Desk / table & wardrobe
+                    if (isWest)
+                    {
+                        BoxCover(right - .46f, .39f, side * 5.45f, .72f, .78f, 1.38f, Paint.Rust);
+                        model.Box(right - .46f, .80f, side * 5.45f, .78f, .07f, 1.46f, Paint.OchreSkin, .015f);
+                        BoxCover(right - .44f, 1.02f, side * 3.15f, .68f, 2.04f, 1.24f, Paint.Rust);
+                    }
+                    else
+                    {
+                        BoxCover(left + 1.18f, .39f, side * 4.24f, 1.38f, .78f, .72f, Paint.Rust);
+                        model.Box(left + 1.18f, .80f, side * 4.24f, 1.46f, .07f, .78f, Paint.OchreSkin, .015f);
+                        BoxCover(right - .44f, 1.02f, side * 3.35f, .68f, 2.04f, 1.24f, Paint.Rust);
+                    }
+                }
+            }
+
+            void AddPlanter(float x, float z)
+            {
+                var planter = new Vector3(x, .23f, z);
+                BoxCover(planter.x, planter.y, planter.z, .79f, .46f, .79f, Paint.Silver);
+                model.Limb(planter + Vector3.up * .22f, planter + new Vector3(.18f, 1.30f, -.08f), .084f, Paint.Rust);
+                model.RoundedBox(planter.x + .19f, 1.43f, planter.z - .08f, .95f, .68f, .73f, Paint.Jacket, .31f);
+                model.RoundedBox(planter.x - .17f, 1.19f, planter.z + .12f, .74f, .65f, .64f, Paint.GreenSkin, .29f);
+            }
+
+            void HotelSeat(float x, float z, float backSign)
+            {
+                BoxCover(x, .27f, z, 2.16f, .54f, .91f, Paint.Rust);
+                BoxCover(x, .66f, z + backSign * .35f, 2.16f, .56f, .22f, Paint.Denim);
+                model.RoundedBox(x, .52f, z - backSign * .05f, 2.00f, .17f, .71f, Paint.OchreSkin, .11f);
             }
         }
 
@@ -2301,44 +2679,42 @@ namespace ZombieSurvivor
         internal static Mesh HotelRoom(float halfWidth, List<Bounds> cover)
         {
             var model = new ModelBuilder();
-            model.Box(-2.35f, .063f, 2.08f, 4.48f, .019f, 4.38f, Paint.Denim, .10f);
-            model.Box(0f, .065f, -3.5f, 1.96f, .021f, 3.9f, Paint.DeepGreen, .09f);
-            for (int side = -1; side <= 1; side += 2)
+            // Bedroom rug under the starting suite bed and entryway runner
+            model.Box(-5.35f, .019f, 5.75f, 4.50f, .019f, 3.85f, Paint.Denim, .08f);
+            model.Box(-4.20f, .019f, 2.50f, 3.20f, .019f, 1.55f, Paint.DeepGreen, .06f);
+            // Curtains framing the north bedroom window (x = -7.10, z = +8.06)
+            const float curtainZ = 8.04f;
+            for (int fold = 0; fold < 3; fold++)
             {
-                float curtainX = side * (halfWidth - .39f);
-                for (int fold = 0; fold < 4; fold++)
-                {
-                    float width = .22f + (fold % 2) * .045f;
-                    float inset = (fold % 2) * .075f;
-                    for (int end = -1; end <= 1; end += 2)
-                        model.RoundedBox(curtainX - side * inset, 1.50f,
-                            HouseWindowOffset + end * (BuildingWindowWidth * .5f + .14f + fold * .14f),
-                            .19f, 2.11f, width, fold % 2 == 0 ? Paint.Peach : Paint.Rust, .08f);
-                }
-                model.Limb(new Vector3(curtainX, 2.58f, HouseWindowOffset - 1.38f),
-                    new Vector3(curtainX, 2.58f, HouseWindowOffset + 1.38f), .065f, Paint.Boots);
-                float roomEdge = side < 0 ? halfWidth : halfWidth - StairShaftInset - SuiteWallOffset;
-                float dividerWidth = roomEdge - 1.62f;
-                var divider = new Vector3(side * (1.62f + dividerWidth * .5f), 1.32f, -4.18f);
-                Furniture(divider, new Vector3(dividerWidth, 2.64f, .19f), Paint.Peach);
-                model.Box(divider.x, .14f, divider.z + .115f, dividerWidth, .24f, .075f, Paint.Rust, .012f);
+                float width = .20f + (fold % 2) * .04f;
+                float inset = (fold % 2) * .06f;
+                for (int end = -1; end <= 1; end += 2)
+                    model.RoundedBox(-7.10f + end * (1.22f + fold * .13f), 1.62f, curtainZ - inset,
+                        width, 1.85f, .18f, fold % 2 == 0 ? Paint.Peach : Paint.Rust, .07f);
             }
-            Furniture(new Vector3(-4.49f, .36f, 2.95f), new Vector3(.80f, .72f, .78f), Paint.Rust);
-            model.Box(-4.49f, .75f, 2.95f, .88f, .09f, .84f, Paint.OchreSkin, .025f);
-            model.Limb(new Vector3(-4.49f, .79f, 2.95f), new Vector3(-4.49f, 1.29f, 2.95f), .065f, Paint.Boots);
-            model.RoundedBox(-4.49f, 1.28f, 2.95f, .42f, .30f, .42f, Paint.Ivory, .19f);
-            Furniture(new Vector3(-halfWidth + .81f, 1.07f, -2.65f), new Vector3(.76f, 2.14f, 1.56f), Paint.Rust);
-            model.Box(-halfWidth + 1.22f, 1.69f, -2.65f, .055f, .12f, 1.23f, Paint.OchreSkin, .012f);
+            model.Limb(new Vector3(-8.45f, 2.56f, curtainZ), new Vector3(-5.75f, 2.56f, curtainZ), .055f, Paint.Boots);
+
+            // Nightstand + table lamp on the west side of the bed (bed is at -5.65, 6.20)
+            Furniture(new Vector3(-7.32f, .36f, 6.95f), new Vector3(.76f, .72f, .74f), Paint.Rust);
+            model.Box(-7.32f, .75f, 6.95f, .84f, .09f, .80f, Paint.OchreSkin, .025f);
+            model.Limb(new Vector3(-7.32f, .79f, 6.95f), new Vector3(-7.32f, 1.29f, 6.95f), .06f, Paint.Boots);
+            model.RoundedBox(-7.32f, 1.28f, 6.95f, .40f, .30f, .40f, Paint.Ivory, .18f);
+
+            // Wardrobe near the suite entryway (east wall, clear of room door & desk)
+            Furniture(new Vector3(-2.30f, 1.04f, 3.25f), new Vector3(.74f, 2.08f, 1.48f), Paint.Rust);
+            model.Box(-2.69f, 1.66f, 3.25f, .05f, .12f, 1.18f, Paint.OchreSkin, .012f);
             for (int side = -1; side <= 1; side += 2)
-                model.Box(-halfWidth + 1.22f, 1.10f, -2.65f + side * .18f, .09f, .25f, .05f, Paint.Silver, .012f);
-            Furniture(new Vector3(-4.82f, .25f, -3.42f), new Vector3(1.34f, .50f, .62f), Paint.Boots);
-            model.Box(-4.90f, .67f, -3.44f, .91f, .35f, .50f, Paint.Denim, .072f,
-                new Vector3(0f, -12f, 0f));
-            model.Box(-4.90f, .68f, -3.17f, .32f, .08f, .07f, Paint.Silver, .012f);
-            model.Box(-5.98f, .47f, -3.07f, .47f, .88f, .38f, Paint.Steel, .077f, new Vector3(7f, 9f, -17f));
-            model.Box(1.95f, 1.48f, -4.04f, .64f, .50f, .05f, Paint.Ivory, .02f);
-            model.Box(1.95f, 1.45f, -4.00f, .53f, .36f, .025f, Paint.Cyan, .015f);
-            model.Box(1.97f, 1.38f, -3.98f, .43f, .10f, .015f, Paint.Rust, .008f, new Vector3(0f, 0f, -11f));
+                model.Box(-2.69f, 1.08f, 3.25f + side * .18f, .08f, .24f, .05f, Paint.Silver, .012f);
+
+            // Traveler luggage rack & suitcase near west bedroom wall
+            Furniture(new Vector3(-7.95f, .24f, 5.75f), new Vector3(.66f, .48f, 1.18f), Paint.Boots);
+            model.Box(-7.95f, .64f, 5.75f, .48f, .34f, .86f, Paint.Denim, .065f, new Vector3(0f, 8f, 0f));
+            model.Box(-7.70f, .65f, 5.75f, .07f, .08f, .30f, Paint.Silver, .012f);
+
+            // Framed seaside painting on the corridor wall above the TV
+            model.Box(-4.85f, 1.98f, 1.33f, .96f, .62f, .05f, Paint.Ivory, .02f);
+            model.Box(-4.85f, 1.96f, 1.36f, .82f, .48f, .025f, Paint.Cyan, .015f);
+            model.Box(-4.83f, 1.88f, 1.38f, .64f, .12f, .015f, Paint.Rust, .008f, new Vector3(0f, 0f, -6f));
             return model.Build("Seafront hotel guest room");
 
             void Furniture(Vector3 center, Vector3 size, Paint paint)
