@@ -103,6 +103,8 @@ namespace ZombieSurvivor
         private float nextGrabAllowedAt;
         private float lastStruggleTapAt = float.NegativeInfinity;
         private Vector3 grabFacing = Vector3.forward;
+        private const float FirstMapCalmDuration = 16f;
+        private bool firstMapAlertShown;
         private int introStep;
         private float introStepElapsed;
         private static readonly (string speaker, string line, float duration)[] IntroLines =
@@ -346,6 +348,7 @@ namespace ZombieSurvivor
             IntroPlaying = false;
             ReleaseGrab(false);
             nextGrabAllowedAt = 0f;
+            firstMapAlertShown = false;
             introStep = 0;
             introStepElapsed = 0f;
             bool lieInBed = district != null && district.StartingBed.HasValue
@@ -577,15 +580,15 @@ namespace ZombieSurvivor
 
         private bool IsLookingAtLoot(Vector3 point)
         {
+            Vector3 flatDir = Vector3.ProjectOnPlane(point - Player.transform.position, Vector3.up);
+            bool facingLoot = flatDir.sqrMagnitude < .12f
+                || Vector3.Dot(Player.TravelFacing, flatDir.normalized) >= .75f;
+            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.Overview)
+                return facingLoot;
             Vector3 viewport = ArenaCamera.WorldToViewportPoint(point);
             if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) return false;
-            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.Overview)
-            {
-                Vector3 direction = Vector3.ProjectOnPlane(point - Player.transform.position, Vector3.up);
-                return direction.sqrMagnitude < .04f || Vector3.Dot(Player.TravelFacing, direction.normalized) >= .94f;
-            }
-            return Mathf.Abs(viewport.x - .5f) <= .17f && Mathf.Abs(viewport.y - .5f) <= .16f
-                && !ArenaCover.Blocks(ArenaCamera.transform.position, point);
+            bool inReticle = Mathf.Abs(viewport.x - .5f) <= .22f && viewport.y >= .20f && viewport.y <= .72f;
+            return (inReticle || facingLoot) && !ArenaCover.Blocks(ArenaCamera.transform.position, point);
         }
 
         internal MeshFilter NearbyRevealedItem()
@@ -1214,6 +1217,17 @@ namespace ZombieSurvivor
                     lowBatteryWarned = true;
                     ShowDialogue("주인공", "배터리가 다 닳아서 손전등이 꺼졌어!", 2.8f);
                 }
+            }
+            bool calmOpening = CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && Elapsed < FirstMapCalmDuration;
+            if (calmOpening)
+            {
+                nextSpawn = Mathf.Max(nextSpawn, .25f);
+                return;
+            }
+            if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !firstMapAlertShown)
+            {
+                firstMapAlertShown = true;
+                ShowDialogue("주인공", "저기… 사람들이 이상하게 움직이고 있어. 좀비들이 몰려온다!", 3.2f);
             }
             nextSpawn -= deltaTime;
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);

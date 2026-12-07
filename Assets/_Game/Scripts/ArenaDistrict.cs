@@ -1009,8 +1009,9 @@ namespace ZombieSurvivor
             var mesh = ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
             var item = Place(districtRoot, mesh, position, name: "Loot - Club");
             item.transform.rotation = Quaternion.Euler(0f, 38f, 82f);
+            item.transform.position -= item.transform.rotation * mesh.bounds.center;
             var club = weapons.Club;
-            pickables.Add(new PickableItem("몽둥이", item.transform, Vector3.zero,
+            pickables.Add(new PickableItem("몽둥이", item.transform, mesh.bounds.center,
                 item.GetComponent<MeshFilter>(), session => session.Weapons != null && session.Weapons.TryAcquire(club)));
         }
 

@@ -25,8 +25,8 @@ Shader "ZombieSurvivor/SightFog"
             {
                 float horizon = 1 - saturate(viewDirection.y * 3);
                 float warmth = _SurvivorSunDirection.w;
-                half3 zenith = lerp(half3(.16, .36, .63), half3(.16, .12, .26), warmth);
-                half3 horizonColor = lerp(half3(.56, .73, .88), half3(.92, .32, .10), warmth);
+                half3 zenith = lerp(half3(.22, .46, .76), half3(.16, .12, .26), warmth);
+                half3 horizonColor = lerp(half3(.68, .82, .94), half3(.92, .32, .10), warmth);
                 half3 sky = lerp(zenith, horizonColor, horizon);
                 float towardSun = dot(viewDirection, _SurvivorSunDirection.xyz);
                 float sun = smoothstep(.9988, .9994, towardSun);
@@ -87,7 +87,7 @@ Shader "ZombieSurvivor/SightFog"
                 shade = lerp(wallShade, shade, darkCone);
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
-                float haze = lerp(.12, .58, smoothstep(18, 135, distance));
+                float haze = lerp(.04, .32, smoothstep(45, 160, distance));
                 // Background mountains and water remain visible in daylight without extending combat vision.
                 shade = lerp(shade, max(coneShade * darkCone, haze), backdrop * (1 - night));
                 float hazeWeight, mistAlpha, farMist;

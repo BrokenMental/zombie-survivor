@@ -1457,7 +1457,7 @@ namespace ZombieSurvivor.Editor
             session.Advance(75);
             yield return null;
             Vector4 dusk = Shader.GetGlobalVector("_SurvivorSightLighting");
-            Check(session.Vision.TimeOfDay == "해질녘" && session.Sun.enabled && !flashlight.enabled && dusk.x > 0f && dusk.x < 32f,
+            Check(session.Vision.TimeOfDay == "해질녘" && session.Sun.enabled && !flashlight.enabled && dusk.x > 0f && dusk.x < PlayerVision.SightRadius,
                 "sunset fades the daylight cone without turning on unattained equipment");
 
             session.OpenSettings();

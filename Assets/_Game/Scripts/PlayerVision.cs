@@ -9,7 +9,7 @@ namespace ZombieSurvivor
         public enum FlashlightMount { Head, Shoulder, Hand }
         public enum FlashlightStrength { Low, Medium, High }
 
-        public const float SightRadius = 32f;
+        public const float SightRadius = 58f;
         public const float FieldOfView = 120f;
         private const float DayConeOffset = .36f;
         private const float NearNightRadius = 8.5f;
@@ -32,8 +32,8 @@ namespace ZombieSurvivor
         private static readonly int StartingHouse = Shader.PropertyToID("_SurvivorStartingHouse");
         private static readonly int SunDirection = Shader.PropertyToID("_SurvivorSunDirection");
         private static readonly int ArenaEdges = Shader.PropertyToID("_SurvivorArenaEdges");
-        private static readonly Color MorningLight = new Color(1f, .74f, .53f);
-        private static readonly Color Daylight = new Color(1f, .94f, .84f);
+        private static readonly Color MorningLight = new Color(1f, .90f, .76f);
+        private static readonly Color Daylight = new Color(1f, .97f, .90f);
         private static readonly Color SunsetLight = new Color(1f, .48f, .24f);
 
         private readonly Color32[] rayLengths = new Color32[RayCount];
@@ -420,7 +420,7 @@ namespace ZombieSurvivor
             float elapsed = session.Elapsed;
             float morning = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, MorningEnd, elapsed));
             float descent = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MorningEnd, NightStart, elapsed));
-            float elevation = Mathf.Lerp(14f, 58f, morning) * (1f - descent);
+            float elevation = Mathf.Lerp(26f, 58f, morning) * (1f - descent);
             elevation -= 8f * night;
             float azimuth = Mathf.Lerp(-75f, 75f, Mathf.InverseLerp(0f, NightStart, elapsed));
             Quaternion rotation = Quaternion.Euler(elevation, azimuth, 0f);
@@ -432,7 +432,7 @@ namespace ZombieSurvivor
             {
                 session.Sun.transform.rotation = rotation;
                 session.Sun.color = Color.Lerp(Color.Lerp(MorningLight, Daylight, morning), SunsetLight, warmth * morning);
-                session.Sun.intensity = Mathf.Lerp(.85f, 1.2f, morning) * (1f - night);
+                session.Sun.intensity = Mathf.Lerp(1.25f, 1.45f, morning) * (1f - night);
                 session.Sun.enabled = night < 1f;
             }
 
