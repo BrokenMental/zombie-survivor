@@ -1771,6 +1771,15 @@ namespace ZombieSurvivor
                     PlaceStoreyStairs(hotelFloor.transform, steps, stairLeft, stairRight, floor, levelHeight);
             }
 
+            // Connect the hotel elevator doors (1F lobby <-> 2~5F hallways) via VerticalAccessKind.Elevator.
+            float elevFoyerX = (ArenaModels.HotelFoyerLeftX + stairLeft - .10f) * .5f;
+            Vector3 HotelElevatorPoint(int f) => f == 0
+                ? position + new Vector3(stairLeft - .85f, 1.025f, 0f)
+                : position + new Vector3(elevFoyerX, f * levelHeight + 1.025f, 0f);
+            for (int floor = 0; floor < HotelFloors - 1; floor++)
+                verticalAccesses.Add(new VerticalAccess(VerticalAccessKind.Elevator,
+                    HotelElevatorPoint(floor), HotelElevatorPoint(floor + 1), floor + 1));
+
             buildingCover.Clear();
             var roof = ArenaModels.HotelRoof(footprint, buildingCover);
             districtMeshes.Add(roof);

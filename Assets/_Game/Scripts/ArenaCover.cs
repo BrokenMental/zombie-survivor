@@ -9,6 +9,7 @@ namespace ZombieSurvivor
         internal const float BodyHeight = 1.85f;
         internal const float BruteRadius = .57f;
         private const float Skin = .02f;
+        private const float StepHeight = .34f;
         private static readonly Vector3 Feet = Vector3.down * (1f - BodyRadius);
         private static readonly Vector3 Shoulders = Vector3.up * .41f;
 
@@ -76,6 +77,25 @@ namespace ZombieSurvivor
                 if (distance < .0001f) break;
                 Vector3 direction = displacement / distance;
                 bool wallHit = CastBody(position, direction, distance + Skin, out var hit);
+                if (wallHit && enemy == null
+                    && (hit.point.y <= position.y - 1f + StepHeight || hit.normal.y > .35f))
+                {
+                    Vector3 lifted = position + Vector3.up * StepHeight;
+                    if (!Occupies(lifted))
+                    {
+                        bool upperHit = CastBody(lifted, direction, distance + Skin, out var upHit);
+                        float upStop = upperHit ? upHit.distance : distance + Skin;
+                        if (upStop > hit.distance + .015f)
+                        {
+                            float stepAllowed = Mathf.Clamp(upStop - Skin, 0f, distance);
+                            Vector3 stepped = lifted + direction * stepAllowed;
+                            float landedY = MoveVertically(stepped, -(StepHeight + .06f), position.y - .04f, out _);
+                            position = new Vector3(stepped.x, landedY, stepped.z);
+                            displacement = direction * Mathf.Max(0f, distance - stepAllowed);
+                            continue;
+                        }
+                    }
+                }
                 float stop = wallHit ? hit.distance : distance + Skin;
                 Vector3 normal = wallHit ? hit.normal : Vector3.zero;
                 if (session != null) session.LimitActorMovement(enemy, position, direction, ref stop, ref normal);

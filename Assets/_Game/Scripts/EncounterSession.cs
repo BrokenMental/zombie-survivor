@@ -522,6 +522,7 @@ namespace ZombieSurvivor
             }
             foreach (var access in district.VerticalAccesses)
             {
+                if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs && access.LowerStorey > 0) continue;
                 Vector3 entry = access.EntryPoint(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 float distance = (entry - position).sqrMagnitude;
@@ -702,6 +703,7 @@ namespace ZombieSurvivor
             }
             foreach (var access in district.VerticalAccesses)
             {
+                if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs && access.LowerStorey > 0) continue;
                 Vector3 entry = access.EntryPoint(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 float maxSq = access.LowerStorey > 0 ? 1.8f * 1.8f : interactMarkerRangeSq;

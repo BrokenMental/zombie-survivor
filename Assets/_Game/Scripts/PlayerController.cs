@@ -1049,7 +1049,18 @@ namespace ZombieSurvivor
             verticalSpeed -= Gravity * dt;
             if (rise > 0) ApplyVerticalMove(ref nextPosition, rise);
             nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds, arena);
-            if (rise <= 0f && IsGrounded) arena?.FollowStreet(startPosition, ref nextPosition);
+            if (rise <= 0f && IsGrounded)
+            {
+                arena?.FollowStreet(startPosition, ref nextPosition);
+                // Stick smoothly to stairs and ramps when walking downward.
+                if (nextPosition.y <= startPosition.y + .02f)
+                {
+                    float floor = arena != null ? arena.GroundHeightAt(nextPosition) : 1f;
+                    float steppedY = ArenaCover.MoveVertically(nextPosition, -.36f, floor, out bool hitStep);
+                    if (hitStep && nextPosition.y - steppedY <= .36f)
+                        nextPosition.y = steppedY;
+                }
+            }
             if (rise <= 0)
             {
                 bool wasInAir = !IsGrounded;
