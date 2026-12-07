@@ -950,7 +950,8 @@ namespace ZombieSurvivor
                 }
                 if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
                 else if (bodyModel != null)
-                    bodyModel.sharedMesh = surprisedFace ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+                    bodyModel.sharedMesh = faceExpression == ArenaModels.FaceExpression.Surprised
+                        ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
                 return;
             }
             if (traversalDuration > 0f)
@@ -1154,7 +1155,8 @@ namespace ZombieSurvivor
             if (avatarRig != null && avatarRig.IsValid)
             {
                 float planarSpeed = Time.deltaTime > 0f ? gaitTravel.magnitude / Time.deltaTime : 0f;
-                avatarRig.SyncState(planarSpeed, IsSprinting, IsCrouching || IsHiding, IsGrounded, IsRolling, IsResting, surprisedFace);
+                avatarRig.SyncState(planarSpeed, IsSprinting, IsCrouching || IsHiding, IsGrounded, IsRolling, IsResting,
+                    faceExpression == ArenaModels.FaceExpression.Surprised);
             }
             if (travelerRig.FootPlanted)
                 arena?.Audio?.PlayStep(IsSprinting ? BattleAudio.StepSound.Run : BattleAudio.StepSound.Walk);
