@@ -1207,10 +1207,12 @@ namespace ZombieSurvivor
                 Paint.Bandage, .004f, new Vector3(22f, 0f, 0f));
         }
 
-        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, out Mesh removableRoof)
+        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, int damagedSide,
+            out Mesh removableRoof, out Mesh damagedSections)
         {
             var model = new ModelBuilder();
             var roof = isHouse ? new ModelBuilder() : model;
+            var damage = isHouse ? null : new ModelBuilder();
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Boots;
             Paint canopy = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
@@ -1219,13 +1221,39 @@ namespace ZombieSurvivor
             const float doorHeight = BuildingDoorHeight;
             float door = isHouse ? HouseDoorWidth : ShopDoorWidth;
             float wing = (w - door) * .5f;
-            roof.Box(0, h - .15f, 0, w + .29f, .30f, d + .29f, trim, .045f);
-            cover.Add(new Bounds(new Vector3(0, h - .15f, 0), new Vector3(w + .29f, .30f, d + .29f)));
+            int damagedWing = (block & 4) == 0 ? -1 : 1;
+            float notchWidth = w * .23f;
+            float notchDepth = Mathf.Min(d * .23f, 2.7f);
+            float roofWidth = w + .29f;
+            float roofDepth = d + .29f;
+            if (isHouse)
+                RoofSection(0f, 0f, roofWidth, roofDepth);
+            else
+            {
+                RoofSection(0f, -damagedSide * notchDepth * .5f, roofWidth, roofDepth - notchDepth);
+                RoofSection(-damagedWing * notchWidth * .5f, damagedSide * (roofDepth - notchDepth) * .5f,
+                    roofWidth - notchWidth, notchDepth);
+                float edgeX = damagedWing * (roofWidth * .5f - notchWidth);
+                float edgeZ = damagedSide * (roofDepth * .5f - notchDepth);
+                for (int fragment = 0; fragment < 2; fragment++)
+                {
+                    float x = edgeX + damagedWing * notchWidth * (.26f + .39f * fragment);
+                    var lip = new Vector3(x, h - .18f, edgeZ - damagedSide * .10f);
+                    damage.BrokenSlab(lip, new Vector3(notchWidth * .43f, .78f, .24f),
+                        new Vector3(88f, damagedSide * (9f - 18f * fragment), 0f), Paint.Steel, block + fragment * 53);
+                }
+                for (int rod = 0; rod < 4; rod++)
+                {
+                    var root = new Vector3(edgeX + damagedWing * (.24f + rod * .26f), h - .18f, edgeZ);
+                    var bend = root + new Vector3((rod - 1) * .08f, -.13f, damagedSide * .35f);
+                    model.Limb(root, bend, .035f, Paint.Boots);
+                    model.Limb(bend, bend + new Vector3(damagedWing * .15f, -.24f, damagedSide * .18f), .03f, Paint.Rust);
+                }
+            }
             model.Box(0, .023f, 0, w, .046f, d, Paint.Silver, .02f);
             model.Box(0, .052f, 0, door + .25f, .018f, d - .18f, Paint.OchreSkin, .008f);
             model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
             model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
-            roof.Box(w * .20f, h + .09f, -d * .18f, w * .22f, .24f, d * .19f, Paint.Silver, .075f);
             int stories = isHouse ? 1 : Mathf.RoundToInt(h / BuildingStoryHeight);
             if (stories > 1)
             {
@@ -1233,17 +1261,22 @@ namespace ZombieSurvivor
                 for (int floor = 1; floor < stories; floor++)
                 {
                     float bandY = floor * BuildingStoryHeight;
-                    model.Box(0f, bandY, 0f, w + .18f, .16f, d + .18f, trim, .02f);
+                    model.Box(0f, bandY, 0f, w + .07f, .12f, d + .07f, trim, .015f);
                 }
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    model.Box(0f, h + .35f, side * (d * .5f - .08f), w, .70f, .14f, trim, .02f);
-                    model.Box(side * (w * .5f - .08f), h + .35f, 0f, .14f, .70f, d, trim, .02f);
+                    float missingWidth = side == damagedSide ? notchWidth : 0f;
+                    float missingDepth = side == damagedWing ? notchDepth : 0f;
+                    model.Box(-damagedWing * missingWidth * .5f, h + .32f, side * (d * .5f - .08f),
+                        w - missingWidth, .64f, .14f, trim, .02f);
+                    model.Box(side * (w * .5f - .08f), h + .32f, -damagedSide * missingDepth * .5f,
+                        .14f, .64f, d - missingDepth, trim, .02f);
                 }
             }
 
             for (int side = -1; side <= 1; side += 2)
             {
+                bool damagedFacade = side == damagedSide;
                 float facade = side * (d * .5f - thickness * .5f);
                 model.Box(side * (door * .5f + .16f), .065f, 0, .085f, .022f, d - .2f, Paint.Peach, .008f);
                 float sideX = side * (w - thickness) * .5f;
@@ -1253,10 +1286,8 @@ namespace ZombieSurvivor
                 const float winTop = winBottom + BuildingWindowHeight;
                 float southLen = (winZ - winHalf) - (-d * .5f);
                 float northLen = (d * .5f) - (winZ + winHalf);
-                if (southLen > .1f)
-                    Part(new Vector3(sideX, h * .5f, -d * .5f + southLen * .5f), new Vector3(thickness, h, southLen), wall);
-                if (northLen > .1f)
-                    Part(new Vector3(sideX, h * .5f, winZ + winHalf + northLen * .5f), new Vector3(thickness, h, northLen), wall);
+                SideWall(-1, southLen, -d * .5f + southLen * .5f);
+                SideWall(1, northLen, winZ + winHalf + northLen * .5f);
                 Part(new Vector3(sideX, winBottom * .5f, winZ), new Vector3(thickness, winBottom, winHalf * 2f), wall);
                 Part(new Vector3(sideX, (h + winTop) * .5f, winZ), new Vector3(thickness, h - winTop, winHalf * 2f), wall);
                 Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
@@ -1267,10 +1298,15 @@ namespace ZombieSurvivor
                 for (int column = -1; column <= 1; column += 2)
                 {
                     float x = column * (door + wing) * .5f;
-                    Part(new Vector3(x, h * .5f, facade), new Vector3(wing, h, thickness), wall);
+                    bool fractured = damagedFacade && column == damagedWing;
+                    float solidHeight = fractured ? h - 1.85f : h;
+                    Part(new Vector3(x, solidHeight * .5f, facade), new Vector3(wing, solidHeight, thickness), wall);
+                    if (fractured)
+                        damage.BrokenWall(new Vector3(x, solidHeight, facade), wing, h - solidHeight, thickness, 0f, wall, block);
                     float windowWidth = Mathf.Min(isHouse ? BuildingWindowWidth : 1.55f, wing * .67f);
                     float windowZ = facade + side * .21f;
-                    for (int floor = 0; floor < stories; floor++)
+                    int visibleFloors = fractured ? stories - 1 : stories;
+                    for (int floor = 0; floor < visibleFloors; floor++)
                     {
                         float windowY = floor * BuildingStoryHeight + BuildingWindowCenter;
                         model.Box(x, windowY, windowZ, windowWidth, BuildingWindowHeight, .10f, trim, .035f);
@@ -1288,31 +1324,45 @@ namespace ZombieSurvivor
                     float y = floor * BuildingStoryHeight + BuildingWindowCenter;
                     for (int pane = -1; pane <= 1; pane++)
                     {
+                        if (side == damagedWing && pane == damagedSide && floor == stories - 1) continue;
                         float z = pane * d * .25f;
                         model.Box(x, y, z, .065f, BuildingWindowHeight, BuildingWindowWidth, trim, .025f);
                         model.Box(x + side * .046f, y, z, .042f, BuildingWindowHeight - .14f, BuildingWindowWidth - .14f, Paint.Steel, .029f);
                     }
                 }
                 if (isHouse) continue;
-                // Physical earthquake damage on surviving buildings: broken roof corner, tilted canopy & fallen wall masonry.
-                model.Box(side * (w * .38f), h - .22f, facade + side * .06f, 1.85f, .46f, .62f, Paint.Steel, .04f,
-                    new Vector3(14f, side * 12f, side * -22f));
-                // Heavy fallen wall slabs & shattered masonry piled against the exterior corner.
-                model.Box(side * (w * .44f), .42f, facade + side * .52f, 1.35f, .84f, .92f, wall, .05f,
-                    new Vector3(12f, side * 24f, -18f));
-                model.Box(side * (w * .32f), .28f, facade + side * .86f, .96f, .56f, .78f, Paint.Steel, .04f,
-                    new Vector3(-14f, side * -22f, 16f));
-                model.Box(side * (w * .48f), .22f, facade + side * 1.05f, .68f, .44f, .62f, Paint.Silver, .04f,
-                    new Vector3(18f, side * 35f, -12f));
+                if (damagedFacade)
+                {
+                    var fallen = new Vector3(damagedWing * w * .34f, .19f, facade + side * .68f);
+                    damage.BrokenSlab(fallen, new Vector3(1.85f, 1.20f, .24f), new Vector3(81f, side * 19f, -9f), wall, block);
+                    damage.ScatterRubble(fallen - Vector3.up * fallen.y, new Vector2(1.16f, .56f), 8, block, wall);
+                }
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
                 model.Box(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .045f);
                 for (int i = -1; i <= 1; i++)
                     model.Box(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
                         i == 0 ? Paint.Amber : Paint.Jacket, .045f);
+
+                void SideWall(int end, float length, float z)
+                {
+                    if (length <= .1f) return;
+                    bool fractured = side == damagedWing && end == damagedSide;
+                    float solidHeight = fractured ? h - 1.70f : h;
+                    Part(new Vector3(sideX, solidHeight * .5f, z), new Vector3(thickness, solidHeight, length), wall);
+                    if (fractured)
+                        damage.BrokenWall(new Vector3(sideX, solidHeight, z), length, h - solidHeight, thickness, 90f, wall, block + 43);
+                }
             }
             removableRoof = isHouse ? roof.Build("Starting house roof") : null;
+            damagedSections = damage?.Build("Fractured masonry");
             return model.Build(isHouse ? "Starting house" : "Walk-in street shop");
+
+            void RoofSection(float x, float z, float width, float depth)
+            {
+                roof.Box(x, h - .15f, z, width, .30f, depth, trim, .045f);
+                cover.Add(new Bounds(new Vector3(x, h - .15f, z), new Vector3(width, .30f, depth)));
+            }
 
             void Part(Vector3 center, Vector3 extent, Paint paint)
             {
@@ -1472,54 +1522,51 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             float w = size.x, d = size.z;
             int style = block % 3;
-            float h = style == 2 ? Mathf.Clamp(size.y * .42f, 2.2f, 3.4f) : Mathf.Clamp(size.y * .68f, 3.6f, 6.2f);
+            float side = (block & 1) == 0 ? 1f : -1f;
+            float height = style == 2 ? 2.7f : style == 1 ? 4.5f : 5.4f;
             Paint wall = style == 0 ? Paint.Rust : style == 1 ? Paint.Steel : Paint.Peach;
-            Paint concrete = Paint.Silver;
-            Paint scorch = Paint.Ink;
-            float mirror = block % 2 == 0 ? 1f : -1f;
+            const float wallThickness = .46f;
 
-            if (style == 0)
-            {
-                // Style 0: Front-collapsed 2-story shell with sagging upper floor slab and masonry spilling onto street.
-                model.Box(mirror * -w * .42f, h * .50f, -d * .14f, .62f, h, d * .64f, wall, .05f);
-                model.Box(mirror * -w * .42f, h * .24f, d * .26f, .62f, h * .48f, d * .32f, wall, .05f);
-                model.Box(mirror * -w * .14f, h * .44f, -d * .42f, w * .62f, h * .88f, .62f, wall, .05f);
-                model.Box(mirror * w * .26f, h * .22f, -d * .42f, w * .34f, h * .44f, .62f, wall, .05f);
-                model.Box(mirror * -w * .10f, h * .45f, -d * .10f, w * .62f, .34f, d * .58f, concrete, .04f,
-                    new Vector3(24f, mirror * 6f, mirror * -28f));
-                model.Box(mirror * w * .14f, 1.35f, d * .08f, w * .56f, .38f, d * .54f, Paint.Steel, .05f,
-                    new Vector3(-22f, mirror * -16f, mirror * 32f));
-            }
-            else if (style == 1)
-            {
-                // Style 1: Split-middle collapse — two jagged side walls standing while the entire center pancaked inward.
-                model.Box(-w * .42f, h * .46f, 0f, .60f, h * .92f, d * .82f, wall, .05f);
-                model.Box(w * .42f, h * .34f, -.05f, .60f, h * .68f, d * .74f, wall, .05f);
-                model.Box(-w * .16f, 1.65f, .06f, w * .48f, .34f, d * .66f, concrete, .04f, new Vector3(16f, 8f, -34f));
-                model.Box(w * .18f, 1.40f, -.08f, w * .46f, .34f, d * .62f, Paint.Steel, .04f, new Vector3(-14f, -10f, 30f));
-                model.Box(0f, 1.25f, -d * .22f, .48f, 2.5f, .48f, concrete, .04f, new Vector3(22f, 0f, -14f));
-            }
-            else
-            {
-                // Style 2: Pancaked total rubble ruin — only one jagged rear corner stands above a huge debris mound.
-                model.Box(mirror * -w * .38f, h * .52f, -d * .36f, .65f, h * 1.04f, d * .36f, wall, .05f);
-                model.Box(mirror * -w * .18f, h * .38f, -d * .42f, w * .44f, h * .76f, .62f, wall, .05f);
-                model.Box(0f, 1.10f, 0f, w * .72f, .42f, d * .66f, concrete, .05f, new Vector3(-16f, mirror * 12f, mirror * 14f));
-                model.Box(mirror * w * .18f, 1.55f, -d * .08f, w * .48f, .36f, d * .48f, Paint.Steel, .05f, new Vector3(22f, -18f, -24f));
-            }
+            // The floor outline and corners remain readable after the facade has fallen away.
+            model.Box(0f, .035f, 0f, w * .93f, .07f, d * .93f, Paint.Steel, .07f);
+            model.BrokenWall(new Vector3(0f, 0f, -d * .43f), w * .85f, height * .76f, wallThickness, 0f, wall, block);
+            model.BrokenWall(new Vector3(side * w * .42f, 0f, -d * .12f), d * .65f, height, wallThickness, 90f, wall, block + 41);
+            if (style != 2)
+                model.BrokenWall(new Vector3(-side * w * .40f, 0f, d * .04f), d * .54f, height * .63f,
+                    wallThickness, 90f, wall, block + 59);
 
-            // Scorched interior & stepped rubble spilling outward.
-            model.Box(0f, .28f, 0f, w * .84f, .56f, d * .84f, scorch, .04f);
-            model.Box(.10f, .95f, .10f, w * .58f, 1.35f, d * .52f, Paint.Steel, .08f, new Vector3(10f, 18f, -12f));
-            model.Box(mirror * w * .26f, .72f, d * .32f, 2.4f, 1.25f, 1.95f, wall, .07f, new Vector3(16f, 28f, -20f));
-            model.Box(mirror * -w * .16f, .62f, d * .42f, 2.1f, 1.05f, 1.65f, concrete, .07f, new Vector3(-18f, -22f, 14f));
-            model.Box(w * .06f, .44f, d * .54f, 1.75f, .82f, 1.35f, Paint.Boots, .06f, new Vector3(22f, 38f, -16f));
+            // Slabs have separate fractured faces and rest at different angles around the open shell.
+            var deck = new Vector3(side * w * .13f, style == 2 ? .72f : 1.33f, -d * .04f);
+            model.BrokenSlab(deck, new Vector3(w * .62f, d * .48f, .28f),
+                new Vector3(style == 2 ? 83f : 64f, side * 15f, side * 10f), Paint.Silver, block + 13);
+            var fallen = new Vector3(-side * w * .16f, .55f, d * .24f);
+            model.BrokenSlab(fallen, new Vector3(w * .50f, d * .32f, .22f),
+                new Vector3(77f, -side * 21f, -side * 13f), wall, block + 71);
+            model.BrokenSlab(new Vector3(side * w * .25f, .46f, d * .42f), new Vector3(w * .26f, 1.7f, .24f),
+                new Vector3(57f, side * 22f, -side * 12f), Paint.Steel, block + 31);
+            model.ScatterRubble(new Vector3(0f, 0f, d * .23f), new Vector2(w * .45f, d * .29f), 26, block + 23, wall);
+            model.ScatterRubble(new Vector3(-side * w * .18f, 0f, -d * .20f), new Vector2(w * .27f, d * .21f), 13, block + 37, wall);
 
-            // Protruding bent steel rebar rods.
-            for (int i = -2; i <= 2; i++)
-                model.Limb(new Vector3(mirror * -w * .40f, h * .82f, -d * .16f + i * .60f),
-                    new Vector3(mirror * -w * .30f + (i % 2) * .20f, h * .82f + .72f, -d * .16f + i * .60f + .24f), .05f, Paint.Rust);
+            for (int rod = 0; rod < 5; rod++)
+            {
+                var root = fallen + new Vector3((rod - 2) * w * .075f, 0f, d * .105f);
+                var bend = root + new Vector3(side * .12f, .05f + rod * .04f, .43f);
+                model.Limb(root, bend, .032f, Paint.Boots);
+                model.Limb(bend, bend + new Vector3(-side * .16f, -.16f, .20f), .028f, Paint.Rust);
+            }
             return model.Build("Collapsed building");
+        }
+
+        internal static Mesh CollapsedEntrance(int block)
+        {
+            var model = new ModelBuilder();
+            float mirror = (block & 4) == 0 ? -1f : 1f;
+            model.BrokenSlab(new Vector3(-mirror * .18f, .87f, .04f), new Vector3(2.05f, 1.90f, .27f),
+                new Vector3(-24f, mirror * 12f, mirror * 19f), Paint.Steel, block + 83);
+            model.BrokenSlab(new Vector3(mirror * .42f, .35f, .52f), new Vector3(1.45f, 1.35f, .25f),
+                new Vector3(64f, -mirror * 25f, mirror * 7f), Paint.Silver, block + 97);
+            model.ScatterRubble(new Vector3(0f, 0f, .50f), new Vector2(1.28f, .68f), 13, block + 101, Paint.Rust);
+            return model.Build("Collapsed doorway");
         }
 
         internal static Mesh SunkenFloor(int variant = 0)
@@ -2234,6 +2281,86 @@ namespace ZombieSurvivor
                 System.Array.Reverse(top);
                 Face(paint, top);
                 Face(paint, bottom);
+            }
+
+            public void BrokenWall(Vector3 baseCenter, float width, float height, float depth, float yaw, Paint paint, int seed)
+            {
+                const int spans = 6;
+                var random = new System.Random(seed);
+                Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
+                Vector3 Point(float x, float y, float z) => baseCenter + rotation * new Vector3(x, y, z);
+                float halfDepth = depth * .5f;
+                float left = -width * .5f;
+                float leftHeight = height * .90f;
+                Face(Paint.Silver, Point(left, 0f, -halfDepth), Point(left, 0f, halfDepth),
+                    Point(left, leftHeight, halfDepth), Point(left, leftHeight, -halfDepth));
+                for (int span = 1; span <= spans; span++)
+                {
+                    float right = width * (span / (float)spans - .5f);
+                    float jitter = (float)random.NextDouble() * .25f;
+                    float rightHeight = height * ((span & 1) == 0 ? .61f + jitter : .16f + jitter);
+                    var frontLeft = Point(left, 0f, halfDepth);
+                    var frontRight = Point(right, 0f, halfDepth);
+                    var frontTopLeft = Point(left, leftHeight, halfDepth);
+                    var frontTopRight = Point(right, rightHeight, halfDepth);
+                    var backLeft = Point(left, 0f, -halfDepth);
+                    var backRight = Point(right, 0f, -halfDepth);
+                    var backTopLeft = Point(left, leftHeight, -halfDepth);
+                    var backTopRight = Point(right, rightHeight, -halfDepth);
+                    Face(paint, frontLeft, frontRight, frontTopRight, frontTopLeft);
+                    Face(paint, backRight, backLeft, backTopLeft, backTopRight);
+                    Face(Paint.Silver, backTopLeft, frontTopLeft, frontTopRight, backTopRight);
+                    Face(paint, backLeft, backRight, frontRight, frontLeft);
+                    if (span == spans)
+                        Face(Paint.Silver, frontRight, backRight, backTopRight, frontTopRight);
+                    left = right;
+                    leftHeight = rightHeight;
+                }
+            }
+
+            public void BrokenSlab(Vector3 center, Vector3 size, Vector3 euler, Paint paint, int seed)
+            {
+                const int edges = 8;
+                var random = new System.Random(seed);
+                Quaternion rotation = Quaternion.Euler(euler);
+                Vector3 Point(float x, float y, float z) => center + rotation * new Vector3(x, y, z);
+                float halfDepth = size.z * .5f;
+                var front = new Vector3[edges];
+                var back = new Vector3[edges];
+                for (int edge = 0; edge < edges; edge++)
+                {
+                    float angle = (edge + (float)random.NextDouble() * .43f) * 2f * Mathf.PI / edges;
+                    float scale = (edge & 1) == 0 ? .51f : .35f + (float)random.NextDouble() * .13f;
+                    float x = Mathf.Cos(angle) * size.x * scale;
+                    float y = Mathf.Sin(angle) * size.y * scale;
+                    front[edge] = Point(x, y, halfDepth);
+                    back[edge] = Point(x, y, -halfDepth);
+                }
+                Vector3 frontCenter = Point(0f, 0f, halfDepth);
+                Vector3 backCenter = Point(0f, 0f, -halfDepth);
+                for (int edge = 0; edge < edges; edge++)
+                {
+                    int next = (edge + 1) % edges;
+                    Face(paint, frontCenter, front[edge], front[next]);
+                    Face(paint, backCenter, back[next], back[edge]);
+                    Face(edge % 3 == 0 ? Paint.Boots : Paint.Silver, front[edge], back[edge], back[next], front[next]);
+                }
+            }
+
+            public void ScatterRubble(Vector3 center, Vector2 area, int count, int seed, Paint wall)
+            {
+                var random = new System.Random(seed);
+                for (int piece = 0; piece < count; piece++)
+                {
+                    float width = .22f + (float)random.NextDouble() * .75f;
+                    float depth = width * .35f;
+                    float x = ((float)random.NextDouble() * 2f - 1f) * area.x;
+                    float z = ((float)random.NextDouble() * 2f - 1f) * area.y;
+                    float yaw = (float)random.NextDouble() * 360f;
+                    BrokenSlab(center + new Vector3(x, depth * .46f, z), new Vector3(width, width * .77f, depth),
+                        new Vector3(68f + (float)random.NextDouble() * 22f, yaw, 0f),
+                        piece % 3 == 0 ? wall : Paint.Steel, seed + piece * 13);
+                }
             }
 
             private void Face(Paint paint, params Vector3[] polygon)

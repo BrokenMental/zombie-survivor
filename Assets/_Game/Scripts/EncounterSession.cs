@@ -705,6 +705,11 @@ namespace ZombieSurvivor
             }
             else if (interaction.door != null)
             {
+                if (interaction.door.IsJammed)
+                {
+                    ShowDialogue("주인공", "잔해가 문을 눌러서 열 수 없어. 다른 입구를 찾아야겠어.", 2.6f);
+                    return;
+                }
                 interaction.door.Toggle();
                 Player.TriggerReach(interaction.door.Target);
                 Audio.PlayDoorThud(interaction.door.Target);
@@ -773,7 +778,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < district.BuildingDoors.Count; i++)
             {
                 var door = district.BuildingDoors[i];
-                if (!door.IsClosed || door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 2.2f) continue;
+                if (!door.IsClosed || door.IsBroken || door.IsJammed || Mathf.Abs(door.Target.y - position.y) > 2.2f) continue;
                 Vector3 offset = Vector3.ProjectOnPlane(door.Target - position, Vector3.up);
                 if (offset.sqrMagnitude <= 1.55f * 1.55f && Vector3.Dot(forward, offset.normalized) > .2f)
                     return door;

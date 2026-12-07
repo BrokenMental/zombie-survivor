@@ -411,35 +411,38 @@ namespace ZombieSurvivor
         {
             public const int MaxHealth = 45;
             public Vector3 Target { get; }
+            public bool IsJammed { get; }
             public bool IsClosed { get; private set; }
             public bool IsBroken { get; private set; }
             public int Health { get; private set; } = MaxHealth;
-            public string Prompt => IsClosed ? "문 열기" : "문 닫기";
+            public string Prompt => IsJammed ? "잔해에 막힌 문" : IsClosed ? "문 열기" : "문 닫기";
             private readonly Transform hinge;
             private readonly Collider blocker;
             private readonly Quaternion closedRotation;
             private readonly Quaternion openRotation;
 
-            internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation)
+            internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation,
+                bool isJammed)
             {
                 Target = target;
                 this.hinge = hinge;
                 this.blocker = blocker;
                 this.closedRotation = closedRotation;
                 this.openRotation = openRotation;
+                IsJammed = isJammed;
                 Reset();
             }
 
             public void Toggle()
             {
-                if (IsBroken) return;
+                if (IsBroken || IsJammed) return;
                 IsClosed = !IsClosed;
                 ApplyState();
             }
 
             public bool Damage(int amount)
             {
-                if (!IsClosed || IsBroken || amount <= 0) return false;
+                if (!IsClosed || IsBroken || IsJammed || amount <= 0) return false;
                 Health = Mathf.Max(0, Health - amount);
                 if (Health > 0) return false;
                 IsBroken = true;
@@ -452,7 +455,7 @@ namespace ZombieSurvivor
             {
                 Health = MaxHealth;
                 IsBroken = false;
-                IsClosed = false;
+                IsClosed = IsJammed;
                 ApplyState();
             }
 
@@ -1480,19 +1483,20 @@ namespace ZombieSurvivor
             if (!isStartingHouse && (block % 2 == 1 || block == 2 || block == 10))
             {
                 Mesh ruinMesh = ArenaModels.CollapsedBuilding(size, block);
-                districtMeshes.Add(ruinMesh);
-                var ruin = Place(districtRoot, ruinMesh, position, new Vector3(size.x * .90f, 3.6f, size.z * .90f),
-                    $"Collapsed building {block + 1}{suffix}");
-                mapStructures.Add(new Bounds(position, new Vector3(size.x, 3.6f, size.z)));
+                var ruin = PlaceBuildingDebris(ruinMesh, position, $"Collapsed building {block + 1}{suffix}");
+                mapStructures.Add(new Bounds(position + ruinMesh.bounds.center, ruinMesh.bounds.size));
                 AddFireEffect(ruin.transform, new Vector3(.2f, 1.35f, .35f), 1.45f, block * 1.1f, withLight: block % 3 == 0);
                 if (block % 3 == 1)
                     AddFireEffect(ruin.transform, new Vector3(-size.x * .22f, 1.65f, -size.z * .18f), 1.15f, block * 2.3f, withLight: false);
                 return;
             }
             size.y = isStartingHouse ? 3.15f : ArenaModels.BuildingStoryHeight * (block % 3 == 0 ? 3 : 2);
+            int damagedSide = ((block / BlocksPerSide + block / 2) & 1) == 0 ? 1 : -1;
+            if (isStartingHouse) damagedSide = 0;
+            int jammedSide = block % 4 == 2 ? damagedSide : 0;
             mapStructures.Add(new Bounds(position, size));
             buildingCover.Clear();
-            var mesh = ArenaModels.Building(size, block, buildingCover, isStartingHouse, out var roof);
+            var mesh = ArenaModels.Building(size, block, buildingCover, isStartingHouse, damagedSide, out var roof, out var fracture);
             districtMeshes.Add(mesh);
             if (isStartingHouse) suffix = " - Starting house";
             var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
@@ -1503,9 +1507,11 @@ namespace ZombieSurvivor
                 box.center = part.center;
                 box.size = part.size;
             }
+            if (fracture != null)
+                PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
             PlaceBuildingSwitch(position, size, block, isStartingHouse);
             PlaceBuildingWindows(position, size, block, isStartingHouse);
-            PlaceBuildingDoors(position, size, block, isStartingHouse);
+            PlaceBuildingDoors(position, size, block, isStartingHouse, jammedSide);
             PlaceBuildingMovableProps(position, size, block, isStartingHouse);
             if (isStartingHouse)
             {
@@ -1520,11 +1526,21 @@ namespace ZombieSurvivor
             PlaceVerticalAccess(position, size, block);
             for (int side = -1; side <= 1; side += 2)
             {
+                if (side == jammedSide) continue;
                 Vector3 center = position + new Vector3(0, 1f, side * size.z * .20f);
                 Vector3 exit = position + new Vector3(0, 1f, side * (size.z * .5f + 1.65f));
                 Vector3 doorApproach = position + new Vector3(0, 1f, side * (size.z * .5f - 2.1f));
                 shelters.Add(new Shelter(center, exit, true, doorApproach));
             }
+        }
+
+        private GameObject PlaceBuildingDebris(Mesh mesh, Vector3 position, string name)
+        {
+            districtMeshes.Add(mesh);
+            var debris = Place(districtRoot, mesh, position, name: name);
+            debris.layer = coverLayer;
+            debris.AddComponent<MeshCollider>().sharedMesh = mesh;
+            return debris;
         }
 
         private void PlaceVerticalAccess(Vector3 position, Vector3 size, int block)
@@ -1597,7 +1613,7 @@ namespace ZombieSurvivor
             }
         }
 
-        private void PlaceBuildingDoors(Vector3 position, Vector3 size, int block, bool isStartingHouse)
+        private void PlaceBuildingDoors(Vector3 position, Vector3 size, int block, bool isStartingHouse, int jammedSide)
         {
             float doorWidth = isStartingHouse ? ArenaModels.HouseDoorWidth : ArenaModels.ShopDoorWidth;
             var doorMesh = isStartingHouse ? houseDoorMesh : shopDoorMesh;
@@ -1613,7 +1629,15 @@ namespace ZombieSurvivor
                 Quaternion closed = Quaternion.identity;
                 Quaternion open = Quaternion.Euler(0f, side > 0 ? 95f : -95f, 0f);
                 Vector3 target = position + new Vector3(0f, 1.02f, side * facadeOffset);
-                buildingDoors.Add(new BuildingDoor(target, doorObj.transform, blocker, closed, open));
+                bool isJammed = side == jammedSide;
+                buildingDoors.Add(new BuildingDoor(target, doorObj.transform, blocker, closed, open, isJammed));
+                if (isJammed)
+                {
+                    Vector3 debrisPosition = position + Vector3.forward * (side * (size.z * .5f + .32f));
+                    var debris = PlaceBuildingDebris(ArenaModels.CollapsedEntrance(block), debrisPosition,
+                        $"Doorway rubble - Building {block + 1}");
+                    debris.transform.rotation = Quaternion.Euler(0f, side > 0 ? 0f : 180f, 0f);
+                }
             }
         }
 
