@@ -15,6 +15,7 @@ namespace ZombieSurvivor
         private static GUIStyle action;
         private static GUIStyle compactAction;
         private static GUIStyle shortcutStyle;
+        private static GUIStyle indicatorBadge;
         private static Font koreanFont;
         internal const string EnterKeyLabel = "엔터";
         internal const string EscapeKeyLabel = "esc";
@@ -66,6 +67,7 @@ namespace ZombieSurvivor
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
         internal static GUIStyle HudDetail => hudDetail ??= MakeStyle(9, FontStyle.Normal, new Color(.78f, .84f, .89f));
+        internal static GUIStyle IndicatorBadge => indicatorBadge ??= MakeStyle(11, FontStyle.Bold, Accent, TextAnchor.MiddleCenter);
         private static GUIStyle Action => action ??= MakeStyle(13, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
         private static GUIStyle SelectedAction => selectedAction ??= MakeStyle(13, FontStyle.Bold, Accent, TextAnchor.MiddleCenter);
         private static GUIStyle CompactAction => compactAction ??= MakeStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);

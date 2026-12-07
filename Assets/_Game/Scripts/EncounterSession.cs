@@ -496,14 +496,14 @@ namespace ZombieSurvivor
             {
                 if (container.IsOpen) continue;
                 float distance = (container.Target - position).sqrMagnitude;
-                if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target)) continue;
+                if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target) || !IsLookingAtTarget(container.Target)) continue;
                 bestDistance = distance;
                 nearest = (container.OpenPrompt, container, null, null, null, null, null, null, null);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
-                if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target)) continue;
+                if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target) || !IsLookingAtTarget(rest.Target)) continue;
                 bestDistance = distance;
                 nearest = (rest.Prompt, null, rest, null, null, null, null, null, null);
             }
@@ -511,7 +511,7 @@ namespace ZombieSurvivor
             if (room != null && room.SwitchTransform != null)
             {
                 float distance = (room.Target - position).sqrMagnitude;
-                if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target))
+                if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target) && IsLookingAtTarget(room.Target))
                 {
                     bestDistance = distance;
                     nearest = (room.Prompt, null, null, room, null, null, null, null, null);
@@ -523,7 +523,7 @@ namespace ZombieSurvivor
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 float distance = (entry - position).sqrMagnitude;
                 if (access.LowerStorey > 0 && distance > 1.15f * 1.15f) continue;
-                if (distance > bestDistance) continue;
+                if (distance > bestDistance || !IsLookingAtTarget(entry)) continue;
                 bestDistance = distance;
                 nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null);
             }
@@ -531,7 +531,7 @@ namespace ZombieSurvivor
             {
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
                 float distance = (window.Target - position).sqrMagnitude;
-                if (distance > bestDistance) continue;
+                if (distance > bestDistance || !IsLookingAtTarget(window.Target)) continue;
                 bestDistance = distance;
                 nearest = (window.Prompt, null, null, null, null, window, null, null, null);
             }
@@ -539,7 +539,7 @@ namespace ZombieSurvivor
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
                 float distance = (door.Target - position).sqrMagnitude;
-                if (distance > bestDistance) continue;
+                if (distance > bestDistance || !IsLookingAtTarget(door.Target)) continue;
                 bestDistance = distance;
                 nearest = (door.Prompt, null, null, null, null, null, door, null, null);
             }
@@ -547,7 +547,7 @@ namespace ZombieSurvivor
             {
                 if (generator.IsRunning || Mathf.Abs(generator.Target.y - position.y) > 1.5f) continue;
                 float distance = (generator.Target - position).sqrMagnitude;
-                if (distance > bestDistance) continue;
+                if (distance > bestDistance || !IsLookingAtTarget(generator.Target)) continue;
                 bestDistance = distance;
                 nearest = (generator.Prompt, null, null, null, null, null, null, generator, null);
             }
@@ -555,7 +555,7 @@ namespace ZombieSurvivor
             {
                 if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
                 float distance = (prop.Target - position).sqrMagnitude;
-                if (distance > bestDistance) continue;
+                if (distance > bestDistance || !IsLookingAtTarget(prop.Target)) continue;
                 bestDistance = distance;
                 nearest = (prop.Prompt, null, null, null, null, null, null, null, prop);
             }
@@ -610,17 +610,21 @@ namespace ZombieSurvivor
             return nearby ? ("아이템을 바라보세요", null) : default;
         }
 
-        private bool IsLookingAtLoot(Vector3 point)
+        private bool IsLookingAtLoot(Vector3 point) => IsLookingAtTarget(point);
+
+        private bool IsLookingAtTarget(Vector3 point)
         {
             Vector3 flatDir = Vector3.ProjectOnPlane(point - Player.transform.position, Vector3.up);
-            bool facingLoot = flatDir.sqrMagnitude < .12f
-                || Vector3.Dot(Player.TravelFacing, flatDir.normalized) >= .75f;
-            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.Overview)
-                return facingLoot;
-            Vector3 viewport = ArenaCamera.WorldToViewportPoint(point);
-            if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) return false;
-            bool inReticle = Mathf.Abs(viewport.x - .5f) <= .22f && viewport.y >= .20f && viewport.y <= .72f;
-            return (inReticle || facingLoot) && !ArenaCover.Blocks(ArenaCamera.transform.position, point);
+            bool standingOnTarget = flatDir.sqrMagnitude < .14f;
+            bool facingTarget = standingOnTarget || Vector3.Dot(Player.TravelFacing, flatDir.normalized) >= .62f;
+            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
+            {
+                Vector3 viewport = ArenaCamera.WorldToViewportPoint(point);
+                if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) return false;
+                bool inReticle = Mathf.Abs(viewport.x - .5f) <= .20f && viewport.y >= .20f && viewport.y <= .75f;
+                return (inReticle || standingOnTarget) && !ArenaCover.Blocks(ArenaCamera.transform.position, point);
+            }
+            return facingTarget;
         }
 
         internal MeshFilter NearbyRevealedItem()
@@ -648,10 +652,113 @@ namespace ZombieSurvivor
             return item;
         }
 
-        private void DrawLootMarker(Vector3 point)
+        private void DrawNearbyIndicators(
+            (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
+                ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
+                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) interaction,
+            (string prompt, ArenaDistrict.PickableItem item) pickup)
         {
-            Vector2 screen = PrototypeGUI.FromScreen(ArenaCamera.WorldToScreenPoint(point + Vector3.up * .19f));
-            PrototypeGUI.Fill(new Rect(screen.x - 3f, screen.y - 3f, 6f, 6f), PrototypeGUI.Accent);
+            if (district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
+            Vector3 position = Player.transform.position;
+            Vector3 eye = position + Vector3.up * .35f;
+            const float itemMarkerRangeSq = 3.4f * 3.4f;
+            const float interactMarkerRangeSq = 2.7f * 2.7f;
+
+            foreach (var pickable in district.Pickables)
+            {
+                if (!pickable.IsAvailable) continue;
+                Vector3 target = pickable.Target;
+                if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
+                if ((target - position).sqrMagnitude > itemMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
+                DrawWorldIndicator(target + Vector3.up * .20f, pickup.item == pickable, "G");
+            }
+            foreach (var container in district.WeaponContainers)
+            {
+                if (container.IsOpen) continue;
+                Vector3 target = container.Target;
+                if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
+                if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
+                DrawWorldIndicator(target + Vector3.up * .24f, interaction.container == container, "F");
+            }
+            foreach (var rest in district.RestSpots)
+            {
+                Vector3 target = rest.Target;
+                if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
+                if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
+                bool focused = interaction.rest.HasValue && interaction.rest.Value.Furniture == rest.Furniture;
+                DrawWorldIndicator(target + Vector3.up * .32f, focused, "F");
+            }
+            foreach (var door in district.BuildingDoors)
+            {
+                if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
+                if ((door.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                DrawWorldIndicator(door.Target + Vector3.up * .12f, interaction.door == door, "F");
+            }
+            foreach (var window in district.BuildingWindows)
+            {
+                if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
+                if ((window.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                DrawWorldIndicator(window.Target, interaction.window == window, "F");
+            }
+            foreach (var access in district.VerticalAccesses)
+            {
+                Vector3 entry = access.EntryPoint(position);
+                if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
+                float maxSq = access.LowerStorey > 0 ? 1.8f * 1.8f : interactMarkerRangeSq;
+                if ((entry - position).sqrMagnitude > maxSq) continue;
+                DrawWorldIndicator(entry + Vector3.up * .18f, interaction.vertical == access, "F");
+            }
+            var room = district.BuildingAt(position);
+            if (room != null && room.SwitchTransform != null
+                && (room.Target - position).sqrMagnitude <= interactMarkerRangeSq
+                && !ArenaCover.Blocks(eye, room.Target))
+            {
+                DrawWorldIndicator(room.Target, interaction.light == room, "F");
+            }
+            foreach (var generator in district.PowerGenerators)
+            {
+                if (generator.IsRunning || Mathf.Abs(generator.Target.y - position.y) > 1.5f) continue;
+                if ((generator.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                DrawWorldIndicator(generator.Target + Vector3.up * .25f, interaction.generator == generator, "F");
+            }
+            foreach (var prop in district.MovableProps)
+            {
+                if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
+                if ((prop.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                DrawWorldIndicator(prop.Target + Vector3.up * .22f, interaction.prop == prop, "F");
+            }
+        }
+
+        private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel)
+        {
+            if (ArenaCamera == null) return;
+            Vector3 projected = ArenaCamera.WorldToScreenPoint(worldPoint);
+            if (projected.z <= 0f) return;
+            Vector2 screen = PrototypeGUI.FromScreen(projected);
+            if (focused)
+            {
+                float pulse = 1f + .08f * Mathf.Sin(Time.unscaledTime * 7f);
+                float size = 20f * pulse;
+                var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
+                PrototypeGUI.Fill(rect, new Color(.08f, .10f, .14f, .82f));
+                Color accent = PrototypeGUI.Accent;
+                PrototypeGUI.Fill(new Rect(rect.x, rect.y, rect.width, 2f), accent);
+                PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - 2f, rect.width, 2f), accent);
+                PrototypeGUI.Fill(new Rect(rect.x, rect.y, 2f, rect.height), accent);
+                PrototypeGUI.Fill(new Rect(rect.xMax - 2f, rect.y, 2f, rect.height), accent);
+                GUI.Label(rect, keyLabel, PrototypeGUI.IndicatorBadge);
+            }
+            else
+            {
+                const float size = 12f;
+                var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
+                Color frame = new Color(.95f, .96f, .98f, .72f);
+                PrototypeGUI.Fill(new Rect(rect.x, rect.y, rect.width, 1.5f), frame);
+                PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - 1.5f, rect.width, 1.5f), frame);
+                PrototypeGUI.Fill(new Rect(rect.x, rect.y, 1.5f, rect.height), frame);
+                PrototypeGUI.Fill(new Rect(rect.xMax - 1.5f, rect.y, 1.5f, rect.height), frame);
+                PrototypeGUI.Fill(new Rect(screen.x - 2f, screen.y - 2f, 4f, 4f), frame);
+            }
         }
 
         private void Interact()
@@ -1496,7 +1603,7 @@ namespace ZombieSurvivor
                             shortcut: pickup.item != null ? "G" : null);
                     else if (Elapsed < pickupNoticeUntil)
                         PrototypeGUI.Control(PrototypeGUI.PickupButton, pickupNotice, compact: true);
-                    if (pickup.item != null) DrawLootMarker(pickup.item.Target);
+                    DrawNearbyIndicators(interaction, pickup);
                 }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);

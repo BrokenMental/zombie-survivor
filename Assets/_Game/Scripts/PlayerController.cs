@@ -309,7 +309,7 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void FaceTravel(Vector3 direction)
+        public void FaceTravel(Vector3 direction)
         {
             TravelFacing = direction.normalized;
             if (!IsResting && !IsHiding) transform.forward = TravelFacing;

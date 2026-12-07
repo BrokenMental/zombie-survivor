@@ -92,22 +92,31 @@ namespace ZombieSurvivor.Editor
                 "hotel overview reveals the occupied floor");
             SavePortrait(follow.GetComponent<Camera>(), "hotel-suite");
 
+            // Verify desk chair faces inward toward the desk.
+            var deskObj = GameObject.Find("House desk");
+            var chairObj = GameObject.Find("House chair");
+            Check(deskObj != null && chairObj != null
+                && Vector3.Dot(chairObj.transform.forward, (deskObj.transform.position - chairObj.transform.position).normalized) > .9f,
+                "desk chair faces inward toward the desk");
+
             // Verify Room 501 enclosed room door, bathroom door, and openable sliding balcony window.
             Vector3 suiteOrigin = suite.transform.position;
             Vector3 roomDoorFrom = suiteOrigin + new Vector3(-2.855f, 1.03f, 2.0f);
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door starts closed");
-            yield return PressFAt(roomDoorFrom);
-            Check(Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door opens with F into the corridor");
+            yield return PressFAt(roomDoorFrom, Vector3.forward);
+            Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "facing away from Room 501 door does not open it");
+            yield return PressFAt(roomDoorFrom, Vector3.back);
+            Check(Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door opens with F when facing it");
 
             Vector3 bathDoorFrom = suiteOrigin + new Vector3(-5.40f, 1.03f, 2.50f);
             Check(!Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door starts closed");
-            yield return PressFAt(bathDoorFrom);
+            yield return PressFAt(bathDoorFrom, Vector3.left);
             Check(Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door opens with F");
 
             const float westBalconyX = -3.55f;
             Vector3 suiteBalconyFrom = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
             Check(!Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window starts closed");
-            yield return PressFAt(suiteBalconyFrom);
+            yield return PressFAt(suiteBalconyFrom, Vector3.forward);
             Check(Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window slides open with F");
             Vector3 suiteBalconyDeck = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
             Check(Physics.Raycast(suiteBalconyDeck, Vector3.down, out var suiteDeckHit, 1.25f, cover)
@@ -146,7 +155,7 @@ namespace ZombieSurvivor.Editor
                     $"hotel floor {floor} central corridor is clear");
                 Check(!Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
                     $"hotel floor {floor} west room door starts closed");
-                yield return PressFAt(corridor + new Vector3(-2.855f, 0f, .5f));
+                yield return PressFAt(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward);
                 Check(Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
                     $"hotel floor {floor} west room door opens with F");
                 Check(!Clear(corridor + new Vector3(2.57f, 0f, .5f), Vector3.forward, 1.4f),
@@ -156,7 +165,7 @@ namespace ZombieSurvivor.Editor
 
                 Vector3 westBalc = origin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
                 Check(!Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} balcony window starts closed");
-                yield return PressFAt(westBalc);
+                yield return PressFAt(westBalc, Vector3.forward);
                 Check(Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} balcony window opens with F");
                 Vector3 deckPos = origin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
                 Check(Physics.Raycast(deckPos, Vector3.down, out var deck, 1.25f, cover)
@@ -231,9 +240,10 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
-        private IEnumerator PressFAt(Vector3 point)
+        private IEnumerator PressFAt(Vector3 point, Vector3 faceDirection)
         {
             player.transform.position = point;
+            player.FaceTravel(faceDirection);
             Physics.SyncTransforms();
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));

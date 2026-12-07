@@ -1142,14 +1142,14 @@ namespace ZombieSurvivor
                     new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1.035f, .1f), true,
                     new Vector3(.96f, 1.30f, .15f), Vector3.right));
 
-                var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.20f, 0f, 5.45f),
+                var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.04f, 0f, 5.45f),
                     new Vector3(.58f, .55f, .59f));
-                chairObject.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
+                chairObject.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
                 var backCollider = chairObject.AddComponent<BoxCollider>();
                 backCollider.center = new Vector3(0f, .80f, -.245f);
                 backCollider.size = new Vector3(.55f, .49f, .09f);
                 restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
-                    new Vector3(0f, .69f, .16f), new Vector3(0f, 1.035f, 1.08f), false));
+                    new Vector3(0f, .69f, .16f), new Vector3(0f, 1.035f, -.92f), false));
                 var tvObject = Place(suite, tv, suiteOrigin + new Vector3(-4.85f, 0f, 1.78f),
                     new Vector3(1.38f, 1.32f, .44f), name: "House television");
                 TvScreenCenter = tvObject.transform.position + new Vector3(0f, .96f, .06f);
