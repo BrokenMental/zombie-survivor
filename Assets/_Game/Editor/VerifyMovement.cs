@@ -1442,9 +1442,8 @@ namespace ZombieSurvivor.Editor
                 && session.Vision.CanSee(distant) && session.Vision.CanSee(outsideBeam), "morning keeps the full daylight cone");
             Vector4 openingFog = Shader.GetGlobalVector("_SurvivorNearSight");
             Vector4 openingHaze = Shader.GetGlobalVector("_SurvivorDarkHaze");
-            Vector4 house = Shader.GetGlobalVector("_SurvivorStartingHouse");
-            Check(openingFog.w == 1f && openingHaze.x == 1f && house.z > 0f && house.w > 0f,
-                "the uncollected flashlight applies murky haze outdoors while leaving the starting house clear");
+            Check(openingFog.w == 0f && openingHaze.x == 0f,
+                "morning outdoors remains bright and clear even before collecting the flashlight");
             yield return Press(Key.K);
             yield return Press(Key.J);
             Check(session.Vision.Mount == PlayerVision.FlashlightMount.Shoulder

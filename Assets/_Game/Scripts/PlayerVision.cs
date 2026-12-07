@@ -51,7 +51,6 @@ namespace ZombieSurvivor
 
         private Vector3 Eye => session.Player.transform.position + Vector3.up * .50f;
         private float NightBlend => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SunsetStart, NightStart, session.Elapsed));
-        private bool IsOpeningWithoutLamp => !HasFlashlight && session.CurrentTheme == ArenaDistrict.Theme.SeasidePromenade;
 
         public bool HasFlashlight { get; private set; }
         public bool IsNight => session.Elapsed >= NightStart;
@@ -219,8 +218,8 @@ namespace ZombieSurvivor
                 roomOffset.y = 0f;
                 return roomOffset.sqrMagnitude < 3.0f * 3.0f;
             }
-            bool darkWithoutLamp = !HasFlashlight && (IsOpeningWithoutLamp || NightBlend > .2f);
-            if (!darkWithoutLamp || (!IsNight && session.StartingHouseInterior.Contains(point))) return true;
+            bool darkWithoutLamp = !HasFlashlight && NightBlend > .2f;
+            if (!darkWithoutLamp) return true;
             Vector3 offset = point - session.Player.transform.position;
             offset.y = 0f;
             return offset.sqrMagnitude < NearNightRadius * NearNightRadius;
@@ -398,15 +397,9 @@ namespace ZombieSurvivor
             Vector3 rescue = session.RescuePoint;
             float elevated = playerPosition.y >= 4.5f ? 1f : 0f;
             Shader.SetGlobalVector(BeaconId, new Vector4(rescue.x, rescue.z, session.PowerOn ? 1f : 0f, elevated));
-            float openingDarkness = IsOpeningWithoutLamp ? 1f - night : 0f;
-            float noLampDarkness = HasFlashlight ? 0f : Mathf.Max(openingDarkness, night);
-            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius, openingDarkness));
-            Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, openingDarkness, night, 0f));
-            if (openingDarkness > 0f)
-            {
-                Bounds house = session.StartingHouseInterior;
-                Shader.SetGlobalVector(StartingHouse, new Vector4(house.center.x, house.center.z, house.extents.x, house.extents.z));
-            }
+            float noLampDarkness = HasFlashlight ? 0f : night;
+            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius, 0f));
+            Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, 0f, night, 0f));
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 
@@ -451,7 +444,7 @@ namespace ZombieSurvivor
                 interiorLight.range = Mathf.Max(currentRoom.Interior.size.x, currentRoom.Interior.size.z) * 1.15f;
                 interiorLight.intensity = Mathf.Lerp(2.4f, 4.2f, night);
             }
-            float localLight = roomDark ? .42f : Mathf.Max(night, IsOpeningWithoutLamp ? .45f : 0f);
+            float localLight = roomDark ? .42f : night;
             if (session.PowerOn && !roomDark) localLight = Mathf.Max(localLight, .85f);
             nearbyLight.enabled = localLight > 0f;
             nearbyLight.range = NearNightRadius + (session.PowerOn ? 6f : 1.5f);
