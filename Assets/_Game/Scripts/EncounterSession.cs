@@ -53,6 +53,14 @@ namespace ZombieSurvivor
         internal ArenaDistrict.BuildingLight BuildingAt(Vector3 point) => district != null ? district.BuildingAt(point) : null;
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
+        internal float StreetHeight(Vector3 position) => district != null ? district.StreetHeight(position) : GroundBounds.max.y;
+
+        internal void FollowStreet(Vector3 from, ref Vector3 to)
+        {
+            float previous = StreetHeight(from);
+            if (Mathf.Abs(from.y - previous - 1f) <= .055f)
+                to.y += StreetHeight(to) - previous;
+        }
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
         public float Elapsed { get; private set; }
         public int Kills { get; private set; }
@@ -122,13 +130,13 @@ namespace ZombieSurvivor
         private static readonly (string speaker, string line, float duration)[] IntroLines =
         {
             ("TV 뉴스 속보", "긴급 속보입니다. 자연재해로 인해 좀비들이 발생했습니다.\n이 위치에 계시다면 지금 바로 도망가십시오—  [치지직... 방송 중단]", 4.8f),
-            ("주인공", "잠깐... 저기는 지금 내가 있는 곳인데...?", 2.8f),
+            ("주인공", "저기 보이는 해안은 이 호텔 앞인데… 밖으로 나갈 수 있을까?", 2.8f),
             ("휴대폰 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
             ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
         };
         private GUIStyle openingText;
         private const float OpeningPanelWidth = 416f;
-        private const string OpeningStory = "자연재해로 인해 관광지 일대에 좀비가 발생했습니다. 좀비를 피해 살아남아 구조 지점까지 탈출하세요.";
+        private const string OpeningStory = "지진 직후 해안 호텔 객실에서 깨어났습니다. 거리를 지나 대사관 구조 지점까지 탈출하세요.";
         private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 위치 K · 세기 J · 지도 M\n앉기 C · 점프 X · 구르기 "
             + PrototypeGUI.ShiftKeyLabel + " · 달리기 " + PrototypeGUI.ControlKeyLabel
             + "\n무기 교체 " + PrototypeGUI.SpaceKeyLabel + " · 설정 " + PrototypeGUI.EscapeKeyLabel;
@@ -738,7 +746,7 @@ namespace ZombieSurvivor
         {
             Vector3 pushDir = Vector3.ProjectOnPlane(prop.Target - Player.transform.position, Vector3.up);
             if (pushDir.sqrMagnitude < .01f) pushDir = Player.TravelFacing;
-            if (!prop.TryPush(pushDir, GroundBounds, out _)) return;
+            if (!prop.TryPush(pushDir, GroundBounds, out _, district)) return;
             nextHoldPush = Time.time + .28f;
             Player.TriggerReach(prop.Target);
             EmitNoise(prop.Target, prop.NoiseRange);
@@ -1291,7 +1299,7 @@ namespace ZombieSurvivor
                 if (point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
                     || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) continue;
                 var ray = new Ray(new Vector3(point.x, GroundBounds.max.y + 2, point.z), Vector3.down);
-                if (!Ground.Raycast(ray, out var groundHit, GroundBounds.size.y + 3)) continue;
+                if (!Ground.Raycast(ray, out var groundHit, GroundBounds.size.y + 4)) continue;
                 point = groundHit.point + Vector3.up;
                 if (Vision.CanSee(point) || ArenaCover.Occupies(point)) continue;
                 var bounds = new Bounds(point, new Vector3(1.5f, 2.5f, 1.5f));
@@ -1940,7 +1948,11 @@ namespace ZombieSurvivor
             if (introStep == 0)
             {
                 Vector3 tv = district.TvScreenCenter;
-                followCamera.SetCinematicShot(tv + new Vector3(0f, .05f, 1.48f), tv);
+                Vector3 bed = Player.transform.position;
+                float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, 1.8f, introStepElapsed));
+                Vector3 nearBed = bed + new Vector3(2.05f, 1.28f, .38f);
+                followCamera.SetCinematicShot(Vector3.Lerp(nearBed, tv + new Vector3(0f, .05f, 1.48f), pan),
+                    Vector3.Lerp(bed + Vector3.up * .18f, tv, pan));
             }
             else if (introStep == 1)
             {

@@ -203,7 +203,9 @@ namespace ZombieSurvivor
             {
                 Vector3 pushStep = Vector3.ClampMagnitude(knockbackRemaining, KnockbackSpeed * Time.deltaTime);
                 knockbackRemaining -= pushStep;
-                position = ArenaCover.Move(position, pushStep, session.GroundBounds, session, this);
+                Vector3 pushed = ArenaCover.Move(position, pushStep, session.GroundBounds, session, this);
+                session.FollowStreet(position, ref pushed);
+                position = pushed;
                 transform.position = position;
             }
             if (Time.time < stunnedUntil)
@@ -328,6 +330,7 @@ namespace ZombieSurvivor
                 Vector3 forward = transform.forward;
                 Vector3 direction = Vector3.ClampMagnitude(forward + session.ComputeSeparation(this, position), 1);
                 Vector3 moved = ArenaCover.Move(position, direction * distance, session.GroundBounds, session, this);
+                session.FollowStreet(position, ref moved);
                 transform.position = moved;
                 float movedSqr = (moved - position).sqrMagnitude;
                 if (!alerted && Time.time >= lookTowardHitUntil && Vector3.Dot(forward, wanderHeading) > .98f

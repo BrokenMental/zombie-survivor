@@ -903,6 +903,7 @@ namespace ZombieSurvivor
             verticalSpeed -= Gravity * dt;
             if (rise > 0) ApplyVerticalMove(ref nextPosition, rise);
             nextPosition = ArenaCover.Move(nextPosition, displacement, groundBounds, arena);
+            if (rise <= 0f && IsGrounded) arena?.FollowStreet(startPosition, ref nextPosition);
             if (rise <= 0)
             {
                 bool wasInAir = !IsGrounded;
@@ -1089,7 +1090,8 @@ namespace ZombieSurvivor
 
         private void ApplyVerticalMove(ref Vector3 position, float displacement)
         {
-            float height = ArenaCover.MoveVertically(position, displacement, groundBounds.max.y + 1, out bool blocked);
+            float street = arena != null ? arena.StreetHeight(position) : groundBounds.max.y;
+            float height = ArenaCover.MoveVertically(position, displacement, street + 1f, out bool blocked);
             position.y = arena != null && height != position.y ? arena.LimitPlayerHeight(position, height) : height;
             blocked |= position.y != height;
             IsGrounded = displacement <= 0 && blocked;

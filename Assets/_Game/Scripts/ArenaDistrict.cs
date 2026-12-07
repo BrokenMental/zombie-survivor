@@ -35,15 +35,24 @@ namespace ZombieSurvivor
         private Transform districtRoot;
         private Theme activeTheme;
         private Bounds bounds;
+        private MeshCollider streetSurface;
+        private static readonly (Vector2 center, Vector2 half, float depth)[] StreetDepressions =
+        {
+            (new Vector2(2.15f, 12.8f), new Vector2(1.95f, 3.5f), .86f),
+            (new Vector2(-15f, -2.35f), new Vector2(3.8f, 2.05f), 1.06f),
+            (new Vector2(36.8f, -20.5f), new Vector2(1.85f, 3.2f), .72f)
+        };
         private Material palette;
         private int coverLayer;
         private Mesh lamp, tree, planter, bench, parasol, shrub;
-        private Mesh chestBase, chestLid, binBase, binLid;
+        private Mesh chestBase, chestLid, streetChestBase, streetChestLid, binBase, binLid;
         private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
-        private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
+        private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick, brokenWindowGlass;
         private Mesh houseDoorMesh, shopDoorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
         private Mesh crateMesh, cabinetMesh, barrierMesh;
+        private readonly Mesh[] brokenProps = new Mesh[3];
         private Material particleMaterial;
+        private Material greenhouseGlassMaterial;
         private Texture2D softParticleTex;
         private readonly List<FireSite> fireSites = new();
 
@@ -376,9 +385,10 @@ namespace ZombieSurvivor
             public bool IsBroken { get; private set; }
             public string Prompt => IsBroken ? "창문 넘기" : "창문 깨기";
             private readonly GameObject glassObject;
+            private readonly GameObject glassFragments;
 
             internal BuildingWindow(Vector3 target, Vector3 outsidePoint, Vector3 insidePoint,
-                bool isThick, bool startsBroken, GameObject glassObject)
+                bool isThick, bool startsBroken, GameObject glassObject, GameObject glassFragments)
             {
                 Target = target;
                 OutsidePoint = outsidePoint;
@@ -386,6 +396,7 @@ namespace ZombieSurvivor
                 IsThick = isThick;
                 StartsBroken = startsBroken;
                 this.glassObject = glassObject;
+                this.glassFragments = glassFragments;
                 Reset();
             }
 
@@ -396,14 +407,20 @@ namespace ZombieSurvivor
             {
                 if (IsBroken || IsThick) return false;
                 IsBroken = true;
-                if (glassObject != null) glassObject.SetActive(false);
+                ApplyGlass();
                 return true;
             }
 
             internal void Reset()
             {
                 IsBroken = StartsBroken;
+                ApplyGlass();
+            }
+
+            private void ApplyGlass()
+            {
                 if (glassObject != null) glassObject.SetActive(!IsBroken);
+                if (glassFragments != null) glassFragments.SetActive(IsBroken);
             }
         }
 
@@ -535,9 +552,11 @@ namespace ZombieSurvivor
             private readonly Vector3 halfExtents;
             private readonly Collider blocker;
             private readonly int coverMask;
+            private readonly Renderer intactRenderer;
+            private readonly GameObject brokenVisual;
 
             internal MovableProp(string displayName, float weight, int maxHealth, Transform transform,
-                Vector3 halfExtents, Collider blocker, int coverMask)
+                Vector3 halfExtents, Collider blocker, int coverMask, GameObject brokenVisual)
             {
                 DisplayName = displayName;
                 Weight = weight;
@@ -547,10 +566,12 @@ namespace ZombieSurvivor
                 this.halfExtents = halfExtents;
                 this.blocker = blocker;
                 this.coverMask = coverMask;
+                intactRenderer = transform.GetComponent<Renderer>();
+                this.brokenVisual = brokenVisual;
                 Reset();
             }
 
-            public bool TryPush(Vector3 direction, Bounds groundBounds, out float movedDistance)
+            public bool TryPush(Vector3 direction, Bounds groundBounds, out float movedDistance, ArenaDistrict district = null)
             {
                 movedDistance = 0f;
                 if (IsBroken || Transform == null) return false;
@@ -573,6 +594,8 @@ namespace ZombieSurvivor
                 next.z = Mathf.Clamp(next.z, groundBounds.min.z + 1.5f, groundBounds.max.z - 1.5f);
                 movedDistance = Vector3.Distance(Transform.position, next);
                 if (movedDistance < .05f) return false;
+                if (district != null && Mathf.Abs(Transform.position.y - district.StreetHeight(Transform.position)) <= .05f)
+                    next.y = district.StreetHeight(next);
                 Transform.position = next;
                 Physics.SyncTransforms();
                 return true;
@@ -584,7 +607,8 @@ namespace ZombieSurvivor
                 Health = Mathf.Max(0, Health - amount);
                 if (Health > 0) return false;
                 IsBroken = true;
-                if (Transform != null) Transform.gameObject.SetActive(false);
+                if (intactRenderer != null) intactRenderer.enabled = false;
+                if (brokenVisual != null) brokenVisual.SetActive(true);
                 if (blocker != null) blocker.enabled = false;
                 return true;
             }
@@ -593,11 +617,9 @@ namespace ZombieSurvivor
             {
                 Health = MaxHealth;
                 IsBroken = false;
-                if (Transform != null)
-                {
-                    Transform.position = initialPosition;
-                    Transform.gameObject.SetActive(true);
-                }
+                if (Transform != null) Transform.position = initialPosition;
+                if (intactRenderer != null) intactRenderer.enabled = true;
+                if (brokenVisual != null) brokenVisual.SetActive(false);
                 if (blocker != null) blocker.enabled = true;
             }
         }
@@ -994,6 +1016,9 @@ namespace ZombieSurvivor
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
                     new Vector3(2.1f, .8f, 3.25f));
+                var headboard = bedObject.AddComponent<BoxCollider>();
+                headboard.center = new Vector3(0f, .70f, 1.58f);
+                headboard.size = new Vector3(2.1f, 1.36f, .22f);
                 restSpots.Add(new RestSpot(bedObject.transform, new Vector3(0f, 1.32f, .30f),
                     new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1f, .1f), true,
                     new Vector3(.96f, 1.30f, .15f), Vector3.right));
@@ -1026,6 +1051,7 @@ namespace ZombieSurvivor
                 }
                 tvRenderer.sharedMaterial = tvScreenMaterial;
                 SetTvOn(true);
+                BuildHotelRoom();
             }
 
             if (!startingHouse)
@@ -1036,8 +1062,8 @@ namespace ZombieSurvivor
             if (weapons != null && weapons.Club != null)
             {
                 Vector3 clubSpot = FindOpenStreetSpot(At(5.8f, 0f, 14.5f), 2.0f);
-                var clubBox = Place(districtRoot, chestBase, clubSpot, new Vector3(1.2f, .70f, .74f), "Street club chest");
-                var clubLid = Place(clubBox.transform, chestLid, clubBox.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
+                var clubBox = Place(districtRoot, streetChestBase, clubSpot, new Vector3(1.2f, .70f, .74f), "Street club chest");
+                var clubLid = Place(clubBox.transform, streetChestLid, clubBox.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "Street club chest lid").transform;
                 AddContainer(clubBox, clubLid, false, "상자 열기", new Vector3(0f, .78f, .04f), weapons.Club, weapons, 22f);
             }
@@ -1056,6 +1082,38 @@ namespace ZombieSurvivor
                 var lid = Place(item.transform, binLid, item.transform.TransformPoint(ArenaModels.ContainerLidHinge(false)),
                     name: $"Street bin {index + 1} lid").transform;
                 AddContainer(item, lid, false, "쓰레기통 열기", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
+            }
+        }
+
+        private void BuildHotelRoom()
+        {
+            var roomCover = new List<Bounds>();
+            Vector3 half = startingHouseInterior.extents;
+            var room = ArenaModels.HotelRoom(half.x, roomCover);
+            districtMeshes.Add(room);
+            var interior = Place(districtRoot, room, startingHousePosition);
+            AddBoxCover(interior, roomCover);
+            var plaque = ArenaModels.HotelEntryPlaque();
+            districtMeshes.Add(plaque);
+            var hotelFont = Resources.Load<Font>("NanumGothic-Regular");
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 center = startingHousePosition + new Vector3(0f, 2.78f, side * (half.z + .055f));
+                var entry = Place(districtRoot, plaque, center);
+                entry.transform.rotation = Quaternion.Euler(0f, side > 0 ? 0f : 180f, 0f);
+                if (hotelFont == null) continue;
+                var signObject = new GameObject("Seaview Hotel sign", typeof(TextMesh));
+                signObject.transform.SetParent(entry.transform, false);
+                signObject.transform.SetLocalPositionAndRotation(new Vector3(0f, .035f, .072f), Quaternion.Euler(0f, 180f, 0f));
+                var sign = signObject.GetComponent<TextMesh>();
+                sign.font = hotelFont;
+                sign.text = "SEAVIEW HOTEL";
+                sign.anchor = TextAnchor.MiddleCenter;
+                sign.alignment = TextAlignment.Center;
+                sign.characterSize = .045f;
+                sign.fontSize = 45;
+                sign.color = new Color(.98f, .92f, .76f);
+                signObject.GetComponent<MeshRenderer>().sharedMaterial = hotelFont.material;
             }
         }
 
@@ -1142,6 +1200,8 @@ namespace ZombieSurvivor
             shrub = Keep(ArenaModels.Shrub());
             chestBase = Keep(ArenaModels.SearchableContainerBase(true));
             chestLid = Keep(ArenaModels.SearchableContainerLid(true));
+            streetChestBase = Keep(ArenaModels.SearchableContainerBase(true, street: true));
+            streetChestLid = Keep(ArenaModels.SearchableContainerLid(true, street: true));
             binBase = Keep(ArenaModels.SearchableContainerBase(false));
             binLid = Keep(ArenaModels.SearchableContainerLid(false));
             deskBase = Keep(ArenaModels.WritingDeskBase());
@@ -1154,6 +1214,7 @@ namespace ZombieSurvivor
             windowFrameThick = Keep(ArenaModels.WindowFrame(true));
             windowGlassNormal = Keep(ArenaModels.WindowGlass(false));
             windowGlassThick = Keep(ArenaModels.WindowGlass(true));
+            brokenWindowGlass = Keep(ArenaModels.BrokenWindowGlass());
             houseDoorMesh = Keep(ArenaModels.BuildingDoor(ArenaModels.HouseDoorWidth));
             shopDoorMesh = Keep(ArenaModels.BuildingDoor(ArenaModels.ShopDoorWidth));
             generatorMesh = Keep(ArenaModels.Generator());
@@ -1164,9 +1225,15 @@ namespace ZombieSurvivor
             crateMesh = Keep(ArenaModels.MovableCrate());
             cabinetMesh = Keep(ArenaModels.MovableCabinet());
             barrierMesh = Keep(ArenaModels.MovableBarrier());
+            for (int shape = 0; shape < brokenProps.Length; shape++)
+                brokenProps[shape] = Keep(ArenaModels.BrokenProp(shape));
             BuildParticleMaterial();
-            if (ground.TryGetComponent<MeshFilter>(out var floor))
+            if (ground is MeshCollider surface && ground.TryGetComponent<MeshFilter>(out var floor))
+            {
+                streetSurface = surface;
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
+                surface.sharedMesh = floor.sharedMesh;
+            }
             BuildOutskirts();
         }
 
@@ -1204,10 +1271,27 @@ namespace ZombieSurvivor
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
             Mesh obstacle = null;
-            if (theme != Theme.SeasidePromenade)
+            Mesh alternateObstacle = null;
+            Mesh glazing = null;
+            var lotCover = new List<Bounds>();
+            var alternateLotCover = new List<Bounds>();
+            if (theme == Theme.HarborMarket)
             {
-                obstacle = ArenaModels.LotObstacle(theme);
+                obstacle = ArenaModels.MarketStall(0, lotCover);
+                alternateObstacle = ArenaModels.MarketStall(1, alternateLotCover);
                 districtMeshes.Add(obstacle);
+                districtMeshes.Add(alternateObstacle);
+            }
+            else if (theme == Theme.BotanicalGarden)
+            {
+                obstacle = ArenaModels.Greenhouse(lotCover, out glazing);
+                districtMeshes.Add(obstacle);
+                districtMeshes.Add(glazing);
+                if (greenhouseGlassMaterial == null)
+                {
+                    greenhouseGlassMaterial = new Material(Shader.Find("Sprites/Default")) { name = "Greenhouse glass" };
+                    greenhouseGlassMaterial.color = new Color(.49f, .78f, .76f, .36f);
+                }
             }
 
             float centerIndex = (BlocksPerSide - 1) * .5f;
@@ -1240,8 +1324,10 @@ namespace ZombieSurvivor
                         float angle = row % 2 == 0 ? 0f : 90f;
                         Quaternion rotation = Quaternion.Euler(0, angle, 0);
                         Vector3 offset = rotation * new Vector3(0, 0, 3.5f + column % 2);
-                        Place(districtRoot, obstacle, center - offset, size).transform.rotation = rotation;
-                        Place(districtRoot, obstacle, center + offset, size).transform.rotation = rotation;
+                        PlaceLot(obstacle, lotCover, center - offset, rotation);
+                        PlaceLot(alternateObstacle != null ? alternateObstacle : obstacle,
+                            alternateObstacle != null ? alternateLotCover : lotCover, center + offset,
+                            rotation * Quaternion.Euler(0f, 180f, 0f));
                         Vector3 footprintSize = angle == 0 ? size : new Vector3(size.z, size.y, size.x);
                         mapStructures.Add(new Bounds(center - offset, footprintSize));
                         mapStructures.Add(new Bounds(center + offset, footprintSize));
@@ -1267,6 +1353,19 @@ namespace ZombieSurvivor
             BuildGeneratorsAndBeacon();
             BuildOutskirtShelters();
             Physics.SyncTransforms();
+
+            void PlaceLot(Mesh mesh, List<Bounds> cover, Vector3 position, Quaternion rotation)
+            {
+                var lot = Place(districtRoot, mesh, position);
+                lot.transform.rotation = rotation;
+                AddBoxCover(lot, cover);
+                if (glazing == null) return;
+                var panes = Place(lot.transform, glazing, position);
+                panes.transform.localRotation = Quaternion.identity;
+                var renderer = panes.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = greenhouseGlassMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
         }
 
         private void BuildParticleMaterial()
@@ -1327,27 +1426,25 @@ namespace ZombieSurvivor
                 float x = NextRange(-bounds.extents.x + 8f, bounds.extents.x - 8f);
                 float z = NextRange(-bounds.extents.z + 8f, bounds.extents.z - 8f);
                 Vector3 pos = At(x, 0f, z);
-                if (OverlapsAnyBuilding(pos, 2.6f)) continue;
+                if (OverlapsAnyBuilding(pos, 2.6f) || StreetOffset(x, z) < 0f) continue;
                 var obj = Place(districtRoot, crack, pos, name: $"Earthquake fissure {++placedCracks}");
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = new Vector3(NextRange(.8f, 1.3f), 1f, NextRange(.8f, 1.25f));
             }
 
-            // 2. Widespread varied 3D sunken road craters strictly on open roads (never inside buildings).
-            Mesh[] sinks = { ArenaModels.SunkenFloor(0), ArenaModels.SunkenFloor(1), ArenaModels.SunkenFloor(2) };
-            foreach (var m in sinks) districtMeshes.Add(m);
-            int placedSinks = 0;
-            for (int attempt = 0; attempt < 72 && placedSinks < 18; attempt++)
+            for (int index = 0; index < StreetDepressions.Length; index++)
             {
-                float x = NextRange(-bounds.extents.x + 9f, bounds.extents.x - 9f);
-                float z = NextRange(-bounds.extents.z + 9f, bounds.extents.z - 9f);
-                Vector3 pos = At(x, 0f, z);
-                if (OverlapsAnyBuilding(pos, 3.0f)) continue;
-                var obj = Place(districtRoot, sinks[placedSinks % sinks.Length], pos, name: $"Sunken road {++placedSinks}");
-                obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
-                float s = NextRange(.85f, 1.42f);
-                obj.transform.localScale = new Vector3(s, NextRange(.9f, 1.25f), s);
+                var dip = StreetDepressions[index];
+                bool longAlongStreet = dip.half.y > dip.half.x;
+                Vector3 edge = longAlongStreet ? new Vector3(dip.half.x, 0f, .72f) : new Vector3(.72f, 0f, -dip.half.y);
+                var rim = ArenaModels.DepressionDebris(index);
+                var fracturedRoad = PlaceBuildingDebris(rim, At(dip.center.x, 0f, dip.center.y) + edge, $"Broken road edge {index + 1}");
+                fracturedRoad.transform.rotation = Quaternion.Euler(0f, longAlongStreet ? 90f : 0f, 0f);
             }
+            var cones = ArenaModels.RoadIncidentMarkers();
+            districtMeshes.Add(cones);
+            Place(districtRoot, cones, At(4.35f, 0f, 8.72f));
+            Place(districtRoot, cones, At(-10.65f, 0f, -4.35f)).transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
             // 3. Organic shattered concrete rubble piles strictly outside buildings.
             Mesh rubbleA = ArenaModels.RubblePile(0);
@@ -1360,10 +1457,12 @@ namespace ZombieSurvivor
                 float x = NextRange(-bounds.extents.x + 7f, bounds.extents.x - 7f);
                 float z = NextRange(-bounds.extents.z + 7f, bounds.extents.z - 7f);
                 Vector3 pos = At(x, 0f, z);
-                if (OverlapsAnyBuilding(pos, 2.2f)) continue;
+                if (OverlapsAnyBuilding(pos, 2.2f) || StreetOffset(x, z) < 0f) continue;
                 float s = NextRange(.78f, 1.38f);
-                var obj = Place(districtRoot, placedRubble % 2 == 0 ? rubbleA : rubbleB, pos,
-                    new Vector3(1.7f * s, .95f * s, 1.45f * s), $"Earthquake rubble {++placedRubble}");
+                Mesh rubble = placedRubble % 2 == 0 ? rubbleA : rubbleB;
+                var obj = Place(districtRoot, rubble, pos, name: $"Earthquake rubble {++placedRubble}");
+                obj.layer = coverLayer;
+                obj.AddComponent<MeshCollider>().sharedMesh = rubble;
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = Vector3.one * s;
             }
@@ -1377,7 +1476,7 @@ namespace ZombieSurvivor
             districtMeshes.Add(car2);
             var carSpots = new (float x, float z, float yaw, int variant)[]
             {
-                (-3.4f, 18.5f, 29f, 0), (4.6f, -19.2f, -64f, 1),
+                (-2.15f, 13.6f, 24f, 2), (4.6f, -19.2f, -64f, 1),
                 (-StreetSpacing - 3.1f, 2.4f, 131f, 2), (StreetSpacing + 1.8f, -5.2f, -108f, 0),
                 (-StreetSpacing * .7f, StreetSpacing + 3.8f, 77f, 1), (StreetSpacing * .9f, -StreetSpacing - 1.6f, -49f, 2),
                 (-14.5f, -12.8f, 154f, 0), (16.2f, 13.4f, -22f, 1)
@@ -1388,7 +1487,9 @@ namespace ZombieSurvivor
                 Vector3 pos = At(car.x, 0f, car.z);
                 if (OverlapsAnyBuilding(pos, 2.8f)) continue;
                 Mesh m = car.variant == 0 ? car0 : car.variant == 1 ? car1 : car2;
-                var obj = Place(districtRoot, m, pos, new Vector3(1.85f, 1.25f, 4.0f), $"Wrecked car {i + 1}");
+                var obj = Place(districtRoot, m, pos, name: $"Wrecked car {i + 1}");
+                obj.layer = coverLayer;
+                obj.AddComponent<MeshCollider>().sharedMesh = m;
                 obj.transform.rotation = Quaternion.Euler(0f, car.yaw, 0f);
                 if (i % 2 == 0)
                     AddFireEffect(obj.transform, new Vector3(0f, .78f, 1.05f), .85f, i * 1.3f, withLight: true);
@@ -1500,13 +1601,7 @@ namespace ZombieSurvivor
             districtMeshes.Add(mesh);
             if (isStartingHouse) suffix = " - Starting house";
             var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
-            building.layer = coverLayer;
-            foreach (var part in buildingCover)
-            {
-                var box = building.AddComponent<BoxCollider>();
-                box.center = part.center;
-                box.size = part.size;
-            }
+            AddBoxCover(building, buildingCover);
             if (fracture != null)
                 PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
             PlaceBuildingSwitch(position, size, block, isStartingHouse);
@@ -1541,6 +1636,17 @@ namespace ZombieSurvivor
             debris.layer = coverLayer;
             debris.AddComponent<MeshCollider>().sharedMesh = mesh;
             return debris;
+        }
+
+        private void AddBoxCover(GameObject item, List<Bounds> cover)
+        {
+            item.layer = coverLayer;
+            foreach (var part in cover)
+            {
+                var box = item.AddComponent<BoxCollider>();
+                box.center = part.center;
+                box.size = part.size;
+            }
         }
 
         private void PlaceVerticalAccess(Vector3 position, Vector3 size, int block)
@@ -1607,9 +1713,15 @@ namespace ZombieSurvivor
                     name: $"Window glass - Building {block + 1}");
                 glassObj.transform.rotation = rot;
                 glassObj.GetComponent<BoxCollider>().center = Vector3.zero;
+                GameObject fragments = null;
+                if (!isThick)
+                {
+                    fragments = Place(frameObj.transform, brokenWindowGlass, center, name: "Glass shards in window frame");
+                    fragments.transform.localRotation = Quaternion.identity;
+                }
                 Vector3 outside = position + new Vector3(side * (wallX + 1.05f), 1f, zOffset);
                 Vector3 inside = position + new Vector3(side * (wallX - 1.05f), 1f, zOffset);
-                buildingWindows.Add(new BuildingWindow(center, outside, inside, isThick, startsBroken, glassObj));
+                buildingWindows.Add(new BuildingWindow(center, outside, inside, isThick, startsBroken, glassObj, fragments));
             }
         }
 
@@ -1750,7 +1862,9 @@ namespace ZombieSurvivor
         {
             var obj = Place(districtRoot, mesh, position, colliderSize, name: "Movable - " + displayName);
             var box = obj.GetComponent<BoxCollider>();
-            movableProps.Add(new MovableProp(displayName, weight, maxHealth, obj.transform, colliderSize * .5f, box, coverMask));
+            int shape = mesh == crateMesh ? 0 : mesh == cabinetMesh ? 1 : 2;
+            var wreck = Place(obj.transform, brokenProps[shape], position);
+            movableProps.Add(new MovableProp(displayName, weight, maxHealth, obj.transform, colliderSize * .5f, box, coverMask, wreck));
         }
 
         private void PlaceBuildingSwitch(Vector3 position, Vector3 size, int block, bool isStartingHouse)
@@ -1793,7 +1907,8 @@ namespace ZombieSurvivor
         {
             mapParks.Add(new Bounds(center, new Vector3(16f, 1f, 16f)));
             Place(districtRoot, tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f));
-            Place(districtRoot, tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
+            var leaningTree = Place(districtRoot, tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
+            leaningTree.transform.rotation = Quaternion.Euler(3f, 118f, -5f);
             Place(districtRoot, planter, center + new Vector3(-3.7f, 0, 1.4f), new Vector3(3.4f, .64f, 2.7f));
             Place(districtRoot, planter, center + new Vector3(3.6f, 0, -1.7f), new Vector3(3.4f, .64f, 2.7f));
             var parkBench = Place(districtRoot, bench, center, new Vector3(1.85f, .5f, .62f));
@@ -1925,16 +2040,38 @@ namespace ZombieSurvivor
                     float x0 = Mathf.Max(startX, -bounds.extents.x), x1 = Mathf.Min(startX + StreetSpacing, bounds.extents.x);
                     float z0 = Mathf.Max(startZ, -bounds.extents.z), z1 = Mathf.Min(startZ + StreetSpacing, bounds.extents.z);
                     if (x1 <= x0 || z1 <= z0) continue;
-                    int first = vertices.Count;
-                    AddCorner(x0, z0);
-                    AddCorner(x0, z1);
-                    AddCorner(x1, z1);
-                    AddCorner(x1, z0);
-                    indices.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+                    var xCuts = new List<float> { x0, x1 };
+                    var zCuts = new List<float> { z0, z1 };
+                    foreach (var dip in StreetDepressions)
+                    {
+                        if (dip.center.x + dip.half.x <= x0 || dip.center.x - dip.half.x >= x1
+                            || dip.center.y + dip.half.y <= z0 || dip.center.y - dip.half.y >= z1) continue;
+                        for (int step = -2; step <= 2; step++)
+                        {
+                            float x = dip.center.x + step * dip.half.x * .5f;
+                            float z = dip.center.y + step * dip.half.y * .5f;
+                            if (x > x0 && x < x1) xCuts.Add(x);
+                            if (z > z0 && z < z1) zCuts.Add(z);
+                        }
+                    }
+                    xCuts.Sort();
+                    zCuts.Sort();
+                    for (int x = 1; x < xCuts.Count; x++)
+                    for (int z = 1; z < zCuts.Count; z++)
+                    {
+                        int first = vertices.Count;
+                        AddCorner(xCuts[x - 1], zCuts[z - 1]);
+                        AddCorner(xCuts[x - 1], zCuts[z]);
+                        AddCorner(xCuts[x], zCuts[z]);
+                        AddCorner(xCuts[x], zCuts[z - 1]);
+                        indices.AddRange(new[] { first, first + 1, first + 2, first, first + 2, first + 3 });
+                    }
 
                     void AddCorner(float x, float z)
                     {
-                        vertices.Add(localBounds.center + new Vector3(x * localBounds.size.x / bounds.size.x, 0,
+                        Vector3 world = At(x, StreetOffset(x, z), z);
+                        vertices.Add(new Vector3(localBounds.center.x + x * localBounds.size.x / bounds.size.x,
+                            streetSurface.transform.InverseTransformPoint(world).y, localBounds.center.z +
                             z * localBounds.size.z / bounds.size.z));
                         uvs.Add(new Vector2(tileStart + (x - startX) * tileWidth / StreetSpacing,
                             tileStart + (z - startZ) * tileWidth / StreetSpacing));
@@ -1947,6 +2084,26 @@ namespace ZombieSurvivor
             mesh.SetTriangles(indices, 0);
             mesh.RecalculateNormals();
             return mesh;
+        }
+
+        private static float StreetOffset(float x, float z)
+        {
+            foreach (var dip in StreetDepressions)
+            {
+                float edge = Mathf.Max(Mathf.Abs((x - dip.center.x) / dip.half.x), Mathf.Abs((z - dip.center.y) / dip.half.y));
+                if (edge < 1f) return -dip.depth * (1f - edge);
+            }
+            return 0f;
+        }
+
+        internal float StreetHeight(Vector3 position)
+        {
+            if (streetSurface != null && StreetOffset(position.x - bounds.center.x, position.z - bounds.center.z) < 0f)
+            {
+                var ray = new Ray(new Vector3(position.x, bounds.max.y + 1f, position.z), Vector3.down);
+                if (streetSurface.Raycast(ray, out var hit, 3f)) return hit.point.y;
+            }
+            return bounds.max.y;
         }
 
         private Mesh Keep(Mesh mesh)
@@ -1974,6 +2131,7 @@ namespace ZombieSurvivor
 
         private void OnDestroy()
         {
+            if (greenhouseGlassMaterial != null) Destroy(greenhouseGlassMaterial);
             foreach (var mesh in ownedMeshes) Destroy(mesh);
             foreach (var mesh in districtMeshes) Destroy(mesh);
         }

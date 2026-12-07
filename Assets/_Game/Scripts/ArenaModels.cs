@@ -949,6 +949,20 @@ namespace ZombieSurvivor
             return model.Build(thick ? "Thick window glass" : "Window glass");
         }
 
+        internal static Mesh BrokenWindowGlass()
+        {
+            var model = new ModelBuilder();
+            float side = BuildingWindowWidth * .5f;
+            float sill = -BuildingWindowHeight * .5f;
+            model.BrokenSlab(new Vector3(-side + .10f, sill + .11f, 0f), new Vector3(.29f, .37f, .022f),
+                new Vector3(0f, 3f, 14f), Paint.Cyan, 18);
+            model.BrokenSlab(new Vector3(side - .10f, sill + .08f, 0f), new Vector3(.22f, .26f, .022f),
+                new Vector3(0f, -7f, -21f), Paint.Cyan, 42);
+            model.BrokenSlab(new Vector3(side - .12f, -sill - .10f, 0f), new Vector3(.22f, .32f, .022f),
+                new Vector3(0f, -9f, 18f), Paint.Cyan, 76);
+            return model.Build("Jagged glass in frame");
+        }
+
         internal static Mesh BuildingDoor(float width)
         {
             var model = new ModelBuilder();
@@ -1036,6 +1050,19 @@ namespace ZombieSurvivor
             model.Box(0f, .54f, 0f, 2.05f, 1.08f, .74f, Paint.Silver, .04f);
             model.Box(0f, .86f, 0f, 2.08f, .18f, .78f, Paint.Amber, .015f);
             return model.Build("Heavy barrier");
+        }
+
+        internal static Mesh BrokenProp(int variant)
+        {
+            var model = new ModelBuilder();
+            Paint surface = variant == 0 ? Paint.Rust : variant == 1 ? Paint.Steel : Paint.Amber;
+            float width = variant == 2 ? 1.78f : 1.04f;
+            model.BrokenSlab(new Vector3(-.17f, .14f, -.03f), new Vector3(width, .49f, .09f),
+                new Vector3(77f, 18f, -13f), surface, 194 + variant);
+            model.BrokenSlab(new Vector3(.22f, .09f, .25f), new Vector3(width * .63f, .32f, .07f),
+                new Vector3(82f, -39f, 9f), surface, 215 + variant);
+            model.ScatterRubble(new Vector3(0f, 0f, .12f), new Vector2(width * .43f, .27f), 4, 121 + variant, surface);
+            return model.Build("Broken barricade pieces");
         }
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
@@ -1390,18 +1417,22 @@ namespace ZombieSurvivor
         internal static Mesh ParkTree()
         {
             var model = new ModelBuilder();
-            model.RoundedBox(0, 1.16f, 0, .33f, 2.32f, .33f, Paint.Rust, .15f);
-            model.RoundedBox(0, 2.30f, 0, 1.78f, 1.68f, 1.66f, Paint.Jacket, .76f);
-            model.RoundedBox(.47f, 2.72f, .15f, 1.22f, 1.28f, 1.19f, Paint.GreenSkin, .53f);
-            model.RoundedBox(-.35f, 2.80f, -.19f, 1.31f, 1.24f, 1.18f, Paint.Jacket, .54f);
+            model.Limb(Vector3.zero, new Vector3(.12f, 2.26f, -.10f), .31f, Paint.Rust);
+            model.Limb(new Vector3(.08f, 1.47f, -.06f), new Vector3(-.71f, 2.57f, .16f), .18f, Paint.Rust);
+            model.Limb(new Vector3(.1f, 1.76f, -.08f), new Vector3(.63f, 2.73f, -.28f), .14f, Paint.Rust);
+            model.RoundedBox(-.62f, 2.66f, .20f, 1.48f, 1.21f, 1.52f, Paint.DeepGreen, .62f);
+            model.RoundedBox(.65f, 2.83f, -.21f, 1.52f, 1.34f, 1.45f, Paint.Jacket, .61f);
+            model.RoundedBox(.10f, 3.16f, .07f, 1.21f, 1.00f, 1.26f, Paint.GreenSkin, .47f);
             return model.Build("Park tree");
         }
 
         internal static Mesh Bench()
         {
             var model = new ModelBuilder();
-            model.RoundedBox(0, .44f, 0, 1.85f, .12f, .62f, Paint.Rust, .10f);
-            model.RoundedBox(0, .71f, -.25f, 1.85f, .35f, .13f, Paint.Peach, .055f);
+            for (int slat = 0; slat < 4; slat++)
+                model.Box(0, .44f, -.22f + slat * .14f, 1.85f, .09f, .115f, Paint.Rust, .019f);
+            for (int slat = 0; slat < 3; slat++)
+                model.Box(0, .59f + slat * .11f, -.25f, 1.85f, .083f, .085f, Paint.Peach, .016f);
             model.Box(-.67f, .22f, 0, .12f, .44f, .45f, Paint.Steel, .03f);
             model.Box(.67f, .22f, 0, .12f, .44f, .45f, Paint.Steel, .03f);
             return model.Build("Park bench");
@@ -1416,42 +1447,75 @@ namespace ZombieSurvivor
             return model.Build("Street lamp");
         }
 
-        internal static Mesh LotObstacle(ArenaDistrict.Theme theme)
+        internal static Mesh MarketStall(int variant, List<Bounds> cover)
         {
             var model = new ModelBuilder();
-            if (theme == ArenaDistrict.Theme.HarborMarket)
+            Paint fabric = variant == 0 ? Paint.Rust : Paint.Denim;
+            var counter = new Vector3(-.9f, .51f, -.58f);
+            model.Box(counter.x, counter.y, counter.z, 4.32f, 1.02f, .78f, Paint.Rust, .045f);
+            model.Box(counter.x, 1.03f, counter.z, 4.46f, .12f, .93f, Paint.OchreSkin, .04f);
+            cover.Add(new Bounds(counter, new Vector3(4.46f, 1.08f, .93f)));
+            for (int side = -1; side <= 1; side += 2)
             {
-                model.Box(0, .56f, 0, 7.6f, 1.12f, 3f, Paint.Rust, .08f);
-                model.Box(0, 1.14f, .89f, 7.52f, .15f, .83f, Paint.Peach, .045f);
-                model.Box(0, 1.14f, -.89f, 7.52f, .15f, .83f, Paint.Peach, .045f);
-                for (int end = -1; end <= 1; end += 2)
-                {
-                    model.Box(end * 3.63f, 1.73f, 1.34f, .16f, 1.65f, .16f, Paint.Boots, .04f);
-                    model.Box(end * 3.63f, 1.73f, -1.34f, .16f, 1.65f, .16f, Paint.Boots, .04f);
-                }
-                for (int i = -4; i <= 4; i++)
-                {
-                    Paint stripe = i % 2 == 0 ? Paint.Rust : Paint.Ivory;
-                    model.Box(i * .86f, 2.55f, 0, .86f, .14f, 3.92f, stripe, .055f);
-                    model.Box(i * .86f, 2.4f, 1.92f, .86f, .24f, .11f, stripe, .035f);
-                    model.Box(i * .86f, 2.4f, -1.92f, .86f, .24f, .11f, stripe, .035f);
-                }
-                for (int i = -2; i <= 2; i++)
-                    model.Box(i * 1.12f, 1.37f, .74f, .54f, .33f, .48f,
-                        i % 2 == 0 ? Paint.Amber : Paint.Jacket, .075f);
+                model.Limb(new Vector3(side * 3.35f, 0f, -.99f), new Vector3(side * 3.35f, 2.48f, -.99f), .11f, Paint.Boots);
+                cover.Add(new Bounds(new Vector3(side * 3.35f, 1.24f, -.99f), new Vector3(.11f, 2.48f, .11f)));
+                model.Limb(new Vector3(side * 3.35f, 0f, .98f), new Vector3(side * (side == variant * 2 - 1 ? 3.1f : 3.35f),
+                    side == variant * 2 - 1 ? 1.88f : 2.32f, 1.0f), .11f, Paint.Steel);
             }
-            else
+            for (int stripe = -4; stripe <= 4; stripe++)
             {
-                model.Box(0, .24f, 0, 7.6f, .48f, 3f, Paint.Silver, .10f);
-                model.Box(0, 1.35f, 0, 7.4f, 1.82f, 2.86f, Paint.Cyan, .13f);
-                for (int i = -3; i <= 3; i++)
-                    model.Box(i * 1.07f, 1.37f, 0, .09f, 1.94f, 2.98f, Paint.DeepGreen, .02f);
-                for (int side = -1; side <= 1; side += 2)
-                    model.Box(0, 2.56f, .78f * side, 7.65f, .14f, 1.82f, Paint.Jacket, .055f,
-                        new Vector3(25f * side, 0, 0));
-                model.Box(0, 2.96f, 0, 7.65f, .12f, .15f, Paint.DeepGreen, .036f);
+                if (stripe == (variant == 0 ? -4 : 4)) continue;
+                model.BrokenSlab(new Vector3(stripe * .76f, 2.38f - Mathf.Abs(stripe) * .035f, .03f),
+                    new Vector3(.86f, 2.45f, .045f), new Vector3(79f, 0f, stripe * 1.4f),
+                    (stripe & 1) == 0 ? fabric : Paint.Ivory, stripe + 20 + variant * 10);
             }
-            return model.Build(theme == ArenaDistrict.Theme.HarborMarket ? "Harbor market stall" : "Greenhouse");
+            for (int crate = 0; crate < 3; crate++)
+            {
+                float x = -2.44f + crate * .72f;
+                model.Box(x, 1.17f, -.58f, .58f, .17f, .50f, Paint.OchreSkin, .028f);
+                for (int fruit = 0; fruit < 4; fruit++)
+                    model.RoundedBox(x - .17f + (fruit & 1) * .23f, 1.28f, -.71f + fruit / 2 * .21f,
+                        .20f, .16f, .20f, variant == 0 ? Paint.Amber : Paint.GreenSkin, .075f);
+            }
+            model.Box(2.38f, .19f, .55f, .78f, .36f, .61f, Paint.Rust, .04f, new Vector3(12f, -26f, 7f));
+            return model.Build("Harbor market stall");
+        }
+
+        internal static Mesh Greenhouse(List<Bounds> cover, out Mesh glazing)
+        {
+            var model = new ModelBuilder();
+            var glass = new ModelBuilder();
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float z = side * 1.38f;
+                model.Box(0f, .13f, z, 7.6f, .26f, .25f, Paint.Silver, .02f);
+                cover.Add(new Bounds(new Vector3(0f, .13f, z), new Vector3(7.6f, .26f, .25f)));
+                model.Box(0f, 2.13f, z, 7.55f, .08f, .07f, Paint.DeepGreen, .01f);
+                for (int post = -3; post <= 3; post++)
+                {
+                    float x = post * 1.22f;
+                    model.Limb(new Vector3(x, .20f, z), new Vector3(x, 2.16f, z), .09f, Paint.DeepGreen);
+                    cover.Add(new Bounds(new Vector3(x, 1.18f, z), new Vector3(.10f, 1.96f, .10f)));
+                    model.Limb(new Vector3(x, 2.16f, z), new Vector3(x, 2.96f, 0f), .08f, Paint.DeepGreen);
+                    if (post == 3 || (post + side + 6) % 3 == 0) continue;
+                    float bay = x + .61f;
+                    glass.Box(bay, 1.20f, z, 1.13f, 1.84f, .025f, Paint.Ivory);
+                    cover.Add(new Bounds(new Vector3(bay, 1.20f, z), new Vector3(1.13f, 1.84f, .065f)));
+                    glass.Box(bay, 2.55f, z * .5f, 1.14f, .035f, 1.54f, Paint.Ivory,
+                        .005f, new Vector3(30f * side, 0f, 0f));
+                }
+                for (int plant = -2; plant <= 2; plant++)
+                {
+                    float x = plant * .96f;
+                    float inside = z * .70f;
+                    model.Box(x, .20f, inside, .51f, .40f, .47f, Paint.Rust, .055f);
+                    model.RoundedBox(x, .48f, inside, .65f, .40f, .55f, Paint.Jacket, .24f);
+                    model.RoundedBox(x + .13f, .66f, inside, .46f, .40f, .46f, Paint.GreenSkin, .20f);
+                }
+            }
+            model.Box(0f, 2.96f, 0f, 7.57f, .10f, .10f, Paint.DeepGreen, .014f);
+            glazing = glass.Build("Greenhouse glazing");
+            return model.Build("Open greenhouse frame");
         }
 
         internal static Mesh PromenadeParasol()
@@ -1466,15 +1530,16 @@ namespace ZombieSurvivor
         internal static Mesh EarthquakeCrack()
         {
             var model = new ModelBuilder();
-            // 3D buckled and shattered asphalt heave (thick broken concrete/asphalt slabs, not flat lines).
-            model.Box(0f, .02f, 0f, 5.4f, .04f, 1.35f, Paint.Ink, .02f, new Vector3(0f, 6f, 0f));
-            model.Box(-1.9f, .16f, .48f, 1.85f, .24f, 1.05f, Paint.Boots, .03f, new Vector3(18f, 12f, -12f));
-            model.Box(-1.85f, .08f, .44f, 1.75f, .16f, .98f, Paint.Silver, .02f, new Vector3(18f, 12f, -12f));
-            model.Box(.25f, .19f, -.52f, 2.05f, .26f, 1.12f, Paint.Boots, .03f, new Vector3(-20f, -14f, 11f));
-            model.Box(.22f, .10f, -.48f, 1.95f, .16f, 1.04f, Paint.Steel, .02f, new Vector3(-20f, -14f, 11f));
-            model.Box(2.05f, .15f, .38f, 1.65f, .22f, .96f, Paint.Boots, .03f, new Vector3(16f, 22f, 14f));
-            model.Box(-.55f, .14f, .26f, .78f, .28f, .64f, Paint.Steel, .03f, new Vector3(14f, 34f, -18f));
-            model.Box(1.15f, .12f, -.18f, .68f, .24f, .58f, Paint.Silver, .03f, new Vector3(-16f, -26f, 20f));
+            model.BrokenSlab(new Vector3(-.8f, .015f, .05f), new Vector3(3.70f, .54f, .025f),
+                new Vector3(90f, -15f, 0f), Paint.Ink, 728);
+            model.BrokenSlab(new Vector3(1.35f, .014f, .18f), new Vector3(2.35f, .42f, .022f),
+                new Vector3(90f, 17f, 0f), Paint.Ink, 755);
+            model.BrokenSlab(new Vector3(-1.75f, .12f, .37f), new Vector3(1.74f, .88f, .21f),
+                new Vector3(72f, 9f, -7f), Paint.Boots, 632);
+            model.BrokenSlab(new Vector3(.12f, .19f, -.43f), new Vector3(1.46f, .90f, .24f),
+                new Vector3(64f, -14f, 10f), Paint.Boots, 688);
+            model.BrokenSlab(new Vector3(1.92f, .11f, .32f), new Vector3(1.21f, .75f, .18f),
+                new Vector3(76f, 31f, 4f), Paint.Steel, 711);
             return model.Build("Earthquake fissure");
         }
 
@@ -1483,11 +1548,11 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             Paint main = variant % 2 == 0 ? Paint.Steel : Paint.Silver;
             Paint accent = variant % 3 == 0 ? Paint.Rust : Paint.Boots;
-            // Base mound of shattered concrete blocks.
-            model.Box(0f, .34f, 0f, 1.95f, .68f, 1.65f, main, .07f, new Vector3(4f, variant * 23f, -6f));
-            model.Box(-.42f, .52f, .26f, 1.18f, .62f, .96f, accent, .06f, new Vector3(-14f, 32f, 18f));
-            model.Box(.48f, .44f, -.28f, 1.05f, .56f, 1.02f, Paint.Silver, .06f, new Vector3(16f, -26f, -15f));
-            model.Box(.05f, .82f, .04f, .92f, .46f, .78f, main, .05f, new Vector3(-18f, 14f, 22f));
+            model.BrokenSlab(new Vector3(-.22f, .29f, .13f), new Vector3(1.95f, 1.50f, .26f),
+                new Vector3(64f, variant * 23f, -9f), main, 178 + variant);
+            model.BrokenSlab(new Vector3(.38f, .36f, -.23f), new Vector3(1.28f, 1.12f, .25f),
+                new Vector3(56f, -26f, 17f), accent, 184 + variant);
+            model.ScatterRubble(Vector3.zero, new Vector2(1.06f, .83f), 9, 204 + variant, accent);
             // Protruding bent steel rebar rods.
             model.Limb(new Vector3(-.15f, .55f, .10f), new Vector3(-.55f, 1.32f, .38f), .045f, Paint.Rust);
             model.Limb(new Vector3(.18f, .62f, -.08f), new Vector3(.62f, 1.24f, -.44f), .040f, Paint.Boots);
@@ -1499,21 +1564,36 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             Paint body = variant % 3 == 0 ? Paint.Rust : variant % 3 == 1 ? Paint.Navy : Paint.Amber;
+            bool van = variant == 1;
             bool overturned = variant % 3 == 2;
-            // Crushed sedan chassis and cabin.
-            model.Box(0f, .52f, 0f, 1.82f, .62f, 4.10f, body, .09f);
-            model.Box(0f, 1.04f, -.18f, 1.56f, .52f, 2.05f, body, .08f, new Vector3(overturned ? 4f : -5f, 0f, overturned ? 8f : -4f));
-            model.Box(0f, 1.04f, -.18f, 1.60f, .38f, 1.82f, Paint.Ink, .04f, new Vector3(overturned ? 4f : -5f, 0f, overturned ? 8f : -4f));
-            // Smashed bumpers & hood dent.
-            model.Box(0f, .38f, 2.04f, 1.76f, .24f, .22f, Paint.Steel, .04f, new Vector3(0f, 8f, -5f));
-            model.Box(0f, .38f, -2.04f, 1.76f, .24f, .22f, Paint.Steel, .04f);
+            model.RoundedBox(0f, .48f, -.13f, 1.82f, .54f, 3.56f, body, .30f);
+            model.RoundedBox(0f, van ? 1.13f : .97f, -.42f, 1.55f, van ? .93f : .53f,
+                van ? 2.66f : 1.92f, body, .23f);
+            model.BrokenSlab(new Vector3(-.14f, .76f, 1.43f), new Vector3(1.80f, 1.32f, .12f),
+                new Vector3(72f, -12f, 11f), body, 57 + variant);
+            model.BrokenSlab(new Vector3(.29f, 1.03f, .54f), new Vector3(.70f, .41f, .05f),
+                new Vector3(-28f, 3f, -11f), Paint.Cyan, 73 + variant);
+            model.Box(-.12f, .35f, 1.84f, 1.42f, .15f, .22f, Paint.Steel, .04f, new Vector3(0f, -14f, 9f));
+            model.Box(0f, .36f, -1.96f, 1.69f, .17f, .18f, Paint.Boots, .04f);
             for (int sx = -1; sx <= 1; sx += 2)
+            {
+                model.Box(sx * .777f, van ? 1.29f : 1.04f, -.12f, .035f, van ? .32f : .24f, 1.44f, Paint.Ink, .016f);
+                model.RoundedBox(sx * .62f, .56f, -1.90f, .36f, .12f, .10f, Paint.Rust, .042f);
                 for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    if (overturned && sx == 1 && sz == 1) continue;
                     model.RoundedBox(sx * .86f, .32f, sz * 1.24f, .24f, .62f, .62f, Paint.Boots, .10f);
+                    model.RoundedBox(sx * .98f, .32f, sz * 1.24f, .025f, .27f, .27f, Paint.Silver, .012f);
+                }
+            }
             if (overturned)
+            {
+                model.Box(0f, .21f, -.12f, 1.12f, .12f, 2.95f, Paint.Boots, .04f);
                 model.RotateFrom(0, new Vector3(0f, .65f, 0f), Quaternion.Euler(4f, 0f, 148f));
+            }
             else
                 model.RotateFrom(0, new Vector3(0f, .45f, 0f), Quaternion.Euler(variant % 2 == 0 ? 7f : -6f, 0f, variant % 2 == 0 ? 11f : -9f));
+            model.SettleOnGround();
             return model.Build("Wrecked car");
         }
 
@@ -1569,46 +1649,28 @@ namespace ZombieSurvivor
             return model.Build("Collapsed doorway");
         }
 
-        internal static Mesh SunkenFloor(int variant = 0)
+        internal static Mesh DepressionDebris(int variant)
         {
             var model = new ModelBuilder();
-            if (variant == 1)
-            {
-                // Variant 1: Long diagonal buckled road trench collapse.
-                model.Box(0f, .02f, 0f, 5.8f, .04f, 2.3f, Paint.Ink, .03f);
-                model.Box(0f, .22f, 1.25f, 5.4f, .34f, 1.15f, Paint.Boots, .04f, new Vector3(28f, 3f, -2f));
-                model.Box(0f, .20f, -1.25f, 5.2f, .32f, 1.12f, Paint.Steel, .04f, new Vector3(-26f, -4f, 3f));
-                model.Box(-2.85f, .18f, .05f, 1.15f, .28f, 2.15f, Paint.Silver, .03f, new Vector3(4f, 8f, -22f));
-                model.Box(2.85f, .18f, -.05f, 1.15f, .28f, 2.10f, Paint.Boots, .03f, new Vector3(-6f, -6f, 24f));
-                model.Limb(new Vector3(-2.1f, .14f, -.3f), new Vector3(1.8f, .06f, .35f), .20f, Paint.Rust);
-                model.Box(-.9f, .14f, .25f, .88f, .24f, .68f, Paint.Silver, .03f, new Vector3(18f, 24f, -20f));
-                model.Box(1.1f, .16f, -.22f, .92f, .26f, .72f, Paint.Steel, .03f, new Vector3(-22f, -18f, 22f));
-                return model.Build("Sunken road trench");
-            }
-            if (variant == 2)
-            {
-                // Variant 2: Jagged corner cave-in with heavily tilted asphalt chunks.
-                model.Box(0f, .02f, 0f, 3.4f, .04f, 3.2f, Paint.Ink, .03f);
-                model.Box(-1.65f, .26f, .25f, 1.45f, .38f, 2.65f, Paint.Boots, .04f, new Vector3(8f, 12f, -30f));
-                model.Box(.45f, .24f, 1.55f, 2.65f, .36f, 1.25f, Paint.Steel, .04f, new Vector3(30f, -10f, 6f));
-                model.Box(1.55f, .18f, -.55f, 1.20f, .28f, 2.10f, Paint.Silver, .03f, new Vector3(-12f, 14f, 22f));
-                model.Box(-.35f, .16f, -1.55f, 2.25f, .26f, 1.05f, Paint.Boots, .03f, new Vector3(-24f, 6f, -8f));
-                model.Box(.15f, .16f, .10f, 1.05f, .28f, .86f, Paint.Silver, .03f, new Vector3(24f, 36f, -20f));
-                return model.Build("Sunken road corner");
-            }
-            // Variant 0: Wide stepped 3D crater.
-            model.Box(0f, .02f, 0f, 4.4f, .04f, 3.6f, Paint.Ink, .03f);
-            model.Box(-2.20f, .22f, -.10f, 1.38f, .34f, 3.20f, Paint.Boots, .04f, new Vector3(4f, 5f, -26f));
-            model.Box(-2.10f, .10f, -.10f, 1.28f, .22f, 3.05f, Paint.Silver, .03f, new Vector3(4f, 5f, -26f));
-            model.Box(2.18f, .24f, .12f, 1.32f, .36f, 3.05f, Paint.Boots, .04f, new Vector3(-5f, -7f, 28f));
-            model.Box(2.08f, .11f, .12f, 1.24f, .22f, 2.90f, Paint.Steel, .03f, new Vector3(-5f, -7f, 28f));
-            model.Box(.05f, .22f, 1.78f, 3.45f, .34f, 1.22f, Paint.Boots, .04f, new Vector3(26f, 4f, -3f));
-            model.Box(-.08f, .20f, -1.78f, 3.35f, .32f, 1.20f, Paint.Steel, .04f, new Vector3(-24f, -5f, 4f));
-            model.Limb(new Vector3(-1.85f, .18f, -.35f), new Vector3(.65f, .06f, .25f), .22f, Paint.Rust);
-            model.Limb(new Vector3(1.75f, .16f, .55f), new Vector3(.15f, .05f, .10f), .18f, Paint.Steel);
-            model.Box(-.75f, .16f, .55f, .95f, .28f, .78f, Paint.Silver, .03f, new Vector3(22f, 28f, -24f));
-            model.Box(.82f, .18f, -.52f, .88f, .30f, .72f, Paint.Steel, .03f, new Vector3(-20f, -24f, 26f));
-            return model.Build("Sunken road");
+            model.BrokenSlab(new Vector3(-.66f, .13f, .05f), new Vector3(1.65f, .88f, .22f),
+                new Vector3(74f, -9f, 17f), Paint.Boots, variant + 121);
+            model.BrokenSlab(new Vector3(.75f, .17f, -.12f), new Vector3(1.3f, .78f, .24f),
+                new Vector3(69f, 15f, -13f), Paint.Steel, variant + 137);
+            model.ScatterRubble(Vector3.zero, new Vector2(1.48f, .40f), 7, variant + 147, Paint.Boots);
+            return model.Build("Broken asphalt edge");
+        }
+
+        internal static Mesh RoadIncidentMarkers()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .035f, -.55f, .39f, .07f, .39f, Paint.Boots, .025f);
+            model.RoundedBox(0f, .15f, -.55f, .27f, .23f, .27f, Paint.Amber, .12f);
+            model.RoundedBox(0f, .29f, -.55f, .19f, .10f, .19f, Paint.Ivory, .086f);
+            model.RoundedBox(0f, .40f, -.55f, .11f, .15f, .11f, Paint.Amber, .047f);
+            model.BrokenSlab(new Vector3(.21f, .16f, .55f), new Vector3(.27f, .37f, .23f),
+                new Vector3(50f, -15f, 22f), Paint.Amber, 344);
+            model.Box(.19f, .11f, .77f, .35f, .08f, .35f, Paint.Boots, .023f, new Vector3(53f, 0f, 25f));
+            return model.Build("Road closure cones");
         }
 
         internal static Mesh FireFlame()
@@ -1769,13 +1831,13 @@ namespace ZombieSurvivor
             return model.Build("Fists");
         }
 
-        internal static Mesh SearchableContainerBase(bool chest)
+        internal static Mesh SearchableContainerBase(bool chest, bool street = false)
         {
             var model = new ModelBuilder();
             float width = chest ? 1.16f : .82f;
             float height = chest ? .60f : .94f;
             float depth = chest ? .69f : .73f;
-            Paint body = chest ? Paint.Rust : Paint.DeepGreen;
+            Paint body = street ? Paint.Boots : chest ? Paint.Rust : Paint.DeepGreen;
             model.Box(0, .08f, 0, width, .16f, depth, body, .035f);
             for (int side = -1; side <= 1; side += 2)
             {
@@ -1784,16 +1846,28 @@ namespace ZombieSurvivor
             }
             model.Box(0, height * .78f, depth * .5f + .021f, chest ? .22f : .35f, .10f, .045f,
                 chest ? Paint.Amber : Paint.Silver, .012f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.Box(side * width * .31f, height * .52f, depth * .5f + .015f, .095f, height * .88f, .035f,
+                    street ? Paint.Silver : Paint.Steel, .01f);
+                model.Box(side * width * .51f, height * .73f, 0f, .055f, .12f, .24f, Paint.Silver, .016f);
+            }
+            if (!chest)
+            {
+                model.Box(-width * .29f, .10f, depth * .39f, .16f, .19f, .18f, Paint.Boots, .032f);
+                model.Box(width * .29f, .10f, depth * .39f, .16f, .19f, .18f, Paint.Boots, .032f);
+            }
             return model.Build(chest ? "Chest" : "Bin");
         }
 
-        internal static Mesh SearchableContainerLid(bool chest)
+        internal static Mesh SearchableContainerLid(bool chest, bool street = false)
         {
             var model = new ModelBuilder();
             float width = chest ? 1.16f : .82f;
             float depth = chest ? .69f : .73f;
-            Paint lid = chest ? Paint.OchreSkin : Paint.Jacket;
+            Paint lid = street ? Paint.Steel : chest ? Paint.OchreSkin : Paint.Jacket;
             model.Box(0f, 0f, depth * .5f, width + .05f, .12f, depth + .04f, lid, .025f);
+            model.Box(0f, -.07f, depth - .05f, .22f, .09f, .12f, street ? Paint.Amber : Paint.Silver, .017f);
             return model.Build(chest ? "Chest lid" : "Bin lid");
         }
 
@@ -1830,10 +1904,71 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             model.Box(0f, .28f, 0f, 2.08f, .56f, 3.25f, Paint.Boots, .055f);
+            model.RoundedBox(0f, .70f, 1.58f, 2.11f, 1.36f, .23f, Paint.Rust, .12f);
+            model.RoundedBox(0f, 1.02f, 1.43f, 1.98f, .64f, .18f, Paint.OchreSkin, .095f);
             model.Box(0f, .63f, 0f, 1.98f, .17f, 3.1f, Paint.Ivory, .085f);
-            model.Box(0f, .74f, -.35f, 1.94f, .09f, 2.27f, Paint.Denim, .04f);
-            model.Box(0f, .75f, 1.11f, 1.41f, .12f, .57f, Paint.Ivory, .055f);
+            model.Box(0f, .74f, -.35f, 1.94f, .09f, 2.27f, Paint.Bandage, .04f);
+            model.Box(0f, .79f, -1.02f, 1.94f, .026f, .55f, Paint.Denim, .018f);
+            for (int side = -1; side <= 1; side += 2)
+                model.RoundedBox(side * .46f, .77f, 1.04f, .79f, .12f, .56f, Paint.Ivory, .057f);
             return model.Build("House bed");
+        }
+
+        internal static Mesh HotelRoom(float halfWidth, List<Bounds> cover)
+        {
+            var model = new ModelBuilder();
+            model.Box(-2.35f, .063f, 2.08f, 4.48f, .019f, 4.38f, Paint.Denim, .10f);
+            model.Box(0f, .065f, -3.5f, 1.96f, .021f, 3.9f, Paint.DeepGreen, .09f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float curtainX = side * (halfWidth - .39f);
+                for (int fold = 0; fold < 4; fold++)
+                {
+                    float width = .22f + (fold % 2) * .045f;
+                    float inset = (fold % 2) * .075f;
+                    for (int end = -1; end <= 1; end += 2)
+                        model.RoundedBox(curtainX - side * inset, 1.50f,
+                            HouseWindowOffset + end * (BuildingWindowWidth * .5f + .14f + fold * .14f),
+                            .19f, 2.11f, width, fold % 2 == 0 ? Paint.Peach : Paint.Rust, .08f);
+                }
+                model.Limb(new Vector3(curtainX, 2.58f, HouseWindowOffset - 1.38f),
+                    new Vector3(curtainX, 2.58f, HouseWindowOffset + 1.38f), .065f, Paint.Boots);
+                float dividerWidth = halfWidth - 1.62f;
+                var divider = new Vector3(side * (1.62f + dividerWidth * .5f), 1.32f, -4.18f);
+                Furniture(divider, new Vector3(dividerWidth, 2.64f, .19f), Paint.Peach);
+                model.Box(divider.x, .14f, divider.z + .115f, dividerWidth, .24f, .075f, Paint.Rust, .012f);
+            }
+            Furniture(new Vector3(-4.49f, .36f, 2.95f), new Vector3(.80f, .72f, .78f), Paint.Rust);
+            model.Box(-4.49f, .75f, 2.95f, .88f, .09f, .84f, Paint.OchreSkin, .025f);
+            model.Limb(new Vector3(-4.49f, .79f, 2.95f), new Vector3(-4.49f, 1.29f, 2.95f), .065f, Paint.Boots);
+            model.RoundedBox(-4.49f, 1.28f, 2.95f, .42f, .30f, .42f, Paint.Ivory, .19f);
+            Furniture(new Vector3(4.81f, 1.07f, -2.65f), new Vector3(.76f, 2.14f, 1.56f), Paint.Rust);
+            model.Box(4.40f, 1.69f, -2.65f, .055f, .12f, 1.23f, Paint.OchreSkin, .012f);
+            for (int side = -1; side <= 1; side += 2)
+                model.Box(4.40f, 1.10f, -2.65f + side * .18f, .09f, .25f, .05f, Paint.Silver, .012f);
+            Furniture(new Vector3(3.65f, .25f, -3.42f), new Vector3(1.34f, .50f, .62f), Paint.Boots);
+            model.Box(3.57f, .67f, -3.44f, .91f, .35f, .50f, Paint.Denim, .072f,
+                new Vector3(0f, -12f, 0f));
+            model.Box(3.57f, .68f, -3.17f, .32f, .08f, .07f, Paint.Silver, .012f);
+            model.Box(2.70f, .47f, -3.07f, .47f, .88f, .38f, Paint.Steel, .077f, new Vector3(7f, 9f, -17f));
+            model.Box(1.95f, 1.48f, -4.04f, .64f, .50f, .05f, Paint.Ivory, .02f);
+            model.Box(1.95f, 1.45f, -4.00f, .53f, .36f, .025f, Paint.Cyan, .015f);
+            model.Box(1.97f, 1.38f, -3.98f, .43f, .10f, .015f, Paint.Rust, .008f, new Vector3(0f, 0f, -11f));
+            return model.Build("Seafront hotel guest room");
+
+            void Furniture(Vector3 center, Vector3 size, Paint paint)
+            {
+                model.Box(center.x, center.y, center.z, size.x, size.y, size.z, paint, .055f);
+                cover.Add(new Bounds(center, size));
+            }
+        }
+
+        internal static Mesh HotelEntryPlaque()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, 0f, 0f, 2.36f, .50f, .075f, Paint.Denim, .038f);
+            model.Box(0f, -.16f, .047f, 2.13f, .027f, .016f, Paint.Amber, .006f);
+            return model.Build("Seafront hotel entrance plaque");
         }
 
         internal static Mesh Chair()
@@ -2361,6 +2496,13 @@ namespace ZombieSurvivor
                         new Vector3(68f + (float)random.NextDouble() * 22f, yaw, 0f),
                         piece % 3 == 0 ? wall : Paint.Steel, seed + piece * 13);
                 }
+            }
+
+            public void SettleOnGround()
+            {
+                float bottom = float.PositiveInfinity;
+                foreach (Vector3 vertex in vertices) bottom = Mathf.Min(bottom, vertex.y);
+                for (int i = 0; i < vertices.Count; i++) vertices[i] -= Vector3.up * bottom;
             }
 
             private void Face(Paint paint, params Vector3[] polygon)
