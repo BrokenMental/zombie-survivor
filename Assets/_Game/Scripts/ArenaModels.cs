@@ -912,7 +912,6 @@ namespace ZombieSurvivor
         }
 
         internal const float BuildingWallThickness = .36f;
-        internal const float HouseDoorWidth = 1.40f;
         internal const float ShopDoorWidth = 1.65f;
         internal const float BuildingDoorHeight = 2.15f;
         internal const float BuildingStoryHeight = 2.90f;
@@ -921,6 +920,9 @@ namespace ZombieSurvivor
         internal const float BuildingWindowSill = .88f;
         internal const float BuildingWindowCenter = BuildingWindowSill + BuildingWindowHeight * .5f;
         internal const float HouseWindowOffset = -1.4f;
+        internal const float HotelStoreyHeight = 3.25f;
+        internal const float HotelStairHalfRun = 2.88f;
+        internal const float HotelStairOpening = 3.05f;
 
         internal static Mesh WindowFrame(bool thick)
         {
@@ -1234,54 +1236,47 @@ namespace ZombieSurvivor
                 Paint.Bandage, .004f, new Vector3(22f, 0f, 0f));
         }
 
-        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, bool isHouse, int damagedSide,
-            out Mesh removableRoof, out Mesh damagedSections)
+        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide, out Mesh damagedSections)
         {
             var model = new ModelBuilder();
-            var roof = isHouse ? new ModelBuilder() : model;
-            var damage = isHouse ? null : new ModelBuilder();
+            var damage = new ModelBuilder();
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Boots;
             Paint canopy = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
             float w = size.x, h = size.y, d = size.z;
             const float thickness = BuildingWallThickness;
             const float doorHeight = BuildingDoorHeight;
-            float door = isHouse ? HouseDoorWidth : ShopDoorWidth;
+            const float door = ShopDoorWidth;
             float wing = (w - door) * .5f;
             int damagedWing = (block & 4) == 0 ? -1 : 1;
             float notchWidth = w * .23f;
             float notchDepth = Mathf.Min(d * .23f, 2.7f);
             float roofWidth = w + .29f;
             float roofDepth = d + .29f;
-            if (isHouse)
-                RoofSection(0f, 0f, roofWidth, roofDepth);
-            else
+            RoofSection(0f, -damagedSide * notchDepth * .5f, roofWidth, roofDepth - notchDepth);
+            RoofSection(-damagedWing * notchWidth * .5f, damagedSide * (roofDepth - notchDepth) * .5f,
+                roofWidth - notchWidth, notchDepth);
+            float edgeX = damagedWing * (roofWidth * .5f - notchWidth);
+            float edgeZ = damagedSide * (roofDepth * .5f - notchDepth);
+            for (int fragment = 0; fragment < 2; fragment++)
             {
-                RoofSection(0f, -damagedSide * notchDepth * .5f, roofWidth, roofDepth - notchDepth);
-                RoofSection(-damagedWing * notchWidth * .5f, damagedSide * (roofDepth - notchDepth) * .5f,
-                    roofWidth - notchWidth, notchDepth);
-                float edgeX = damagedWing * (roofWidth * .5f - notchWidth);
-                float edgeZ = damagedSide * (roofDepth * .5f - notchDepth);
-                for (int fragment = 0; fragment < 2; fragment++)
-                {
-                    float x = edgeX + damagedWing * notchWidth * (.26f + .39f * fragment);
-                    var lip = new Vector3(x, h - .18f, edgeZ - damagedSide * .10f);
-                    damage.BrokenSlab(lip, new Vector3(notchWidth * .43f, .78f, .24f),
-                        new Vector3(88f, damagedSide * (9f - 18f * fragment), 0f), Paint.Steel, block + fragment * 53);
-                }
-                for (int rod = 0; rod < 4; rod++)
-                {
-                    var root = new Vector3(edgeX + damagedWing * (.24f + rod * .26f), h - .18f, edgeZ);
-                    var bend = root + new Vector3((rod - 1) * .08f, -.13f, damagedSide * .35f);
-                    model.Limb(root, bend, .035f, Paint.Boots);
-                    model.Limb(bend, bend + new Vector3(damagedWing * .15f, -.24f, damagedSide * .18f), .03f, Paint.Rust);
-                }
+                float x = edgeX + damagedWing * notchWidth * (.26f + .39f * fragment);
+                var lip = new Vector3(x, h - .18f, edgeZ - damagedSide * .10f);
+                damage.BrokenSlab(lip, new Vector3(notchWidth * .43f, .78f, .24f),
+                    new Vector3(88f, damagedSide * (9f - 18f * fragment), 0f), Paint.Steel, block + fragment * 53);
+            }
+            for (int rod = 0; rod < 4; rod++)
+            {
+                var root = new Vector3(edgeX + damagedWing * (.24f + rod * .26f), h - .18f, edgeZ);
+                var bend = root + new Vector3((rod - 1) * .08f, -.13f, damagedSide * .35f);
+                model.Limb(root, bend, .035f, Paint.Boots);
+                model.Limb(bend, bend + new Vector3(damagedWing * .15f, -.24f, damagedSide * .18f), .03f, Paint.Rust);
             }
             model.Box(0, .023f, 0, w, .046f, d, Paint.Silver, .02f);
             model.Box(0, .052f, 0, door + .25f, .018f, d - .18f, Paint.OchreSkin, .008f);
             model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
             model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
-            int stories = isHouse ? 1 : Mathf.RoundToInt(h / BuildingStoryHeight);
+            int stories = Mathf.RoundToInt(h / BuildingStoryHeight);
             if (stories > 1)
             {
                 // Multi-story floor separator bands and rooftop safety parapet.
@@ -1307,7 +1302,7 @@ namespace ZombieSurvivor
                 float facade = side * (d * .5f - thickness * .5f);
                 model.Box(side * (door * .5f + .16f), .065f, 0, .085f, .022f, d - .2f, Paint.Peach, .008f);
                 float sideX = side * (w - thickness) * .5f;
-                float winZ = isHouse ? HouseWindowOffset : 0f;
+                const float winZ = 0f;
                 const float winHalf = BuildingWindowWidth * .5f;
                 const float winBottom = BuildingWindowSill;
                 const float winTop = winBottom + BuildingWindowHeight;
@@ -1320,8 +1315,7 @@ namespace ZombieSurvivor
                 Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
                 model.Box(0, doorHeight + .075f, facade + side * .20f, door + .20f, .15f, .30f, trim, .02f);
                 model.Box(0, doorHeight + .25f, facade + side * .40f, door + .40f, .12f, .82f, canopy, .04f);
-                if (!isHouse)
-                    model.Box(0, doorHeight + .44f, facade + side * .22f, 1.20f, .20f, .12f, Paint.Ivory, .03f);
+                model.Box(0, doorHeight + .44f, facade + side * .22f, 1.20f, .20f, .12f, Paint.Ivory, .03f);
                 for (int column = -1; column <= 1; column += 2)
                 {
                     float x = column * (door + wing) * .5f;
@@ -1330,7 +1324,7 @@ namespace ZombieSurvivor
                     Part(new Vector3(x, solidHeight * .5f, facade), new Vector3(wing, solidHeight, thickness), wall);
                     if (fractured)
                         damage.BrokenWall(new Vector3(x, solidHeight, facade), wing, h - solidHeight, thickness, 0f, wall, block);
-                    float windowWidth = Mathf.Min(isHouse ? BuildingWindowWidth : 1.55f, wing * .67f);
+                    float windowWidth = Mathf.Min(1.55f, wing * .67f);
                     float windowZ = facade + side * .21f;
                     int visibleFloors = fractured ? stories - 1 : stories;
                     for (int floor = 0; floor < visibleFloors; floor++)
@@ -1357,7 +1351,6 @@ namespace ZombieSurvivor
                         model.Box(x + side * .046f, y, z, .042f, BuildingWindowHeight - .14f, BuildingWindowWidth - .14f, Paint.Steel, .029f);
                     }
                 }
-                if (isHouse) continue;
                 if (damagedFacade)
                 {
                     var fallen = new Vector3(damagedWing * w * .34f, .19f, facade + side * .68f);
@@ -1381,13 +1374,12 @@ namespace ZombieSurvivor
                         damage.BrokenWall(new Vector3(sideX, solidHeight, z), length, h - solidHeight, thickness, 90f, wall, block + 43);
                 }
             }
-            removableRoof = isHouse ? roof.Build("Starting house roof") : null;
-            damagedSections = damage?.Build("Fractured masonry");
-            return model.Build(isHouse ? "Starting house" : "Walk-in street shop");
+            damagedSections = damage.Build("Fractured masonry");
+            return model.Build("Walk-in street shop");
 
             void RoofSection(float x, float z, float width, float depth)
             {
-                roof.Box(x, h - .15f, z, width, .30f, depth, trim, .045f);
+                model.Box(x, h - .15f, z, width, .30f, depth, trim, .045f);
                 cover.Add(new Bounds(new Vector3(x, h - .15f, z), new Vector3(width, .30f, depth)));
             }
 
@@ -1914,6 +1906,203 @@ namespace ZombieSurvivor
             return model.Build("House bed");
         }
 
+        internal static Mesh HotelStorey(Vector2 footprint, int floor, float stairLeft, float stairRight, List<Bounds> cover)
+        {
+            var model = new ModelBuilder();
+            float w = footprint.x, d = footprint.y, hx = w * .5f, hz = d * .5f;
+            const float h = HotelStoreyHeight, wall = .31f, doorWidth = 2.82f;
+            Paint stone = floor == 0 ? Paint.Silver : Paint.Ivory;
+            if (floor == 0) Floor(-hx, hx, -hz, hz);
+            else
+            {
+                Floor(-hx, stairLeft, -hz, hz);
+                Floor(stairRight, hx, -hz, hz);
+                Floor(stairLeft, stairRight, -hz, -HotelStairOpening);
+                Floor(stairLeft, stairRight, HotelStairOpening, hz);
+                BoxCover(stairLeft - .04f, .56f, 0f, .10f, 1.12f, HotelStairOpening * 2f, Paint.Denim);
+                BoxCover(stairRight + .04f, .56f, 0f, .10f, 1.12f, HotelStairOpening * 2f, Paint.Denim);
+            }
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * (hx - wall * .5f);
+                float z = side * (hz - wall * .5f);
+                BoxCover(x, h * .5f, 0f, wall, h, d, stone);
+                if (floor == 0)
+                {
+                    float sideWall = (w - doorWidth) * .5f;
+                    for (int wing = -1; wing <= 1; wing += 2)
+                        BoxCover(wing * (doorWidth + sideWall) * .5f, h * .5f, z, sideWall, h, wall, stone);
+                    BoxCover(0f, (h + 2.38f) * .5f, z, doorWidth, h - 2.38f, wall, Paint.Denim);
+                    model.Box(0f, 2.83f, z + side * 1.06f, 5.25f, .24f, 2.45f, Paint.Denim, .065f);
+                    model.Box(0f, 2.81f, z + side * 2.25f, 5.19f, .095f, .10f, Paint.Amber, .015f);
+                    for (int wing = -1; wing <= 1; wing += 2)
+                    {
+                        BoxCover(wing * 2.43f, 1.37f, z + side * 1.86f, .23f, 2.74f, .26f, Paint.Steel);
+                        float panelX = wing * (hx * .53f);
+                        model.Box(panelX, 1.48f, z + side * .19f, w * .24f, 1.93f, .08f, Paint.Navy, .024f);
+                        model.Box(panelX, 1.48f, z + side * .24f, w * .24f - .18f, 1.75f, .025f, Paint.Cyan, .018f);
+                    }
+                }
+                else
+                {
+                    BoxCover(0f, h * .5f, z, w, h, wall, stone);
+                    float bayWidth = w / 5f;
+                    for (int bay = -2; bay <= 2; bay++)
+                    {
+                        float center = bay * bayWidth;
+                        model.Box(center, 1.56f, z + side * .202f, bayWidth - .42f, 1.97f, .13f, Paint.Denim, .045f);
+                        model.Box(center, 1.57f, z + side * .278f, bayWidth - .59f, 1.78f, .035f,
+                            (bay + floor) % 3 == 0 ? Paint.Cyan : Paint.Navy, .02f);
+                        model.Box(center, 1.57f, z + side * .302f, .075f, 1.80f, .038f, Paint.Silver, .01f);
+                        model.Box(center, .10f, z + side * .51f, bayWidth - .24f, .22f, .86f, stone, .047f);
+                        for (int end = -1; end <= 1; end += 2)
+                            model.Box(center + end * (bayWidth - .49f) * .5f, .53f, z + side * .89f,
+                                .08f, .72f, .077f, Paint.Steel, .012f);
+                        model.Box(center, .89f, z + side * .89f, bayWidth - .46f, .068f, .077f, Paint.Steel, .012f);
+                        model.Box(center, .52f, z + side * .89f, bayWidth - .49f, .46f, .041f, Paint.Denim, .012f);
+                    }
+                }
+                model.Box(x + side * .22f, h * .5f, 0f, .15f, h, 1.33f, Paint.Denim, .025f);
+                model.Box(x + side * .31f, 1.61f, 0f, .047f, 1.63f, 1.09f, Paint.Cyan, .025f);
+                if (floor > 0)
+                {
+                    for (int bay = -1; bay <= 1; bay += 2)
+                    {
+                        float sideBay = bay * hz * .53f;
+                        model.Box(x + side * .202f, 1.55f, sideBay, .11f, 1.84f, 2.9f, Paint.Denim, .048f);
+                        model.Box(x + side * .271f, 1.55f, sideBay, .034f, 1.65f, 2.71f, Paint.Navy, .023f);
+                        model.Box(x + side * .304f, 1.55f, sideBay, .049f, 1.70f, .065f, Paint.Silver, .01f);
+                        model.Box(x + side * .36f, .47f, sideBay, .21f, .24f, 3.05f, Paint.Silver, .035f);
+                    }
+                }
+                model.Box(0f, h - .12f, z + side * .28f, w + .33f, .24f, .32f, Paint.Denim, .018f);
+            }
+
+            if (floor == 0)
+            {
+                BoxCover(-hx + 2.65f, .53f, -1.55f, 3.80f, 1.06f, .86f, Paint.Rust);
+                model.Box(-hx + 2.65f, 1.1f, -1.55f, 3.97f, .12f, 1.02f, Paint.OchreSkin, .027f);
+                model.Box(-hx + 2.90f, 1.32f, -1.49f, .49f, .33f, .105f, Paint.Ink, .019f);
+                model.Box(0f, .025f, 0f, 2.48f, .04f, d * .91f, Paint.Denim, .055f);
+                HotelSeat(-hx + 2.25f, 2.9f);
+                HotelSeat(2.82f, -3.55f);
+            }
+            else if (floor < 4)
+            {
+                HotelSeat(-hx + 2.43f, floor % 2 == 0 ? -2.22f : 2.22f);
+                BoxCover(-hx + 1.42f, 1.02f, -hz + 2.14f, 1.80f, 2.04f, .57f, Paint.Rust);
+                model.Box(-hx + 1.42f, 1.02f, -hz + 2.45f, 1.64f, .087f, .08f, Paint.OchreSkin, .018f);
+            }
+            if (floor < 4)
+            {
+                var planter = new Vector3(-hx + 1.44f, .23f, hz - 1.43f);
+                BoxCover(planter.x, planter.y, planter.z, .79f, .46f, .79f, Paint.Silver);
+                model.Limb(planter + Vector3.up * .22f, planter + new Vector3(.18f, 1.30f, -.08f), .084f, Paint.Rust);
+                model.RoundedBox(planter.x + .19f, 1.43f, planter.z - .08f, .95f, .68f, .73f, Paint.Jacket, .31f);
+                model.RoundedBox(planter.x - .17f, 1.19f, planter.z + .12f, .74f, .65f, .64f, Paint.GreenSkin, .29f);
+            }
+            return model.Build($"Seaview Resort floor {floor + 1}");
+
+            void Floor(float left, float right, float back, float front) =>
+                BoxCover((left + right) * .5f, -.10f, (back + front) * .5f, right - left, .20f, front - back, Paint.Silver);
+
+            void BoxCover(float x, float y, float z, float width, float height, float depth, Paint color)
+            {
+                model.Box(x, y, z, width, height, depth, color);
+                cover.Add(new Bounds(new Vector3(x, y, z), new Vector3(width, height, depth)));
+            }
+
+            void HotelSeat(float x, float z)
+            {
+                BoxCover(x, .27f, z, 2.06f, .54f, .91f, Paint.Rust);
+                BoxCover(x, .66f, z - .35f, 2.06f, .56f, .22f, Paint.Denim);
+                model.RoundedBox(x, .52f, z + .05f, 1.91f, .17f, .71f, Paint.OchreSkin, .11f);
+            }
+        }
+
+        internal static Mesh HotelRoof(Vector2 footprint, List<Bounds> cover)
+        {
+            var model = new ModelBuilder();
+            float w = footprint.x, d = footprint.y;
+            model.Box(0f, .04f, 0f, w + .75f, .29f, d + .75f, Paint.Denim, .10f);
+            cover.Add(new Bounds(Vector3.up * .04f, new Vector3(w + .75f, .29f, d + .75f)));
+            model.Box(0f, .27f, 0f, w + .28f, .17f, d + .28f, Paint.Ivory, .08f);
+            model.Box(-w * .20f, .64f, -d * .14f, w * .32f, .72f, d * .27f, Paint.Steel, .08f);
+            model.Box(-w * .20f, 1.05f, -d * .14f, w * .35f, .15f, d * .31f, Paint.Denim, .065f);
+            return model.Build("Starting house roof");
+        }
+
+        internal static Mesh HotelPoolTerrace()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, .065f, 1.15f, 6.15f, .13f, 1.26f, Paint.Silver, .08f);
+            model.Box(0f, .065f, -1.59f, 6.15f, .13f, .38f, Paint.Silver, .075f);
+            model.Box(0f, .105f, -.29f, 4.47f, .045f, 2.04f, Paint.Denim, .12f);
+            model.Box(.08f, .13f, -.34f, 4.16f, .017f, 1.80f, Paint.Cyan, .075f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.Box(side * 2.70f, .065f, -.43f, .75f, .13f, 2.60f, Paint.Silver, .05f);
+                model.Box(side * 2.33f, .16f, -.29f, .22f, .15f, 2.23f, Paint.Ivory, .042f);
+                model.Box(0f, .16f, -.29f + side * 1.10f, 4.66f, .15f, .24f, Paint.Ivory, .04f);
+                model.Box(side * 1.83f, .38f, 1.17f, .59f, .19f, .83f, Paint.Ivory, .04f, new Vector3(0f, side * 11f, 0f));
+                model.Box(side * 1.83f, .51f, 1.43f, .59f, .18f, .40f, Paint.Ivory, .041f, new Vector3(27f, 0f, 0f));
+                for (int stripe = -1; stripe <= 1; stripe++)
+                    model.Box(side * 1.83f + stripe * .14f, .49f, 1.11f, .056f, .027f, .44f, Paint.Denim, .008f);
+            }
+            for (int rail = -1; rail <= 1; rail += 2)
+            {
+                float x = rail * .21f;
+                model.Limb(new Vector3(x, .13f, -1.23f), new Vector3(x, .54f, -1.35f), .047f, Paint.Steel);
+                model.Limb(new Vector3(x, .54f, -1.35f), new Vector3(x, .46f, -1.58f), .047f, Paint.Steel);
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vector3 root = new Vector3(side * 2.68f, .14f, .96f);
+                Vector3 bend = root + new Vector3(side * .12f, 1.46f, -.04f);
+                Vector3 top = root + new Vector3(side * .33f, 2.83f, .10f);
+                model.RoundedBox(root.x, .30f, root.z, .64f, .36f, .64f, Paint.Rust, .18f);
+                model.Limb(root, bend, .19f, Paint.Rust);
+                model.Limb(bend, top, .14f, Paint.OchreSkin);
+                for (int branch = 0; branch < 6; branch++)
+                {
+                    float angle = branch * Mathf.PI / 3f;
+                    var spread = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle));
+                    Vector3 crown = top + spread * .68f + Vector3.up * .16f;
+                    model.Limb(top, crown, .26f, Paint.Jacket);
+                    model.Limb(crown, crown + spread * .63f - Vector3.up * .28f, .15f, Paint.GreenSkin);
+                }
+            }
+            return model.Build("Resort pool terrace");
+        }
+
+        internal static Mesh HotelStairs()
+        {
+            var model = new ModelBuilder();
+            const int steps = 18;
+            float tread = 2f * HotelStairHalfRun / steps;
+            float rise = HotelStoreyHeight / steps;
+            for (int step = 0; step < steps; step++)
+            {
+                float y = (step + 1) * rise;
+                float z = -HotelStairHalfRun + (step + .5f) * tread;
+                model.Box(0f, y - .11f, z, 1.28f, .22f, tread + .016f, Paint.Silver, .009f);
+                model.Box(0f, y + .006f, z - tread * .35f, 1.19f, .013f, .053f, Paint.Amber);
+            }
+            foreach (float side in new[] { -.62f, .62f })
+            {
+                model.Limb(new Vector3(side, .91f, -HotelStairHalfRun),
+                    new Vector3(side, HotelStoreyHeight + .91f, HotelStairHalfRun), .073f, Paint.Denim);
+                for (int post = 0; post <= 4; post++)
+                {
+                    float t = post / 4f;
+                    Vector3 foot = new Vector3(side, HotelStoreyHeight * t, Mathf.Lerp(-HotelStairHalfRun, HotelStairHalfRun, t));
+                    model.Limb(foot, foot + Vector3.up * .91f, .067f, Paint.Steel);
+                }
+            }
+            return model.Build("Resort stair flight");
+        }
+
         internal static Mesh HotelRoom(float halfWidth, List<Bounds> cover)
         {
             var model = new ModelBuilder();
@@ -1968,8 +2157,8 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             model.Box(0f, 0f, 0f, 2.36f, .50f, .075f, Paint.Denim, .038f);
             model.Box(0f, -.16f, .047f, 2.13f, .027f, .016f, Paint.Amber, .006f);
-            const string lettering = "SEAVIEW HOTEL";
-            const float cell = .030f;
+            const string lettering = "SEAVIEW RESORT";
+            const float cell = .0275f;
             float left = -lettering.Length * 6 * cell * .5f;
             for (int letter = 0; letter < lettering.Length; letter++)
             {
@@ -1983,6 +2172,7 @@ namespace ZombieSurvivor
                     'W' => new[] { 17, 17, 17, 21, 21, 27, 17 },
                     'H' => new[] { 17, 17, 17, 31, 17, 17, 17 },
                     'O' => new[] { 14, 17, 17, 17, 17, 17, 14 },
+                    'R' => new[] { 30, 17, 17, 30, 20, 18, 17 },
                     'T' => new[] { 31, 4, 4, 4, 4, 4, 4 },
                     'L' => new[] { 16, 16, 16, 16, 16, 16, 31 },
                     _ => System.Array.Empty<int>()

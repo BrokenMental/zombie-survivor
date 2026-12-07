@@ -86,6 +86,8 @@ namespace ZombieSurvivor
         private Vector3 recoilRemaining;
         private Vector3 traversalStart;
         private Vector3 traversalEnd;
+        private Vector3[] traversalRoute;
+        private float traversalRouteLength;
         private float traversalDuration;
         private float traversalElapsed;
         private float traversalDelay;
@@ -264,6 +266,7 @@ namespace ZombieSurvivor
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
+            traversalRoute = null;
             traversalArc = traversalIsElevator = false;
             surprisedFace = false;
             phonePoseMode = PhonePoseMode.None;
@@ -472,12 +475,24 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool arcVault = false, bool isElevator = false)
+        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool arcVault = false, bool isElevator = false,
+            Vector3[] route = null)
         {
             if (IsResting) TryStandUp();
             if (IsHiding) ExitHide();
             traversalStart = start;
             traversalEnd = end;
+            traversalRoute = route;
+            traversalRouteLength = 0f;
+            if (route != null)
+            {
+                Vector3 from = start;
+                foreach (Vector3 point in route)
+                {
+                    traversalRouteLength += Vector3.Distance(from, point);
+                    from = point;
+                }
+            }
             traversalDuration = Mathf.Max(.15f, duration);
             traversalElapsed = 0f;
             traversalDelay = isElevator ? .70f : 0f;
@@ -829,14 +844,20 @@ namespace ZombieSurvivor
                 }
                 traversalElapsed += dt;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(traversalElapsed / traversalDuration));
-                Vector3 pos = Vector3.Lerp(traversalStart, traversalEnd, t);
+                Vector3 pos = TraversalPosition(t);
                 if (traversalArc) pos.y += Mathf.Sin(t * Mathf.PI) * .52f;
+                if (traversalRoute != null)
+                {
+                    Vector3 travelDirection = Vector3.ProjectOnPlane(pos - transform.position, Vector3.up);
+                    if (travelDirection.sqrMagnitude > .0001f) FaceTravel(travelDirection);
+                }
                 transform.position = pos;
                 IsGrounded = !traversalArc || t >= 1f;
                 if (traversalElapsed >= traversalDuration)
                 {
                     transform.position = traversalEnd;
                     traversalDuration = traversalElapsed = 0f;
+                    traversalRoute = null;
                     traversalArc = traversalIsElevator = false;
                     IsGrounded = true;
                 }
@@ -1096,6 +1117,21 @@ namespace ZombieSurvivor
             blocked |= position.y != height;
             IsGrounded = displacement <= 0 && blocked;
             if (blocked) verticalSpeed = 0;
+        }
+
+        private Vector3 TraversalPosition(float progress)
+        {
+            if (traversalRoute == null) return Vector3.Lerp(traversalStart, traversalEnd, progress);
+            float remaining = traversalRouteLength * progress;
+            Vector3 from = traversalStart;
+            foreach (Vector3 to in traversalRoute)
+            {
+                float length = Vector3.Distance(from, to);
+                if (remaining < length) return Vector3.Lerp(from, to, remaining / length);
+                remaining -= length;
+                from = to;
+            }
+            return traversalEnd;
         }
 
         private void OnGUI()
