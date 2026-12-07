@@ -74,7 +74,9 @@ Shader "ZombieSurvivor/SightFog"
                 float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
                 float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
                 float radiusShade = radius > .01 ? smoothstep(max(0, radius - lerp(5, 3, night)), radius, distance) : 1;
-                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta));
+                float inRoom = InCurrentBuilding(position);
+                // The sight rays stop at cover or at their range limit. Neither should darken sunlit streets.
+                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta)) * saturate(night + inRoom);
                 float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
                 float2 playerDelta = position.xz - _SurvivorNearSight.xy;
@@ -82,8 +84,8 @@ Shader "ZombieSurvivor/SightFog"
                 float nearRadius = _SurvivorNearSight.z * lerp(1.0, .85, BlindSpotFactor(playerDelta, nearDistance));
                 float nearLight = nearRadius > .01 ? lerp(.96, .88, night) * (1 - smoothstep(nearRadius * .58, nearRadius, nearDistance)) : 0;
                 float shade = max(wallShade, min(max(radiusShade, coneShade), 1 - nearLight));
-                // In bright daylight (night == 0, outside unlit rooms), keep 360-degree vision open; only walls occlude.
-                float darkCone = saturate(night + _SurvivorBuildingLight.x);
+                // Keep the unlit-room effect inside the room and fade in the outdoor cone at dusk.
+                float darkCone = saturate(night + inRoom * _SurvivorBuildingLight.x);
                 shade = lerp(wallShade, shade, darkCone);
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
@@ -98,7 +100,6 @@ Shader "ZombieSurvivor/SightFog"
                 shade = lerp(shade, wallShade, noLamp);
                 shade = max(shade, max(hazeWeight * mistAlpha, indoorBackShadow));
 
-                float inRoom = InCurrentBuilding(position);
                 if (inRoom > .001)
                 {
                     // Lit building interior stays clearly visible; unlit interior becomes very dark unless cut by the flashlight.
