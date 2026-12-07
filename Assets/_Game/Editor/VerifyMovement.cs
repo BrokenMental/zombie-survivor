@@ -93,6 +93,8 @@ namespace ZombieSurvivor.Editor
                 Check(hits && Mathf.Abs(hit.point.y) < .001f, "arena ground has the same height at front, center and back");
             }
             Check(session.State == EncounterSession.SessionState.Ready && !player.enabled && session.ActiveCount == 0, "title waits for start");
+            var introWeapon = session.Weapons.GunVisual.GetComponentInChildren<MeshRenderer>();
+            Check(introWeapon.forceRenderingOff, "the survivor is unarmed behind the opening prompt");
             Check(!weaponRange.enabled && !zombieSight.enabled, "range markers are hidden at the title");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
@@ -108,15 +110,20 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
             yield return VerifyAudioSettings(session);
+            var randomBeforeIntro = Random.state;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
             Check(session.IsRunning && player.enabled && session.IntroPlaying && player.IsResting,
                 "Enter starts the bed-TV-phone opening intro");
+            yield return VerifyIntroWeapon(session, introWeapon);
+            Random.state = randomBeforeIntro;
+            session.StartNewEscape();
             session.SkipIntro();
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
-            Check(!session.IntroPlaying && session.IsRunning && player.enabled, "skipping intro enters active play");
+            Check(!session.IntroPlaying && session.IsRunning && player.enabled && !introWeapon.forceRenderingOff,
+                "skipping the intro enters active play with the starting club visible");
             yield return VerifyMapControls(session, player);
             yield return VerifyWeaponSearch(session, keyboard);
             yield return VerifyHouseFurniture(session, keyboard);
@@ -557,6 +564,21 @@ namespace ZombieSurvivor.Editor
             Debug.Log(failed ? "ENCOUNTER VERIFICATION FAILED" : "ENCOUNTER VERIFICATION PASSED");
             Debug.Log(failed ? "MOVEMENT VERIFICATION FAILED" : "MOVEMENT VERIFICATION PASSED");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyIntroWeapon(EncounterSession session, MeshRenderer weapon)
+        {
+            for (int beat = 0; beat < 4; beat++)
+            {
+                Check(session.IntroPlaying && weapon.forceRenderingOff, $"opening beat {beat + 1} keeps the weapon hidden");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                yield return null;
+            }
+            Check(!session.IntroPlaying && !weapon.forceRenderingOff && session.Weapons.ActiveWeapon == session.Weapons.Club,
+                "finishing the intro reveals the starting club");
         }
 
         private void VerifyZombieRoster(EncounterSession session)

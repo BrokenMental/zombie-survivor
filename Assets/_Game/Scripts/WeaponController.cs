@@ -190,7 +190,7 @@ namespace ZombieSurvivor
         }
         private void Update()
         {
-            if (!Session.IsRunning) return;
+            if (!Session.IsRunning || Session.IntroPlaying) return;
             if (Session.Player.IsResting || Session.Player.IsHiding)
             {
                 CancelClubSwing();
@@ -303,7 +303,8 @@ namespace ZombieSurvivor
             bool melee = model == WeaponSettings.WeaponModel.Club;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            bool firstPerson = view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
+            bool hideWeapon = Session.IntroPlaying || Session.State == EncounterSession.SessionState.Ready;
+            bool firstPerson = !Session.IntroPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
             float carryBlend = player.IsHiding ? 1f : player.RestGripBlend;
@@ -385,12 +386,12 @@ namespace ZombieSurvivor
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
             if (tuck > 0f && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
             bool oneHandedCarry = melee && !passivePose;
-            bool showFirstPersonWeapon = !passivePose && (oneHandedCarry || draw > .04f);
-            gunRenderer.forceRenderingOff = firstPerson && !showFirstPersonWeapon;
+            bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f);
+            gunRenderer.forceRenderingOff = hideWeapon || (firstPerson && !showFirstPersonWeapon);
             handsRenderer.enabled = firstPerson && showFirstPersonWeapon;
             bool holdsFlashlight = Session.Vision.HoldingFlashlight;
             if (handsRenderer.enabled) handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f && !holdsFlashlight);
-            if (muzzleFlash != null) muzzleFlash.enabled = !melee && age < .075f && !passivePose;
+            if (muzzleFlash != null) muzzleFlash.enabled = !hideWeapon && !melee && age < .075f && !passivePose;
             if (player.Arms != null)
             {
                 float swing = player.ArmSwing;
@@ -467,8 +468,9 @@ namespace ZombieSurvivor
                 float leftGrip = melee ? draw : firearmLowReady ? 1f
                     : attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
                 leftGrip *= 1f - tuck;
-                rightGrip *= 1f - carryBlend;
-                leftGrip *= 1f - carryBlend;
+                float gripBlend = hideWeapon ? 0f : 1f - carryBlend;
+                rightGrip *= gripBlend;
+                leftGrip *= gripBlend;
                 Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
                 Vector3 left = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
                 Vector3 finalRight = Vector3.Lerp(freeRight, right, rightGrip);
