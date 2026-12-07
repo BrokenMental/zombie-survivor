@@ -607,38 +607,271 @@ namespace ZombieSurvivor
 
         private static Texture2D CreateTvTexture(bool on, bool mouthOpen)
         {
-            const int w = 64, h = 36;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-            var px = new Color32[w * h];
-            Color32 bg = on ? new Color32(28, 52, 88, 255) : new Color32(20, 22, 26, 255);
-            for (int i = 0; i < px.Length; i++) px[i] = bg;
-            if (on)
+            const int w = 256, h = 144;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false)
             {
-                // Studio graphic panels & red breaking-news lower-third ticker
-                FillRect(px, w, h, 0, 0, w, 7, new Color32(182, 34, 38, 255));
-                FillRect(px, w, h, 4, 2, 26, 3, new Color32(245, 248, 252, 255));
-                FillRect(px, w, h, 3, h - 7, 13, 5, new Color32(215, 38, 42, 255));
-                FillRect(px, w, h, 44, 14, 16, 16, new Color32(46, 92, 128, 255));
-                // News anchor: suit, shirt, tie, head, hair, eyes, talking mouth
-                FillRect(px, w, h, 20, 7, 22, 11, new Color32(34, 42, 58, 255));
-                FillRect(px, w, h, 29, 7, 4, 10, new Color32(240, 244, 248, 255));
-                FillRect(px, w, h, 30, 8, 2, 8, new Color32(190, 42, 46, 255));
-                FillRect(px, w, h, 26, 18, 10, 11, new Color32(236, 198, 166, 255));
-                FillRect(px, w, h, 25, 27, 12, 4, new Color32(38, 30, 28, 255));
-                FillRect(px, w, h, 28, 24, 2, 2, new Color32(24, 24, 28, 255));
-                FillRect(px, w, h, 32, 24, 2, 2, new Color32(24, 24, 28, 255));
-                FillRect(px, w, h, 29, mouthOpen ? 19 : 20, 4, mouthOpen ? 3 : 1, new Color32(125, 38, 38, 255));
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            var px = new Color[w * h];
+            if (!on)
+            {
+                for (int y = 0; y < h; y++)
+                {
+                    float vy = y / (float)h;
+                    for (int x = 0; x < w; x++)
+                    {
+                        float vx = x / (float)w;
+                        float sheen = Mathf.Exp(-((vx - .32f) * (vx - .32f) * 6f + (vy - .68f) * (vy - .68f) * 10f)) * .05f;
+                        px[y * w + x] = new Color(.065f + sheen, .072f + sheen, .088f + sheen, 1f);
+                    }
+                }
+                tex.SetPixels(px);
+                tex.Apply(false, true);
+                return tex;
             }
-            tex.SetPixels32(px);
-            tex.Apply(false);
-            return tex;
-        }
 
-        private static void FillRect(Color32[] px, int w, int h, int x0, int y0, int rw, int rh, Color32 c)
-        {
-            for (int y = Mathf.Max(0, y0); y < Mathf.Min(h, y0 + rh); y++)
-                for (int x = Mathf.Max(0, x0); x < Mathf.Min(w, x0 + rw); x++)
+            Color studioTop = new Color(18f / 255f, 36f / 255f, 68f / 255f, 1f);
+            Color studioBot = new Color(36f / 255f, 66f / 255f, 108f / 255f, 1f);
+            Color studioGlow = new Color(72f / 255f, 128f / 255f, 188f / 255f, 1f);
+            Color suitDark = new Color(28f / 255f, 36f / 255f, 52f / 255f, 1f);
+            Color suitLight = new Color(52f / 255f, 64f / 255f, 88f / 255f, 1f);
+            Color shirt = new Color(240f / 255f, 244f / 255f, 250f / 255f, 1f);
+            Color shirtShade = new Color(206f / 255f, 214f / 255f, 226f / 255f, 1f);
+            Color tie = new Color(184f / 255f, 38f / 255f, 44f / 255f, 1f);
+            Color tieLight = new Color(220f / 255f, 74f / 255f, 78f / 255f, 1f);
+            Color skin = new Color(234f / 255f, 192f / 255f, 160f / 255f, 1f);
+            Color skinShade = new Color(192f / 255f, 144f / 255f, 114f / 255f, 1f);
+            Color skinWarm = new Color(224f / 255f, 158f / 255f, 134f / 255f, 1f);
+            Color skinLight = new Color(246f / 255f, 212f / 255f, 184f / 255f, 1f);
+            Color hair = new Color(38f / 255f, 30f / 255f, 28f / 255f, 1f);
+            Color hairSheen = new Color(78f / 255f, 64f / 255f, 58f / 255f, 1f);
+            Color lip = new Color(182f / 255f, 110f / 255f, 102f / 255f, 1f);
+            Color mouthDark = new Color(64f / 255f, 26f / 255f, 28f / 255f, 1f);
+            Color bannerRed = new Color(186f / 255f, 30f / 255f, 36f / 255f, 1f);
+            Color bannerDark = new Color(128f / 255f, 20f / 255f, 26f / 255f, 1f);
+
+            const float ax = .44f; // Anchor horizontal center (leaves right side for emergency alert monitor)
+            for (int y = 0; y < h; y++)
+            {
+                float v = (y + .5f) / h;
+                for (int x = 0; x < w; x++)
+                {
+                    float u = (x + .5f) / w;
+                    // 1. Newsroom studio backdrop with soft radial light & subtle horizontal broadcast lines.
+                    Color c = Color.Lerp(studioBot, studioTop, v);
+                    float glow = SoftDisk(u, v, .44f, .62f, .42f, .46f);
+                    c = Color.Lerp(c, studioGlow, glow * .32f);
+                    float scanBand = .5f + .5f * Mathf.Sin(v * 48f);
+                    c = Color.Lerp(c, studioGlow, scanBand * .035f);
+
+                    // 2. Right-side emergency alert inset panel (coastal map + warning pulse).
+                    if (u >= .69f && u <= .95f && v >= .34f && v <= .84f)
+                    {
+                        bool border = u < .70f || u > .94f || v < .355f || v > .825f;
+                        Color panel = new Color(24f / 255f, 52f / 255f, 84f / 255f, 1f);
+                        float land = SoftDisk(u, v, .86f, .52f, .10f, .14f);
+                        panel = Color.Lerp(panel, new Color(46f / 255f, 92f / 255f, 96f / 255f, 1f), Mathf.SmoothStep(.2f, .5f, land));
+                        float pulseOuter = SoftRing(u, v, .82f, .58f, .062f, .012f);
+                        float pulseInner = SoftDisk(u, v, .82f, .58f, .026f, .042f);
+                        panel = Color.Lerp(panel, new Color(235f / 255f, 64f / 255f, 58f / 255f, 1f), Mathf.Clamp01(pulseOuter * .85f + pulseInner));
+                        c = border ? new Color(148f / 255f, 198f / 255f, 238f / 255f, 1f) : panel;
+                    }
+
+                    // 3. Human news anchor bust portrait.
+                    float dx = u - ax;
+                    // Shoulders & tailored suit jacket.
+                    float shoulderMask = SmoothEllipse(dx, v - .16f, .215f, .24f);
+                    if (shoulderMask > .001f)
+                    {
+                        float suitGrad = Mathf.Clamp01(.5f - dx * 2.2f + (v - .16f) * 1.4f);
+                        Color sc = Color.Lerp(suitDark, suitLight, suitGrad * .65f);
+                        // White V-neck shirt opening.
+                        float vHalfW = Mathf.Lerp(.012f, .064f, Mathf.InverseLerp(.18f, .44f, v));
+                        float shirtMask = (1f - Mathf.SmoothStep(vHalfW - .006f, vHalfW + .004f, Mathf.Abs(dx)))
+                            * Mathf.SmoothStep(.16f, .20f, v);
+                        if (shirtMask > .001f)
+                        {
+                            Color sh = Color.Lerp(shirtShade, shirt, Mathf.SmoothStep(.05f, .0f, Mathf.Abs(dx)));
+                            sc = Color.Lerp(sc, sh, shirtMask);
+                            // Crimson tie + knot.
+                            float tieW = Mathf.Lerp(.022f, .013f, Mathf.InverseLerp(.18f, .37f, v));
+                            float tieMask = (1f - Mathf.SmoothStep(tieW - .004f, tieW + .004f, Mathf.Abs(dx)))
+                                * Mathf.SmoothStep(.16f, .19f, v) * Mathf.SmoothStep(.40f, .36f, v);
+                            float knotMask = SmoothEllipse(dx, v - .375f, .016f, .022f);
+                            float tm = Mathf.Clamp01(tieMask + knotMask);
+                            Color tc = Color.Lerp(tie, tieLight, Mathf.Clamp01(.4f - dx * 18f));
+                            sc = Color.Lerp(sc, tc, tm);
+                        }
+                        c = Color.Lerp(c, sc, shoulderMask);
+                    }
+
+                    // Neck with under-chin shadow.
+                    float neckMask = SmoothEllipse(dx, v - .43f, .042f, .085f);
+                    if (neckMask > .001f)
+                    {
+                        float chinShadow = SmoothEllipse(dx, v - .48f, .048f, .035f);
+                        Color nc = Color.Lerp(skin, skinShade, Mathf.Clamp01(.22f + chinShadow * .65f + Mathf.Abs(dx) * 4f));
+                        c = Color.Lerp(c, nc, neckMask);
+                    }
+
+                    // Back hair silhouette behind ears.
+                    float backHairMask = SmoothEllipse(dx, v - .685f, .112f, .175f);
+                    if (backHairMask > .001f) c = Color.Lerp(c, hair, backHairMask);
+
+                    // Ears.
+                    float earMask = SmoothEllipse(Mathf.Abs(dx) - .094f, v - .62f, .018f, .036f);
+                    if (earMask > .001f) c = Color.Lerp(c, Color.Lerp(skin, skinShade, .35f), earMask);
+
+                    // Oval human head with slightly tapered jawline.
+                    float jawTaper = v < .62f ? Mathf.Lerp(.82f, 1f, Mathf.InverseLerp(.46f, .62f, v)) : 1f;
+                    float headMask = SmoothEllipse(dx / jawTaper, v - .645f, .094f, .168f);
+                    if (headMask > .001f)
+                    {
+                        // Soft studio key-light from top-left.
+                        float keyLight = Mathf.Clamp01(.55f - dx * 3.8f + (v - .62f) * 1.6f);
+                        Color fc = Color.Lerp(skinShade, skin, Mathf.SmoothStep(.12f, .72f, keyLight));
+                        fc = Color.Lerp(fc, skinLight, SoftDisk(dx, v - .68f, -.025f, .03f, .055f, .08f) * .35f);
+                        // Subtle cheek warmth & nose bridge highlight/shadow.
+                        fc = Color.Lerp(fc, skinWarm, SoftDisk(Mathf.Abs(dx), v, .052f, .595f, .032f, .032f) * .28f);
+                        fc = Color.Lerp(fc, skinLight, SoftDisk(dx, v, 0f, .635f, .012f, .048f) * .34f);
+                        fc = Color.Lerp(fc, skinShade, SoftDisk(dx, v, .012f, .592f, .018f, .016f) * .42f);
+
+                        // Arched eyebrows.
+                        float sdx = Mathf.Abs(dx);
+                        float browT = Mathf.InverseLerp(.018f, .070f, sdx);
+                        if (browT > 0f && browT < 1f)
+                        {
+                            float by = .702f + Mathf.Sin(browT * Mathf.PI) * .011f - browT * .005f;
+                            float bd = Mathf.Abs(v - by) / Mathf.Lerp(.008f, .004f, browT);
+                            float bm = (1f - Mathf.SmoothStep(.4f, 1.1f, bd)) * Mathf.SmoothStep(0f, .2f, browT) * Mathf.SmoothStep(1f, .8f, browT);
+                            fc = Color.Lerp(fc, hair, bm * .85f);
+                        }
+
+                        // Almond eyes with sclera, dark brown iris, pupil, catchlight, and upper lash.
+                        float eyeCx = .040f, eyeCy = .658f, eyeRx = .024f, eyeRy = .017f;
+                        float ex = (sdx - eyeCx) / eyeRx;
+                        float ey = (v - eyeCy) / eyeRy;
+                        if (Mathf.Abs(ex) < 1.15f)
+                        {
+                            float lim = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
+                            float eyeOpen = Mathf.SmoothStep(.12f, -.12f, ey - lim) * Mathf.SmoothStep(-.12f, .12f, ey + lim * .85f)
+                                * Mathf.SmoothStep(1.04f, .90f, Mathf.Abs(ex));
+                            if (eyeOpen > .001f)
+                            {
+                                Color ec = new Color(.95f, .95f, .93f, 1f);
+                                float id = Mathf.Sqrt((sdx - eyeCx) * (sdx - eyeCx) + (v - eyeCy) * (v - eyeCy) * .45f);
+                                float irisM = 1f - Mathf.SmoothStep(.0095f, .0125f, id);
+                                Color ic = Color.Lerp(new Color(.34f, .23f, .18f, 1f), new Color(.14f, .11f, .10f, 1f), Mathf.Clamp01(id / .012f));
+                                float pupilM = 1f - Mathf.SmoothStep(.004f, .006f, id);
+                                ic = Color.Lerp(ic, new Color(.08f, .07f, .07f, 1f), pupilM);
+                                float spec = 1f - Mathf.SmoothStep(.0025f, .0055f, Mathf.Sqrt((sdx - eyeCx - .003f) * (sdx - eyeCx - .003f) + (v - eyeCy - .005f) * (v - eyeCy - .005f)));
+                                ic = Color.Lerp(ic, Color.white, spec * .9f);
+                                ec = Color.Lerp(ec, ic, irisM);
+                                fc = Color.Lerp(fc, ec, eyeOpen);
+                            }
+                            float lashD = Mathf.Abs(v - (eyeCy + lim * eyeRy)) / .0055f;
+                            float lashM = (1f - Mathf.SmoothStep(.3f, 1.1f, lashD)) * Mathf.SmoothStep(1.06f, .82f, Mathf.Abs(ex));
+                            fc = Color.Lerp(fc, hair, lashM * .9f);
+                        }
+
+                        // Speaking / neutral mouth.
+                        if (mouthOpen)
+                        {
+                            float mouthRim = SmoothEllipse(dx, v - .540f, .031f, .022f);
+                            float mouthCav = SmoothEllipse(dx, v - .540f, .023f, .015f);
+                            fc = Color.Lerp(fc, lip, mouthRim * .75f);
+                            if (mouthCav > .001f)
+                            {
+                                Color mc = mouthDark;
+                                float teethM = Mathf.SmoothStep(.544f, .550f, v) * (1f - Mathf.SmoothStep(.014f, .020f, Mathf.Abs(dx)));
+                                mc = Color.Lerp(mc, shirt, teethM * .75f);
+                                fc = Color.Lerp(fc, mc, mouthCav);
+                            }
+                        }
+                        else
+                        {
+                            float lipM = SmoothEllipse(dx, v - .542f, .032f, .011f);
+                            fc = Color.Lerp(fc, lip, lipM * .68f);
+                            float partD = Mathf.Abs(v - .542f) / .0032f;
+                            float partM = (1f - Mathf.SmoothStep(.2f, 1.1f, partD)) * (1f - Mathf.SmoothStep(.024f, .032f, Mathf.Abs(dx)));
+                            fc = Color.Lerp(fc, mouthDark, partM * .65f);
+                        }
+
+                        c = Color.Lerp(c, fc, headMask);
+                    }
+
+                    // Layered parted top hair + swept bangs + soft studio sheen.
+                    float bangsCut = .742f + Mathf.Sin((dx + .04f) * 26f) * .014f - (dx > -.02f ? (dx + .02f) * .18f : 0f);
+                    float topHair = SmoothEllipse(dx, v - .735f, .106f, .125f) * Mathf.SmoothStep(bangsCut - .018f, bangsCut + .012f, v);
+                    float sideHairL = SmoothEllipse(dx + .094f, v - .695f, .024f, .078f);
+                    float sideHairR = SmoothEllipse(dx - .094f, v - .695f, .024f, .078f);
+                    float hairM = Mathf.Clamp01(topHair + sideHairL * .85f + sideHairR * .85f);
+                    if (hairM > .001f)
+                    {
+                        float sheen = SoftDisk(dx, v, -.032f, .795f, .048f, .028f);
+                        c = Color.Lerp(c, Color.Lerp(hair, hairSheen, sheen * .7f), hairM);
+                    }
+
+                    // 4. News desk foreground + breaking-news lower-third ticker + LIVE badge.
+                    if (v < .24f)
+                    {
+                        // Desk surface gradient.
+                        if (v >= .185f)
+                        {
+                            float deskEdge = Mathf.SmoothStep(.24f, .225f, v);
+                            Color deskCol = Color.Lerp(new Color(.11f, .14f, .20f, 1f), new Color(.28f, .38f, .52f, 1f),
+                                Mathf.SmoothStep(.21f, .238f, v));
+                            c = Color.Lerp(c, deskCol, deskEdge);
+                        }
+                        else
+                        {
+                            // Red breaking-news lower-third banner.
+                            bool subBar = v < .055f;
+                            c = subBar ? bannerDark : Color.Lerp(bannerDark, bannerRed, Mathf.Clamp01(u * .7f + .3f));
+                            if (v > .172f) c = new Color(.96f, .96f, .98f, 1f);
+                            // Crisp white stylized headline bars inside the banner.
+                            if (v > .085f && v < .140f && u > .05f && u < .78f)
+                            {
+                                bool gap = (u > .18f && u < .205f) || (u > .42f && u < .445f) || (u > .62f && u < .645f);
+                                if (!gap) c = new Color(.96f, .97f, .99f, 1f);
+                            }
+                        }
+                    }
+
+                    // Top-left red LIVE indicator pill.
+                    if (u >= .04f && u <= .21f && v >= .83f && v <= .94f)
+                    {
+                        c = bannerRed;
+                        float dot = SoftDisk(u, v, .075f, .885f, .014f, .025f);
+                        c = Color.Lerp(c, Color.white, dot);
+                        if (u > .105f && u < .185f && v > .865f && v < .905f) c = Color.white;
+                    }
+
                     px[y * w + x] = c;
+                }
+            }
+            tex.SetPixels(px);
+            tex.Apply(false, true);
+            return tex;
+
+            static float SmoothEllipse(float dx, float dy, float rx, float ry)
+            {
+                float d = Mathf.Sqrt((dx / rx) * (dx / rx) + (dy / ry) * (dy / ry));
+                return 1f - Mathf.SmoothStep(.92f, 1.04f, d);
+            }
+
+            static float SoftDisk(float x, float y, float cx, float cy, float rx, float ry)
+            {
+                float d = Mathf.Sqrt(((x - cx) / rx) * ((x - cx) / rx) + ((y - cy) / ry) * ((y - cy) / ry));
+                return 1f - Mathf.SmoothStep(0f, 1f, d);
+            }
+
+            static float SoftRing(float x, float y, float cx, float cy, float r, float thickness)
+            {
+                float d = Mathf.Sqrt((x - cx) * (x - cx) + ((y - cy) * (9f / 16f)) * ((y - cy) * (9f / 16f)));
+                return 1f - Mathf.SmoothStep(thickness * .3f, thickness, Mathf.Abs(d - r));
+            }
         }
 
         internal void SetBeaconVisible(bool visible)

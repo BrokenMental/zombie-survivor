@@ -48,11 +48,15 @@ namespace ZombieSurvivor
         private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
         private static readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
-        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, fists, flash, smartphone;
+        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, fists, flash, smartphone, travelerFaceShell;
+        private static Texture2D travelerFaceNormal, travelerFaceSurprised;
         private static readonly (int start, int boot, int end)[] standingLegs = new (int, int, int)[2];
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor(recordStandingLegs: true);
         internal static Mesh SurvivorSurprised => survivorSurprised != null ? survivorSurprised : survivorSurprised = CreateSurvivor(surprised: true);
+        internal static Mesh TravelerFaceShell => travelerFaceShell != null ? travelerFaceShell : travelerFaceShell = CreateTravelerFaceShell();
+        internal static Texture2D TravelerFaceNormal => travelerFaceNormal != null ? travelerFaceNormal : travelerFaceNormal = CreateTravelerFaceTexture(false);
+        internal static Texture2D TravelerFaceSurprised => travelerFaceSurprised != null ? travelerFaceSurprised : travelerFaceSurprised = CreateTravelerFaceTexture(true);
         internal static (int start, int boot, int end) StandingLeg(int side) => standingLegs[side];
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
@@ -269,48 +273,18 @@ namespace ZombieSurvivor
             }
             model.Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, TravelerHead);
             model.ShortHair();
-            // Refined nose bridge and tip with subtle nostril wings.
+            // Sculpted 3D nose bridge and subtle nostril wings; eyes, brows, and lips are painted on TravelerFaceShell.
             model.Profile(new Vector3(0f, .454f, .123f), Paint.TravelerSkin, 1f,
                 (-.020f, .009f, .008f, .002f), (-.011f, .013f, .015f, .011f),
                 (.002f, .009f, .013f, .007f), (.031f, .006f, .007f, -.002f));
             model.RoundedBox(-.009f, .441f, .128f, .011f, .008f, .008f, Paint.TravelerSkin, .004f);
             model.RoundedBox(.009f, .441f, .128f, .011f, .008f, .008f, Paint.TravelerSkin, .004f);
-            if (surprised)
-            {
-                // Framed surprised mouth: rounded lip rim with recessed dark opening.
-                model.RoundedBox(0f, .395f, .125f, .034f, .028f, .011f, Paint.Peach, .010f);
-                model.RoundedBox(0f, .395f, .129f, .024f, .020f, .009f, Paint.Ink, .008f);
-            }
-            else
-            {
-                // Softly sculpted upper/lower lips with subtle center parting line.
-                model.RoundedBox(0f, .398f, .127f, .040f, .0055f, .008f, Paint.Peach, .0025f);
-                model.RoundedBox(0f, .393f, .126f, .034f, .0055f, .008f, Paint.Peach, .0025f);
-                model.Box(0f, .396f, .131f, .036f, .0020f, .004f, Paint.Rust, .001f);
-            }
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Profile(new Vector3(side * .110f, .458f, .008f), Paint.TravelerSkin, 1f,
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
                 model.RoundedBox(side * .119f, .461f, .024f, .009f, .029f, .009f, Paint.Peach, .004f);
-                Vector3 eyeAngle = new Vector3(0f, side * 24f, side * (surprised ? -7f : 4f));
-                // Two-segment arched eyebrows for a more natural expression.
-                float browY = surprised ? .515f : .503f;
-                model.Box(side * .042f, browY, .119f, .022f, .0052f, .005f, Paint.TravelerHair, .0025f,
-                    new Vector3(0f, side * 18f, side * (surprised ? -12f : 6f)));
-                model.Box(side * .062f, browY - (surprised ? .002f : .004f), .112f, .018f, .0045f, .005f, Paint.TravelerHair, .002f,
-                    new Vector3(0f, side * 32f, side * (surprised ? 8f : -8f)));
-                // Subtle warm eyelid crease + crisp upper lash line + sclera + dark iris + bright catchlight.
-                float eyeH = surprised ? .015f : .010f;
-                model.Box(side * .050f, .482f, .117f, .032f, eyeH + .003f, .007f, Paint.Peach, .003f, eyeAngle);
-                model.Box(side * .050f, .481f + eyeH * .52f, .122f, .031f, .0032f, .005f, Paint.TravelerHair, .0015f, eyeAngle);
-                model.Box(side * .050f, .479f, .122f, .028f, eyeH, .005f, Paint.Ivory, .0025f, eyeAngle);
-                float irisSize = surprised ? .0115f : .0095f;
-                model.Box(side * .049f, .479f, .1255f, irisSize, irisSize, .004f, Paint.Ink, .003f, eyeAngle);
-                model.Box(side * .049f + .0028f, .4815f, .1275f, .0032f, .0032f, .002f, Paint.Ivory, .001f, eyeAngle);
-                // Soft cheek tint below the outer eye.
-                model.RoundedBox(side * .066f, .445f, .106f, .022f, .011f, .006f, Paint.Peach, .005f);
                 model.Box(side * .113f, -.060f, .124f, .063f, .010f, .007f, Paint.DeepGreen, .003f,
                     new Vector3(0f, side * 25f, side * 18f));
                 model.Trim(.033f, Paint.Boots, new Vector3(side * .110f, -.176f, .105f),
@@ -608,6 +582,259 @@ namespace ZombieSurvivor
             model.Box(0f, .058f, .0085f, .022f, .005f, .002f, Paint.Ink, .001f);
             model.Box(.018f, .045f, -.0075f, .020f, .028f, .003f, Paint.Steel, .002f);
             return smartphone = model.Build("Smartphone");
+        }
+
+        private static Mesh CreateTravelerFaceShell()
+        {
+            const int cols = 28;
+            const int rows = 22;
+            const float minY = .352f;
+            const float maxY = .546f;
+            const float maxAngle = 58f * Mathf.Deg2Rad;
+            var verts = new Vector3[(cols + 1) * (rows + 1)];
+            var uvs = new Vector2[verts.Length];
+            var tris = new int[cols * rows * 6];
+            int v = 0;
+            for (int r = 0; r <= rows; r++)
+            {
+                float vt = r / (float)rows;
+                float y = Mathf.Lerp(minY, maxY, vt);
+                int ring = 1;
+                while (ring < TravelerHead.Length - 1 && TravelerHead[ring].y < y) ring++;
+                var lower = TravelerHead[ring - 1];
+                var upper = TravelerHead[ring];
+                float blend = Mathf.InverseLerp(lower.y, upper.y, y);
+                float width = Mathf.Lerp(lower.width, upper.width, blend);
+                float depth = Mathf.Lerp(lower.depth, upper.depth, blend);
+                float forward = Mathf.Lerp(lower.forward, upper.forward, blend);
+                for (int c = 0; c <= cols; c++)
+                {
+                    float ut = c / (float)cols;
+                    float theta = Mathf.Lerp(-maxAngle, maxAngle, ut);
+                    float sx = Mathf.Sin(theta);
+                    float cz = Mathf.Cos(theta);
+                    float px = Mathf.Sign(sx) * Mathf.Pow(Mathf.Abs(sx), TravelerHeadRoundness) * width;
+                    float pz = forward + Mathf.Sign(cz) * Mathf.Pow(Mathf.Abs(cz), TravelerHeadRoundness) * depth;
+                    Vector3 radial = new Vector3(sx, 0f, cz).normalized;
+                    // Feather edge slightly closer to the scalp at the outer perimeter so the shell sits seamlessly.
+                    float edge = Mathf.Clamp01(Mathf.Min(Mathf.Min(ut, 1f - ut), Mathf.Min(vt, 1f - vt)) * 6f);
+                    float offset = Mathf.Lerp(.0006f, .0024f, edge);
+                    verts[v] = new Vector3(px, y, pz) + radial * offset;
+                    uvs[v] = new Vector2(ut, vt);
+                    v++;
+                }
+            }
+            int ti = 0;
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    int i0 = r * (cols + 1) + c;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + (cols + 1);
+                    int i3 = i2 + 1;
+                    tris[ti++] = i0; tris[ti++] = i2; tris[ti++] = i1;
+                    tris[ti++] = i1; tris[ti++] = i2; tris[ti++] = i3;
+                }
+            }
+            var mesh = new Mesh { name = "Traveler face shell" };
+            mesh.vertices = verts;
+            mesh.uv = uvs;
+            mesh.triangles = tris;
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private static Texture2D CreateTravelerFaceTexture(bool surprised)
+        {
+            const int size = 256;
+            var pixels = new Color[size * size];
+            Color skin = new Color(232f / 255f, 185f / 255f, 151f / 255f, 1f);
+            Color skinShadow = new Color(198f / 255f, 146f / 255f, 114f / 255f, 1f);
+            Color skinWarm = new Color(224f / 255f, 154f / 255f, 128f / 255f, 1f);
+            Color skinLight = new Color(244f / 255f, 206f / 255f, 178f / 255f, 1f);
+            Color brow = new Color(46f / 255f, 36f / 255f, 33f / 255f, 1f);
+            Color lash = new Color(34f / 255f, 26f / 255f, 25f / 255f, 1f);
+            Color sclera = new Color(246f / 255f, 245f / 255f, 242f / 255f, 1f);
+            Color scleraShade = new Color(212f / 255f, 206f / 255f, 204f / 255f, 1f);
+            Color irisOuter = new Color(56f / 255f, 38f / 255f, 30f / 255f, 1f);
+            Color irisInner = new Color(96f / 255f, 66f / 255f, 48f / 255f, 1f);
+            Color pupil = new Color(20f / 255f, 16f / 255f, 16f / 255f, 1f);
+            Color upperLip = new Color(184f / 255f, 114f / 255f, 102f / 255f, 1f);
+            Color lowerLip = new Color(204f / 255f, 134f / 255f, 120f / 255f, 1f);
+            Color mouthDark = new Color(62f / 255f, 28f / 255f, 30f / 255f, 1f);
+            Color teeth = new Color(238f / 255f, 234f / 255f, 224f / 255f, 1f);
+
+            for (int y = 0; y < size; y++)
+            {
+                float v = (y + .5f) / size;
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + .5f) / size;
+                    float dx = u - .5f;
+                    Color c = skin;
+                    // Subtle forehead & cheek lighting and nose/chin shadows, fading cleanly to exact skin at borders.
+                    float borderFade = Mathf.SmoothStep(0f, 1f, Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) * 7f);
+                    float browShade = SoftEllipse(u, v, .5f, .70f, .28f, .08f);
+                    c = Color.Lerp(c, skinShadow, browShade * .18f * borderFade);
+                    float noseBridgeLight = SoftEllipse(u, v, .5f, .57f, .035f, .12f);
+                    c = Color.Lerp(c, skinLight, noseBridgeLight * .28f * borderFade);
+                    float underNoseShadow = SoftEllipse(u, v, .5f, .43f, .06f, .028f);
+                    c = Color.Lerp(c, skinShadow, underNoseShadow * .35f * borderFade);
+                    float chinLight = SoftEllipse(u, v, .5f, .13f, .08f, .05f);
+                    c = Color.Lerp(c, skinLight, chinLight * .22f * borderFade);
+                    float underLipShadow = SoftEllipse(u, v, .5f, .20f, .08f, .025f);
+                    c = Color.Lerp(c, skinShadow, underLipShadow * .30f * borderFade);
+
+                    // Symmetric facial features (eyes, eye sockets, cheekbones, eyebrows).
+                    float su = .5f + Mathf.Abs(dx);
+                    float cheekBlush = SoftEllipse(su, v, .69f, .47f, .10f, .065f);
+                    c = Color.Lerp(c, skinWarm, cheekBlush * .24f * borderFade);
+                    float socketShade = SoftEllipse(su, v, .66f, .67f, .11f, .065f);
+                    c = Color.Lerp(c, skinShadow, socketShade * .26f * borderFade);
+
+                    // Eyebrows: arched and tapered outward.
+                    float browArch = surprised ? .805f : .755f;
+                    float browT = Mathf.InverseLerp(.565f, .765f, su);
+                    if (browT > 0f && browT < 1f)
+                    {
+                        float archOffset = Mathf.Sin(browT * Mathf.PI) * (surprised ? .028f : .018f) - browT * .012f;
+                        float by = browArch + archOffset;
+                        float thickness = Mathf.Lerp(.015f, .0065f, browT * browT);
+                        float d = Mathf.Abs(v - by) / thickness;
+                        float taper = Mathf.SmoothStep(0f, 1f, browT * 6f) * Mathf.SmoothStep(0f, 1f, (1f - browT) * 5f);
+                        float a = (1f - Mathf.SmoothStep(.45f, 1.15f, d)) * taper;
+                        c = Color.Lerp(c, brow, a * .88f);
+                    }
+
+                    // Almond human eye.
+                    float eyeCx = .658f;
+                    float eyeCy = .648f;
+                    float eyeRx = .078f;
+                    float eyeRy = surprised ? .048f : .034f;
+                    float ex = (su - eyeCx) / eyeRx;
+                    float ey = (v - eyeCy) / eyeRy;
+                    // Almond curve tapers slightly at inner/outer corners.
+                    float almondLimit = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
+                    float upperCurve = almondLimit * (1f + .10f * Mathf.Sin((ex + 1f) * Mathf.PI * .5f));
+                    float lowerCurve = -almondLimit * .86f;
+                    if (Mathf.Abs(ex) < 1.18f)
+                    {
+                        // Eyelid crease above upper eye.
+                        float creaseY = eyeCy + (upperCurve * eyeRy) + .018f;
+                        float creaseD = Mathf.Abs(v - creaseY) / .0055f;
+                        float creaseMask = (1f - Mathf.SmoothStep(.3f, 1.1f, creaseD)) * Mathf.Clamp01(1f - Mathf.Abs(ex) * .92f);
+                        c = Color.Lerp(c, skinShadow, creaseMask * .48f);
+
+                        // Inside eye opening.
+                        float insideTop = Mathf.SmoothStep(.08f, -.08f, ey - upperCurve);
+                        float insideBot = Mathf.SmoothStep(-.08f, .08f, ey - lowerCurve);
+                        float eyeMask = insideTop * insideBot * Mathf.SmoothStep(1.04f, .92f, Mathf.Abs(ex));
+                        if (eyeMask > .001f)
+                        {
+                            // Sclera with soft upper eyelid shadow.
+                            float topShade = Mathf.SmoothStep(.2f, .95f, ey / Mathf.Max(.2f, upperCurve));
+                            Color eyeCol = Color.Lerp(sclera, scleraShade, topShade * .45f);
+                            // Iris + pupil centered slightly inward.
+                            float irisR = surprised ? .030f : .032f;
+                            float idx = su - (eyeCx - .004f);
+                            float idy = v - (eyeCy + (surprised ? 0f : .002f));
+                            float idist = Mathf.Sqrt(idx * idx + idy * idy);
+                            float irisMask = 1f - Mathf.SmoothStep(irisR * .82f, irisR, idist);
+                            if (irisMask > .001f)
+                            {
+                                float ringT = Mathf.Clamp01(idist / irisR);
+                                Color irisCol = Color.Lerp(irisInner, irisOuter, ringT * ringT);
+                                // Darker upper iris under eyelid shadow.
+                                irisCol = Color.Lerp(irisCol, pupil, Mathf.Clamp01((idy / irisR) * .6f + .2f) * .45f);
+                                float pupilMask = 1f - Mathf.SmoothStep(irisR * .36f, irisR * .48f, idist);
+                                irisCol = Color.Lerp(irisCol, pupil, pupilMask);
+                                // Crisp catchlight (fixed screen-right direction so both eyes match the light source).
+                                float specDx = (u - (dx >= 0f ? eyeCx : 1f - eyeCx)) - .011f;
+                                float specDy = (v - eyeCy) - .011f;
+                                float spec = 1f - Mathf.SmoothStep(.004f, .009f, Mathf.Sqrt(specDx * specDx + specDy * specDy));
+                                irisCol = Color.Lerp(irisCol, Color.white, spec * .95f);
+                                eyeCol = Color.Lerp(eyeCol, irisCol, irisMask);
+                            }
+                            c = Color.Lerp(c, eyeCol, eyeMask);
+                        }
+
+                        // Crisp dark upper eyelash line + soft lower lash hint.
+                        float lashTopY = eyeCy + upperCurve * eyeRy;
+                        float lashD = Mathf.Abs(v - lashTopY) / (surprised ? .0075f : .0085f);
+                        float lashMask = (1f - Mathf.SmoothStep(.3f, 1.1f, lashD)) * Mathf.SmoothStep(1.06f, .86f, Mathf.Abs(ex));
+                        c = Color.Lerp(c, lash, lashMask * .92f);
+
+                        float lashBotY = eyeCy + lowerCurve * eyeRy;
+                        float botD = Mathf.Abs(v - lashBotY) / .0045f;
+                        float botMask = (1f - Mathf.SmoothStep(.2f, 1.1f, botD)) * Mathf.SmoothStep(.96f, .70f, Mathf.Abs(ex));
+                        c = Color.Lerp(c, skinShadow, botMask * .42f);
+                    }
+
+                    // Mouth & lips.
+                    if (surprised)
+                    {
+                        float mx = dx / .068f;
+                        float my = (v - .265f) / .060f;
+                        float md = Mathf.Sqrt(mx * mx + my * my);
+                        float lipRim = 1f - Mathf.SmoothStep(.82f, 1.12f, md);
+                        c = Color.Lerp(c, upperLip, lipRim * .75f);
+                        float cavity = 1f - Mathf.SmoothStep(.66f, .84f, md);
+                        if (cavity > .001f)
+                        {
+                            Color mCol = mouthDark;
+                            float teethMask = Mathf.SmoothStep(.25f, .52f, my) * (1f - Mathf.SmoothStep(.55f, .78f, Mathf.Abs(mx)));
+                            mCol = Color.Lerp(mCol, teeth, teethMask * .72f);
+                            c = Color.Lerp(c, mCol, cavity);
+                        }
+                    }
+                    else
+                    {
+                        float mouthW = .098f;
+                        float mx = dx / mouthW;
+                        if (Mathf.Abs(mx) < 1.15f)
+                        {
+                            float curve = -mx * mx * .006f;
+                            float cupid = .0055f * Mathf.Cos(Mathf.Clamp(mx * 3.1f, -Mathf.PI, Mathf.PI)) * (1f - Mathf.Abs(mx));
+                            float lipCenterY = .268f + curve;
+                            float upperTop = lipCenterY + .018f * (1f - mx * mx) + cupid;
+                            float lowerBot = lipCenterY - .022f * (1f - mx * mx * .85f);
+                            float inUpper = Mathf.SmoothStep(.005f, -.004f, v - upperTop) * Mathf.SmoothStep(-.004f, .004f, v - lipCenterY)
+                                * Mathf.SmoothStep(1.04f, .82f, Mathf.Abs(mx));
+                            float inLower = Mathf.SmoothStep(.004f, -.004f, v - lipCenterY) * Mathf.SmoothStep(-.005f, .005f, v - lowerBot)
+                                * Mathf.SmoothStep(1.00f, .76f, Mathf.Abs(mx));
+                            c = Color.Lerp(c, upperLip, inUpper * .72f);
+                            c = Color.Lerp(c, lowerLip, inLower * .68f);
+                            // Soft lower-lip highlight.
+                            float lipShine = SoftEllipse(u, v, .5f, .258f, .040f, .008f);
+                            c = Color.Lerp(c, skinLight, lipShine * .32f * inLower);
+                            // Crisp lip parting line.
+                            float lineD = Mathf.Abs(v - lipCenterY) / .0038f;
+                            float lineMask = (1f - Mathf.SmoothStep(.2f, 1.1f, lineD)) * Mathf.SmoothStep(1.02f, .78f, Mathf.Abs(mx));
+                            c = Color.Lerp(c, mouthDark, lineMask * .62f);
+                        }
+                    }
+
+                    pixels[y * size + x] = c;
+                }
+            }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                name = surprised ? "Traveler face (surprised)" : "Traveler face",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear
+            };
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+
+            static float SoftEllipse(float x, float y, float cx, float cy, float rx, float ry)
+            {
+                float ex = (x - cx) / rx;
+                float ey = (y - cy) / ry;
+                return 1f - Mathf.SmoothStep(0f, 1f, Mathf.Sqrt(ex * ex + ey * ey));
+            }
         }
 
         internal static Mesh Staircase(float height)

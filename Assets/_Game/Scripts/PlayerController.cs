@@ -97,6 +97,9 @@ namespace ZombieSurvivor
         private float phonePoseStarted = float.NegativeInfinity;
         private Transform phoneVisual;
         private MeshRenderer phoneRenderer;
+        private Transform faceOverlay;
+        private MeshRenderer faceRenderer;
+        private Material faceMaterial;
         public bool IsTraversing => traversalDuration > 0f;
         public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
         public bool IsElevatorWaiting => traversalDuration > 0f && traversalIsElevator && traversalDelay > 0f;
@@ -168,6 +171,18 @@ namespace ZombieSurvivor
                     phoneRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     phoneRenderer.enabled = false;
                     phoneVisual = phoneObj.transform;
+
+                    var faceObj = new GameObject("Traveler Face", typeof(MeshFilter), typeof(MeshRenderer));
+                    faceObj.transform.SetParent(BodyVisual, false);
+                    faceObj.GetComponent<MeshFilter>().sharedMesh = ArenaModels.TravelerFaceShell;
+                    faceRenderer = faceObj.GetComponent<MeshRenderer>();
+                    faceMaterial = new Material(body.sharedMaterial);
+                    faceMaterial.mainTexture = ArenaModels.TravelerFaceNormal;
+                    if (faceMaterial.HasProperty("_BaseMap"))
+                        faceMaterial.SetTexture("_BaseMap", ArenaModels.TravelerFaceNormal);
+                    faceRenderer.sharedMaterial = faceMaterial;
+                    faceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    faceOverlay = faceObj.transform;
                 }
                 if (humanoidPrefab != null)
                 {
@@ -176,7 +191,10 @@ namespace ZombieSurvivor
                     avatarRig = gameObject.AddComponent<CharacterAvatarRig>();
                     avatarRig.Bind(instance);
                     if (avatarRig.IsValid && BodyVisual.TryGetComponent<MeshRenderer>(out var procRenderer))
+                    {
                         procRenderer.forceRenderingOff = true;
+                        if (faceRenderer != null) faceRenderer.enabled = false;
+                    }
                 }
             }
             if (TryGetComponent(out health)) health.Damaged += ShowHitReaction;
@@ -191,6 +209,7 @@ namespace ZombieSurvivor
         private void OnDestroy()
         {
             if (health != null) health.Damaged -= ShowHitReaction;
+            if (faceMaterial != null) Destroy(faceMaterial);
             Arms?.Dispose();
             travelerRig?.Dispose();
             move.Dispose();
@@ -250,6 +269,7 @@ namespace ZombieSurvivor
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
             if (phoneRenderer != null) phoneRenderer.enabled = false;
+            ApplyFaceTexture(false);
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -482,6 +502,7 @@ namespace ZombieSurvivor
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
             if (phoneRenderer != null) phoneRenderer.enabled = false;
+            ApplyFaceTexture(false);
             IsGrounded = false;
             verticalSpeed = -9f;
             hitStarted = Time.time;
@@ -490,8 +511,17 @@ namespace ZombieSurvivor
         internal void SetSurprisedExpression(bool surprised)
         {
             surprisedFace = surprised;
+            ApplyFaceTexture(surprised);
             if (bodyModel != null && !IsResting && !IsHiding && !IsRolling)
                 bodyModel.sharedMesh = surprised ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+        }
+
+        private void ApplyFaceTexture(bool surprised)
+        {
+            if (faceMaterial == null) return;
+            Texture2D tex = surprised ? ArenaModels.TravelerFaceSurprised : ArenaModels.TravelerFaceNormal;
+            faceMaterial.mainTexture = tex;
+            if (faceMaterial.HasProperty("_BaseMap")) faceMaterial.SetTexture("_BaseMap", tex);
         }
 
         internal void SetPhonePose(PhonePoseMode mode)
@@ -938,11 +968,13 @@ namespace ZombieSurvivor
                 RollTuck = 0f;
                 visualYaw = yaw;
                 travelerRig?.Reset(transform.position, yaw);
+                SyncFaceOverlay();
                 return;
             }
             if (IsRolling && travelerRig != null)
             {
                 PoseShoulderRoll(yaw);
+                SyncFaceOverlay();
                 return;
             }
             RollTuck = 0f;
@@ -952,17 +984,23 @@ namespace ZombieSurvivor
             float localYaw = Mathf.DeltaAngle(yaw, visualYaw);
             Quaternion swing = arena != null && arena.Weapons != null ? arena.Weapons.ClubTorsoRotation : Quaternion.identity;
             BodyVisual.localRotation = Quaternion.Euler(0f, localYaw, 0f) * stanceRotation * swing;
-            if (travelerRig == null) return;
+            if (travelerRig == null)
+            {
+                SyncFaceOverlay();
+                return;
+            }
 
             float renderedYaw = yaw + localYaw;
             if (!useStandingRig)
             {
                 travelerRig.Reset(transform.position, renderedYaw);
+                SyncFaceOverlay();
                 return;
             }
             Mesh pose = travelerRig.Advance(transform.position, gaitTravel, renderedYaw, IsSprinting,
                 canTurnInPlace, Time.deltaTime);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+            SyncFaceOverlay();
             if (avatarRig != null && avatarRig.IsValid)
             {
                 float planarSpeed = Time.deltaTime > 0f ? gaitTravel.magnitude / Time.deltaTime : 0f;
@@ -970,6 +1008,53 @@ namespace ZombieSurvivor
             }
             if (travelerRig.FootPlanted)
                 arena?.Audio?.PlayStep(IsSprinting ? BattleAudio.StepSound.Run : BattleAudio.StepSound.Walk);
+        }
+
+        private void SyncFaceOverlay()
+        {
+            if (faceOverlay == null || faceRenderer == null) return;
+            bool hiddenByAvatar = avatarRig != null && avatarRig.IsValid;
+            bool firstPerson = followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson
+                && (arena == null || !arena.IntroPlaying);
+            bool show = !hiddenByAvatar && !firstPerson;
+            faceRenderer.enabled = show;
+            if (!show) return;
+
+            Vector3 hip = Vector3.down * .36f;
+            Vector3 offset = Vector3.zero;
+            Quaternion rot = Quaternion.identity;
+            if (LieBlend > .001f)
+            {
+                rot = Quaternion.Euler(-90f * LieBlend, 0f, 0f);
+            }
+            else if (WallCoverBlend > .001f)
+            {
+                rot = Quaternion.Euler(-7f * WallCoverBlend, 0f, 0f);
+                offset = new Vector3(0f, -.16f, -.08f) * WallCoverBlend;
+            }
+            else if (ShrubHideBlend > .001f)
+            {
+                bool prone = ShrubHideBlend >= .5f;
+                rot = Quaternion.Euler(prone ? 82f : 22f, 0f, 0f);
+                offset = prone ? new Vector3(0f, -.44f, 0f) : new Vector3(0f, -.24f, .04f);
+            }
+            else if (CrouchPoseBlend > .001f)
+            {
+                rot = Quaternion.Euler(ArenaModels.CrouchTorsoPitch * CrouchPoseBlend, 0f, 0f);
+                offset = ArenaModels.CrouchTorsoOffset * CrouchPoseBlend;
+            }
+            else if (RollTuck > .001f)
+            {
+                rot = Quaternion.Euler(TravelerRig.RollTorsoPitch * RollTuck, 0f, 0f);
+                offset = Vector3.down * (.075f * RollTuck);
+            }
+            else if (RunPoseWeight > .001f)
+            {
+                Pose run = RunTorso;
+                rot = run.rotation;
+                offset = run.position;
+            }
+            faceOverlay.SetLocalPositionAndRotation(hip + offset - rot * hip, rot);
         }
 
         private void PoseShoulderRoll(float yaw)
