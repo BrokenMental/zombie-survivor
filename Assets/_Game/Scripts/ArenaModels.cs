@@ -2694,23 +2694,29 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             const int steps = 18;
-            float tread = 2f * HotelStairHalfRun / steps;
+            // Span flush across the full stair shaft opening so both ends anchor seamlessly into the lower and upper floor slabs.
+            float halfRun = HotelStairOpening + .04f;
+            float tread = 2f * halfRun / steps;
             float rise = height / steps;
+            // Bottom floor apron & top floor landing connector eliminate any gap at the ends of the flight.
+            model.Box(0f, -.09f, -HotelStairOpening - .06f, 1.32f, .20f, .28f, Paint.Silver, .006f);
+            model.Box(0f, height - .10f, HotelStairOpening + .07f, 1.32f, .20f, .26f, Paint.Silver, .006f);
             for (int step = 0; step < steps; step++)
             {
                 float y = (step + 1) * rise;
-                float z = -HotelStairHalfRun + (step + .5f) * tread;
-                model.Box(0f, y - .11f, z, 1.28f, .22f, tread + .016f, Paint.Silver, .009f);
+                float z = -halfRun + (step + .5f) * tread;
+                float thickness = rise + .22f;
+                model.Box(0f, y - thickness * .5f, z, 1.28f, thickness, tread + .022f, Paint.Silver, .009f);
                 model.Box(0f, y + .006f, z - tread * .35f, 1.19f, .013f, .053f, Paint.Amber);
             }
             foreach (float side in new[] { -.62f, .62f })
             {
-                model.Limb(new Vector3(side, .91f, -HotelStairHalfRun),
-                    new Vector3(side, height + .91f, HotelStairHalfRun), .073f, Paint.Denim);
+                model.Limb(new Vector3(side, .91f, -HotelStairOpening),
+                    new Vector3(side, height + .91f, HotelStairOpening), .073f, Paint.Denim);
                 for (int post = 0; post <= 4; post++)
                 {
                     float t = post / 4f;
-                    Vector3 foot = new Vector3(side, height * t, Mathf.Lerp(-HotelStairHalfRun, HotelStairHalfRun, t));
+                    Vector3 foot = new Vector3(side, height * t, Mathf.Lerp(-HotelStairOpening, HotelStairOpening, t));
                     model.Limb(foot, foot + Vector3.up * .91f, .067f, Paint.Steel);
                 }
             }

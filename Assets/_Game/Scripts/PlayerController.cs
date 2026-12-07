@@ -961,17 +961,22 @@ namespace ZombieSurvivor
                     traversalDelay = Mathf.Max(0f, traversalDelay - dt);
                     return;
                 }
+                Vector3 prevPos = transform.position;
                 traversalElapsed += dt;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(traversalElapsed / traversalDuration));
                 Vector3 pos = TraversalPosition(t);
                 if (traversalArc) pos.y += Mathf.Sin(t * Mathf.PI) * .52f;
-                if (traversalRoute != null)
-                {
-                    Vector3 travelDirection = Vector3.ProjectOnPlane(pos - transform.position, Vector3.up);
-                    if (travelDirection.sqrMagnitude > .0001f) FaceTravel(travelDirection);
-                }
+                Vector3 travelDirection = Vector3.ProjectOnPlane(pos - prevPos, Vector3.up);
+                if (travelDirection.sqrMagnitude > .00001f) FaceTravel(travelDirection);
                 transform.position = pos;
                 IsGrounded = !traversalArc || t >= 1f;
+                if (!traversalArc && !traversalIsElevator)
+                {
+                    useStandingRig = true;
+                    gaitTravel = travelDirection;
+                    if (travelerRig != null)
+                        ArmSwing = Mathf.Sin(travelerRig.Phase * Mathf.PI * 2f) * .45f;
+                }
                 if (traversalElapsed >= traversalDuration)
                 {
                     transform.position = traversalEnd;
@@ -979,6 +984,7 @@ namespace ZombieSurvivor
                     traversalRoute = null;
                     traversalArc = traversalIsElevator = false;
                     IsGrounded = true;
+                    ArmSwing = 0f;
                 }
                 return;
             }
