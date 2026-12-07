@@ -595,22 +595,19 @@ namespace ZombieSurvivor
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
             float bestDistance = reachSquared;
             ArenaDistrict.PickableItem focused = null;
-            bool nearby = false;
             foreach (var pickable in district.Pickables)
             {
                 if (!pickable.IsAvailable) continue;
                 Vector3 target = pickable.Target;
                 float distance = (target - position).sqrMagnitude;
                 if (distance > reachSquared || ArenaCover.Blocks(eye, target)) continue;
-                nearby = true;
                 if (distance <= bestDistance && IsLookingAtLoot(target))
                 {
                     bestDistance = distance;
                     focused = pickable;
                 }
             }
-            if (focused != null) return (focused.Prompt, focused);
-            return nearby ? ("아이템을 바라보세요", null) : default;
+            return focused != null ? (focused.Prompt, focused) : default;
         }
 
         private bool IsLookingAtLoot(Vector3 point) => IsLookingAtTarget(point);
@@ -2069,9 +2066,10 @@ namespace ZombieSurvivor
                 district.SetTvOn(false);
                 Audio.PlaySwitchClick(district.TvScreenCenter);
                 if (Player.IsResting) Player.TryStandUp();
+                Player.FaceTravel(Vector3.back);
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
-                Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Surprised);
             }
             else if (introStep == 3)
             {
@@ -2144,8 +2142,11 @@ namespace ZombieSurvivor
             }
             else if (introStep == 2)
             {
-                Vector3 p = Player.transform.position;
-                followCamera.SetCinematicShot(p + new Vector3(1.55f, .78f, -1.65f), p + Vector3.up * .25f);
+                Vector3 face = Player.transform.position + Vector3.up * .45f;
+                Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
+                float zoom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .55f, introStepElapsed));
+                float distance = Mathf.Lerp(1.28f, .92f, zoom);
+                followCamera.SetCinematicShot(face + front * distance + Vector3.up * .03f, face - Vector3.up * .03f);
             }
             else if (introStep == 3)
             {
