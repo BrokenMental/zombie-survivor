@@ -522,7 +522,7 @@ namespace ZombieSurvivor
                 Vector3 entry = access.EntryPoint(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 float distance = (entry - position).sqrMagnitude;
-                if (access.LowerHotelFloor > 0 && distance > 1.15f * 1.15f) continue;
+                if (access.LowerStorey > 0 && distance > 1.15f * 1.15f) continue;
                 if (distance > bestDistance) continue;
                 bestDistance = distance;
                 nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null);
@@ -691,7 +691,7 @@ namespace ZombieSurvivor
                 bool isElevator = interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
                 if (isElevator) Audio.PlaySwitchClick(start);
                 Player.StartTraversal(start, destination, interaction.vertical.Duration, isElevator: isElevator,
-                    route: interaction.vertical.HotelRoute(start));
+                    route: interaction.vertical.StoreyRoute(start));
             }
             else if (interaction.window != null)
             {
@@ -1430,16 +1430,19 @@ namespace ZombieSurvivor
             if (IsRunning)
             {
                 if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden) DrawRescueObjective();
-                if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !leftStartingHotel && district != null)
+                if (district != null && Event.current.type == EventType.Repaint)
                 {
-                    int floor = district.HotelFloorAt(Player.transform.position);
-                    if (floor > 0)
+                    Vector3 position = Player.transform.position;
+                    int hotelFloor = district.HotelFloorAt(position);
+                    string location = !leftStartingHotel && hotelFloor > 0
+                        ? (hotelFloor > 1 ? $"호텔 {hotelFloor}층\n계단으로 1층 로비 이동" : "호텔 1층 로비\n출입구를 통해 거리로 이동")
+                        : district.TowerFloorLabel(position);
+                    if (location != null)
                     {
                         float left = width - 173f;
-                        PrototypeGUI.Panel(new Rect(left, 54f, 165f, 39f), false);
-                        GUI.Label(new Rect(left + 7f, 57f, 154f, 35f), floor > 1
-                            ? $"호텔 {floor}층\n계단으로 1층 로비 이동"
-                            : "호텔 1층 로비\n출입구를 통해 거리로 이동", PrototypeGUI.Caption);
+                        float top = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 101f : 54f;
+                        PrototypeGUI.Panel(new Rect(left, top, 165f, 39f), false);
+                        GUI.Label(new Rect(left + 7f, top + 3f, 154f, 35f), location, PrototypeGUI.Caption);
                     }
                 }
                 if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
@@ -1522,7 +1525,7 @@ namespace ZombieSurvivor
                 Audio.UpdatePositions();
             }
             if (district != null && followCamera != null)
-                district.UpdateHotelCutaway(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
+                district.UpdateStoreyCutaway(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
         }
 
         private void DrawFullMap(float width, float height)

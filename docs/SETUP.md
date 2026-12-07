@@ -46,6 +46,8 @@
 
 Unity 6000.6.12f1에서 실제 Input System 키보드 상태 이벤트로 이동·정지, 카메라 추적, 제자리 회전에서 지지 발과 들어 올린 발을 확인했다. 옆걸음 검증은 바닥에 디딘 발의 월드 위치를 연속 프레임에서 비교한다. 비그래픽 모드와 DX11 모드에서 각각 터치·세션·무기·조우·이동 검증이 모두 통과했고 에디터 종료 코드는 0이었다. 검증 과정의 포커스 설정은 배치 검증용으로만 적용한다.
 
+호텔과 3층 건물만 검증하려면 위 실행 명령의 메서드를 `ZombieSurvivor.Editor.VerifyBuildingLayout.Run`으로 바꾼다. 480×854 장면 캡처도 필요하면 `-nographics` 대신 `-force-d3d11`을 사용하고 `SURVIVOR_LAYOUT_CAPTURES` 환경 변수에 캡처 출력 폴더를 지정한다.
+
 Unity 6000.3.27f2의 에디터 검색 인덱스 초기화에서 `UnityEditor.Search.SearchDatabase`의 `ArgumentOutOfRangeException`이 발생했다. 이 특정 에디터 예외는 로그에 남기고 게임 동작 판정에서 제외한다. 다른 Error·Exception·Assert는 실패로 처리한다. 에디터 예외 자체는 해결되지 않았다.
 
 이 검증은 그래픽 화면·터치·Android 기기 성능 확인을 대체하지 않는다.
