@@ -988,7 +988,6 @@ namespace ZombieSurvivor
                 AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     decoyMesh, "소음 유인기", session => session.AddDecoy(1));
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)));
-                PlaceClub(startingHousePosition + new Vector3(1.15f, .12f, -1.65f), weapons);
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
                     new Vector3(2.1f, .8f, 3.25f));
@@ -1029,7 +1028,15 @@ namespace ZombieSurvivor
             if (!startingHouse)
             {
                 PlaceFlashlight(At(-2.4f, .14f, 2.4f));
-                PlaceClub(At(2.2f, .12f, 2.2f), weapons);
+            }
+            // Place the club out on the ruined street inside a searchable wooden chest, away from the starting house.
+            if (weapons != null && weapons.Club != null)
+            {
+                Vector3 clubSpot = FindOpenStreetSpot(At(5.8f, 0f, 14.5f), 2.0f);
+                var clubBox = Place(districtRoot, chestBase, clubSpot, new Vector3(1.2f, .70f, .74f), "Street club chest");
+                var clubLid = Place(clubBox.transform, chestLid, clubBox.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
+                    name: "Street club chest lid").transform;
+                AddContainer(clubBox, clubLid, false, "상자 열기", new Vector3(0f, .78f, .04f), weapons.Club, weapons, 22f);
             }
 
             // Place all firearms out in the deeper city streets so early gameplay focuses on fleeing and melee.
@@ -1293,57 +1300,71 @@ namespace ZombieSurvivor
         {
             var rng = new System.Random(107 + (int)activeTheme * 53);
             float NextRange(float min, float max) => min + (float)rng.NextDouble() * (max - min);
-            bool TooCloseToStart(Vector3 pos, float minDist) =>
-                activeTheme == Theme.SeasidePromenade && (pos - StartPosition).sqrMagnitude < minDist * minDist;
+            bool OverlapsAnyBuilding(Vector3 pos, float pad)
+            {
+                if (activeTheme == Theme.SeasidePromenade && (pos - StartPosition).sqrMagnitude < (pad + 6.5f) * (pad + 6.5f))
+                    return true;
+                for (int b = 0; b < mapStructures.Count; b++)
+                {
+                    Bounds mb = mapStructures[b];
+                    if (Mathf.Abs(pos.x - mb.center.x) <= mb.extents.x + pad
+                        && Mathf.Abs(pos.z - mb.center.z) <= mb.extents.z + pad)
+                        return true;
+                }
+                return false;
+            }
 
-            // 1. Organic, non-symmetric buckled asphalt heaves along avenues & alleys.
+            // 1. Organic, non-symmetric buckled asphalt heaves along open streets only.
             Mesh crack = ArenaModels.EarthquakeCrack();
             districtMeshes.Add(crack);
-            for (int i = 0; i < 12; i++)
+            int placedCracks = 0;
+            for (int attempt = 0; attempt < 48 && placedCracks < 12; attempt++)
             {
                 float x = NextRange(-bounds.extents.x + 8f, bounds.extents.x - 8f);
                 float z = NextRange(-bounds.extents.z + 8f, bounds.extents.z - 8f);
                 Vector3 pos = At(x, 0f, z);
-                if (TooCloseToStart(pos, 7.5f)) continue;
-                var obj = Place(districtRoot, crack, pos, name: $"Earthquake fissure {i + 1}");
+                if (OverlapsAnyBuilding(pos, 2.6f)) continue;
+                var obj = Place(districtRoot, crack, pos, name: $"Earthquake fissure {++placedCracks}");
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = new Vector3(NextRange(.8f, 1.3f), 1f, NextRange(.8f, 1.25f));
             }
 
-            // 2. Widespread varied 3D sunken road craters across the ruined city.
+            // 2. Widespread varied 3D sunken road craters strictly on open roads (never inside buildings).
             Mesh[] sinks = { ArenaModels.SunkenFloor(0), ArenaModels.SunkenFloor(1), ArenaModels.SunkenFloor(2) };
             foreach (var m in sinks) districtMeshes.Add(m);
-            for (int i = 0; i < 18; i++)
+            int placedSinks = 0;
+            for (int attempt = 0; attempt < 72 && placedSinks < 18; attempt++)
             {
                 float x = NextRange(-bounds.extents.x + 9f, bounds.extents.x - 9f);
                 float z = NextRange(-bounds.extents.z + 9f, bounds.extents.z - 9f);
                 Vector3 pos = At(x, 0f, z);
-                if (TooCloseToStart(pos, 8.5f)) continue;
-                var obj = Place(districtRoot, sinks[i % sinks.Length], pos, name: $"Sunken road {i + 1}");
+                if (OverlapsAnyBuilding(pos, 3.0f)) continue;
+                var obj = Place(districtRoot, sinks[placedSinks % sinks.Length], pos, name: $"Sunken road {++placedSinks}");
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 float s = NextRange(.85f, 1.42f);
                 obj.transform.localScale = new Vector3(s, NextRange(.9f, 1.25f), s);
             }
 
-            // 3. Organic shattered concrete rubble piles across curbs, sidewalks, and collapsed building fronts.
+            // 3. Organic shattered concrete rubble piles strictly outside buildings.
             Mesh rubbleA = ArenaModels.RubblePile(0);
             Mesh rubbleB = ArenaModels.RubblePile(1);
             districtMeshes.Add(rubbleA);
             districtMeshes.Add(rubbleB);
-            for (int i = 0; i < 24; i++)
+            int placedRubble = 0;
+            for (int attempt = 0; attempt < 80 && placedRubble < 24; attempt++)
             {
                 float x = NextRange(-bounds.extents.x + 7f, bounds.extents.x - 7f);
                 float z = NextRange(-bounds.extents.z + 7f, bounds.extents.z - 7f);
                 Vector3 pos = At(x, 0f, z);
-                if (TooCloseToStart(pos, 7.5f)) continue;
+                if (OverlapsAnyBuilding(pos, 2.2f)) continue;
                 float s = NextRange(.78f, 1.38f);
-                var obj = Place(districtRoot, i % 2 == 0 ? rubbleA : rubbleB, pos,
-                    new Vector3(1.7f * s, .95f * s, 1.45f * s), $"Earthquake rubble {i + 1}");
+                var obj = Place(districtRoot, placedRubble % 2 == 0 ? rubbleA : rubbleB, pos,
+                    new Vector3(1.7f * s, .95f * s, 1.45f * s), $"Earthquake rubble {++placedRubble}");
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = Vector3.one * s;
             }
 
-            // 4. Crashed & overturned cars at chaotic angles, half actively burning with soft particle fire & smoke.
+            // 4. Crashed & overturned cars strictly on open streets (never inside houses/buildings).
             Mesh car0 = ArenaModels.WreckedCar(0);
             Mesh car1 = ArenaModels.WreckedCar(1);
             Mesh car2 = ArenaModels.WreckedCar(2);
@@ -1360,12 +1381,36 @@ namespace ZombieSurvivor
             for (int i = 0; i < carSpots.Length; i++)
             {
                 var car = carSpots[i];
+                Vector3 pos = At(car.x, 0f, car.z);
+                if (OverlapsAnyBuilding(pos, 2.8f)) continue;
                 Mesh m = car.variant == 0 ? car0 : car.variant == 1 ? car1 : car2;
-                var obj = Place(districtRoot, m, At(car.x, 0f, car.z), new Vector3(1.85f, 1.25f, 4.0f), $"Wrecked car {i + 1}");
+                var obj = Place(districtRoot, m, pos, new Vector3(1.85f, 1.25f, 4.0f), $"Wrecked car {i + 1}");
                 obj.transform.rotation = Quaternion.Euler(0f, car.yaw, 0f);
                 if (i % 2 == 0)
                     AddFireEffect(obj.transform, new Vector3(0f, .78f, 1.05f), .85f, i * 1.3f, withLight: true);
             }
+        }
+
+        private Vector3 FindOpenStreetSpot(Vector3 preferred, float pad)
+        {
+            for (int attempt = 0; attempt < 12; attempt++)
+            {
+                Vector3 candidate = attempt == 0 ? preferred
+                    : preferred + new Vector3(Mathf.Cos(attempt * 1.1f) * (2.5f + attempt), 0f, Mathf.Sin(attempt * 1.1f) * (2.5f + attempt));
+                bool blocked = false;
+                for (int b = 0; b < mapStructures.Count; b++)
+                {
+                    Bounds mb = mapStructures[b];
+                    if (Mathf.Abs(candidate.x - mb.center.x) <= mb.extents.x + pad
+                        && Mathf.Abs(candidate.z - mb.center.z) <= mb.extents.z + pad)
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked) return candidate;
+            }
+            return preferred;
         }
 
         private void AddFireEffect(Transform parent, Vector3 localPos, float scale, float phase, bool withLight)
