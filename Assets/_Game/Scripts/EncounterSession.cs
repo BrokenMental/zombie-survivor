@@ -104,7 +104,17 @@ namespace ZombieSurvivor
         private float lastStruggleTapAt = float.NegativeInfinity;
         private Vector3 grabFacing = Vector3.forward;
         private const float FirstMapCalmDuration = 16f;
-        private bool firstMapAlertShown;
+        private const float FirstMapBiteEventAt = 58f;
+        private bool biteVignetteTriggered;
+        private bool biteVignetteActive;
+        private float biteVignetteElapsed;
+        private int biteVignetteStage;
+        private Vector3 biteVignetteDir;
+        private GameObject vignetteVictim;
+        private MeshFilter vignetteVictimMesh;
+        private GameObject vignetteZombie;
+        private MeshFilter vignetteZombieMesh;
+        private float vignetteZombiePhase;
         private int introStep;
         private float introStepElapsed;
         private static readonly (string speaker, string line, float duration)[] IntroLines =
@@ -347,8 +357,9 @@ namespace ZombieSurvivor
             State = play ? SessionState.Playing : SessionState.Ready;
             IntroPlaying = false;
             ReleaseGrab(false);
+            CleanupBiteVignette();
+            biteVignetteTriggered = false;
             nextGrabAllowedAt = 0f;
-            firstMapAlertShown = false;
             introStep = 0;
             introStepElapsed = 0f;
             bool lieInBed = district != null && district.StartingBed.HasValue
@@ -1224,11 +1235,12 @@ namespace ZombieSurvivor
                 nextSpawn = Mathf.Max(nextSpawn, .25f);
                 return;
             }
-            if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !firstMapAlertShown)
+            if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteTriggered
+                && Elapsed >= FirstMapBiteEventAt && !IsPlayerGrabbed && Player != null && Player.transform.position.y < 3.5f)
             {
-                firstMapAlertShown = true;
-                ShowDialogue("주인공", "저기… 사람들이 이상하게 움직이고 있어. 좀비들이 몰려온다!", 3.2f);
+                TryStartBiteVignette();
             }
+            if (biteVignetteActive) UpdateBiteVignette(deltaTime);
             nextSpawn -= deltaTime;
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
             if (nextSpawn <= 0)
@@ -1608,6 +1620,120 @@ namespace ZombieSurvivor
             float pulse = StrugglePulse * 3f;
             Rect animatedBtn = new Rect(btn.x - pulse, btn.y - pulse * .5f, btn.width + pulse * 2f, btn.height + pulse);
             PrototypeGUI.Control(animatedBtn, "뿌리치기! (연타)", true, shortcut: "F / " + PrototypeGUI.SpaceKeyLabel);
+        }
+
+        private void TryStartBiteVignette()
+        {
+            biteVignetteTriggered = true;
+            if (Player == null || Player.BodyVisual == null) return;
+            var bodyRenderer = Player.BodyVisual.GetComponent<MeshRenderer>();
+            if (bodyRenderer == null) return;
+            Vector3 forward = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.forward;
+            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
+            Vector3 basePos = Player.transform.position;
+            Vector3 spawnCenter = basePos + forward * 10.5f - right * 4.5f;
+            spawnCenter.y = GroundBounds.max.y + 1f;
+            if (ArenaCover.Occupies(spawnCenter) || !GroundBounds.Contains(new Vector3(spawnCenter.x, GroundBounds.center.y, spawnCenter.z)))
+            {
+                spawnCenter = basePos + forward * 8.5f;
+                spawnCenter.y = GroundBounds.max.y + 1f;
+            }
+            biteVignetteDir = right.sqrMagnitude > .01f ? right : Vector3.right;
+            Material mat = bodyRenderer.sharedMaterial;
+
+            vignetteVictim = new GameObject("Vignette survivor", typeof(MeshFilter), typeof(MeshRenderer));
+            vignetteVictim.transform.SetParent(transform, false);
+            vignetteVictim.transform.SetPositionAndRotation(spawnCenter, Quaternion.LookRotation(biteVignetteDir));
+            vignetteVictimMesh = vignetteVictim.GetComponent<MeshFilter>();
+            vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+            vignetteVictim.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+            vignetteZombie = new GameObject("Vignette biter", typeof(MeshFilter), typeof(MeshRenderer));
+            vignetteZombie.transform.SetParent(transform, false);
+            vignetteZombie.transform.SetPositionAndRotation(spawnCenter - biteVignetteDir * 2.4f, Quaternion.LookRotation(biteVignetteDir));
+            vignetteZombieMesh = vignetteZombie.GetComponent<MeshFilter>();
+            vignetteZombiePhase = 0f;
+            vignetteZombieMesh.sharedMesh = ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, .2f, ref vignetteZombiePhase);
+            vignetteZombie.GetComponent<MeshRenderer>().sharedMaterial = mat;
+
+            biteVignetteActive = true;
+            biteVignetteElapsed = 0f;
+            biteVignetteStage = 0;
+            ShowDialogue("생존자", "살려주세요!! 제발 누가 좀 도와줘요—!", 2.4f);
+            Audio?.PlayImpact(spawnCenter, melee: false);
+        }
+
+        private void UpdateBiteVignette(float dt)
+        {
+            if (vignetteVictim == null || vignetteZombie == null)
+            {
+                CleanupBiteVignette();
+                return;
+            }
+            biteVignetteElapsed += dt;
+            if (biteVignetteElapsed < 2.2f)
+            {
+                // Phase 1: Fleeing civilian sprints across the street with a fast zombie closing in.
+                Vector3 nextVictim = ArenaCover.Move(vignetteVictim.transform.position, biteVignetteDir * (4.1f * dt), GroundBounds, this);
+                vignetteVictim.transform.position = nextVictim;
+                float bob = Mathf.Abs(Mathf.Sin(biteVignetteElapsed * 14f)) * .12f;
+                vignetteVictim.transform.rotation = Quaternion.LookRotation(biteVignetteDir) * Quaternion.Euler(14f, 0f, Mathf.Sin(biteVignetteElapsed * 14f) * 6f);
+                vignetteVictimMesh.sharedMesh = bob > .06f ? ArenaModels.SurvivorAir : ArenaModels.Survivor;
+
+                Vector3 toVictim = Vector3.ProjectOnPlane(nextVictim - vignetteZombie.transform.position, Vector3.up);
+                Vector3 zDir = toVictim.sqrMagnitude > .01f ? toVictim.normalized : biteVignetteDir;
+                float zStep = 5.15f * dt;
+                vignetteZombie.transform.position = ArenaCover.Move(vignetteZombie.transform.position, zDir * zStep, GroundBounds, this);
+                vignetteZombie.transform.rotation = Quaternion.LookRotation(zDir);
+                vignetteZombieMesh.sharedMesh = ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, zStep, ref vignetteZombiePhase);
+                return;
+            }
+            if (biteVignetteElapsed < 4.8f)
+            {
+                // Phase 2: Zombie grabs and bites the civilian.
+                if (biteVignetteStage < 1)
+                {
+                    biteVignetteStage = 1;
+                    ShowDialogue("생존자", "으아악!! 놔— 물렸어…!", 2.4f);
+                    Audio?.PlayImpact(vignetteVictim.transform.position, melee: true);
+                }
+                Vector3 vPos = vignetteVictim.transform.position;
+                Vector3 zPos = vPos - biteVignetteDir * .65f;
+                vignetteZombie.transform.SetPositionAndRotation(zPos, Quaternion.LookRotation(biteVignetteDir));
+                float biteCycle = Mathf.Repeat((biteVignetteElapsed - 2.2f) * 1.6f, 1f);
+                vignetteZombieMesh.sharedMesh = ArenaModels.ZombieGrabPose(EnemySettings.EnemyKind.Runner, biteCycle);
+                float shake = Mathf.Sin(biteVignetteElapsed * 30f) * 10f;
+                vignetteVictim.transform.rotation = Quaternion.LookRotation(-biteVignetteDir) * Quaternion.Euler(-12f, shake, shake * .5f);
+                vignetteVictimMesh.sharedMesh = ArenaModels.SurvivorHitPose(Mathf.Repeat(biteVignetteElapsed, ArenaModels.HitDuration));
+                return;
+            }
+            if (biteVignetteElapsed < 8.4f)
+            {
+                // Phase 3: Civilian collapses onto the asphalt; protagonist reacts.
+                if (biteVignetteStage < 2)
+                {
+                    biteVignetteStage = 2;
+                    ShowDialogue("주인공", "…방금 사람이 물렸어. 여기 있으면 안 돼.", 3.0f);
+                    Vector3 vPos = vignetteVictim.transform.position;
+                    vignetteVictim.transform.SetPositionAndRotation(
+                        new Vector3(vPos.x, GroundBounds.max.y + .18f, vPos.z),
+                        Quaternion.LookRotation(biteVignetteDir) * Quaternion.Euler(88f, 0f, 12f));
+                    vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+                }
+                float crouchCycle = Mathf.Repeat((biteVignetteElapsed - 4.8f) * 1.1f, 1f);
+                vignetteZombieMesh.sharedMesh = ArenaModels.ZombieGrabPose(EnemySettings.EnemyKind.Runner, crouchCycle);
+                return;
+            }
+            CleanupBiteVignette();
+        }
+
+        private void CleanupBiteVignette()
+        {
+            biteVignetteActive = false;
+            biteVignetteElapsed = 0f;
+            biteVignetteStage = 0;
+            if (vignetteVictim != null) { Destroy(vignetteVictim); vignetteVictim = null; vignetteVictimMesh = null; }
+            if (vignetteZombie != null) { Destroy(vignetteZombie); vignetteZombie = null; vignetteZombieMesh = null; }
         }
 
         private void AdvanceIntroStep()

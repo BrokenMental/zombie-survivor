@@ -1456,6 +1456,68 @@ namespace ZombieSurvivor
             return model.Build("Wrecked car");
         }
 
+        internal static Mesh CollapsedBuilding(Vector3 size, int block)
+        {
+            var model = new ModelBuilder();
+            float w = size.x, d = size.z;
+            float h = Mathf.Clamp(size.y * .58f, 2.8f, 5.2f);
+            Paint wall = block % 2 == 0 ? Paint.Steel : Paint.Rust;
+            Paint scorch = Paint.Ink;
+            // Uneven jagged remaining outer walls.
+            model.Box(-w * .42f, h * .46f, 0f, .55f, h * .92f, d * .88f, wall, .05f);
+            model.Box(w * .42f, h * .28f, -d * .08f, .55f, h * .56f, d * .74f, wall, .05f);
+            model.Box(0f, h * .38f, -d * .42f, w * .86f, h * .76f, .55f, wall, .05f);
+            model.Box(-w * .24f, h * .20f, d * .42f, w * .44f, h * .40f, .55f, wall, .05f);
+            // Scorched interior & dark fire-damaged patches.
+            model.Box(0f, .22f, 0f, w * .82f, .44f, d * .82f, scorch, .04f);
+            model.Box(-w * .38f, h * .42f, .05f, .18f, h * .65f, d * .55f, scorch, .03f);
+            // Caved-in tilted concrete roof slab resting diagonally inside the ruin.
+            model.Box(.05f, h * .36f, .04f, w * .74f, .38f, d * .68f, Paint.Silver, .06f,
+                new Vector3(18f, (block % 3 - 1) * 9f, -24f));
+            // Fallen concrete blocks & rubble mounds spilling out of the collapsed front.
+            model.Box(w * .22f, .48f, d * .36f, 2.1f, .96f, 1.65f, Paint.Steel, .07f, new Vector3(12f, 22f, -15f));
+            model.Box(-w * .14f, .38f, d * .44f, 1.65f, .76f, 1.35f, Paint.Silver, .06f, new Vector3(-14f, -18f, 11f));
+            model.Box(.10f, .78f, d * .18f, 1.45f, .82f, 1.25f, Paint.Boots, .06f, new Vector3(20f, 34f, -18f));
+            // Protruding bent steel rebar along broken wall tops.
+            for (int i = -2; i <= 2; i++)
+                model.Limb(new Vector3(-w * .42f, h * .88f, i * (d * .16f)),
+                    new Vector3(-w * .34f + (i % 2) * .18f, h * .88f + .68f, i * (d * .16f) + .22f), .045f, Paint.Rust);
+            return model.Build("Collapsed building");
+        }
+
+        internal static Mesh SunkenFloor()
+        {
+            var model = new ModelBuilder();
+            // Dark sunken pit center with fractured asphalt slabs tilting down into the collapse.
+            model.Box(0f, .015f, 0f, 3.6f, .03f, 2.9f, Paint.Ink, .04f);
+            model.Box(-1.45f, .04f, -.15f, 1.35f, .14f, 2.15f, Paint.Boots, .03f, new Vector3(4f, 6f, -16f));
+            model.Box(1.42f, .04f, .18f, 1.30f, .14f, 2.05f, Paint.Steel, .03f, new Vector3(-5f, -8f, 18f));
+            model.Box(.05f, .04f, 1.22f, 2.45f, .13f, 1.05f, Paint.Boots, .03f, new Vector3(16f, 4f, -3f));
+            model.Box(-.10f, .04f, -1.24f, 2.35f, .13f, 1.02f, Paint.Steel, .03f, new Vector3(-15f, -5f, 4f));
+            // Broken utility pipe & concrete rubble chunks inside the sinkhole.
+            model.Limb(new Vector3(-1.1f, .05f, -.25f), new Vector3(.85f, .04f, .35f), .16f, Paint.Rust);
+            model.Box(-.35f, .09f, .35f, .62f, .16f, .48f, Paint.Silver, .02f, new Vector3(12f, 28f, -14f));
+            model.Box(.52f, .08f, -.42f, .54f, .14f, .44f, Paint.Steel, .02f, new Vector3(-14f, -22f, 16f));
+            return model.Build("Sunken road");
+        }
+
+        internal static Mesh FireFlame()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0f, .36f, 0f, .56f, .78f, .56f, Paint.Rust, .18f);
+            model.RoundedBox(.08f, .52f, .05f, .38f, .86f, .38f, Paint.Amber, .14f);
+            model.RoundedBox(-.12f, .44f, -.06f, .32f, .68f, .32f, Paint.Amber, .12f);
+            return model.Build("Fire flame");
+        }
+
+        internal static Mesh SmokePuff()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0f, 0f, 0f, .82f, .64f, .82f, Paint.Ink, .26f);
+            model.RoundedBox(.24f, .18f, .14f, .58f, .48f, .58f, Paint.Boots, .20f);
+            return model.Build("Smoke puff");
+        }
+
         internal static Mesh RescuePoint()
         {
             var model = new ModelBuilder();

@@ -42,7 +42,19 @@ namespace ZombieSurvivor
         private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
         private Mesh doorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
-        private Mesh crateMesh, cabinetMesh, barrierMesh;
+        private Mesh crateMesh, cabinetMesh, barrierMesh, fireMesh, smokeMesh;
+        private readonly List<FireSite> fireSites = new();
+
+        private struct FireSite
+        {
+            public Transform Flame;
+            public Transform SmokeA;
+            public Transform SmokeB;
+            public Light FireLight;
+            public Vector3 Origin;
+            public float Scale;
+            public float Phase;
+        }
         private GameObject rescueBeacon;
         private readonly List<(Vector3 position, Vector3 size)> multiStoryRoofs = new();
         private readonly List<WeaponContainer> weaponContainers = new();
@@ -899,6 +911,29 @@ namespace ZombieSurvivor
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             for (int i = 0; i < weaponContainers.Count; i++) weaponContainers[i].Advance(dt);
+            float t = Time.time;
+            for (int i = 0; i < fireSites.Count; i++)
+            {
+                var site = fireSites[i];
+                if (site.Flame == null) continue;
+                float flicker = .86f + .24f * Mathf.Sin(t * 14f + site.Phase) * Mathf.Cos(t * 9.3f + site.Phase * 1.7f);
+                site.Flame.localScale = new Vector3(site.Scale * (.92f + .14f * flicker), site.Scale * flicker, site.Scale * (.92f + .14f * flicker));
+                site.Flame.localRotation = Quaternion.Euler(0f, (t * 42f + site.Phase * 57f) % 360f, 0f);
+                if (site.FireLight != null)
+                    site.FireLight.intensity = (2.1f + .9f * flicker) * Mathf.Clamp(site.Scale, .75f, 1.8f);
+                AnimateSmoke(site.SmokeA, site.Origin, site.Scale, Mathf.Repeat(t * .38f + site.Phase, 1f));
+                AnimateSmoke(site.SmokeB, site.Origin, site.Scale, Mathf.Repeat(t * .38f + site.Phase + .5f, 1f));
+            }
+        }
+
+        private static void AnimateSmoke(Transform smoke, Vector3 origin, float scale, float cycle)
+        {
+            if (smoke == null) return;
+            float rise = cycle * (2.6f * scale);
+            float drift = Mathf.Sin(cycle * Mathf.PI * 2f) * .35f * scale;
+            smoke.localPosition = origin + new Vector3(drift, .75f * scale + rise, -drift * .5f);
+            float size = scale * Mathf.Lerp(.55f, 1.55f, cycle) * (1f - Mathf.SmoothStep(.72f, 1f, cycle));
+            smoke.localScale = Vector3.one * Mathf.Max(.01f, size);
         }
 
         private void BuildFurniture(WeaponController weapons)
@@ -1087,6 +1122,8 @@ namespace ZombieSurvivor
             crateMesh = Keep(ArenaModels.MovableCrate());
             cabinetMesh = Keep(ArenaModels.MovableCabinet());
             barrierMesh = Keep(ArenaModels.MovableBarrier());
+            fireMesh = Keep(ArenaModels.FireFlame());
+            smokeMesh = Keep(ArenaModels.SmokePuff());
             if (ground.TryGetComponent<MeshFilter>(out var floor))
                 floor.sharedMesh = Keep(CityFloor(floor.sharedMesh.bounds));
             BuildOutskirts();
@@ -1121,6 +1158,7 @@ namespace ZombieSurvivor
             powerGenerators.Clear();
             movableProps.Clear();
             multiStoryRoofs.Clear();
+            fireSites.Clear();
             rescueBeacon = null;
             districtRoot = new GameObject(ThemeName(theme)).transform;
             districtRoot.SetParent(transform, false);
@@ -1248,12 +1286,73 @@ namespace ZombieSurvivor
                 Mesh m = car.variant == 0 ? car0 : car.variant == 1 ? car1 : car2;
                 var obj = Place(districtRoot, m, At(car.x, 0f, car.z), new Vector3(1.85f, 1.25f, 4.0f), $"Wrecked car {i + 1}");
                 obj.transform.rotation = Quaternion.Euler(0f, car.yaw, 0f);
+                if (i % 2 == 0)
+                    AddFireEffect(obj.transform, new Vector3(0f, .78f, .95f), .85f, i * 1.3f, withLight: true);
             }
+
+            // Collapsed / sunken asphalt road sections across avenues.
+            Mesh sunken = ArenaModels.SunkenFloor();
+            districtMeshes.Add(sunken);
+            var sinkSpots = new (float x, float z, float yaw)[]
+            {
+                (-1.2f, 12.2f, 12f), (2.4f, -8.8f, -24f),
+                (-StreetSpacing * .9f, 14.5f, 68f), (StreetSpacing * .9f, -14.5f, -58f),
+                (0f, -StreetSpacing * 1.15f, 18f)
+            };
+            for (int i = 0; i < sinkSpots.Length; i++)
+            {
+                var s = sinkSpots[i];
+                var obj = Place(districtRoot, sunken, At(s.x, 0f, s.z), name: $"Sunken road {i + 1}");
+                obj.transform.rotation = Quaternion.Euler(0f, s.yaw, 0f);
+            }
+        }
+
+        private void AddFireEffect(Transform parent, Vector3 localPos, float scale, float phase, bool withLight)
+        {
+            var flame = Place(parent, fireMesh, parent.TransformPoint(localPos), name: "Fire flame").transform;
+            flame.localPosition = localPos;
+            flame.localScale = Vector3.one * scale;
+            var smokeA = Place(parent, smokeMesh, parent.TransformPoint(localPos), name: "Smoke puff A").transform;
+            var smokeB = Place(parent, smokeMesh, parent.TransformPoint(localPos), name: "Smoke puff B").transform;
+            Light fireLight = null;
+            if (withLight)
+            {
+                var lightObj = new GameObject("Fire light");
+                lightObj.transform.SetParent(parent, false);
+                lightObj.transform.localPosition = localPos + Vector3.up * (.75f * scale);
+                fireLight = lightObj.AddComponent<Light>();
+                fireLight.type = LightType.Point;
+                fireLight.color = new Color(1f, .52f, .16f);
+                fireLight.range = 7.5f * scale;
+                fireLight.intensity = 2.4f;
+                fireLight.shadows = LightShadows.None;
+            }
+            fireSites.Add(new FireSite
+            {
+                Flame = flame,
+                SmokeA = smokeA,
+                SmokeB = smokeB,
+                FireLight = fireLight,
+                Origin = localPos,
+                Scale = scale,
+                Phase = phase
+            });
         }
 
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
         {
             bool isStartingHouse = activeTheme == Theme.SeasidePromenade && block == StartingHouseBlock;
+            if (!isStartingHouse && string.IsNullOrEmpty(suffix) && (block == 2 || block == 10 || block == 13))
+            {
+                Mesh ruinMesh = ArenaModels.CollapsedBuilding(size, block);
+                districtMeshes.Add(ruinMesh);
+                var ruin = Place(districtRoot, ruinMesh, position, new Vector3(size.x * .90f, 3.4f, size.z * .90f),
+                    $"Collapsed building {block + 1}");
+                mapStructures.Add(new Bounds(position, new Vector3(size.x, 3.4f, size.z)));
+                AddFireEffect(ruin.transform, new Vector3(.2f, 1.05f, .35f), 1.45f, block * 1.1f, withLight: true);
+                AddFireEffect(ruin.transform, new Vector3(-size.x * .22f, 1.45f, -size.z * .18f), 1.15f, block * 2.3f, withLight: false);
+                return;
+            }
             if (!isStartingHouse)
                 size.y = block % 3 == 0 ? 10.2f : 7.0f;
             mapStructures.Add(new Bounds(position, size));
