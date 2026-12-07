@@ -348,7 +348,7 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
-            if (FlashlightOn && session.IsRunning && !session.IntroPlaying && Time.deltaTime > 0f)
+            if (FlashlightOn && session.IsRunning && !session.IsCinematicPlaying && Time.deltaTime > 0f)
             {
                 Battery = Mathf.Max(0f, Battery - BatteryDrainPerSecond * Time.deltaTime);
                 if (Battery <= 0f)

@@ -224,7 +224,7 @@ namespace ZombieSurvivor
         }
         private void Update()
         {
-            if (!Session.IsRunning || Session.IntroPlaying || Session.IsPlayerGrabbed) return;
+            if (!Session.IsRunning || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
             if (Session.Player.IsResting || Session.Player.IsHiding)
             {
                 CancelClubSwing();
@@ -342,8 +342,8 @@ namespace ZombieSurvivor
             bool melee = model == WeaponSettings.WeaponModel.Club || fists;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            bool hideWeapon = Session.IntroPlaying || Session.State == EncounterSession.SessionState.Ready || fists;
-            bool firstPerson = !Session.IntroPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
+            bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists;
+            bool firstPerson = !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
             float carryBlend = player.IsHiding ? 1f : player.RestGripBlend;
@@ -427,7 +427,7 @@ namespace ZombieSurvivor
             if (tuck > 0f && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
             bool oneHandedCarry = model == WeaponSettings.WeaponModel.Club && !passivePose;
             bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f);
-            bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IntroPlaying && Session.State != EncounterSession.SessionState.Ready;
+            bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IsCinematicPlaying && Session.State != EncounterSession.SessionState.Ready;
             gunRenderer.forceRenderingOff = hideWeapon || (firstPerson && !showFirstPersonWeapon);
             handsRenderer.enabled = (firstPerson && showFirstPersonWeapon) || showFirstPersonPunch;
             bool holdsFlashlight = Session.Vision.HoldingFlashlight;

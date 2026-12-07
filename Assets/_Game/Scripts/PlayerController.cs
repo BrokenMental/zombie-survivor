@@ -801,7 +801,7 @@ namespace ZombieSurvivor
                 stanceRotation = Quaternion.Euler(-7f - arena.StrugglePulse * 6f, shake, shake * .6f);
                 return;
             }
-            if (arena != null && arena.IntroPlaying)
+            if (arena != null && arena.IsCinematicPlaying)
             {
                 if (traversalDuration > 0f)
                 {
@@ -1025,7 +1025,7 @@ namespace ZombieSurvivor
             if (faceOverlay == null || faceRenderer == null) return;
             bool hiddenByAvatar = avatarRig != null && avatarRig.IsValid;
             bool firstPerson = followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson
-                && (arena == null || !arena.IntroPlaying);
+                && (arena == null || !arena.IsCinematicPlaying);
             bool show = !hiddenByAvatar && !firstPerson;
             faceRenderer.enabled = show;
             if (!show) return;
