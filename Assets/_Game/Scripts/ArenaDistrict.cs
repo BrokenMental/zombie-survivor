@@ -1095,25 +1095,11 @@ namespace ZombieSurvivor
             AddBoxCover(interior, roomCover);
             var plaque = ArenaModels.HotelEntryPlaque();
             districtMeshes.Add(plaque);
-            var hotelFont = Resources.Load<Font>("NanumGothic-Regular");
             for (int side = -1; side <= 1; side += 2)
             {
                 Vector3 center = startingHousePosition + new Vector3(0f, 2.78f, side * (half.z + .055f));
-                var entry = Place(districtRoot, plaque, center);
+                var entry = Place(districtRoot, plaque, center, name: "Seaview Hotel sign");
                 entry.transform.rotation = Quaternion.Euler(0f, side > 0 ? 0f : 180f, 0f);
-                if (hotelFont == null) continue;
-                var signObject = new GameObject("Seaview Hotel sign", typeof(TextMesh));
-                signObject.transform.SetParent(entry.transform, false);
-                signObject.transform.SetLocalPositionAndRotation(new Vector3(0f, .035f, .072f), Quaternion.Euler(0f, 180f, 0f));
-                var sign = signObject.GetComponent<TextMesh>();
-                sign.font = hotelFont;
-                sign.text = "SEAVIEW HOTEL";
-                sign.anchor = TextAnchor.MiddleCenter;
-                sign.alignment = TextAlignment.Center;
-                sign.characterSize = .045f;
-                sign.fontSize = 45;
-                sign.color = new Color(.98f, .92f, .76f);
-                signObject.GetComponent<MeshRenderer>().sharedMaterial = hotelFont.material;
             }
         }
 

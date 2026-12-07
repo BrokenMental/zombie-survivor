@@ -77,11 +77,13 @@ namespace ZombieSurvivor
             PlaceCamera();
         }
 
-        internal void SetCinematicShot(Vector3 position, Vector3 lookAt)
+        internal void SetCinematicShot(Vector3 position, Vector3 lookAt, bool snap = false)
         {
             cinematicActive = true;
             cinematicPosition = position;
             cinematicLookAt = lookAt;
+            if (snap)
+                transform.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
         }
 
         internal void ClearCinematicShot()

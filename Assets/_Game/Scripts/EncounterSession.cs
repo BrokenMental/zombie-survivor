@@ -1949,10 +1949,10 @@ namespace ZombieSurvivor
             {
                 Vector3 tv = district.TvScreenCenter;
                 Vector3 bed = Player.transform.position;
-                float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.65f, 1.8f, introStepElapsed));
-                Vector3 nearBed = bed + new Vector3(2.05f, 1.28f, .38f);
-                followCamera.SetCinematicShot(Vector3.Lerp(nearBed, tv + new Vector3(0f, .05f, 1.48f), pan),
-                    Vector3.Lerp(bed + Vector3.up * .18f, tv, pan));
+                float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.90f, 2.1f, introStepElapsed));
+                Vector3 nearBed = bed + new Vector3(2.12f, 1.28f, -2.95f);
+                followCamera.SetCinematicShot(Vector3.Lerp(nearBed, tv + new Vector3(0f, .10f, 2.35f), pan),
+                    Vector3.Lerp(bed + new Vector3(0f, .24f, .27f), tv, pan), snap: introStepElapsed == 0f);
             }
             else if (introStep == 1)
             {

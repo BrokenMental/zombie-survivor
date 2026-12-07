@@ -1968,6 +1968,32 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             model.Box(0f, 0f, 0f, 2.36f, .50f, .075f, Paint.Denim, .038f);
             model.Box(0f, -.16f, .047f, 2.13f, .027f, .016f, Paint.Amber, .006f);
+            const string lettering = "SEAVIEW HOTEL";
+            const float cell = .030f;
+            float left = -lettering.Length * 6 * cell * .5f;
+            for (int letter = 0; letter < lettering.Length; letter++)
+            {
+                int[] pattern = lettering[letter] switch
+                {
+                    'S' => new[] { 15, 16, 16, 14, 1, 1, 30 },
+                    'E' => new[] { 31, 16, 16, 30, 16, 16, 31 },
+                    'A' => new[] { 14, 17, 17, 31, 17, 17, 17 },
+                    'V' => new[] { 17, 17, 17, 17, 17, 10, 4 },
+                    'I' => new[] { 14, 4, 4, 4, 4, 4, 14 },
+                    'W' => new[] { 17, 17, 17, 21, 21, 27, 17 },
+                    'H' => new[] { 17, 17, 17, 31, 17, 17, 17 },
+                    'O' => new[] { 14, 17, 17, 17, 17, 17, 14 },
+                    'T' => new[] { 31, 4, 4, 4, 4, 4, 4 },
+                    'L' => new[] { 16, 16, 16, 16, 16, 16, 31 },
+                    _ => System.Array.Empty<int>()
+                };
+                for (int row = 0; row < pattern.Length; row++)
+                for (int column = 0; column < 5; column++)
+                {
+                    if ((pattern[row] & (16 >> column)) == 0) continue;
+                    model.PlaqueLetterCell(left + (letter * 6 + column) * cell, .13f - row * cell, cell);
+                }
+            }
             return model.Build("Seafront hotel entrance plaque");
         }
 
@@ -2503,6 +2529,13 @@ namespace ZombieSurvivor
                 float bottom = float.PositiveInfinity;
                 foreach (Vector3 vertex in vertices) bottom = Mathf.Min(bottom, vertex.y);
                 for (int i = 0; i < vertices.Count; i++) vertices[i] -= Vector3.up * bottom;
+            }
+
+            public void PlaqueLetterCell(float x, float y, float size)
+            {
+                const float surface = .040f;
+                Face(Paint.Ivory, new Vector3(x, y, surface), new Vector3(x + size, y, surface),
+                    new Vector3(x + size, y + size, surface), new Vector3(x, y + size, surface));
             }
 
             private void Face(Paint paint, params Vector3[] polygon)
