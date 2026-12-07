@@ -1342,15 +1342,15 @@ namespace ZombieSurvivor
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)
         {
             bool isStartingHouse = activeTheme == Theme.SeasidePromenade && block == StartingHouseBlock;
-            if (!isStartingHouse && string.IsNullOrEmpty(suffix) && (block == 2 || block == 10 || block == 13))
+            if (!isStartingHouse && (block == 1 || block == 2 || block == 5 || block == 10 || block == 13))
             {
                 Mesh ruinMesh = ArenaModels.CollapsedBuilding(size, block);
                 districtMeshes.Add(ruinMesh);
-                var ruin = Place(districtRoot, ruinMesh, position, new Vector3(size.x * .90f, 3.4f, size.z * .90f),
-                    $"Collapsed building {block + 1}");
-                mapStructures.Add(new Bounds(position, new Vector3(size.x, 3.4f, size.z)));
-                AddFireEffect(ruin.transform, new Vector3(.2f, 1.05f, .35f), 1.45f, block * 1.1f, withLight: true);
-                AddFireEffect(ruin.transform, new Vector3(-size.x * .22f, 1.45f, -size.z * .18f), 1.15f, block * 2.3f, withLight: false);
+                var ruin = Place(districtRoot, ruinMesh, position, new Vector3(size.x * .90f, 3.6f, size.z * .90f),
+                    $"Collapsed building {block + 1}{suffix}");
+                mapStructures.Add(new Bounds(position, new Vector3(size.x, 3.6f, size.z)));
+                AddFireEffect(ruin.transform, new Vector3(.2f, 1.35f, .35f), 1.55f, block * 1.1f, withLight: true);
+                AddFireEffect(ruin.transform, new Vector3(-size.x * .22f, 1.65f, -size.z * .18f), 1.25f, block * 2.3f, withLight: false);
                 return;
             }
             if (!isStartingHouse)

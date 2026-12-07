@@ -1272,24 +1272,16 @@ namespace ZombieSurvivor
                     model.Box(x + side * .071f, 1.66f, z, .02f, 1.12f, .061f, Paint.Ivory, .006f);
                 }
                 if (isHouse) continue;
-                // Earthquake facade damage: diagonal cracks, chipped concrete patches, and outer corner debris.
-                float crackZ = facade + side * .20f;
-                model.Limb(new Vector3(side * (w * .30f), h - .45f, crackZ),
-                    new Vector3(side * (w * .14f), h * .55f, crackZ), .13f, Paint.Ink);
-                model.Limb(new Vector3(side * (w * .14f), h * .55f, crackZ),
-                    new Vector3(side * (w * .24f), 2.1f, crackZ), .11f, Paint.Ink);
-                model.Limb(new Vector3(side * (w * .24f), 2.1f, crackZ),
-                    new Vector3(side * (w * .18f), .45f, crackZ), .08f, Paint.Ink);
-                // Chipped roof/wall concrete damage + exposed rebar bars.
-                model.Box(side * (w * .32f), h - .28f, facade + side * .12f, 1.35f, .52f, .44f, Paint.Steel, .04f,
-                    new Vector3(0f, 0f, side * -12f));
-                model.Box(-side * (w * .26f), h * .64f, crackZ, .92f, .74f, .12f, Paint.Boots, .03f,
-                    new Vector3(0f, 0f, side * 16f));
-                // Fallen corner rubble tucked beside the wall.
-                model.Box(side * (w * .44f), .24f, facade + side * .45f, .88f, .48f, .64f, Paint.Steel, .05f,
-                    new Vector3(8f, side * 24f, -14f));
-                model.Box(side * (w * .36f), .16f, facade + side * .68f, .56f, .32f, .48f, Paint.Silver, .04f,
-                    new Vector3(-10f, side * -18f, 12f));
+                // Physical earthquake damage on surviving buildings: broken roof corner, tilted canopy & fallen wall masonry.
+                model.Box(side * (w * .38f), h - .22f, facade + side * .06f, 1.85f, .46f, .62f, Paint.Steel, .04f,
+                    new Vector3(14f, side * 12f, side * -22f));
+                // Heavy fallen wall slabs & shattered masonry piled against the exterior corner.
+                model.Box(side * (w * .44f), .42f, facade + side * .52f, 1.35f, .84f, .92f, wall, .05f,
+                    new Vector3(12f, side * 24f, -18f));
+                model.Box(side * (w * .32f), .28f, facade + side * .86f, .96f, .56f, .78f, Paint.Steel, .04f,
+                    new Vector3(-14f, side * -22f, 16f));
+                model.Box(side * (w * .48f), .22f, facade + side * 1.05f, .68f, .44f, .62f, Paint.Silver, .04f,
+                    new Vector3(18f, side * 35f, -12f));
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
                 model.Box(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .045f);
@@ -1402,18 +1394,15 @@ namespace ZombieSurvivor
         internal static Mesh EarthquakeCrack()
         {
             var model = new ModelBuilder();
-            var points = new[] { new Vector3(-5.6f, .03f, -1.2f), new Vector3(-3.0f, .03f, .24f),
-                new Vector3(-1.6f, .03f, -.52f), new Vector3(.75f, .03f, .76f),
-                new Vector3(2.8f, .03f, .28f), new Vector3(5.6f, .03f, 1.35f) };
-            for (int i = 1; i < points.Length; i++)
-                model.Limb(points[i - 1], points[i], .24f, Paint.Ink);
-            model.Limb(points[3], new Vector3(1.5f, .03f, 2.4f), .16f, Paint.Ink);
-            model.Limb(points[1], new Vector3(-3.7f, .03f, 1.45f), .14f, Paint.Ink);
-            model.Limb(points[2], new Vector3(-1.9f, .03f, -1.95f), .13f, Paint.Ink);
-            // Uplifted broken asphalt slabs flanking the fissure.
-            model.Box(-2.2f, .07f, .42f, 1.15f, .12f, .68f, Paint.Steel, .02f, new Vector3(10f, 14f, -8f));
-            model.Box(.25f, .06f, -.18f, 1.35f, .11f, .72f, Paint.Boots, .02f, new Vector3(-9f, -22f, 7f));
-            model.Box(2.3f, .07f, .86f, 1.05f, .13f, .62f, Paint.Steel, .02f, new Vector3(8f, 28f, 11f));
+            // 3D buckled and shattered asphalt heave (thick broken concrete/asphalt slabs, not flat lines).
+            model.Box(0f, .02f, 0f, 5.4f, .04f, 1.35f, Paint.Ink, .02f, new Vector3(0f, 6f, 0f));
+            model.Box(-1.9f, .16f, .48f, 1.85f, .24f, 1.05f, Paint.Boots, .03f, new Vector3(18f, 12f, -12f));
+            model.Box(-1.85f, .08f, .44f, 1.75f, .16f, .98f, Paint.Silver, .02f, new Vector3(18f, 12f, -12f));
+            model.Box(.25f, .19f, -.52f, 2.05f, .26f, 1.12f, Paint.Boots, .03f, new Vector3(-20f, -14f, 11f));
+            model.Box(.22f, .10f, -.48f, 1.95f, .16f, 1.04f, Paint.Steel, .02f, new Vector3(-20f, -14f, 11f));
+            model.Box(2.05f, .15f, .38f, 1.65f, .22f, .96f, Paint.Boots, .03f, new Vector3(16f, 22f, 14f));
+            model.Box(-.55f, .14f, .26f, .78f, .28f, .64f, Paint.Steel, .03f, new Vector3(14f, 34f, -18f));
+            model.Box(1.15f, .12f, -.18f, .68f, .24f, .58f, Paint.Silver, .03f, new Vector3(-16f, -26f, 20f));
             return model.Build("Earthquake fissure");
         }
 
@@ -1460,44 +1449,61 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             float w = size.x, d = size.z;
-            float h = Mathf.Clamp(size.y * .58f, 2.8f, 5.2f);
-            Paint wall = block % 2 == 0 ? Paint.Steel : Paint.Rust;
+            float h = Mathf.Clamp(size.y * .68f, 3.6f, 6.2f);
+            Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
+            Paint concrete = Paint.Silver;
             Paint scorch = Paint.Ink;
-            // Uneven jagged remaining outer walls.
-            model.Box(-w * .42f, h * .46f, 0f, .55f, h * .92f, d * .88f, wall, .05f);
-            model.Box(w * .42f, h * .28f, -d * .08f, .55f, h * .56f, d * .74f, wall, .05f);
-            model.Box(0f, h * .38f, -d * .42f, w * .86f, h * .76f, .55f, wall, .05f);
-            model.Box(-w * .24f, h * .20f, d * .42f, w * .44f, h * .40f, .55f, wall, .05f);
-            // Scorched interior & dark fire-damaged patches.
-            model.Box(0f, .22f, 0f, w * .82f, .44f, d * .82f, scorch, .04f);
-            model.Box(-w * .38f, h * .42f, .05f, .18f, h * .65f, d * .55f, scorch, .03f);
-            // Caved-in tilted concrete roof slab resting diagonally inside the ruin.
-            model.Box(.05f, h * .36f, .04f, w * .74f, .38f, d * .68f, Paint.Silver, .06f,
-                new Vector3(18f, (block % 3 - 1) * 9f, -24f));
-            // Fallen concrete blocks & rubble mounds spilling out of the collapsed front.
-            model.Box(w * .22f, .48f, d * .36f, 2.1f, .96f, 1.65f, Paint.Steel, .07f, new Vector3(12f, 22f, -15f));
-            model.Box(-w * .14f, .38f, d * .44f, 1.65f, .76f, 1.35f, Paint.Silver, .06f, new Vector3(-14f, -18f, 11f));
-            model.Box(.10f, .78f, d * .18f, 1.45f, .82f, 1.25f, Paint.Boots, .06f, new Vector3(20f, 34f, -18f));
-            // Protruding bent steel rebar along broken wall tops.
+
+            // Jagged stepped broken walls (tall back-left corner, stepped down to rubble at front-right).
+            model.Box(-w * .42f, h * .50f, -d * .16f, .62f, h, d * .62f, wall, .05f);
+            model.Box(-w * .42f, h * .24f, d * .26f, .62f, h * .48f, d * .32f, wall, .05f);
+            model.Box(-w * .14f, h * .44f, -d * .42f, w * .62f, h * .88f, .62f, wall, .05f);
+            model.Box(w * .26f, h * .22f, -d * .42f, w * .34f, h * .44f, .62f, wall, .05f);
+            model.Box(w * .42f, h * .18f, -d * .14f, .58f, h * .36f, d * .58f, wall, .05f);
+
+            // Exposed 2nd-floor slab broken and sagging sharply into the interior rubble.
+            model.Box(-w * .12f, h * .46f, -d * .12f, w * .62f, .34f, d * .58f, concrete, .04f,
+                new Vector3(24f, 6f, -28f));
+            // Second huge collapsed roof/wall slab tilted like a ramp over the pile.
+            model.Box(w * .14f, 1.35f, d * .08f, w * .56f, .38f, d * .54f, Paint.Steel, .05f,
+                new Vector3(-22f, -16f, 32f));
+            // Snapped structural support columns leaning inside the ruin.
+            model.Box(w * .16f, 1.45f, -d * .12f, .48f, 2.9f, .48f, concrete, .04f, new Vector3(14f, 0f, -26f));
+            model.Box(-w * .18f, 1.15f, d * .14f, .44f, 2.3f, .44f, Paint.Steel, .04f, new Vector3(-18f, 0f, 19f));
+
+            // Heavy scorched interior floor & massive stepped rubble mountain spilling onto the street.
+            model.Box(0f, .28f, 0f, w * .84f, .56f, d * .84f, scorch, .04f);
+            model.Box(.10f, .95f, .10f, w * .58f, 1.45f, d * .52f, Paint.Steel, .08f, new Vector3(10f, 18f, -12f));
+            model.Box(w * .26f, .72f, d * .32f, 2.4f, 1.25f, 1.95f, wall, .07f, new Vector3(16f, 28f, -20f));
+            model.Box(-w * .16f, .62f, d * .42f, 2.1f, 1.05f, 1.65f, concrete, .07f, new Vector3(-18f, -22f, 14f));
+            model.Box(w * .06f, .44f, d * .54f, 1.75f, .82f, 1.35f, Paint.Boots, .06f, new Vector3(22f, 38f, -16f));
+            model.Box(w * .44f, .52f, d * .16f, 1.45f, .92f, 1.55f, concrete, .06f, new Vector3(-12f, 15f, 26f));
+
+            // Protruding bent steel rebar rods along broken wall edges and slabs.
             for (int i = -2; i <= 2; i++)
-                model.Limb(new Vector3(-w * .42f, h * .88f, i * (d * .16f)),
-                    new Vector3(-w * .34f + (i % 2) * .18f, h * .88f + .68f, i * (d * .16f) + .22f), .045f, Paint.Rust);
+                model.Limb(new Vector3(-w * .42f, h * .95f, -d * .16f + i * .65f),
+                    new Vector3(-w * .32f + (i % 2) * .22f, h * .95f + .75f, -d * .16f + i * .65f + .26f), .05f, Paint.Rust);
             return model.Build("Collapsed building");
         }
 
         internal static Mesh SunkenFloor()
         {
             var model = new ModelBuilder();
-            // Dark sunken pit center with fractured asphalt slabs tilting down into the collapse.
-            model.Box(0f, .015f, 0f, 3.6f, .03f, 2.9f, Paint.Ink, .04f);
-            model.Box(-1.45f, .04f, -.15f, 1.35f, .14f, 2.15f, Paint.Boots, .03f, new Vector3(4f, 6f, -16f));
-            model.Box(1.42f, .04f, .18f, 1.30f, .14f, 2.05f, Paint.Steel, .03f, new Vector3(-5f, -8f, 18f));
-            model.Box(.05f, .04f, 1.22f, 2.45f, .13f, 1.05f, Paint.Boots, .03f, new Vector3(16f, 4f, -3f));
-            model.Box(-.10f, .04f, -1.24f, 2.35f, .13f, 1.02f, Paint.Steel, .03f, new Vector3(-15f, -5f, 4f));
-            // Broken utility pipe & concrete rubble chunks inside the sinkhole.
-            model.Limb(new Vector3(-1.1f, .05f, -.25f), new Vector3(.85f, .04f, .35f), .16f, Paint.Rust);
-            model.Box(-.35f, .09f, .35f, .62f, .16f, .48f, Paint.Silver, .02f, new Vector3(12f, 28f, -14f));
-            model.Box(.52f, .08f, -.42f, .54f, .14f, .44f, Paint.Steel, .02f, new Vector3(-14f, -22f, 16f));
+            // Stepped 3D crater: raised broken asphalt rim walls dropping sharply into a dark recessed pit.
+            model.Box(0f, .02f, 0f, 4.2f, .04f, 3.4f, Paint.Ink, .03f);
+            // Outer raised concrete/asphalt fractured collar (gives strong 3D rim height & vertical drop shadow).
+            model.Box(-2.15f, .22f, -.10f, 1.35f, .34f, 3.10f, Paint.Boots, .04f, new Vector3(4f, 5f, -26f));
+            model.Box(-2.05f, .10f, -.10f, 1.25f, .22f, 2.95f, Paint.Silver, .03f, new Vector3(4f, 5f, -26f));
+            model.Box(2.12f, .24f, .12f, 1.30f, .36f, 2.95f, Paint.Boots, .04f, new Vector3(-5f, -7f, 28f));
+            model.Box(2.02f, .11f, .12f, 1.22f, .22f, 2.82f, Paint.Steel, .03f, new Vector3(-5f, -7f, 28f));
+            model.Box(.05f, .22f, 1.72f, 3.35f, .34f, 1.20f, Paint.Boots, .04f, new Vector3(26f, 4f, -3f));
+            model.Box(-.08f, .20f, -1.72f, 3.25f, .32f, 1.18f, Paint.Steel, .04f, new Vector3(-24f, -5f, 4f));
+            // Broken slabs & snapped utility pipes jutting down into the pit.
+            model.Limb(new Vector3(-1.85f, .18f, -.35f), new Vector3(.65f, .06f, .25f), .22f, Paint.Rust);
+            model.Limb(new Vector3(1.75f, .16f, .55f), new Vector3(.15f, .05f, .10f), .18f, Paint.Steel);
+            model.Box(-.75f, .16f, .55f, .95f, .28f, .78f, Paint.Silver, .03f, new Vector3(22f, 28f, -24f));
+            model.Box(.82f, .18f, -.52f, .88f, .30f, .72f, Paint.Steel, .03f, new Vector3(-20f, -24f, 26f));
+            model.Box(.05f, .12f, -.05f, .72f, .22f, .64f, Paint.Boots, .03f, new Vector3(16f, 42f, -18f));
             return model.Build("Sunken road");
         }
 
