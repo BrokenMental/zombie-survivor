@@ -420,7 +420,7 @@ namespace ZombieSurvivor
             float elapsed = session.Elapsed;
             float morning = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, MorningEnd, elapsed));
             float descent = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MorningEnd, NightStart, elapsed));
-            float elevation = Mathf.Lerp(26f, 58f, morning) * (1f - descent);
+            float elevation = Mathf.Lerp(42f, 62f, morning) * (1f - descent);
             elevation -= 8f * night;
             float azimuth = Mathf.Lerp(-75f, 75f, Mathf.InverseLerp(0f, NightStart, elapsed));
             Quaternion rotation = Quaternion.Euler(elevation, azimuth, 0f);
@@ -433,8 +433,11 @@ namespace ZombieSurvivor
                 session.Sun.transform.rotation = rotation;
                 session.Sun.color = Color.Lerp(Color.Lerp(MorningLight, Daylight, morning), SunsetLight, warmth * morning);
                 session.Sun.intensity = Mathf.Lerp(1.25f, 1.45f, morning) * (1f - night);
+                session.Sun.shadowStrength = Mathf.Lerp(.46f, .62f, morning) * (1f - night);
                 session.Sun.enabled = night < 1f;
             }
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+            RenderSettings.ambientLight = Color.Lerp(new Color(.56f, .60f, .67f), new Color(.08f, .10f, .16f), night);
 
             var currentRoom = session.CurrentBuilding;
             bool roomLit = currentRoom != null && currentRoom.IsOn;
