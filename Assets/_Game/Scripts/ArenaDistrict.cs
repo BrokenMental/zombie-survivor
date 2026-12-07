@@ -49,6 +49,7 @@ namespace ZombieSurvivor
         internal IReadOnlyList<WeaponContainer> WeaponContainers => weaponContainers;
         private readonly List<PickableItem> pickables = new();
         private PickableItem flashlightPickup;
+        private PickableItem clubPickup;
         internal IReadOnlyList<PickableItem> Pickables => pickables;
         private readonly List<RestSpot> restSpots = new(2);
         internal IReadOnlyList<RestSpot> RestSpots => restSpots;
@@ -910,16 +911,16 @@ namespace ZombieSurvivor
                     new Vector3(1.2f, .70f, .74f), "House chest");
                 var lid = Place(chest.transform, chestLid, chest.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "House chest lid").transform;
-                AddContainer(chest, lid, false, "상자 열기", new Vector3(0f, .78f, .04f),
-                    firearms.Count > 0 ? firearms[0] : null, weapons);
+                AddSupplyContainer(chest, lid, false, "상자 열기", new Vector3(0f, .78f, .04f),
+                    batteryMesh, "건전지", session => session.Vision.TryAddBattery(50f));
 
                 var desk = Place(districtRoot, deskBase, startingHousePosition + new Vector3(3.1f, 0f, 3.15f),
                     new Vector3(1.53f, .93f, .86f), "House desk");
                 desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer").transform;
                 drawer.localRotation = Quaternion.identity;
-                AddContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
-                    firearms.Count > 1 ? firearms[1] : null, weapons, 90f);
+                AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
+                    decoyMesh, "소음 유인기", session => session.AddDecoy(1));
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)));
                 PlaceClub(startingHousePosition + new Vector3(1.15f, .12f, -1.65f), weapons);
 
@@ -965,20 +966,34 @@ namespace ZombieSurvivor
                 PlaceClub(At(2.2f, .12f, 2.2f), weapons);
             }
 
-            for (int index = startingHouse ? 2 : 0; index < firearms.Count; index++)
+            // Place all firearms out in the deeper city streets so early gameplay focuses on fleeing and melee.
+            for (int index = 0; index < firearms.Count; index++)
             {
                 Vector3 position = index switch
                 {
-                    0 => At(2.8f, 0f, 5.5f),
-                    1 => At(2.8f, 0f, StreetSpacing),
-                    2 => At(-StreetSpacing, 0f, 2.8f),
-                    _ => At(StreetSpacing, 0f, 2.8f + (index - 3) * 3f)
+                    0 => At(-StreetSpacing * 1.35f, 0f, StreetSpacing * 1.05f),
+                    1 => At(StreetSpacing * 1.35f, 0f, -StreetSpacing * 1.05f),
+                    2 => At(-StreetSpacing * 1.45f, 0f, -StreetSpacing * 1.20f),
+                    _ => At(StreetSpacing * 1.45f, 0f, StreetSpacing * 1.15f + (index - 3) * 3f)
                 };
                 var item = Place(districtRoot, binBase, position, new Vector3(.87f, 1.05f, .78f), $"Street bin {index + 1}");
                 var lid = Place(item.transform, binLid, item.transform.TransformPoint(ArenaModels.ContainerLidHinge(false)),
                     name: $"Street bin {index + 1} lid").transform;
                 AddContainer(item, lid, false, "쓰레기통 열기", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
             }
+        }
+
+        private void AddSupplyContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
+            Mesh supplyMesh, string itemName, System.Func<EncounterSession, bool> onPickup)
+        {
+            Transform lootParent = isDrawer ? movingPart : item.transform;
+            var loot = Place(lootParent, supplyMesh, lootParent.TransformPoint(point), name: $"Loot - {itemName}").transform;
+            loot.localRotation = Quaternion.Euler(0f, 35f, 0f);
+            var filter = loot.GetComponent<MeshFilter>();
+            var pickable = new PickableItem(itemName, lootParent, point, filter, onPickup, revealed: false);
+            pickables.Add(pickable);
+            Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
+            weaponContainers.Add(new WeaponContainer(null, item, movingPart, isDrawer, interactTarget, prompt, pickable));
         }
 
         private void AddContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
@@ -1011,8 +1026,9 @@ namespace ZombieSurvivor
             item.transform.rotation = Quaternion.Euler(0f, 38f, 82f);
             item.transform.position -= item.transform.rotation * mesh.bounds.center;
             var club = weapons.Club;
-            pickables.Add(new PickableItem("몽둥이", item.transform, mesh.bounds.center,
-                item.GetComponent<MeshFilter>(), session => session.Weapons != null && session.Weapons.TryAcquire(club)));
+            clubPickup = new PickableItem("몽둥이", item.transform, mesh.bounds.center,
+                item.GetComponent<MeshFilter>(), session => session.Weapons != null && session.Weapons.TryAcquire(club));
+            pickables.Add(clubPickup);
         }
 
         private void PlaceFlashlight(Vector3 position)
@@ -1028,6 +1044,7 @@ namespace ZombieSurvivor
         {
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
             flashlightPickup?.Reset(true);
+            clubPickup?.Reset(true);
             foreach (var light in buildingLights) light.Reset(true);
             foreach (var window in buildingWindows) window.Reset();
             foreach (var door in buildingDoors) door.Reset();
@@ -1123,7 +1140,14 @@ namespace ZombieSurvivor
                     Vector3 center = At((column - centerIndex) * StreetSpacing, 0, (row - centerIndex) * StreetSpacing);
                     Vector3 lampPosition = center - new Vector3(Mathf.Sign(column - centerIndex), 0, Mathf.Sign(row - centerIndex)) * (StreetSpacing * .30f);
                     if ((row + column) % 2 == 0)
-                        Place(districtRoot, lamp, lampPosition, new Vector3(.24f, 2.6f, .24f));
+                    {
+                        var lampObj = Place(districtRoot, lamp, lampPosition, new Vector3(.24f, 2.6f, .24f));
+                        // Earthquake damage: lean or topple street lamps across the city.
+                        int tiltMode = (row * 3 + column) % 4;
+                        if (tiltMode == 0) lampObj.transform.rotation = Quaternion.Euler(22f, (row * 47) % 360, -14f);
+                        else if (tiltMode == 2) lampObj.transform.rotation = Quaternion.Euler(74f, (column * 67) % 360, 10f);
+                        else if (tiltMode == 3) lampObj.transform.rotation = Quaternion.Euler(-11f, (block * 31) % 360, 9f);
+                    }
                     if ((row + column == BlocksPerSide - 1 && row > 0 && row < BlocksPerSide - 1)
                         || (theme == Theme.BotanicalGarden && row == column && row % 2 == 0))
                     {
@@ -1157,20 +1181,74 @@ namespace ZombieSurvivor
                     else PlaceBuilding(center, footprint, block, string.Empty);
                 }
             }
-            if (theme == Theme.SeasidePromenade)
-            {
-                Mesh crack = ArenaModels.EarthquakeCrack();
-                districtMeshes.Add(crack);
-                Place(districtRoot, crack, At(0, 0, 5f));
-                Place(districtRoot, crack, At(0, 0, 19f)).transform.rotation = Quaternion.Euler(0, 18f, 0);
-                Place(districtRoot, crack, At(0, 0, bounds.extents.z - 10f));
-            }
+            BuildEarthquakeRuins();
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
             BuildFurniture(weapons);
             BuildRooftopBridgesAndChests();
             BuildGeneratorsAndBeacon();
             BuildOutskirtShelters();
             Physics.SyncTransforms();
+        }
+
+        private void BuildEarthquakeRuins()
+        {
+            Mesh crack = ArenaModels.EarthquakeCrack();
+            districtMeshes.Add(crack);
+            var crackSpots = new (float x, float z, float yaw)[]
+            {
+                (0f, 5.2f, 0f), (0f, 19f, 18f), (0f, -15f, -24f),
+                (-StreetSpacing, 6f, 82f), (StreetSpacing, -6f, -76f),
+                (-StreetSpacing * .5f, StreetSpacing, 14f), (StreetSpacing * .5f, -StreetSpacing, -19f),
+                (0f, bounds.extents.z - 10f, 8f), (-StreetSpacing * 1.1f, -StreetSpacing * .7f, 35f),
+                (StreetSpacing * 1.1f, StreetSpacing * .7f, -40f)
+            };
+            for (int i = 0; i < crackSpots.Length; i++)
+            {
+                var c = crackSpots[i];
+                var obj = Place(districtRoot, crack, At(c.x, 0f, c.z), name: $"Earthquake fissure {i + 1}");
+                obj.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
+            }
+
+            Mesh rubbleA = ArenaModels.RubblePile(0);
+            Mesh rubbleB = ArenaModels.RubblePile(1);
+            districtMeshes.Add(rubbleA);
+            districtMeshes.Add(rubbleB);
+            var rubbleSpots = new (float x, float z, float yaw)[]
+            {
+                (3.4f, 9.5f, 15f), (-3.8f, 13.5f, -35f), (4.2f, -10.5f, 65f), (-4.0f, -14.2f, 120f),
+                (-StreetSpacing + 3.5f, 2.5f, 25f), (StreetSpacing - 3.5f, -2.5f, -55f),
+                (-StreetSpacing - 3.6f, StreetSpacing - 4f, 80f), (StreetSpacing + 3.6f, -StreetSpacing + 4f, -110f),
+                (-StreetSpacing * .5f, -StreetSpacing - 3.5f, 42f), (StreetSpacing * .5f, StreetSpacing + 3.5f, -28f),
+                (-StreetSpacing * 1.4f, 10f, 15f), (StreetSpacing * 1.4f, -10f, -75f)
+            };
+            for (int i = 0; i < rubbleSpots.Length; i++)
+            {
+                var r = rubbleSpots[i];
+                Vector3 pos = At(r.x, 0f, r.z);
+                if (activeTheme == Theme.SeasidePromenade && (pos - StartPosition).sqrMagnitude < 36f) continue;
+                var obj = Place(districtRoot, i % 2 == 0 ? rubbleA : rubbleB, pos, new Vector3(1.8f, .95f, 1.55f), $"Earthquake rubble {i + 1}");
+                obj.transform.rotation = Quaternion.Euler(0f, r.yaw, 0f);
+            }
+
+            Mesh car0 = ArenaModels.WreckedCar(0);
+            Mesh car1 = ArenaModels.WreckedCar(1);
+            Mesh car2 = ArenaModels.WreckedCar(2);
+            districtMeshes.Add(car0);
+            districtMeshes.Add(car1);
+            districtMeshes.Add(car2);
+            var carSpots = new (float x, float z, float yaw, int variant)[]
+            {
+                (-3.2f, 21f, 34f, 0), (3.5f, -20f, -52f, 1),
+                (-StreetSpacing - 2.2f, -1.5f, 118f, 2), (StreetSpacing + 2.2f, 1.8f, -104f, 0),
+                (-StreetSpacing * .8f, StreetSpacing + 2.4f, 72f, 1), (StreetSpacing * .8f, -StreetSpacing - 2.4f, -68f, 2)
+            };
+            for (int i = 0; i < carSpots.Length; i++)
+            {
+                var car = carSpots[i];
+                Mesh m = car.variant == 0 ? car0 : car.variant == 1 ? car1 : car2;
+                var obj = Place(districtRoot, m, At(car.x, 0f, car.z), new Vector3(1.85f, 1.25f, 4.0f), $"Wrecked car {i + 1}");
+                obj.transform.rotation = Quaternion.Euler(0f, car.yaw, 0f);
+            }
         }
 
         private void PlaceBuilding(Vector3 position, Vector3 size, int block, string suffix)

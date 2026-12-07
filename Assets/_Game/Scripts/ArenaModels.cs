@@ -1272,6 +1272,24 @@ namespace ZombieSurvivor
                     model.Box(x + side * .071f, 1.66f, z, .02f, 1.12f, .061f, Paint.Ivory, .006f);
                 }
                 if (isHouse) continue;
+                // Earthquake facade damage: diagonal cracks, chipped concrete patches, and outer corner debris.
+                float crackZ = facade + side * .20f;
+                model.Limb(new Vector3(side * (w * .30f), h - .45f, crackZ),
+                    new Vector3(side * (w * .14f), h * .55f, crackZ), .13f, Paint.Ink);
+                model.Limb(new Vector3(side * (w * .14f), h * .55f, crackZ),
+                    new Vector3(side * (w * .24f), 2.1f, crackZ), .11f, Paint.Ink);
+                model.Limb(new Vector3(side * (w * .24f), 2.1f, crackZ),
+                    new Vector3(side * (w * .18f), .45f, crackZ), .08f, Paint.Ink);
+                // Chipped roof/wall concrete damage + exposed rebar bars.
+                model.Box(side * (w * .32f), h - .28f, facade + side * .12f, 1.35f, .52f, .44f, Paint.Steel, .04f,
+                    new Vector3(0f, 0f, side * -12f));
+                model.Box(-side * (w * .26f), h * .64f, crackZ, .92f, .74f, .12f, Paint.Boots, .03f,
+                    new Vector3(0f, 0f, side * 16f));
+                // Fallen corner rubble tucked beside the wall.
+                model.Box(side * (w * .44f), .24f, facade + side * .45f, .88f, .48f, .64f, Paint.Steel, .05f,
+                    new Vector3(8f, side * 24f, -14f));
+                model.Box(side * (w * .36f), .16f, facade + side * .68f, .56f, .32f, .48f, Paint.Silver, .04f,
+                    new Vector3(-10f, side * -18f, 12f));
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
                 model.Box(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .045f);
@@ -1384,14 +1402,58 @@ namespace ZombieSurvivor
         internal static Mesh EarthquakeCrack()
         {
             var model = new ModelBuilder();
-            var points = new[] { new Vector3(-5f, .04f, -1f), new Vector3(-2.9f, .04f, .18f),
-                new Vector3(-1.7f, .04f, -.42f), new Vector3(.65f, .04f, .67f),
-                new Vector3(2.6f, .04f, .31f), new Vector3(5f, .04f, 1.2f) };
+            var points = new[] { new Vector3(-5.6f, .03f, -1.2f), new Vector3(-3.0f, .03f, .24f),
+                new Vector3(-1.6f, .03f, -.52f), new Vector3(.75f, .03f, .76f),
+                new Vector3(2.8f, .03f, .28f), new Vector3(5.6f, .03f, 1.35f) };
             for (int i = 1; i < points.Length; i++)
-                model.Limb(points[i - 1], points[i], .061f, Paint.Ink);
-            model.Limb(points[3], new Vector3(1.3f, .04f, 2.05f), .047f, Paint.Ink);
-            model.Limb(points[1], new Vector3(-3.4f, .04f, 1.1f), .034f, Paint.Ink);
+                model.Limb(points[i - 1], points[i], .24f, Paint.Ink);
+            model.Limb(points[3], new Vector3(1.5f, .03f, 2.4f), .16f, Paint.Ink);
+            model.Limb(points[1], new Vector3(-3.7f, .03f, 1.45f), .14f, Paint.Ink);
+            model.Limb(points[2], new Vector3(-1.9f, .03f, -1.95f), .13f, Paint.Ink);
+            // Uplifted broken asphalt slabs flanking the fissure.
+            model.Box(-2.2f, .07f, .42f, 1.15f, .12f, .68f, Paint.Steel, .02f, new Vector3(10f, 14f, -8f));
+            model.Box(.25f, .06f, -.18f, 1.35f, .11f, .72f, Paint.Boots, .02f, new Vector3(-9f, -22f, 7f));
+            model.Box(2.3f, .07f, .86f, 1.05f, .13f, .62f, Paint.Steel, .02f, new Vector3(8f, 28f, 11f));
             return model.Build("Earthquake fissure");
+        }
+
+        internal static Mesh RubblePile(int variant)
+        {
+            var model = new ModelBuilder();
+            Paint main = variant % 2 == 0 ? Paint.Steel : Paint.Silver;
+            Paint accent = variant % 3 == 0 ? Paint.Rust : Paint.Boots;
+            // Base mound of shattered concrete blocks.
+            model.Box(0f, .34f, 0f, 1.95f, .68f, 1.65f, main, .07f, new Vector3(4f, variant * 23f, -6f));
+            model.Box(-.42f, .52f, .26f, 1.18f, .62f, .96f, accent, .06f, new Vector3(-14f, 32f, 18f));
+            model.Box(.48f, .44f, -.28f, 1.05f, .56f, 1.02f, Paint.Silver, .06f, new Vector3(16f, -26f, -15f));
+            model.Box(.05f, .82f, .04f, .92f, .46f, .78f, main, .05f, new Vector3(-18f, 14f, 22f));
+            // Protruding bent steel rebar rods.
+            model.Limb(new Vector3(-.15f, .55f, .10f), new Vector3(-.55f, 1.32f, .38f), .045f, Paint.Rust);
+            model.Limb(new Vector3(.18f, .62f, -.08f), new Vector3(.62f, 1.24f, -.44f), .040f, Paint.Boots);
+            model.Limb(new Vector3(.02f, .58f, .12f), new Vector3(.24f, 1.40f, .28f), .038f, Paint.Rust);
+            return model.Build("Earthquake rubble");
+        }
+
+        internal static Mesh WreckedCar(int variant)
+        {
+            var model = new ModelBuilder();
+            Paint body = variant % 3 == 0 ? Paint.Rust : variant % 3 == 1 ? Paint.Navy : Paint.Amber;
+            bool overturned = variant % 3 == 2;
+            // Crushed sedan chassis and cabin.
+            model.Box(0f, .52f, 0f, 1.82f, .62f, 4.10f, body, .09f);
+            model.Box(0f, 1.04f, -.18f, 1.56f, .52f, 2.05f, body, .08f, new Vector3(overturned ? 4f : -5f, 0f, overturned ? 8f : -4f));
+            model.Box(0f, 1.04f, -.18f, 1.60f, .38f, 1.82f, Paint.Ink, .04f, new Vector3(overturned ? 4f : -5f, 0f, overturned ? 8f : -4f));
+            // Smashed bumpers & hood dent.
+            model.Box(0f, .38f, 2.04f, 1.76f, .24f, .22f, Paint.Steel, .04f, new Vector3(0f, 8f, -5f));
+            model.Box(0f, .38f, -2.04f, 1.76f, .24f, .22f, Paint.Steel, .04f);
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    model.RoundedBox(sx * .86f, .32f, sz * 1.24f, .24f, .62f, .62f, Paint.Boots, .10f);
+            if (overturned)
+                model.RotateFrom(0, new Vector3(0f, .65f, 0f), Quaternion.Euler(4f, 0f, 148f));
+            else
+                model.RotateFrom(0, new Vector3(0f, .45f, 0f), Quaternion.Euler(variant % 2 == 0 ? 7f : -6f, 0f, variant % 2 == 0 ? 11f : -9f));
+            return model.Build("Wrecked car");
         }
 
         internal static Mesh RescuePoint()
