@@ -41,7 +41,7 @@ namespace ZombieSurvivor
         private Mesh chestBase, chestLid, binBase, binLid;
         private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick;
-        private Mesh doorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
+        private Mesh houseDoorMesh, shopDoorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
         private Mesh crateMesh, cabinetMesh, barrierMesh;
         private Material particleMaterial;
         private Texture2D softParticleTex;
@@ -1151,7 +1151,8 @@ namespace ZombieSurvivor
             windowFrameThick = Keep(ArenaModels.WindowFrame(true));
             windowGlassNormal = Keep(ArenaModels.WindowGlass(false));
             windowGlassThick = Keep(ArenaModels.WindowGlass(true));
-            doorMesh = Keep(ArenaModels.BuildingDoor());
+            houseDoorMesh = Keep(ArenaModels.BuildingDoor(ArenaModels.HouseDoorWidth));
+            shopDoorMesh = Keep(ArenaModels.BuildingDoor(ArenaModels.ShopDoorWidth));
             generatorMesh = Keep(ArenaModels.Generator());
             beaconMesh = Keep(ArenaModels.RescueBeacon());
             batteryMesh = Keep(ArenaModels.BatteryPack());
@@ -1244,8 +1245,8 @@ namespace ZombieSurvivor
                         continue;
                     }
 
-                    var footprint = new Vector3(StreetSpacing * (.44f + .047f * (block % 3)),
-                        3.6f + .75f * (block % 4), StreetSpacing * (.44f + .04f * ((block + 1) % 3)));
+                    var footprint = new Vector3(StreetSpacing * (.40f + .04f * (block % 3)),
+                        3.6f + .75f * (block % 4), StreetSpacing * (.39f + .035f * ((block + 1) % 3)));
                     if (row == column % 2 + 1)
                     {
                         footprint.x = (footprint.x - 3.2f) * .5f;
@@ -1488,8 +1489,7 @@ namespace ZombieSurvivor
                     AddFireEffect(ruin.transform, new Vector3(-size.x * .22f, 1.65f, -size.z * .18f), 1.15f, block * 2.3f, withLight: false);
                 return;
             }
-            if (!isStartingHouse)
-                size.y = block % 3 == 0 ? 10.2f : 7.0f;
+            size.y = isStartingHouse ? 3.15f : ArenaModels.BuildingStoryHeight * (block % 3 == 0 ? 3 : 2);
             mapStructures.Add(new Bounds(position, size));
             buildingCover.Clear();
             var mesh = ArenaModels.Building(size, block, buildingCover, isStartingHouse, out var roof);
@@ -1505,7 +1505,7 @@ namespace ZombieSurvivor
             }
             PlaceBuildingSwitch(position, size, block, isStartingHouse);
             PlaceBuildingWindows(position, size, block, isStartingHouse);
-            PlaceBuildingDoors(position, size, block);
+            PlaceBuildingDoors(position, size, block, isStartingHouse);
             PlaceBuildingMovableProps(position, size, block, isStartingHouse);
             if (isStartingHouse)
             {
@@ -1575,42 +1575,44 @@ namespace ZombieSurvivor
         private void PlaceBuildingWindows(Vector3 position, Vector3 size, int block, bool isStartingHouse)
         {
             float wallX = size.x * .5f;
-            float zOffset = isStartingHouse ? -1.4f : 0f;
+            float zOffset = isStartingHouse ? ArenaModels.HouseWindowOffset : 0f;
             for (int side = -1; side <= 1; side += 2)
             {
                 int seed = block * 3 + (side > 0 ? 1 : 0);
                 bool isThick = !isStartingHouse && seed % 3 == 0;
                 bool startsBroken = !isThick && seed % 4 == 1;
-                Vector3 center = position + new Vector3(side * wallX, 1.25f, zOffset);
+                Vector3 center = position + new Vector3(side * wallX, ArenaModels.BuildingWindowCenter, zOffset);
                 Quaternion rot = Quaternion.LookRotation(Vector3.right * side);
                 var frameObj = Place(districtRoot, isThick ? windowFrameThick : windowFrameNormal, center,
                     name: $"Window frame - Building {block + 1}");
                 frameObj.transform.rotation = rot;
                 var glassObj = Place(districtRoot, isThick ? windowGlassThick : windowGlassNormal, center,
-                    new Vector3(1.42f, 1.44f, isThick ? .14f : .08f),
+                    new Vector3(ArenaModels.BuildingWindowWidth, ArenaModels.BuildingWindowHeight, isThick ? .14f : .08f),
                     name: $"Window glass - Building {block + 1}");
                 glassObj.transform.rotation = rot;
+                glassObj.GetComponent<BoxCollider>().center = Vector3.zero;
                 Vector3 outside = position + new Vector3(side * (wallX + 1.05f), 1f, zOffset);
                 Vector3 inside = position + new Vector3(side * (wallX - 1.05f), 1f, zOffset);
                 buildingWindows.Add(new BuildingWindow(center, outside, inside, isThick, startsBroken, glassObj));
             }
         }
 
-        private void PlaceBuildingDoors(Vector3 position, Vector3 size, int block)
+        private void PlaceBuildingDoors(Vector3 position, Vector3 size, int block, bool isStartingHouse)
         {
-            const float doorHalf = 1.225f;
-            float facadeOffset = size.z * .5f - .18f;
+            float doorWidth = isStartingHouse ? ArenaModels.HouseDoorWidth : ArenaModels.ShopDoorWidth;
+            var doorMesh = isStartingHouse ? houseDoorMesh : shopDoorMesh;
+            float facadeOffset = (size.z - ArenaModels.BuildingWallThickness) * .5f;
             for (int side = -1; side <= 1; side += 2)
             {
-                Vector3 hingePos = position + new Vector3(-doorHalf, 0f, side * facadeOffset);
+                Vector3 hingePos = position + new Vector3(-doorWidth * .5f, 0f, side * facadeOffset);
                 var doorObj = Place(districtRoot, doorMesh, hingePos, name: $"Door - Building {block + 1}");
                 doorObj.layer = coverLayer;
                 var blocker = doorObj.AddComponent<BoxCollider>();
-                blocker.center = new Vector3(doorHalf, 1.24f, 0f);
-                blocker.size = new Vector3(2.42f, 2.46f, .24f);
+                blocker.center = new Vector3(doorWidth * .5f, ArenaModels.BuildingDoorHeight * .5f, 0f);
+                blocker.size = new Vector3(doorWidth, ArenaModels.BuildingDoorHeight, .14f);
                 Quaternion closed = Quaternion.identity;
                 Quaternion open = Quaternion.Euler(0f, side > 0 ? 95f : -95f, 0f);
-                Vector3 target = position + new Vector3(0f, 1.1f, side * facadeOffset);
+                Vector3 target = position + new Vector3(0f, 1.02f, side * facadeOffset);
                 buildingDoors.Add(new BuildingDoor(target, doorObj.transform, blocker, closed, open));
             }
         }

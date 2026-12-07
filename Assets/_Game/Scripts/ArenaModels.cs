@@ -911,19 +911,32 @@ namespace ZombieSurvivor
             return model.Build("Elevator shaft");
         }
 
+        internal const float BuildingWallThickness = .36f;
+        internal const float HouseDoorWidth = 1.40f;
+        internal const float ShopDoorWidth = 1.65f;
+        internal const float BuildingDoorHeight = 2.15f;
+        internal const float BuildingStoryHeight = 2.90f;
+        internal const float BuildingWindowWidth = 1.25f;
+        internal const float BuildingWindowHeight = 1.10f;
+        internal const float BuildingWindowSill = .88f;
+        internal const float BuildingWindowCenter = BuildingWindowSill + BuildingWindowHeight * .5f;
+        internal const float HouseWindowOffset = -1.4f;
+
         internal static Mesh WindowFrame(bool thick)
         {
             var model = new ModelBuilder();
             Paint frame = thick ? Paint.Boots : Paint.Ivory;
             float bar = thick ? .14f : .08f;
-            model.Box(0f, .76f, 0f, 1.56f, bar, .44f, frame, .012f);
-            model.Box(0f, -.76f, 0f, 1.56f, bar, .44f, frame, .012f);
-            model.Box(-.74f, 0f, 0f, bar, 1.56f, .44f, frame, .012f);
-            model.Box(.74f, 0f, 0f, bar, 1.56f, .44f, frame, .012f);
+            float halfWidth = BuildingWindowWidth * .5f;
+            float halfHeight = BuildingWindowHeight * .5f;
+            model.Box(0f, halfHeight, 0f, BuildingWindowWidth + bar, bar, .44f, frame, .012f);
+            model.Box(0f, -halfHeight, 0f, BuildingWindowWidth + bar, bar, .44f, frame, .012f);
+            model.Box(-halfWidth, 0f, 0f, bar, BuildingWindowHeight, .44f, frame, .012f);
+            model.Box(halfWidth, 0f, 0f, bar, BuildingWindowHeight, .44f, frame, .012f);
             if (thick)
             {
-                model.Box(-.26f, 0f, 0f, .07f, 1.44f, .12f, Paint.Steel, .01f);
-                model.Box(.26f, 0f, 0f, .07f, 1.44f, .12f, Paint.Steel, .01f);
+                model.Box(-BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
+                model.Box(BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
             }
             return model.Build(thick ? "Reinforced window frame" : "Window frame");
         }
@@ -931,17 +944,18 @@ namespace ZombieSurvivor
         internal static Mesh WindowGlass(bool thick)
         {
             var model = new ModelBuilder();
-            model.Box(0f, 0f, 0f, 1.38f, 1.40f, thick ? .10f : .04f, thick ? Paint.Navy : Paint.Cyan, .008f);
+            model.Box(0f, 0f, 0f, BuildingWindowWidth - .04f, BuildingWindowHeight - .04f,
+                thick ? .10f : .04f, thick ? Paint.Navy : Paint.Cyan, .008f);
             return model.Build(thick ? "Thick window glass" : "Window glass");
         }
 
-        internal static Mesh BuildingDoor()
+        internal static Mesh BuildingDoor(float width)
         {
             var model = new ModelBuilder();
-            // Pivots on the left hinge (x = 0) and spans the 2.45m doorway.
-            model.Box(1.225f, 1.24f, 0f, 2.42f, 2.46f, .12f, Paint.Rust, .02f);
-            model.Box(1.225f, 1.80f, 0f, 1.90f, .72f, .14f, Paint.Navy, .012f);
-            model.Box(2.18f, 1.12f, 0f, .14f, .07f, .24f, Paint.Amber, .01f);
+            // The left jamb is the door's pivot.
+            model.Box(width * .5f, BuildingDoorHeight * .5f, 0f, width - .035f, BuildingDoorHeight - .04f, .10f, Paint.Rust, .02f);
+            model.Box(width * .5f, 1.54f, 0f, width - .32f, .62f, .12f, Paint.Navy, .012f);
+            model.Box(width - .18f, 1.02f, 0f, .12f, .06f, .19f, Paint.Amber, .01f);
             return model.Build("Building door");
         }
 
@@ -1201,9 +1215,9 @@ namespace ZombieSurvivor
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Boots;
             Paint canopy = block % 3 == 1 ? Paint.Jacket : Paint.Cyan;
             float w = size.x, h = size.y, d = size.z;
-            const float thickness = .36f;
-            const float door = 2.45f;
-            const float doorHeight = 2.5f;
+            const float thickness = BuildingWallThickness;
+            const float doorHeight = BuildingDoorHeight;
+            float door = isHouse ? HouseDoorWidth : ShopDoorWidth;
             float wing = (w - door) * .5f;
             roof.Box(0, h - .15f, 0, w + .29f, .30f, d + .29f, trim, .045f);
             cover.Add(new Bounds(new Vector3(0, h - .15f, 0), new Vector3(w + .29f, .30f, d + .29f)));
@@ -1212,13 +1226,13 @@ namespace ZombieSurvivor
             model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
             model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
             roof.Box(w * .20f, h + .09f, -d * .18f, w * .22f, .24f, d * .19f, Paint.Silver, .075f);
-            if (!isHouse && h > 5.5f)
+            int stories = isHouse ? 1 : Mathf.RoundToInt(h / BuildingStoryHeight);
+            if (stories > 1)
             {
                 // Multi-story floor separator bands and rooftop safety parapet.
-                int stories = Mathf.RoundToInt(h / 3.4f);
                 for (int floor = 1; floor < stories; floor++)
                 {
-                    float bandY = floor * (h / stories);
+                    float bandY = floor * BuildingStoryHeight;
                     model.Box(0f, bandY, 0f, w + .18f, .16f, d + .18f, trim, .02f);
                 }
                 for (int side = -1; side <= 1; side += 2)
@@ -1233,10 +1247,10 @@ namespace ZombieSurvivor
                 float facade = side * (d * .5f - thickness * .5f);
                 model.Box(side * (door * .5f + .16f), .065f, 0, .085f, .022f, d - .2f, Paint.Peach, .008f);
                 float sideX = side * (w - thickness) * .5f;
-                float winZ = isHouse ? -1.4f : 0f;
-                const float winHalf = .75f;
-                const float winBottom = .50f;
-                const float winTop = 2.00f;
+                float winZ = isHouse ? HouseWindowOffset : 0f;
+                const float winHalf = BuildingWindowWidth * .5f;
+                const float winBottom = BuildingWindowSill;
+                const float winTop = winBottom + BuildingWindowHeight;
                 float southLen = (winZ - winHalf) - (-d * .5f);
                 float northLen = (d * .5f) - (winZ + winHalf);
                 if (southLen > .1f)
@@ -1246,30 +1260,38 @@ namespace ZombieSurvivor
                 Part(new Vector3(sideX, winBottom * .5f, winZ), new Vector3(thickness, winBottom, winHalf * 2f), wall);
                 Part(new Vector3(sideX, (h + winTop) * .5f, winZ), new Vector3(thickness, h - winTop, winHalf * 2f), wall);
                 Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
-                model.Box(0, 2.54f, facade + side * .24f, door + .36f, .18f, .45f, trim, .035f);
-                model.Box(0, 2.73f, facade + side * .56f, door + .65f, .15f, 1.2f, canopy, .05f);
-                model.Box(0, 2.96f, facade + side * .22f, 1.58f, .24f, .12f, Paint.Ivory, .045f);
+                model.Box(0, doorHeight + .075f, facade + side * .20f, door + .20f, .15f, .30f, trim, .02f);
+                model.Box(0, doorHeight + .25f, facade + side * .40f, door + .40f, .12f, .82f, canopy, .04f);
+                if (!isHouse)
+                    model.Box(0, doorHeight + .44f, facade + side * .22f, 1.20f, .20f, .12f, Paint.Ivory, .03f);
                 for (int column = -1; column <= 1; column += 2)
                 {
                     float x = column * (door + wing) * .5f;
                     Part(new Vector3(x, h * .5f, facade), new Vector3(wing, h, thickness), wall);
-                    float windowWidth = Mathf.Min(2.4f, wing * .67f);
+                    float windowWidth = Mathf.Min(isHouse ? BuildingWindowWidth : 1.55f, wing * .67f);
                     float windowZ = facade + side * .21f;
-                    model.Box(x, 1.63f, windowZ, windowWidth, 1.43f, .10f, trim, .045f);
-                    model.Box(x, 1.65f, windowZ + side * .057f, windowWidth - .18f, 1.21f, .043f, Paint.Steel, .026f);
-                    model.Box(x, 1.65f, windowZ + side * .085f, .057f, 1.23f, .026f, Paint.Ivory, .009f);
-                    model.Box(x, .89f, windowZ + side * .092f, windowWidth + .12f, .095f, .32f, Paint.Silver, .035f);
+                    for (int floor = 0; floor < stories; floor++)
+                    {
+                        float windowY = floor * BuildingStoryHeight + BuildingWindowCenter;
+                        model.Box(x, windowY, windowZ, windowWidth, BuildingWindowHeight, .10f, trim, .035f);
+                        model.Box(x, windowY, windowZ + side * .057f, windowWidth - .14f, BuildingWindowHeight - .14f, .043f, Paint.Steel, .026f);
+                        model.Box(x, windowY, windowZ + side * .085f, .05f, BuildingWindowHeight - .14f, .026f, Paint.Ivory, .009f);
+                        model.Box(x, windowY - BuildingWindowHeight * .5f, windowZ + side * .092f, windowWidth + .10f, .075f, .22f, Paint.Silver, .025f);
+                    }
                     model.Box(x, .45f, facade - side * .22f, wing, .81f, .075f, trim, .035f);
                     model.Box(x, 2.11f, facade - side * .229f, windowWidth * .76f, .49f, .09f, Paint.Boots, .033f);
                     model.Box(x, 2.11f, facade - side * .274f, windowWidth * .64f, .38f, .028f, canopy, .019f);
                 }
-                for (int pane = -1; pane <= 1; pane++)
+                for (int floor = 1; floor < stories; floor++)
                 {
                     float x = side * (w * .5f + .032f);
-                    float z = pane * d * .25f;
-                    model.Box(x, 1.62f, z, .065f, 1.35f, 1.69f, trim, .025f);
-                    model.Box(x + side * .046f, 1.65f, z, .042f, 1.12f, 1.46f, Paint.Steel, .029f);
-                    model.Box(x + side * .071f, 1.66f, z, .02f, 1.12f, .061f, Paint.Ivory, .006f);
+                    float y = floor * BuildingStoryHeight + BuildingWindowCenter;
+                    for (int pane = -1; pane <= 1; pane++)
+                    {
+                        float z = pane * d * .25f;
+                        model.Box(x, y, z, .065f, BuildingWindowHeight, BuildingWindowWidth, trim, .025f);
+                        model.Box(x + side * .046f, y, z, .042f, BuildingWindowHeight - .14f, BuildingWindowWidth - .14f, Paint.Steel, .029f);
+                    }
                 }
                 if (isHouse) continue;
                 // Physical earthquake damage on surviving buildings: broken roof corner, tilted canopy & fallen wall masonry.
