@@ -243,21 +243,42 @@ namespace ZombieSurvivor
             bool recordStandingLegs = false, float crouch = 0f, bool surprised = false)
         {
             var model = new ModelBuilder();
-            model.Profile(Vector3.zero, Paint.Jacket, .78f,
-                (-.293f, .142f, .107f, 0f), (-.256f, .166f, .123f, 0f),
-                (-.16f, .164f, .129f, .006f), (-.055f, .178f, .135f, .009f),
-                (.095f, .201f, .145f, .009f), (.201f, .207f, .132f, 0f),
-                (.261f, .172f, .104f, -.006f), (.295f, .106f, .078f, 0f));
-            model.Profile(Vector3.zero, Paint.Denim, .87f,
-                (-.417f, .107f, .084f, -.004f), (-.379f, .15f, .115f, -.003f),
-                (-.321f, .163f, .128f, 0f), (-.262f, .15f, .111f, .002f));
+            // Athletic V-taper jacket silhouette: defined shoulders, natural chest depth, tailored waist.
+            model.Profile(Vector3.zero, Paint.Jacket, .76f,
+                (-.290f, .148f, .106f, 0f), (-.250f, .158f, .112f, 0f),
+                (-.155f, .152f, .110f, .005f), (-.050f, .168f, .118f, .008f),
+                (.095f, .198f, .128f, .009f), (.204f, .216f, .120f, 0f),
+                (.258f, .178f, .098f, -.005f), (.288f, .100f, .076f, 0f));
+            // Turned-up jacket collar framing the neck base.
+            model.Profile(Vector3.zero, Paint.DeepGreen, .82f,
+                (.266f, .098f, .078f, -.006f), (.298f, .088f, .074f, -.008f), (.318f, .080f, .070f, -.008f));
+            // Tailored waist & hips.
+            model.Profile(Vector3.zero, Paint.Denim, .85f,
+                (-.412f, .106f, .082f, -.004f), (-.376f, .146f, .108f, -.003f),
+                (-.318f, .156f, .118f, 0f), (-.262f, .146f, .106f, .002f));
+            // Leather belt + metallic buckle.
             model.Profile(Vector3.zero, Paint.Boots, .78f,
-                (-.278f, .165f, .126f, 0f), (-.251f, .170f, .129f, 0f));
-            model.Trim(.069f, Paint.Ivory, new Vector3(0f, .019f, .152f), new Vector3(0f, .100f, .157f),
-                new Vector3(0f, .205f, .136f), new Vector3(0f, .258f, .108f), new Vector3(0f, .285f, .089f));
-            model.Trim(.010f, Paint.Steel, new Vector3(0f, -.217f, .130f), new Vector3(0f, -.054f, .148f),
-                new Vector3(0f, .098f, .160f), new Vector3(0f, .20f, .141f));
-            model.Box(0, .181f, .149f, .016f, .024f, .007f, Paint.Silver, .003f);
+                (-.278f, .158f, .116f, 0f), (-.250f, .162f, .119f, 0f));
+            model.Box(0f, -.264f, .121f, .042f, .030f, .012f, Paint.Silver, .004f);
+            // Inner ivory shirt V-opening, center zipper line, and jacket collar lapels.
+            model.Trim(.062f, Paint.Ivory, new Vector3(0f, .045f, .135f), new Vector3(0f, .118f, .138f),
+                new Vector3(0f, .208f, .122f), new Vector3(0f, .258f, .098f), new Vector3(0f, .286f, .082f));
+            model.Trim(.010f, Paint.Steel, new Vector3(0f, -.217f, .115f), new Vector3(0f, -.054f, .128f),
+                new Vector3(0f, .098f, .140f), new Vector3(0f, .20f, .126f));
+            model.Box(0, .181f, .134f, .016f, .024f, .007f, Paint.Silver, .003f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // Front jacket lapels & shoulder seam detail.
+                model.Box(side * .048f, .248f, .102f, .036f, .072f, .014f, Paint.DeepGreen, .004f,
+                    new Vector3(12f, side * 18f, side * -18f));
+                model.Box(side * .135f, .244f, .012f, .072f, .014f, .042f, Paint.DeepGreen, .004f,
+                    new Vector3(0f, 0f, side * -14f));
+                // Chest & hip utility pocket flaps.
+                model.Box(side * .096f, .112f, .124f, .058f, .014f, .012f, Paint.DeepGreen, .004f,
+                    new Vector3(0f, side * 22f, 0f));
+                model.Box(side * .108f, -.135f, .108f, .054f, .016f, .012f, Paint.DeepGreen, .004f,
+                    new Vector3(0f, side * 26f, side * 12f));
+            }
             if (!lying)
             {
                 model.RoundedBox(0, .05f, -.228f, .33f, .40f, .22f, Paint.Rust, .045f);
@@ -1646,8 +1667,8 @@ namespace ZombieSurvivor
 
             public void ShortHair()
             {
-                const int sides = 32;
-                const int levels = 12;
+                const int sides = 36;
+                const int levels = 14;
                 int first = VertexCount;
                 Vector2 color = PaletteSwatch(Paint.TravelerHair);
                 Vector2 taperColor = PaletteSwatch(Paint.TravelerHairTaper);
@@ -1659,25 +1680,26 @@ namespace ZombieSurvivor
                         float angle = edge * (2f * Mathf.PI / sides);
                         float side = Mathf.Cos(angle);
                         float front = Mathf.Sin(angle);
-                        float forehead = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, .9f, front));
-                        // A short sideburn in front of the ear and an uneven, swept front edge.
-                        float sideburn = Mathf.Clamp01(1f - Mathf.Abs(front - .31f) / .26f);
+                        float forehead = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.22f, .92f, front));
+                        float sideburn = Mathf.Clamp01(1f - Mathf.Abs(front - .30f) / .24f);
                         float back = Mathf.Max(0f, -front);
-                        float hairline = .472f + .075f * forehead - .021f * sideburn
-                            + forehead * (.019f * side + .005f * Mathf.Sin(angle * 7f))
-                            + back * (.034f * Mathf.Abs(side) - .021f);
-                        float y = Mathf.Lerp(hairline, .615f, climb);
+                        // Natural asymmetrical side-parted hairline with soft fringe wave.
+                        float partDip = Mathf.Exp(-Mathf.Pow((side + .36f) * 3.8f, 2f)) * forehead;
+                        float hairline = .468f + .074f * forehead - .022f * sideburn
+                            + forehead * (.016f * side + .009f * partDip + .006f * Mathf.Sin(angle * 9f))
+                            + back * (.028f * Mathf.Abs(side) - .026f);
+                        float y = Mathf.Lerp(hairline, .622f, climb);
                         float top = Mathf.Sin(climb * Mathf.PI);
-                        float volume = top * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.512f, .596f, y));
-                        float sweep = .5f + .5f * Mathf.Cos(angle * 8f + climb * 5f);
-                        float length = Mathf.Lerp(.7f, 1.2f, .5f - .5f * side);
-                        y += volume * (1f - climb) * (.008f + .014f * forehead * length + .003f * sweep);
-                        Vector3 scalp = ScalpPoint(y, side, front);
-                        float thickness = Mathf.Lerp(.005f, .011f, climb)
-                            + volume * (.006f + .012f * forehead * length + .005f * sweep);
+                        float volume = top * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.495f, .592f, y));
+                        float sweep = .5f + .5f * Mathf.Cos(angle * 10f + climb * 6f);
+                        float length = Mathf.Lerp(.85f, 1.38f, .5f - .5f * side);
+                        y += volume * (1f - climb) * (.013f + .018f * forehead * length + .005f * sweep);
+                        Vector3 scalp = ScalpPoint(Mathf.Min(y, TravelerHead[^1].y), side, front);
+                        float thickness = Mathf.Lerp(.006f, .016f, climb)
+                            + volume * (.011f + .016f * forehead * length + .007f * sweep)
+                            - .005f * partDip * climb;
                         vertices.Add(new Vector3(scalp.x + side * thickness, y, scalp.z + front * thickness));
-                        float taper = (1f - forehead) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .36f, climb)));
-                        // Intermediate swatches soften the transition between the cropped sides and the top.
+                        float taper = (1f - forehead) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .34f, climb)));
                         uv.Add(Vector2.Lerp(color, taperColor, taper));
                         if (level == 0) continue;
                         int lower = first + (level - 1) * sides + edge;
@@ -1692,7 +1714,7 @@ namespace ZombieSurvivor
                 }
 
                 int crown = VertexCount;
-                vertices.Add(new Vector3(0f, .631f, -.012f));
+                vertices.Add(new Vector3(.006f, .646f, -.008f));
                 uv.Add(color);
                 int last = first + (levels - 1) * sides;
                 for (int edge = 0; edge < sides; edge++)
@@ -1701,6 +1723,21 @@ namespace ZombieSurvivor
                     triangles.Add(last + (edge + 1) % sides);
                     triangles.Add(last + edge);
                 }
+
+                // Sculpted layered bangs & crown locks to break up the cap silhouette from front, side, and rear views.
+                AddHairLock(new Vector3(-.052f, .608f, .062f), new Vector3(-.006f, .568f, .122f), new Vector3(.028f, .530f, .134f), .024f, .010f, Paint.TravelerHair);
+                AddHairLock(new Vector3(-.018f, .616f, .056f), new Vector3(.036f, .572f, .118f), new Vector3(.074f, .534f, .114f), .026f, .010f, Paint.TravelerHair);
+                AddHairLock(new Vector3(.022f, .612f, .048f), new Vector3(.076f, .566f, .096f), new Vector3(.104f, .518f, .078f), .024f, .010f, Paint.TravelerHair);
+                AddHairLock(new Vector3(-.068f, .592f, .052f), new Vector3(-.098f, .552f, .086f), new Vector3(-.112f, .506f, .068f), .020f, .009f, Paint.TravelerHair);
+                AddHairLock(new Vector3(-.024f, .630f, -.005f), new Vector3(.018f, .636f, .052f), new Vector3(.056f, .602f, .096f), .026f, .012f, Paint.TravelerHairTaper);
+                AddHairLock(new Vector3(.015f, .622f, -.045f), new Vector3(-.022f, .626f, -.092f), new Vector3(-.048f, .568f, -.126f), .026f, .011f, Paint.TravelerHair);
+                AddHairLock(new Vector3(-.012f, .616f, -.055f), new Vector3(.036f, .610f, -.102f), new Vector3(.062f, .548f, -.122f), .025f, .011f, Paint.TravelerHair);
+            }
+
+            private void AddHairLock(Vector3 root, Vector3 mid, Vector3 tip, float rootRadius, float tipRadius, Paint paint)
+            {
+                Limb(root, mid, rootRadius * 2f, paint);
+                Limb(mid, tip, (rootRadius + tipRadius), paint);
             }
 
             private static Vector3 ScalpPoint(float y, float side, float front)
@@ -1911,13 +1948,13 @@ namespace ZombieSurvivor
                 Vector3 calf = (ankle - knee).normalized;
                 int first = vertices.Count;
                 var swatch = new Vector2(((int)Paint.Denim + .5f) / 16f, .5f);
-                Ring(hip - thigh * .040f, thigh, .083f, .087f);
-                Ring(Vector3.Lerp(hip, knee, .23f), thigh, .089f, .090f);
-                Ring(Vector3.Lerp(hip, knee, .63f), Vector3.Lerp(thigh, calf, .16f).normalized, .080f, .082f);
-                Ring(knee, (thigh + calf).normalized, .072f, .076f);
-                Ring(Vector3.Lerp(knee, ankle, .30f), Vector3.Lerp(thigh, calf, .84f).normalized, .071f, .073f);
-                Ring(Vector3.Lerp(knee, ankle, .68f), calf, .064f, .066f);
-                Ring(ankle + calf * .027f, calf, .059f, .060f);
+                Ring(hip - thigh * .040f, thigh, .078f, .081f);
+                Ring(Vector3.Lerp(hip, knee, .23f), thigh, .081f, .082f);
+                Ring(Vector3.Lerp(hip, knee, .63f), Vector3.Lerp(thigh, calf, .16f).normalized, .072f, .074f);
+                Ring(knee, (thigh + calf).normalized, .064f, .068f);
+                Ring(Vector3.Lerp(knee, ankle, .30f), Vector3.Lerp(thigh, calf, .84f).normalized, .065f, .067f);
+                Ring(Vector3.Lerp(knee, ankle, .68f), calf, .057f, .059f);
+                Ring(ankle + calf * .027f, calf, .052f, .054f);
 
                 void Ring(Vector3 center, Vector3 axis, float width, float depth)
                 {

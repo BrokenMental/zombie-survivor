@@ -680,39 +680,51 @@ namespace ZombieSurvivor
 
                     // 3. Human news anchor bust portrait.
                     float dx = u - ax;
-                    // Shoulders & tailored suit jacket.
-                    float shoulderMask = SmoothEllipse(dx, v - .16f, .215f, .24f);
+                    // Draw neck FIRST (behind shirt collar & suit) as a clean tapered column with under-chin shadow.
+                    float neckHalfW = Mathf.Lerp(.039f, .033f, Mathf.InverseLerp(.36f, .50f, v));
+                    float neckMask = (1f - SStep(neckHalfW - .005f, neckHalfW + .004f, Mathf.Abs(dx)))
+                        * SStep(.35f, .38f, v) * SStep(.53f, .49f, v);
+                    if (neckMask > .001f)
+                    {
+                        float chinShadow = SStep(.43f, .495f, v) * (1f - SStep(.012f, .044f, Mathf.Abs(dx)));
+                        float sideShade = SStep(.015f, .038f, Mathf.Abs(dx));
+                        Color nc = Color.Lerp(skin, skinShade, Mathf.Clamp01(.16f + chinShadow * .62f + sideShade * .32f));
+                        c = Color.Lerp(c, nc, neckMask);
+                    }
+
+                    // Shoulders, tailored suit jacket, crisp shirt collar & crimson tie drawn cleanly OVER the neck base.
+                    float shoulderMask = SmoothEllipse(dx, v - .20f, .228f, .242f);
                     if (shoulderMask > .001f)
                     {
-                        float suitGrad = Mathf.Clamp01(.5f - dx * 2.2f + (v - .16f) * 1.4f);
+                        float suitGrad = Mathf.Clamp01(.5f - dx * 2.2f + (v - .20f) * 1.4f);
                         Color sc = Color.Lerp(suitDark, suitLight, suitGrad * .65f);
-                        // White V-neck shirt opening.
-                        float vHalfW = Mathf.Lerp(.012f, .064f, Mathf.InverseLerp(.18f, .44f, v));
-                        float shirtMask = (1f - SStep(vHalfW - .006f, vHalfW + .004f, Mathf.Abs(dx)))
-                            * SStep(.16f, .20f, v);
-                        if (shirtMask > .001f)
+                        // White V-neck dress shirt opening.
+                        float vHalfW = Mathf.Lerp(.010f, .062f, Mathf.InverseLerp(.18f, .425f, v));
+                        float shirtMask = (1f - SStep(vHalfW - .005f, vHalfW + .004f, Mathf.Abs(dx)))
+                            * SStep(.17f, .20f, v) * SStep(.44f, .41f, v);
+                        // Angled white shirt collar flaps hugging the base of the neck.
+                        float collarLeft = SmoothEllipse((dx + .026f) * .85f + (v - .418f) * .45f, (v - .418f) * .85f - (dx + .026f) * .45f, .026f, .016f);
+                        float collarRight = SmoothEllipse((dx - .026f) * .85f - (v - .418f) * .45f, (v - .418f) * .85f + (dx - .026f) * .45f, .026f, .016f);
+                        float collarMask = Mathf.Clamp01(collarLeft + collarRight) * SStep(.38f, .40f, v);
+                        float combinedShirt = Mathf.Clamp01(shirtMask + collarMask);
+                        if (combinedShirt > .001f)
                         {
-                            Color sh = Color.Lerp(shirtShade, shirt, SStep(.05f, .0f, Mathf.Abs(dx)));
-                            sc = Color.Lerp(sc, sh, shirtMask);
-                            // Crimson tie + knot.
-                            float tieW = Mathf.Lerp(.022f, .013f, Mathf.InverseLerp(.18f, .37f, v));
+                            Color sh = Color.Lerp(shirtShade, shirt, SStep(.055f, .005f, Mathf.Abs(dx)));
+                            sc = Color.Lerp(sc, sh, combinedShirt);
+                            // Crimson tie + neatly tucked knot at the collar V.
+                            float tieW = Mathf.Lerp(.021f, .012f, Mathf.InverseLerp(.18f, .385f, v));
                             float tieMask = (1f - SStep(tieW - .004f, tieW + .004f, Mathf.Abs(dx)))
-                                * SStep(.16f, .19f, v) * SStep(.40f, .36f, v);
-                            float knotMask = SmoothEllipse(dx, v - .375f, .016f, .022f);
+                                * SStep(.17f, .195f, v) * SStep(.40f, .375f, v);
+                            float knotMask = SmoothEllipse(dx, v - .392f, .015f, .019f);
                             float tm = Mathf.Clamp01(tieMask + knotMask);
                             Color tc = Color.Lerp(tie, tieLight, Mathf.Clamp01(.4f - dx * 18f));
                             sc = Color.Lerp(sc, tc, tm);
                         }
+                        // Subtle suit lapel edges flanking the white shirt.
+                        float lapelDist = Mathf.Abs(Mathf.Abs(dx) - (vHalfW + .014f));
+                        float lapelMask = (1f - SStep(.008f, .016f, lapelDist)) * SStep(.22f, .25f, v) * SStep(.44f, .40f, v);
+                        sc = Color.Lerp(sc, suitLight, lapelMask * .42f);
                         c = Color.Lerp(c, sc, shoulderMask);
-                    }
-
-                    // Neck with under-chin shadow.
-                    float neckMask = SmoothEllipse(dx, v - .43f, .042f, .085f);
-                    if (neckMask > .001f)
-                    {
-                        float chinShadow = SmoothEllipse(dx, v - .48f, .048f, .035f);
-                        Color nc = Color.Lerp(skin, skinShade, Mathf.Clamp01(.22f + chinShadow * .65f + Mathf.Abs(dx) * 4f));
-                        c = Color.Lerp(c, nc, neckMask);
                     }
 
                     // Back hair silhouette behind ears.

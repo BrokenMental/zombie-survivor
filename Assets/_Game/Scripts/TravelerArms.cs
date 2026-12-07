@@ -7,7 +7,7 @@ namespace ZombieSurvivor
     internal sealed class TravelerArms : IDisposable
     {
         private const int Sides = 18;
-        private static readonly float[] SleeveRadii = { .074f, .088f, .075f, .068f, .061f, .052f, .046f };
+        private static readonly float[] SleeveRadii = { .068f, .078f, .064f, .057f, .051f, .044f, .039f };
         private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
         private readonly MeshRenderer renderer;
@@ -97,7 +97,7 @@ namespace ZombieSurvivor
 
         private void WriteArm(Vector3 wrist, float side, Quaternion torso, Vector3 torsoOffset, int start)
         {
-            var shoulder = new Vector3(side * .183f, .206f, 0f);
+            var shoulder = new Vector3(side * .192f, .208f, 0f);
             Vector3 hip = Vector3.down * .36f;
             shoulder = hip + torsoOffset + torso * (shoulder - hip);
             Vector3 socket = shoulder + torso * new Vector3(-side * .102f, .014f, .004f);
