@@ -91,7 +91,12 @@ namespace ZombieSurvivor
         private float traversalDelay;
         private bool traversalArc;
         private bool traversalIsElevator;
+        internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
         private bool surprisedFace;
+        private PhonePoseMode phonePoseMode;
+        private float phonePoseStarted = float.NegativeInfinity;
+        private Transform phoneVisual;
+        private MeshRenderer phoneRenderer;
         public bool IsTraversing => traversalDuration > 0f;
         public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
         public bool IsElevatorWaiting => traversalDuration > 0f && traversalIsElevator && traversalDelay > 0f;
@@ -153,7 +158,17 @@ namespace ZombieSurvivor
                 bodyModel.sharedMesh = ArenaModels.Survivor;
                 travelerRig = new TravelerRig(BodyVisual);
                 if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
+                {
                     Arms = new TravelerArms(BodyVisual, body.sharedMaterial);
+                    var phoneObj = new GameObject("Intro Smartphone", typeof(MeshFilter), typeof(MeshRenderer));
+                    phoneObj.transform.SetParent(BodyVisual, false);
+                    phoneObj.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Smartphone();
+                    phoneRenderer = phoneObj.GetComponent<MeshRenderer>();
+                    phoneRenderer.sharedMaterial = body.sharedMaterial;
+                    phoneRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    phoneRenderer.enabled = false;
+                    phoneVisual = phoneObj.transform;
+                }
                 if (humanoidPrefab != null)
                 {
                     var instance = Instantiate(humanoidPrefab, BodyVisual);
@@ -232,6 +247,9 @@ namespace ZombieSurvivor
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
             surprisedFace = false;
+            phonePoseMode = PhonePoseMode.None;
+            phonePoseStarted = float.NegativeInfinity;
+            if (phoneRenderer != null) phoneRenderer.enabled = false;
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -461,6 +479,9 @@ namespace ZombieSurvivor
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
             surprisedFace = false;
+            phonePoseMode = PhonePoseMode.None;
+            phonePoseStarted = float.NegativeInfinity;
+            if (phoneRenderer != null) phoneRenderer.enabled = false;
             IsGrounded = false;
             verticalSpeed = -9f;
             hitStarted = Time.time;
@@ -471,6 +492,66 @@ namespace ZombieSurvivor
             surprisedFace = surprised;
             if (bodyModel != null && !IsResting && !IsHiding && !IsRolling)
                 bodyModel.sharedMesh = surprised ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+        }
+
+        internal void SetPhonePose(PhonePoseMode mode)
+        {
+            phonePoseMode = mode;
+            phonePoseStarted = Time.time;
+            if (mode == PhonePoseMode.None && phoneRenderer != null)
+                phoneRenderer.enabled = false;
+        }
+
+        internal bool TryGetPhoneHandPose(out Vector3 handLocal, out Quaternion phoneRotLocal)
+        {
+            if (phonePoseMode == PhonePoseMode.None)
+            {
+                handLocal = default;
+                phoneRotLocal = Quaternion.identity;
+                return false;
+            }
+            float age = Mathf.Max(0f, Time.time - phonePoseStarted);
+            Vector3 pocket = new Vector3(.18f, -.32f, .06f);
+            Vector3 midLift = new Vector3(.23f, .08f, .18f);
+            Vector3 ear = new Vector3(.155f, .44f, .05f);
+            Vector3 look = new Vector3(.10f, .24f, .28f);
+            Quaternion pocketRot = Quaternion.Euler(15f, 0f, -12f);
+            Quaternion earRot = Quaternion.Euler(-8f, -84f, 16f);
+            Quaternion lookRot = Quaternion.Euler(-52f, 162f, 6f);
+            if (phonePoseMode == PhonePoseMode.DrawAndAnswer)
+            {
+                if (age < .22f)
+                {
+                    float t = Mathf.SmoothStep(0f, 1f, age / .22f);
+                    handLocal = Vector3.Lerp(pocket, midLift, t);
+                    phoneRotLocal = Quaternion.Slerp(pocketRot, earRot, t * .45f);
+                }
+                else
+                {
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - .22f) / .30f));
+                    handLocal = Vector3.Lerp(midLift, ear, t);
+                    phoneRotLocal = Quaternion.Slerp(Quaternion.Slerp(pocketRot, earRot, .45f), earRot, t);
+                }
+                return true;
+            }
+            float lowerT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .32f));
+            handLocal = Vector3.Lerp(ear, look, lowerT);
+            phoneRotLocal = Quaternion.Slerp(earRot, lookRot, lowerT);
+            return true;
+        }
+
+        internal void UpdatePhoneVisual(Vector3 handLocal, Quaternion phoneRotLocal, bool visible)
+        {
+            if (phoneVisual == null || phoneRenderer == null) return;
+            if (!visible)
+            {
+                phoneRenderer.enabled = false;
+                return;
+            }
+            bool showMesh = phonePoseMode == PhonePoseMode.LookAtScreen || (Time.time - phonePoseStarted) >= .10f;
+            phoneRenderer.enabled = showMesh;
+            if (!showMesh) return;
+            phoneVisual.SetLocalPositionAndRotation(handLocal + phoneRotLocal * new Vector3(0f, .025f, .028f), phoneRotLocal);
         }
 
         internal void StartLyingInBed(ArenaDistrict.RestSpot spot)

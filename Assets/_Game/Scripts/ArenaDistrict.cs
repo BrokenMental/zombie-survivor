@@ -675,9 +675,7 @@ namespace ZombieSurvivor
                 AddContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     firearms.Count > 1 ? firearms[1] : null, weapons, 90f);
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)));
-                DeskPhonePosition = desk.transform.TransformPoint(new Vector3(.34f, .96f, .02f));
-                DeskPhoneStandPoint = desk.transform.TransformPoint(new Vector3(.34f, 1f, 1.02f));
-                Place(districtRoot, deskPhone, DeskPhonePosition, name: "House desk phone");
+                PlaceClub(startingHousePosition + new Vector3(1.15f, .12f, -1.65f), weapons);
 
                 var bedObject = Place(districtRoot, bed, startingHousePosition + new Vector3(-2.9f, 0f, 2.2f),
                     new Vector3(2.1f, .8f, 3.25f));
@@ -715,7 +713,11 @@ namespace ZombieSurvivor
                 SetTvOn(true);
             }
 
-            if (!startingHouse) PlaceFlashlight(At(-2.4f, .14f, 2.4f));
+            if (!startingHouse)
+            {
+                PlaceFlashlight(At(-2.4f, .14f, 2.4f));
+                PlaceClub(At(2.2f, .12f, 2.2f), weapons);
+            }
 
             for (int index = startingHouse ? 2 : 0; index < firearms.Count; index++)
             {
@@ -753,6 +755,17 @@ namespace ZombieSurvivor
             }
             Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
             weaponContainers.Add(new WeaponContainer(weapon, item, movingPart, isDrawer, interactTarget, prompt, pickable));
+        }
+
+        private void PlaceClub(Vector3 position, WeaponController weapons)
+        {
+            if (weapons == null || weapons.Club == null) return;
+            var mesh = ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
+            var item = Place(districtRoot, mesh, position, name: "Loot - Club");
+            item.transform.rotation = Quaternion.Euler(0f, 38f, 82f);
+            var club = weapons.Club;
+            pickables.Add(new PickableItem("몽둥이", item.transform, Vector3.zero,
+                item.GetComponent<MeshFilter>(), session => session.Weapons != null && session.Weapons.TryAcquire(club)));
         }
 
         private void PlaceFlashlight(Vector3 position)

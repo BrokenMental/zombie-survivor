@@ -10,7 +10,7 @@ namespace ZombieSurvivor
         private static readonly Quaternion PreviewAngle = Quaternion.Euler(12f, 74f, 0f);
         private static readonly Vector3 PreviewLight = new Vector3(-.33f, .74f, .58f).normalized;
         private static readonly Color RearTint = new Color(.60f, .71f, .78f, .86f);
-        private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Club + 1];
+        private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Fists + 1];
         private (int slot, float depth, Rect rect)[] icons;
         private GUIStyle name;
         private float rotation;

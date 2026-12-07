@@ -5,7 +5,7 @@ namespace ZombieSurvivor
     [CreateAssetMenu(menuName = "Zombie Survivor/Weapon Settings")]
     public sealed class WeaponSettings : ScriptableObject
     {
-        public enum WeaponModel { Default, Pistol, Shotgun, Smg, Rifle, Club }
+        public enum WeaponModel { Default, Pistol, Shotgun, Smg, Rifle, Club, Fists }
         public WeaponModel model;
         public string displayName = "Pistol";
         [Min(1)] public int damage = 15;

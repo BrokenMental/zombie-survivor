@@ -368,12 +368,12 @@ namespace ZombieSurvivor.Editor
             Check(weaponMesh.sharedMesh.name == "SMG" && weapons.NextWeapon == weapons.ExtraWeapons[1],
                 "third slot selects the SMG and previews the rifle");
             weapons.SwitchWeapon();
-            Check(weaponMesh.sharedMesh.name == "Rifle" && weapons.NextWeapon == weapons.Club,
-                "the rifle is followed by the starting club");
+            Check(weaponMesh.sharedMesh.name == "Rifle" && weapons.NextWeapon == weapons.Fists,
+                "the rifle is followed by the starting fists");
             weapons.SwitchWeapon();
-            Check(weapons.ActiveWeapon == weapons.Club, "weapon slots wrap to the club");
+            Check(weapons.ActiveWeapon == weapons.Fists, "weapon slots wrap to the fists");
             weapons.SwitchWeapon();
-            Check(weapons.ActiveWeapon == weapons.Pistol, "pistol is next after the club");
+            Check(weapons.ActiveWeapon == weapons.Pistol, "pistol is next after the fists");
             yield return new WaitForSeconds(.03f);
             Check(weapons.ShotsFired == 1, "repeated switches must not bypass cooldown");
             yield return new WaitForSeconds(.35f);
@@ -577,8 +577,8 @@ namespace ZombieSurvivor.Editor
                 yield return null;
                 yield return null;
             }
-            Check(!session.IntroPlaying && !weapon.forceRenderingOff && session.Weapons.ActiveWeapon == session.Weapons.Club,
-                "finishing the intro reveals the starting club");
+            Check(!session.IntroPlaying && weapon.forceRenderingOff && session.Weapons.ActiveWeapon == session.Weapons.Fists,
+                "finishing the intro starts unarmed with fists");
         }
 
         private void VerifyZombieRoster(EncounterSession session)
@@ -694,11 +694,11 @@ namespace ZombieSurvivor.Editor
             var player = session.Player;
             var chest = GameObject.Find("House chest").GetComponent<MeshFilter>();
             Check(InsideStartingHouse(chest.transform.position + Vector3.up) && weapons.SlotCount == 1
-                && weapons.ActiveWeapon == weapons.Club && !IsOpen(chest),
-                "a new encounter starts with only the club and the chest inside the house is closed");
+                && weapons.ActiveWeapon == weapons.Fists && !IsOpen(chest),
+                "a new encounter starts with only fists and the chest inside the house is closed");
             weapons.SwitchWeapon();
-            Check(weapons.ActiveWeapon == weapons.Club && weapons.NextWeapon == weapons.Club,
-                "switching with only the club cannot equip an uncollected gun");
+            Check(weapons.ActiveWeapon == weapons.Fists && weapons.NextWeapon == weapons.Fists,
+                "switching with only fists cannot equip an uncollected weapon");
 
             yield return PressOpen();
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "F cannot search the chest from out of reach");
@@ -731,8 +731,8 @@ namespace ZombieSurvivor.Editor
             Check(!pistol.gameObject.activeSelf && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Pistol,
                 "pressing G while looking at the visible pistol acquires it");
             weapons.SwitchWeapon();
-            Check(weapons.ActiveWeapon == weapons.Pistol && weapons.NextWeapon == weapons.Club,
-                "switching cycles only the club and the collected pistol");
+            Check(weapons.ActiveWeapon == weapons.Pistol && weapons.NextWeapon == weapons.Fists,
+                "switching cycles only fists and the collected pistol");
             yield return PressPickup();
             Check(weapons.SlotCount == 2 && !weapons.TryAcquire(weapons.Pistol), "an open chest cannot duplicate its gun");
 
@@ -811,8 +811,11 @@ namespace ZombieSurvivor.Editor
             view.enabled = true;
             session.Restart();
             Check(!IsOpen(chest) && !IsOpen(desk) && !IsOpen(bin) && weapons.SlotCount == 1
-                && !pistol.gameObject.activeSelf && weapons.ActiveWeapon == weapons.Club,
-                "restart closes the containers, restores their contents and removes collected guns");
+                && !pistol.gameObject.activeSelf && weapons.ActiveWeapon == weapons.Fists,
+                "restart closes the containers, restores their contents and removes collected weapons");
+            Check(weapons.TryAcquire(weapons.Club), "the club can be acquired as a pickup");
+            weapons.SwitchWeapon();
+            Check(weapons.ActiveWeapon == weapons.Club, "switching equips the acquired club");
             Bounds ground = session.GroundBounds;
             Vector3 street = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
             player.transform.position = street;
@@ -1184,8 +1187,8 @@ namespace ZombieSurvivor.Editor
             CheckLayout(weapons.SlotCount, 0);
             weapons.SwitchWeapon();
             session.Restart();
-            Check((float)rotation.GetValue(display) == 0f && weapons.ActiveWeapon == weapons.Club,
-                "restart resets the carousel to the club");
+            Check((float)rotation.GetValue(display) == 0f && weapons.ActiveWeapon == weapons.Fists,
+                "restart resets the carousel to fists");
 
             void CheckLayout(int count, int frontSlot)
             {

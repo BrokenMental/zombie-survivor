@@ -47,8 +47,8 @@ namespace ZombieSurvivor
         private static readonly Mesh[] bedPoses = new Mesh[BedFrames];
         private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
         private static readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
-        private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Club + 1, 2];
-        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, flash;
+        private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
+        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, fists, flash, smartphone;
         private static readonly (int start, int boot, int end)[] standingLegs = new (int, int, int)[2];
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor(recordStandingLegs: true);
@@ -104,6 +104,7 @@ namespace ZombieSurvivor
         }
         public static Mesh Weapon(WeaponSettings.WeaponModel model) => model switch
         {
+            WeaponSettings.WeaponModel.Fists => fists != null ? fists : fists = CreateFistIcon(),
             WeaponSettings.WeaponModel.Club => club != null ? club : club = CreateClub(),
             WeaponSettings.WeaponModel.Shotgun => shotgun != null ? shotgun : shotgun = CreateWeapon(true),
             WeaponSettings.WeaponModel.Smg => smg != null ? smg : smg = CreateLongGun(true),
@@ -268,17 +269,24 @@ namespace ZombieSurvivor
             }
             model.Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, TravelerHead);
             model.ShortHair();
-            model.Profile(new Vector3(0f, .456f, .125f), Paint.TravelerSkin, 1f,
-                (-.024f, .011f, .009f, .002f), (-.015f, .017f, .018f, .010f),
-                (-.003f, .012f, .016f, .006f), (.030f, .007f, .009f, -.003f));
+            // Refined nose bridge and tip with subtle nostril wings.
+            model.Profile(new Vector3(0f, .454f, .123f), Paint.TravelerSkin, 1f,
+                (-.020f, .009f, .008f, .002f), (-.011f, .013f, .015f, .011f),
+                (.002f, .009f, .013f, .007f), (.031f, .006f, .007f, -.002f));
+            model.RoundedBox(-.009f, .441f, .128f, .011f, .008f, .008f, Paint.TravelerSkin, .004f);
+            model.RoundedBox(.009f, .441f, .128f, .011f, .008f, .008f, Paint.TravelerSkin, .004f);
             if (surprised)
             {
-                model.Box(0, .394f, .129f, .026f, .022f, .012f, Paint.Boots, .006f);
+                // Framed surprised mouth: rounded lip rim with recessed dark opening.
+                model.RoundedBox(0f, .395f, .125f, .034f, .028f, .011f, Paint.Peach, .010f);
+                model.RoundedBox(0f, .395f, .129f, .024f, .020f, .009f, Paint.Ink, .008f);
             }
             else
             {
-                model.Box(0, .396f, .127f, .044f, .008f, .010f, Paint.Peach, .004f);
-                model.Box(0, .399f, .132f, .041f, .0025f, .005f, Paint.Rust, .001f);
+                // Softly sculpted upper/lower lips with subtle center parting line.
+                model.RoundedBox(0f, .398f, .127f, .040f, .0055f, .008f, Paint.Peach, .0025f);
+                model.RoundedBox(0f, .393f, .126f, .034f, .0055f, .008f, Paint.Peach, .0025f);
+                model.Box(0f, .396f, .131f, .036f, .0020f, .004f, Paint.Rust, .001f);
             }
             for (int side = -1; side <= 1; side += 2)
             {
@@ -286,11 +294,23 @@ namespace ZombieSurvivor
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
                 model.RoundedBox(side * .119f, .461f, .024f, .009f, .029f, .009f, Paint.Peach, .004f);
-                Vector3 eyeAngle = new Vector3(0f, side * 26f, side * (surprised ? -9f : 5f));
-                model.Box(side * .053f, surprised ? .513f : .500f, .117f, .036f, .006f, .006f, Paint.TravelerHair, .003f, eyeAngle);
-                model.Box(side * .051f, .480f, .116f, .035f, surprised ? .015f : .011f, .012f, Paint.Peach, .005f, eyeAngle);
-                model.Box(side * .051f, .479f, .122f, .028f, surprised ? .012f : .006f, .005f, Paint.Ivory, .0025f, eyeAngle);
-                model.Box(side * .050f, .479f, .126f, .010f, surprised ? .010f : .007f, .004f, Paint.TravelerHair, .002f, eyeAngle);
+                Vector3 eyeAngle = new Vector3(0f, side * 24f, side * (surprised ? -7f : 4f));
+                // Two-segment arched eyebrows for a more natural expression.
+                float browY = surprised ? .515f : .503f;
+                model.Box(side * .042f, browY, .119f, .022f, .0052f, .005f, Paint.TravelerHair, .0025f,
+                    new Vector3(0f, side * 18f, side * (surprised ? -12f : 6f)));
+                model.Box(side * .062f, browY - (surprised ? .002f : .004f), .112f, .018f, .0045f, .005f, Paint.TravelerHair, .002f,
+                    new Vector3(0f, side * 32f, side * (surprised ? 8f : -8f)));
+                // Subtle warm eyelid crease + crisp upper lash line + sclera + dark iris + bright catchlight.
+                float eyeH = surprised ? .015f : .010f;
+                model.Box(side * .050f, .482f, .117f, .032f, eyeH + .003f, .007f, Paint.Peach, .003f, eyeAngle);
+                model.Box(side * .050f, .481f + eyeH * .52f, .122f, .031f, .0032f, .005f, Paint.TravelerHair, .0015f, eyeAngle);
+                model.Box(side * .050f, .479f, .122f, .028f, eyeH, .005f, Paint.Ivory, .0025f, eyeAngle);
+                float irisSize = surprised ? .0115f : .0095f;
+                model.Box(side * .049f, .479f, .1255f, irisSize, irisSize, .004f, Paint.Ink, .003f, eyeAngle);
+                model.Box(side * .049f + .0028f, .4815f, .1275f, .0032f, .0032f, .002f, Paint.Ivory, .001f, eyeAngle);
+                // Soft cheek tint below the outer eye.
+                model.RoundedBox(side * .066f, .445f, .106f, .022f, .011f, .006f, Paint.Peach, .005f);
                 model.Box(side * .113f, -.060f, .124f, .063f, .010f, .007f, Paint.DeepGreen, .003f,
                     new Vector3(0f, side * 25f, side * 18f));
                 model.Trim(.033f, Paint.Boots, new Vector3(side * .110f, -.176f, .105f),
@@ -576,6 +596,18 @@ namespace ZombieSurvivor
             model.Box(0f, .10f, -.04f, .24f, .05f, .06f, Paint.Rust, .012f);
             model.Box(0f, .085f, .04f, .14f, .015f, .10f, Paint.Silver, .004f);
             return model.Build("Desk phone");
+        }
+
+        internal static Mesh Smartphone()
+        {
+            if (smartphone != null) return smartphone;
+            var model = new ModelBuilder();
+            // Compact dark smartphone body with lit screen on +Z face.
+            model.RoundedBox(0f, 0f, 0f, .074f, .145f, .014f, Paint.Ink, .006f);
+            model.Box(0f, .002f, .0075f, .062f, .124f, .002f, Paint.Cyan, .001f);
+            model.Box(0f, .058f, .0085f, .022f, .005f, .002f, Paint.Ink, .001f);
+            model.Box(.018f, .045f, -.0075f, .020f, .028f, .003f, Paint.Steel, .002f);
+            return smartphone = model.Build("Smartphone");
         }
 
         internal static Mesh Staircase(float height)
@@ -1228,6 +1260,18 @@ namespace ZombieSurvivor
             model.Box(.103f, -.012f, .56f, .013f, .007f, .20f, Paint.Rust, .002f, new Vector3(0f, 8f, 0f));
             model.Box(.047f, .001f, .53f, .009f, .005f, .25f, Paint.Rust, .002f, new Vector3(0f, -4f, 0f));
             return model.Build("Club");
+        }
+
+        private static Mesh CreateFistIcon()
+        {
+            var model = new ModelBuilder();
+            // Stylized clenched fist silhouette for the weapon switcher preview.
+            model.RoundedBox(0f, 0f, .04f, .15f, .14f, .17f, Paint.TravelerSkin, .042f);
+            for (int i = 0; i < 4; i++)
+                model.RoundedBox(-.051f + i * .034f, .025f, .115f, .031f, .078f, .048f, Paint.Peach, .012f);
+            model.RoundedBox(-.068f, -.018f, .095f, .042f, .052f, .095f, Paint.TravelerSkin, .016f);
+            model.RoundedBox(0f, -.02f, -.095f, .115f, .11f, .13f, Paint.Jacket, .026f);
+            return model.Build("Fists");
         }
 
         internal static Mesh SearchableContainerBase(bool chest)

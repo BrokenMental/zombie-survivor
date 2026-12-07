@@ -96,7 +96,7 @@ namespace ZombieSurvivor
         {
             ("TV 뉴스 속보", "긴급 속보입니다. 자연재해로 인해 좀비들이 발생했습니다.\n이 위치에 계시다면 지금 바로 도망가십시오—  [치지직... 방송 중단]", 4.8f),
             ("주인공", "잠깐... 저기는 지금 내가 있는 곳인데...?", 2.8f),
-            ("책상 전화기 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
+            ("휴대폰 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
             ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
         };
         private GUIStyle openingText;
@@ -274,6 +274,7 @@ namespace ZombieSurvivor
             if (Player != null)
             {
                 Player.SetSurprisedExpression(false);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 if (Player.IsResting) Player.TryStandUp();
             }
         }
@@ -1497,6 +1498,7 @@ namespace ZombieSurvivor
             {
                 district.SetTvOn(true);
                 Player.SetSurprisedExpression(false);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.None);
             }
             else if (introStep == 1)
             {
@@ -1504,21 +1506,23 @@ namespace ZombieSurvivor
                 Audio.PlaySwitchClick(district.TvScreenCenter);
                 if (Player.IsResting) Player.TryStandUp();
                 Player.SetSurprisedExpression(false);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.None);
             }
             else if (introStep == 2)
             {
-                Audio.PlayPhoneRing(district.DeskPhonePosition);
                 if (Player.IsResting) Player.TryStandUp();
-                Player.StartTraversal(Player.transform.position, district.DeskPhoneStandPoint, .65f);
-                Player.TriggerReach(district.DeskPhonePosition);
+                Player.FaceTravel(Vector3.back);
+                Audio.PlayPhoneRing(Player.transform.position);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.DrawAndAnswer);
                 Player.SetSurprisedExpression(false);
             }
             else if (introStep == 3)
             {
-                Player.transform.position = district.DeskPhoneStandPoint;
+                if (Player.IsResting) Player.TryStandUp();
                 Player.FaceTravel(Vector3.back);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.LookAtScreen);
                 Player.SetSurprisedExpression(true);
-                Audio.PlaySwitchClick(district.DeskPhonePosition);
+                Audio.PlaySwitchClick(Player.transform.position);
             }
             UpdateIntroCamera();
         }
@@ -1538,15 +1542,16 @@ namespace ZombieSurvivor
             }
             else if (introStep == 2)
             {
-                Vector3 phone = district.DeskPhonePosition;
-                Vector3 stand = district.DeskPhoneStandPoint;
-                followCamera.SetCinematicShot(stand + new Vector3(-1.35f, .68f, 1.35f), Vector3.Lerp(stand + Vector3.up * .25f, phone, .45f));
+                Vector3 p = Player.transform.position;
+                Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
+                Vector3 right = Vector3.Cross(Vector3.up, front);
+                followCamera.SetCinematicShot(p + front * 1.28f + right * .48f + Vector3.up * .48f, p + Vector3.up * .24f);
             }
             else if (introStep == 3)
             {
-                Vector3 face = Player.transform.position + Vector3.up * .46f;
+                Vector3 face = Player.transform.position + Vector3.up * .45f;
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
-                followCamera.SetCinematicShot(face + front * .95f + Vector3.up * .04f, face);
+                followCamera.SetCinematicShot(face + front * .92f + Vector3.up * .02f, face - Vector3.up * .03f);
             }
         }
 
