@@ -671,7 +671,7 @@ namespace ZombieSurvivor
                         bool border = u < .70f || u > .94f || v < .355f || v > .825f;
                         Color panel = new Color(24f / 255f, 52f / 255f, 84f / 255f, 1f);
                         float land = SoftDisk(u, v, .86f, .52f, .10f, .14f);
-                        panel = Color.Lerp(panel, new Color(46f / 255f, 92f / 255f, 96f / 255f, 1f), Mathf.SmoothStep(.2f, .5f, land));
+                        panel = Color.Lerp(panel, new Color(46f / 255f, 92f / 255f, 96f / 255f, 1f), SStep(.2f, .5f, land));
                         float pulseOuter = SoftRing(u, v, .82f, .58f, .062f, .012f);
                         float pulseInner = SoftDisk(u, v, .82f, .58f, .026f, .042f);
                         panel = Color.Lerp(panel, new Color(235f / 255f, 64f / 255f, 58f / 255f, 1f), Mathf.Clamp01(pulseOuter * .85f + pulseInner));
@@ -688,16 +688,16 @@ namespace ZombieSurvivor
                         Color sc = Color.Lerp(suitDark, suitLight, suitGrad * .65f);
                         // White V-neck shirt opening.
                         float vHalfW = Mathf.Lerp(.012f, .064f, Mathf.InverseLerp(.18f, .44f, v));
-                        float shirtMask = (1f - Mathf.SmoothStep(vHalfW - .006f, vHalfW + .004f, Mathf.Abs(dx)))
-                            * Mathf.SmoothStep(.16f, .20f, v);
+                        float shirtMask = (1f - SStep(vHalfW - .006f, vHalfW + .004f, Mathf.Abs(dx)))
+                            * SStep(.16f, .20f, v);
                         if (shirtMask > .001f)
                         {
-                            Color sh = Color.Lerp(shirtShade, shirt, Mathf.SmoothStep(.05f, .0f, Mathf.Abs(dx)));
+                            Color sh = Color.Lerp(shirtShade, shirt, SStep(.05f, .0f, Mathf.Abs(dx)));
                             sc = Color.Lerp(sc, sh, shirtMask);
                             // Crimson tie + knot.
                             float tieW = Mathf.Lerp(.022f, .013f, Mathf.InverseLerp(.18f, .37f, v));
-                            float tieMask = (1f - Mathf.SmoothStep(tieW - .004f, tieW + .004f, Mathf.Abs(dx)))
-                                * Mathf.SmoothStep(.16f, .19f, v) * Mathf.SmoothStep(.40f, .36f, v);
+                            float tieMask = (1f - SStep(tieW - .004f, tieW + .004f, Mathf.Abs(dx)))
+                                * SStep(.16f, .19f, v) * SStep(.40f, .36f, v);
                             float knotMask = SmoothEllipse(dx, v - .375f, .016f, .022f);
                             float tm = Mathf.Clamp01(tieMask + knotMask);
                             Color tc = Color.Lerp(tie, tieLight, Mathf.Clamp01(.4f - dx * 18f));
@@ -728,11 +728,9 @@ namespace ZombieSurvivor
                     float headMask = SmoothEllipse(dx / jawTaper, v - .645f, .094f, .168f);
                     if (headMask > .001f)
                     {
-                        // Soft studio key-light from top-left.
                         float keyLight = Mathf.Clamp01(.55f - dx * 3.8f + (v - .62f) * 1.6f);
-                        Color fc = Color.Lerp(skinShade, skin, Mathf.SmoothStep(.12f, .72f, keyLight));
+                        Color fc = Color.Lerp(skinShade, skin, SStep(.12f, .72f, keyLight));
                         fc = Color.Lerp(fc, skinLight, SoftDisk(dx, v - .68f, -.025f, .03f, .055f, .08f) * .35f);
-                        // Subtle cheek warmth & nose bridge highlight/shadow.
                         fc = Color.Lerp(fc, skinWarm, SoftDisk(Mathf.Abs(dx), v, .052f, .595f, .032f, .032f) * .28f);
                         fc = Color.Lerp(fc, skinLight, SoftDisk(dx, v, 0f, .635f, .012f, .048f) * .34f);
                         fc = Color.Lerp(fc, skinShade, SoftDisk(dx, v, .012f, .592f, .018f, .016f) * .42f);
@@ -744,7 +742,7 @@ namespace ZombieSurvivor
                         {
                             float by = .702f + Mathf.Sin(browT * Mathf.PI) * .011f - browT * .005f;
                             float bd = Mathf.Abs(v - by) / Mathf.Lerp(.008f, .004f, browT);
-                            float bm = (1f - Mathf.SmoothStep(.4f, 1.1f, bd)) * Mathf.SmoothStep(0f, .2f, browT) * Mathf.SmoothStep(1f, .8f, browT);
+                            float bm = (1f - SStep(.4f, 1.1f, bd)) * SStep(0f, .2f, browT) * SStep(1f, .8f, browT);
                             fc = Color.Lerp(fc, hair, bm * .85f);
                         }
 
@@ -755,23 +753,23 @@ namespace ZombieSurvivor
                         if (Mathf.Abs(ex) < 1.15f)
                         {
                             float lim = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
-                            float eyeOpen = Mathf.SmoothStep(.12f, -.12f, ey - lim) * Mathf.SmoothStep(-.12f, .12f, ey + lim * .85f)
-                                * Mathf.SmoothStep(1.04f, .90f, Mathf.Abs(ex));
+                            float eyeOpen = SStep(.12f, -.12f, ey - lim) * SStep(-.12f, .12f, ey + lim * .85f)
+                                * SStep(1.04f, .90f, Mathf.Abs(ex));
                             if (eyeOpen > .001f)
                             {
                                 Color ec = new Color(.95f, .95f, .93f, 1f);
                                 float id = Mathf.Sqrt((sdx - eyeCx) * (sdx - eyeCx) + (v - eyeCy) * (v - eyeCy) * .45f);
-                                float irisM = 1f - Mathf.SmoothStep(.0095f, .0125f, id);
+                                float irisM = 1f - SStep(.0095f, .0125f, id);
                                 Color ic = Color.Lerp(new Color(.34f, .23f, .18f, 1f), new Color(.14f, .11f, .10f, 1f), Mathf.Clamp01(id / .012f));
-                                float pupilM = 1f - Mathf.SmoothStep(.004f, .006f, id);
+                                float pupilM = 1f - SStep(.004f, .006f, id);
                                 ic = Color.Lerp(ic, new Color(.08f, .07f, .07f, 1f), pupilM);
-                                float spec = 1f - Mathf.SmoothStep(.0025f, .0055f, Mathf.Sqrt((sdx - eyeCx - .003f) * (sdx - eyeCx - .003f) + (v - eyeCy - .005f) * (v - eyeCy - .005f)));
+                                float spec = 1f - SStep(.0025f, .0055f, Mathf.Sqrt((sdx - eyeCx - .003f) * (sdx - eyeCx - .003f) + (v - eyeCy - .005f) * (v - eyeCy - .005f)));
                                 ic = Color.Lerp(ic, Color.white, spec * .9f);
                                 ec = Color.Lerp(ec, ic, irisM);
                                 fc = Color.Lerp(fc, ec, eyeOpen);
                             }
                             float lashD = Mathf.Abs(v - (eyeCy + lim * eyeRy)) / .0055f;
-                            float lashM = (1f - Mathf.SmoothStep(.3f, 1.1f, lashD)) * Mathf.SmoothStep(1.06f, .82f, Mathf.Abs(ex));
+                            float lashM = (1f - SStep(.3f, 1.1f, lashD)) * SStep(1.06f, .82f, Mathf.Abs(ex));
                             fc = Color.Lerp(fc, hair, lashM * .9f);
                         }
 
@@ -784,7 +782,7 @@ namespace ZombieSurvivor
                             if (mouthCav > .001f)
                             {
                                 Color mc = mouthDark;
-                                float teethM = Mathf.SmoothStep(.544f, .550f, v) * (1f - Mathf.SmoothStep(.014f, .020f, Mathf.Abs(dx)));
+                                float teethM = SStep(.544f, .550f, v) * (1f - SStep(.014f, .020f, Mathf.Abs(dx)));
                                 mc = Color.Lerp(mc, shirt, teethM * .75f);
                                 fc = Color.Lerp(fc, mc, mouthCav);
                             }
@@ -794,7 +792,7 @@ namespace ZombieSurvivor
                             float lipM = SmoothEllipse(dx, v - .542f, .032f, .011f);
                             fc = Color.Lerp(fc, lip, lipM * .68f);
                             float partD = Mathf.Abs(v - .542f) / .0032f;
-                            float partM = (1f - Mathf.SmoothStep(.2f, 1.1f, partD)) * (1f - Mathf.SmoothStep(.024f, .032f, Mathf.Abs(dx)));
+                            float partM = (1f - SStep(.2f, 1.1f, partD)) * (1f - SStep(.024f, .032f, Mathf.Abs(dx)));
                             fc = Color.Lerp(fc, mouthDark, partM * .65f);
                         }
 
@@ -803,7 +801,7 @@ namespace ZombieSurvivor
 
                     // Layered parted top hair + swept bangs + soft studio sheen.
                     float bangsCut = .742f + Mathf.Sin((dx + .04f) * 26f) * .014f - (dx > -.02f ? (dx + .02f) * .18f : 0f);
-                    float topHair = SmoothEllipse(dx, v - .735f, .106f, .125f) * Mathf.SmoothStep(bangsCut - .018f, bangsCut + .012f, v);
+                    float topHair = SmoothEllipse(dx, v - .735f, .106f, .125f) * SStep(bangsCut - .018f, bangsCut + .012f, v);
                     float sideHairL = SmoothEllipse(dx + .094f, v - .695f, .024f, .078f);
                     float sideHairR = SmoothEllipse(dx - .094f, v - .695f, .024f, .078f);
                     float hairM = Mathf.Clamp01(topHair + sideHairL * .85f + sideHairR * .85f);
@@ -816,21 +814,18 @@ namespace ZombieSurvivor
                     // 4. News desk foreground + breaking-news lower-third ticker + LIVE badge.
                     if (v < .24f)
                     {
-                        // Desk surface gradient.
                         if (v >= .185f)
                         {
-                            float deskEdge = Mathf.SmoothStep(.24f, .225f, v);
+                            float deskEdge = SStep(.24f, .225f, v);
                             Color deskCol = Color.Lerp(new Color(.11f, .14f, .20f, 1f), new Color(.28f, .38f, .52f, 1f),
-                                Mathf.SmoothStep(.21f, .238f, v));
+                                SStep(.21f, .238f, v));
                             c = Color.Lerp(c, deskCol, deskEdge);
                         }
                         else
                         {
-                            // Red breaking-news lower-third banner.
                             bool subBar = v < .055f;
                             c = subBar ? bannerDark : Color.Lerp(bannerDark, bannerRed, Mathf.Clamp01(u * .7f + .3f));
                             if (v > .172f) c = new Color(.96f, .96f, .98f, 1f);
-                            // Crisp white stylized headline bars inside the banner.
                             if (v > .085f && v < .140f && u > .05f && u < .78f)
                             {
                                 bool gap = (u > .18f && u < .205f) || (u > .42f && u < .445f) || (u > .62f && u < .645f);
@@ -855,22 +850,28 @@ namespace ZombieSurvivor
             tex.Apply(false, true);
             return tex;
 
+            static float SStep(float edge0, float edge1, float x)
+            {
+                float t = Mathf.Clamp01((x - edge0) / (edge1 - edge0));
+                return t * t * (3f - 2f * t);
+            }
+
             static float SmoothEllipse(float dx, float dy, float rx, float ry)
             {
                 float d = Mathf.Sqrt((dx / rx) * (dx / rx) + (dy / ry) * (dy / ry));
-                return 1f - Mathf.SmoothStep(.92f, 1.04f, d);
+                return 1f - SStep(.92f, 1.04f, d);
             }
 
             static float SoftDisk(float x, float y, float cx, float cy, float rx, float ry)
             {
                 float d = Mathf.Sqrt(((x - cx) / rx) * ((x - cx) / rx) + ((y - cy) / ry) * ((y - cy) / ry));
-                return 1f - Mathf.SmoothStep(0f, 1f, d);
+                return 1f - SStep(0f, 1f, d);
             }
 
             static float SoftRing(float x, float y, float cx, float cy, float r, float thickness)
             {
                 float d = Mathf.Sqrt((x - cx) * (x - cx) + ((y - cy) * (9f / 16f)) * ((y - cy) * (9f / 16f)));
-                return 1f - Mathf.SmoothStep(thickness * .3f, thickness, Mathf.Abs(d - r));
+                return 1f - SStep(thickness * .3f, thickness, Mathf.Abs(d - r));
             }
         }
 
