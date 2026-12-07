@@ -556,6 +556,12 @@ namespace ZombieSurvivor
                     finalLeft = new Vector3(-.18f + sway, .10f + push * .04f, .36f + push * .16f);
                     player.UpdatePhoneVisual(Vector3.zero, Quaternion.identity, visible: false);
                 }
+                else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft))
+                {
+                    finalRight = cinRight;
+                    finalLeft = cinLeft;
+                    player.UpdatePhoneVisual(Vector3.zero, Quaternion.identity, visible: false);
+                }
                 else if (player.TryGetPhoneHandPose(out Vector3 phoneHandLocal, out Quaternion phoneRotLocal))
                 {
                     finalRight = phoneHandLocal;

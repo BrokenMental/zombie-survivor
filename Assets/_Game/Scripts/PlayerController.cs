@@ -94,9 +94,14 @@ namespace ZombieSurvivor
         private bool traversalArc;
         private bool traversalIsElevator;
         internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
-        private bool surprisedFace;
+        internal enum CinematicArmMode { None, YawnAndStretch }
+        private ArenaModels.FaceExpression faceExpression = ArenaModels.FaceExpression.Normal;
         private PhonePoseMode phonePoseMode;
         private float phonePoseStarted = float.NegativeInfinity;
+        private CinematicArmMode cinematicArmMode;
+        private float cinematicArmStarted = float.NegativeInfinity;
+        private float bedLyingElapsed;
+        private GameObject bedShoesVisual;
         private Transform phoneVisual;
         private MeshRenderer phoneRenderer;
         private Transform faceOverlay;
@@ -268,11 +273,15 @@ namespace ZombieSurvivor
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalRoute = null;
             traversalArc = traversalIsElevator = false;
-            surprisedFace = false;
+            faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
+            cinematicArmMode = CinematicArmMode.None;
+            cinematicArmStarted = float.NegativeInfinity;
+            bedLyingElapsed = 0f;
+            SetBedShoesVisible(false, default, Quaternion.identity);
             if (phoneRenderer != null) phoneRenderer.enabled = false;
-            ApplyFaceTexture(false);
+            ApplyFaceTexture(ArenaModels.FaceExpression.Normal);
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -513,30 +522,88 @@ namespace ZombieSurvivor
             if (!IsRidingElevator) return;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalArc = traversalIsElevator = false;
-            surprisedFace = false;
+            faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
+            cinematicArmMode = CinematicArmMode.None;
+            cinematicArmStarted = float.NegativeInfinity;
+            bedLyingElapsed = 0f;
+            SetBedShoesVisible(false, default, Quaternion.identity);
             if (phoneRenderer != null) phoneRenderer.enabled = false;
-            ApplyFaceTexture(false);
+            ApplyFaceTexture(ArenaModels.FaceExpression.Normal);
             IsGrounded = false;
             verticalSpeed = -9f;
             hitStarted = Time.time;
         }
 
-        internal void SetSurprisedExpression(bool surprised)
+        internal void SetSurprisedExpression(bool surprised) =>
+            SetFaceExpression(surprised ? ArenaModels.FaceExpression.Surprised : ArenaModels.FaceExpression.Normal);
+
+        internal void SetFaceExpression(ArenaModels.FaceExpression expression)
         {
-            surprisedFace = surprised;
-            ApplyFaceTexture(surprised);
+            faceExpression = expression;
+            ApplyFaceTexture(expression);
             if (bodyModel != null && !IsResting && !IsHiding && !IsRolling)
-                bodyModel.sharedMesh = surprised ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+                bodyModel.sharedMesh = expression == ArenaModels.FaceExpression.Surprised
+                    ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
         }
 
-        private void ApplyFaceTexture(bool surprised)
+        private void ApplyFaceTexture(ArenaModels.FaceExpression expression)
         {
             if (faceMaterial == null) return;
-            Texture2D tex = surprised ? ArenaModels.TravelerFaceSurprised : ArenaModels.TravelerFaceNormal;
+            Texture2D tex = expression switch
+            {
+                ArenaModels.FaceExpression.Surprised => ArenaModels.TravelerFaceSurprised,
+                ArenaModels.FaceExpression.Sleeping => ArenaModels.TravelerFaceSleeping,
+                ArenaModels.FaceExpression.Yawning => ArenaModels.TravelerFaceYawning,
+                _ => ArenaModels.TravelerFaceNormal
+            };
             faceMaterial.mainTexture = tex;
             if (faceMaterial.HasProperty("_BaseMap")) faceMaterial.SetTexture("_BaseMap", tex);
+        }
+
+        internal void SetCinematicArmMode(CinematicArmMode mode)
+        {
+            cinematicArmMode = mode;
+            cinematicArmStarted = Time.time;
+        }
+
+        internal bool TryGetCinematicArmPose(out Vector3 rightHandLocal, out Vector3 leftHandLocal)
+        {
+            if (cinematicArmMode != CinematicArmMode.YawnAndStretch)
+            {
+                rightHandLocal = leftHandLocal = default;
+                return false;
+            }
+            float age = Mathf.Max(0f, Time.time - cinematicArmStarted);
+            Vector3 restRight = new Vector3(.23f, -.30f, .07f);
+            Vector3 restLeft = new Vector3(-.23f, -.30f, .07f);
+            Vector3 yawnRight = new Vector3(.06f, .33f, .24f);
+            Vector3 yawnLeft = new Vector3(-.26f, -.12f, .10f);
+            Vector3 stretchRight = new Vector3(.34f, .58f, .04f);
+            Vector3 stretchLeft = new Vector3(-.34f, .58f, .04f);
+            if (age < 1.25f)
+            {
+                // Yawn phase: right hand loosely rises near mouth while yawning.
+                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .42f));
+                float sway = Mathf.Sin(age * 4.5f) * .018f;
+                rightHandLocal = Vector3.Lerp(restRight, yawnRight, t) + new Vector3(sway, 0f, 0f);
+                leftHandLocal = Vector3.Lerp(restLeft, yawnLeft, t);
+                return true;
+            }
+            if (age < 2.55f)
+            {
+                // Morning stretch phase: raise both arms high & wide overhead.
+                float upT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 1.25f) / .55f));
+                float arch = Mathf.Sin(Mathf.Clamp01((age - 1.55f) / 1.0f) * Mathf.PI) * .045f;
+                rightHandLocal = Vector3.Lerp(yawnRight, stretchRight + new Vector3(.04f, arch, -.04f), upT);
+                leftHandLocal = Vector3.Lerp(yawnLeft, stretchLeft + new Vector3(-.04f, arch, -.04f), upT);
+                return true;
+            }
+            float downT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 2.55f) / .55f));
+            rightHandLocal = Vector3.Lerp(stretchRight, restRight, downT);
+            leftHandLocal = Vector3.Lerp(stretchLeft, restLeft, downT);
+            return true;
         }
 
         internal void SetPhonePose(PhonePoseMode mode)
@@ -556,8 +623,8 @@ namespace ZombieSurvivor
                 return false;
             }
             float age = Mathf.Max(0f, Time.time - phonePoseStarted);
-            Vector3 pocket = new Vector3(.18f, -.32f, .06f);
-            Vector3 midLift = new Vector3(.23f, .08f, .18f);
+            Vector3 pocket = new Vector3(.205f, -.33f, .05f);
+            Vector3 midLift = new Vector3(.22f, .06f, .21f);
             Vector3 ear = new Vector3(.155f, .44f, .05f);
             Vector3 look = new Vector3(.10f, .24f, .28f);
             Quaternion pocketRot = Quaternion.Euler(15f, 0f, -12f);
@@ -565,15 +632,29 @@ namespace ZombieSurvivor
             Quaternion lookRot = Quaternion.Euler(-52f, 162f, 6f);
             if (phonePoseMode == PhonePoseMode.DrawAndAnswer)
             {
-                if (age < .22f)
+                // Stage 1 (0..1.15s): rummage inside the right pocket before pulling the phone out.
+                if (age < 1.15f)
                 {
-                    float t = Mathf.SmoothStep(0f, 1f, age / .22f);
+                    float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .22f));
+                    float wiggle = Mathf.Clamp01((age - .18f) / .20f);
+                    Vector3 rummage = new Vector3(
+                        Mathf.Sin(age * 17f) * .030f,
+                        Mathf.Cos(age * 21f) * .026f,
+                        Mathf.Sin(age * 13f) * .024f) * wiggle;
+                    handLocal = Vector3.Lerp(new Vector3(.24f, -.28f, .08f), pocket, reach) + rummage;
+                    phoneRotLocal = pocketRot;
+                }
+                // Stage 2 (1.15..1.65s): pull the phone cleanly out of the pocket.
+                else if (age < 1.65f)
+                {
+                    float t = Mathf.SmoothStep(0f, 1f, (age - 1.15f) / .50f);
                     handLocal = Vector3.Lerp(pocket, midLift, t);
                     phoneRotLocal = Quaternion.Slerp(pocketRot, earRot, t * .45f);
                 }
+                // Stage 3 (1.65..2.15s): bring the phone up to the ear to answer.
                 else
                 {
-                    float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - .22f) / .30f));
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 1.65f) / .50f));
                     handLocal = Vector3.Lerp(midLift, ear, t);
                     phoneRotLocal = Quaternion.Slerp(Quaternion.Slerp(pocketRot, earRot, .45f), earRot, t);
                 }
@@ -593,10 +674,31 @@ namespace ZombieSurvivor
                 phoneRenderer.enabled = false;
                 return;
             }
-            bool showMesh = phonePoseMode == PhonePoseMode.LookAtScreen || (Time.time - phonePoseStarted) >= .10f;
+            bool showMesh = phonePoseMode == PhonePoseMode.LookAtScreen || (Time.time - phonePoseStarted) >= 1.15f;
             phoneRenderer.enabled = showMesh;
             if (!showMesh) return;
             phoneVisual.SetLocalPositionAndRotation(handLocal + phoneRotLocal * new Vector3(0f, .025f, .028f), phoneRotLocal);
+        }
+
+        private void SetBedShoesVisible(bool visible, Vector3 standPoint, Quaternion facing)
+        {
+            if (!visible)
+            {
+                if (bedShoesVisual != null) bedShoesVisual.SetActive(false);
+                return;
+            }
+            if (bedShoesVisual == null && bodyModel != null)
+            {
+                bedShoesVisual = new GameObject("Taken-off shoes", typeof(MeshFilter), typeof(MeshRenderer));
+                bedShoesVisual.GetComponent<MeshFilter>().sharedMesh = ArenaModels.TakenOffShoes;
+                var mr = bedShoesVisual.GetComponent<MeshRenderer>();
+                mr.sharedMaterial = bodyModel.GetComponent<MeshRenderer>()?.sharedMaterial;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            if (bedShoesVisual == null) return;
+            bedShoesVisual.SetActive(true);
+            bedShoesVisual.transform.SetPositionAndRotation(
+                new Vector3(standPoint.x, standPoint.y - 1.0f, standPoint.z), facing);
         }
 
         internal void StartLyingInBed(ArenaDistrict.RestSpot spot)
@@ -609,10 +711,13 @@ namespace ZombieSurvivor
             furniture = spot;
             restPhase = RestPhase.Resting;
             restProgress = 1f;
+            bedLyingElapsed = 3.5f;
             FaceTravel(spot.Forward);
             transform.SetPositionAndRotation(spot.Position, Quaternion.LookRotation(spot.Forward));
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             UpdateBedPose(1f);
+            SetBedShoesVisible(true, spot.StandPoint, Quaternion.LookRotation(spot.Forward));
+            SetFaceExpression(ArenaModels.FaceExpression.Sleeping);
         }
 
         internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
@@ -626,6 +731,8 @@ namespace ZombieSurvivor
             furniture = spot;
             restPhase = RestPhase.Entering;
             restProgress = 0f;
+            bedLyingElapsed = 0f;
+            if (spot.Lying) SetBedShoesVisible(true, spot.StandPoint, Quaternion.LookRotation(spot.Forward));
             IsCrouching = false;
             IsSprinting = false;
             ArmSwing = 0f;
@@ -646,6 +753,9 @@ namespace ZombieSurvivor
             }
             restExitPoint = exit;
             restPhase = RestPhase.Exiting;
+            bedLyingElapsed = 0f;
+            if (faceExpression == ArenaModels.FaceExpression.Sleeping)
+                SetFaceExpression(ArenaModels.FaceExpression.Normal);
             return true;
         }
 
@@ -658,6 +768,12 @@ namespace ZombieSurvivor
                 float duration = spot.Lying ? LieTransitionDuration : SitTransitionDuration;
                 restProgress = Mathf.Min(1f, restProgress + dt / duration);
                 if (restProgress >= 1f) restPhase = RestPhase.Resting;
+            }
+            else if (restPhase == RestPhase.Resting && spot.Lying)
+            {
+                bedLyingElapsed += dt;
+                if (bedLyingElapsed >= 3f && faceExpression == ArenaModels.FaceExpression.Normal)
+                    SetFaceExpression(ArenaModels.FaceExpression.Sleeping);
             }
             else if (restPhase == RestPhase.Exiting)
             {
@@ -673,6 +789,8 @@ namespace ZombieSurvivor
                     SitBlend = 0f;
                     LieBlend = 0f;
                     BedMountBlend = 0f;
+                    bedLyingElapsed = 0f;
+                    SetBedShoesVisible(false, default, Quaternion.identity);
                     return;
                 }
             }

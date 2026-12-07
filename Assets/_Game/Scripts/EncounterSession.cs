@@ -128,11 +128,13 @@ namespace ZombieSurvivor
         private float vignetteZombiePhase;
         private int introStep;
         private float introStepElapsed;
+        private bool introWakeTriggered, introYawnTriggered, introYawnFinished;
         private static readonly (string speaker, string line, float duration)[] IntroLines =
         {
+            ("주인공", "으음… 잘 잤다… (하품하며 기지개를 켠다) 잠깐, 오늘 뉴스 좀 볼까?", 4.3f),
             ("TV 뉴스 속보", "긴급 속보입니다. 자연재해로 인해 좀비들이 발생했습니다.\n이 위치에 계시다면 지금 바로 도망가십시오—  [치지직... 방송 중단]", 4.8f),
             ("주인공", "저기 보이는 해안은 이 호텔 앞인데… 밖으로 나갈 수 있을까?", 2.8f),
-            ("휴대폰 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.0f),
+            ("휴대폰 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.8f),
             ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
         };
         private GUIStyle openingText;
@@ -309,7 +311,8 @@ namespace ZombieSurvivor
             if (followCamera != null) followCamera.ClearCinematicShot();
             if (Player != null)
             {
-                Player.SetSurprisedExpression(false);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 if (Player.IsResting) Player.TryStandUp();
             }
@@ -435,7 +438,7 @@ namespace ZombieSurvivor
             if (IntroPlaying)
             {
                 introStepElapsed += Time.deltaTime;
-                if (introStep == 0) district?.AnimateTvReporter(Time.time);
+                UpdateIntroBeat();
                 UpdateIntroCamera();
                 bool advanceKey = keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame);
                 if (advanceKey) AdvanceIntroStep();
@@ -658,11 +661,11 @@ namespace ZombieSurvivor
                 ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) interaction,
             (string prompt, ArenaDistrict.PickableItem item) pickup)
         {
-            if (district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
+            if (IntroPlaying || district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
-            const float itemMarkerRangeSq = 3.4f * 3.4f;
-            const float interactMarkerRangeSq = 2.7f * 2.7f;
+            const float itemMarkerRangeSq = 2.15f * 2.15f;
+            const float interactMarkerRangeSq = 1.85f * 1.85f;
 
             foreach (var pickable in district.Pickables)
             {
@@ -2042,35 +2045,83 @@ namespace ZombieSurvivor
             if (district == null || Player == null) return;
             if (introStep == 0)
             {
-                district.SetTvOn(true);
-                Player.SetSurprisedExpression(false);
+                // Start asleep in bed with TV turned OFF.
+                introWakeTriggered = introYawnTriggered = introYawnFinished = false;
+                district.SetTvOn(false);
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Sleeping);
             }
             else if (introStep == 1)
+            {
+                // Turn the TV ON after stretching and watch the breaking news broadcast.
+                if (Player.IsResting) Player.TryStandUp();
+                Player.FaceTravel(Vector3.back);
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.None);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
+                Player.TriggerReach(district.TvScreenCenter);
+                district.SetTvOn(true);
+                Audio.PlaySwitchClick(district.TvScreenCenter);
+            }
+            else if (introStep == 2)
             {
                 district.SetTvOn(false);
                 Audio.PlaySwitchClick(district.TvScreenCenter);
                 if (Player.IsResting) Player.TryStandUp();
-                Player.SetSurprisedExpression(false);
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
-            }
-            else if (introStep == 2)
-            {
-                if (Player.IsResting) Player.TryStandUp();
-                Player.FaceTravel(Vector3.back);
-                Audio.PlayPhoneRing(Player.transform.position);
-                Player.SetPhonePose(PlayerController.PhonePoseMode.DrawAndAnswer);
-                Player.SetSurprisedExpression(false);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
             }
             else if (introStep == 3)
             {
                 if (Player.IsResting) Player.TryStandUp();
                 Player.FaceTravel(Vector3.back);
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
+                Audio.PlayPhoneRing(Player.transform.position);
+                Player.SetPhonePose(PlayerController.PhonePoseMode.DrawAndAnswer);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
+            }
+            else if (introStep == 4)
+            {
+                if (Player.IsResting) Player.TryStandUp();
+                Player.FaceTravel(Vector3.back);
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.LookAtScreen);
-                Player.SetSurprisedExpression(true);
+                Player.SetFaceExpression(ArenaModels.FaceExpression.Surprised);
                 Audio.PlaySwitchClick(Player.transform.position);
             }
             UpdateIntroCamera();
+        }
+
+        private void UpdateIntroBeat()
+        {
+            if (district == null || Player == null) return;
+            if (introStep == 0)
+            {
+                if (!introWakeTriggered && introStepElapsed >= .55f)
+                {
+                    introWakeTriggered = true;
+                    Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
+                    if (Player.IsResting) Player.TryStandUp();
+                }
+                if (introWakeTriggered && !introYawnTriggered && !Player.IsResting)
+                {
+                    introYawnTriggered = true;
+                    Player.FaceTravel(Vector3.back);
+                    Player.SetFaceExpression(ArenaModels.FaceExpression.Yawning);
+                    Player.SetCinematicArmMode(PlayerController.CinematicArmMode.YawnAndStretch);
+                }
+                if (introYawnTriggered && !introYawnFinished && introStepElapsed >= 2.85f)
+                {
+                    introYawnFinished = true;
+                    Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
+                }
+            }
+            else if (introStep == 1)
+            {
+                district.AnimateTvReporter(Time.time);
+            }
         }
 
         private void UpdateIntroCamera()
@@ -2078,26 +2129,32 @@ namespace ZombieSurvivor
             if (followCamera == null || district == null || Player == null) return;
             if (introStep == 0)
             {
-                Vector3 tv = district.TvScreenCenter;
-                Vector3 bed = Player.transform.position;
-                float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.90f, 2.1f, introStepElapsed));
-                Vector3 nearBed = bed + new Vector3(2.12f, 1.28f, -2.95f);
-                followCamera.SetCinematicShot(Vector3.Lerp(nearBed, tv + new Vector3(0f, .10f, 2.35f), pan),
-                    Vector3.Lerp(bed + new Vector3(0f, .24f, .27f), tv, pan), snap: introStepElapsed == 0f);
+                Vector3 p = Player.transform.position;
+                Vector3 closeWake = p + new Vector3(1.55f, .96f, -2.05f);
+                followCamera.SetCinematicShot(closeWake, p + Vector3.up * .26f, snap: introStepElapsed == 0f);
             }
             else if (introStep == 1)
             {
+                Vector3 tv = district.TvScreenCenter;
                 Vector3 p = Player.transform.position;
-                followCamera.SetCinematicShot(p + new Vector3(1.55f, .78f, -1.65f), p + Vector3.up * .25f);
+                float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1.55f, introStepElapsed));
+                Vector3 nearPlayer = p + new Vector3(1.45f, .86f, -1.75f);
+                followCamera.SetCinematicShot(Vector3.Lerp(nearPlayer, tv + new Vector3(0f, .10f, 2.35f), pan),
+                    Vector3.Lerp(p + Vector3.up * .25f, tv, pan));
             }
             else if (introStep == 2)
             {
                 Vector3 p = Player.transform.position;
-                Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
-                Vector3 right = Vector3.Cross(Vector3.up, front);
-                followCamera.SetCinematicShot(p + front * 1.28f + right * .48f + Vector3.up * .48f, p + Vector3.up * .24f);
+                followCamera.SetCinematicShot(p + new Vector3(1.55f, .78f, -1.65f), p + Vector3.up * .25f);
             }
             else if (introStep == 3)
+            {
+                Vector3 p = Player.transform.position;
+                Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
+                Vector3 right = Vector3.Cross(Vector3.up, front);
+                followCamera.SetCinematicShot(p + front * 1.48f + right * .52f + Vector3.up * .36f, p + Vector3.up * .12f);
+            }
+            else if (introStep == 4)
             {
                 Vector3 face = Player.transform.position + Vector3.up * .45f;
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
@@ -2108,7 +2165,7 @@ namespace ZombieSurvivor
         private void DrawIntroOverlay(float width, float height)
         {
             var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
-            if (introStep == 2 && Event.current.type == EventType.Repaint)
+            if (introStep == 3 && Event.current.type == EventType.Repaint)
             {
                 float pillW = 210f;
                 PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 20f, pillW, 28f), true);

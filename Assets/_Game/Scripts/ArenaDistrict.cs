@@ -1169,7 +1169,7 @@ namespace ZombieSurvivor
                     tvScreenOff = CreateTvTexture(false, false);
                 }
                 tvRenderer.sharedMaterial = tvScreenMaterial;
-                SetTvOn(true);
+                SetTvOn(false);
                 BuildHotelRoom();
             }
 

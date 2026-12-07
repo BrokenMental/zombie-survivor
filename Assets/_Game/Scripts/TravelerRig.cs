@@ -67,7 +67,7 @@ namespace ZombieSurvivor
                 for (int i = leg.start; i < leg.boot; i++)
                 {
                     float y = restVertices[i].y;
-                    float upper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.33f, -.44f, y));
+                    float upper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.35f, -.48f, y));
                     float lower = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.55f, -.72f, y));
                     float cuff = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.80f, -.90f, y));
                     legWeights[i] = new Vector3(upper - lower, lower, cuff);

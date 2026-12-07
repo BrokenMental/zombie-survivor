@@ -50,15 +50,19 @@ namespace ZombieSurvivor
         private static readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
         private static readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
-        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, fists, flash, smartphone, travelerFaceShell;
-        private static Texture2D travelerFaceNormal, travelerFaceSurprised;
+        internal enum FaceExpression { Normal, Surprised, Sleeping, Yawning }
+        private static Mesh survivor, survivorSurprised, survivorAir, survivorSeated, survivorLying, survivorCrouch, survivorWallCover, survivorProne, pistol, shotgun, smg, rifle, club, fists, flash, smartphone, travelerFaceShell, takenOffShoes;
+        private static Texture2D travelerFaceNormal, travelerFaceSurprised, travelerFaceSleeping, travelerFaceYawning;
         private static readonly (int start, int boot, int end)[] standingLegs = new (int, int, int)[2];
 
         public static Mesh Survivor => survivor != null ? survivor : survivor = CreateSurvivor(recordStandingLegs: true);
         internal static Mesh SurvivorSurprised => survivorSurprised != null ? survivorSurprised : survivorSurprised = CreateSurvivor(surprised: true);
         internal static Mesh TravelerFaceShell => travelerFaceShell != null ? travelerFaceShell : travelerFaceShell = CreateTravelerFaceShell();
-        internal static Texture2D TravelerFaceNormal => travelerFaceNormal != null ? travelerFaceNormal : travelerFaceNormal = CreateTravelerFaceTexture(false);
-        internal static Texture2D TravelerFaceSurprised => travelerFaceSurprised != null ? travelerFaceSurprised : travelerFaceSurprised = CreateTravelerFaceTexture(true);
+        internal static Mesh TakenOffShoes => takenOffShoes != null ? takenOffShoes : takenOffShoes = CreateTakenOffShoes();
+        internal static Texture2D TravelerFaceNormal => travelerFaceNormal != null ? travelerFaceNormal : travelerFaceNormal = CreateTravelerFaceTexture(FaceExpression.Normal);
+        internal static Texture2D TravelerFaceSurprised => travelerFaceSurprised != null ? travelerFaceSurprised : travelerFaceSurprised = CreateTravelerFaceTexture(FaceExpression.Surprised);
+        internal static Texture2D TravelerFaceSleeping => travelerFaceSleeping != null ? travelerFaceSleeping : travelerFaceSleeping = CreateTravelerFaceTexture(FaceExpression.Sleeping);
+        internal static Texture2D TravelerFaceYawning => travelerFaceYawning != null ? travelerFaceYawning : travelerFaceYawning = CreateTravelerFaceTexture(FaceExpression.Yawning);
         internal static (int start, int boot, int end) StandingLeg(int side) => standingLegs[side];
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
@@ -266,10 +270,11 @@ namespace ZombieSurvivor
             // Soft rounded collar framing the neck base.
             model.Profile(Vector3.zero, Paint.DeepGreen, .95f,
                 (.268f, .096f, .078f, -.006f), (.296f, .086f, .074f, -.008f), (.314f, .078f, .070f, -.008f));
-            // Smooth waist & hips.
+            // Smooth waist & hips (wide enough to fully enclose both thigh sockets without seam gaps).
             model.Profile(Vector3.zero, Paint.Denim, .95f,
-                (-.412f, .106f, .084f, -.004f), (-.376f, .146f, .110f, -.003f),
-                (-.318f, .156f, .118f, 0f), (-.262f, .148f, .108f, .002f));
+                (-.442f, .122f, .092f, -.002f), (-.406f, .164f, .114f, -.002f),
+                (-.360f, .174f, .120f, 0f), (-.308f, .168f, .118f, .002f),
+                (-.258f, .154f, .110f, .002f));
             // Smooth belt band.
             model.Profile(Vector3.zero, Paint.Boots, .94f,
                 (-.278f, .158f, .116f, 0f), (-.250f, .162f, .119f, 0f));
@@ -393,6 +398,8 @@ namespace ZombieSurvivor
             }
             Object.DestroyImmediate(upperSource);
 
+            // Rounded pelvis bridge keeps the hip joint sealed while reclining.
+            model.RoundedBox(0f, -.36f, .01f, .33f, .18f, .22f, Paint.Denim, .08f);
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * .11f;
@@ -400,9 +407,19 @@ namespace ZombieSurvivor
                 var knee = Vector3.Lerp(new Vector3(x, -.37f, .38f), new Vector3(x, -.08f, .34f), kneeBend);
                 var ankle = Vector3.Lerp(new Vector3(x, -.40f, .74f), new Vector3(x, -.42f, .55f), kneeBend);
                 model.Trousers(hip, knee, ankle);
-                Vector3 boot = Vector3.Lerp(new Vector3(x, -.36f, .82f), new Vector3(x, -.43f, .63f), kneeBend);
-                model.Box(boot.x, boot.y, boot.z, .165f, .24f, .12f, Paint.Boots, .022f,
-                    new Vector3(Mathf.Lerp(-12f, 45f, kneeBend), 0f, 0f));
+                // Shoes off in bed: soft socks instead of boots.
+                Vector3 foot = Vector3.Lerp(new Vector3(x, -.37f, .81f), new Vector3(x, -.43f, .62f), kneeBend);
+                model.RoundedBox(foot.x, foot.y, foot.z, .115f, .185f, .095f, Paint.Ivory, .042f);
+            }
+            // Pull a cozy blanket up over the legs and lower torso once tucked into bed.
+            if (recline >= .35f)
+            {
+                float tuck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, .95f, recline));
+                float blanketLen = Mathf.Lerp(.92f, 1.38f, tuck);
+                float blanketZ = Mathf.Lerp(.46f, .24f, tuck);
+                float blanketY = -.32f;
+                model.RoundedBox(0f, blanketY, blanketZ, .72f, .26f, blanketLen, Paint.Bandage, .10f);
+                model.RoundedBox(0f, blanketY + .03f, blanketZ - blanketLen * .5f + .11f, .74f, .24f, .22f, Paint.Denim, .08f);
             }
             Mesh legs = model.Build("Bed legs");
             int legBase = vertices.Count;
@@ -667,8 +684,19 @@ namespace ZombieSurvivor
             return mesh;
         }
 
-        private static Texture2D CreateTravelerFaceTexture(bool surprised)
+        private static Mesh CreateTakenOffShoes()
         {
+            var model = new ModelBuilder();
+            AddTravelerBoot(model, new Vector3(-.12f, .065f, 0f));
+            AddTravelerBoot(model, new Vector3(.12f, .065f, .03f));
+            return model.Build("Taken-off shoes");
+        }
+
+        private static Texture2D CreateTravelerFaceTexture(FaceExpression expression)
+        {
+            bool surprised = expression == FaceExpression.Surprised;
+            bool sleeping = expression == FaceExpression.Sleeping;
+            bool yawning = expression == FaceExpression.Yawning;
             const int size = 256;
             var pixels = new Color[size * size];
             Color skin = new Color(232f / 255f, 185f / 255f, 151f / 255f, 1f);
@@ -729,70 +757,83 @@ namespace ZombieSurvivor
                         c = Color.Lerp(c, brow, a * .90f);
                     }
 
-                    // Almond human eye.
+                    // Almond human eye (open, sleeping closed, or yawning squinted).
                     float eyeCx = .658f;
                     float eyeCy = .655f;
                     float eyeRx = .078f;
-                    float eyeRy = surprised ? .048f : .034f;
+                    float eyeRy = surprised ? .048f : yawning ? .012f : .034f;
                     float ex = (su - eyeCx) / eyeRx;
-                    float ey = (v - eyeCy) / eyeRy;
+                    float ey = (v - eyeCy) / Mathf.Max(.010f, eyeRy);
                     float almondLimit = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
                     float upperCurve = almondLimit * (1f + .10f * Mathf.Sin((ex + 1f) * Mathf.PI * .5f));
                     float lowerCurve = -almondLimit * .86f;
                     if (Mathf.Abs(ex) < 1.18f)
                     {
-                        // Eyelid crease above upper eye.
-                        float creaseY = eyeCy + (upperCurve * eyeRy) + .018f;
-                        float creaseD = Mathf.Abs(v - creaseY) / .0055f;
-                        float creaseMask = (1f - SStep(.3f, 1.1f, creaseD)) * Mathf.Clamp01(1f - Mathf.Abs(ex) * .92f);
-                        c = Color.Lerp(c, skinShadow, creaseMask * .48f);
-
-                        // Inside eye opening.
-                        float insideTop = SStep(.08f, -.08f, ey - upperCurve);
-                        float insideBot = SStep(-.08f, .08f, ey - lowerCurve);
-                        float eyeMask = insideTop * insideBot * SStep(1.04f, .92f, Mathf.Abs(ex));
-                        if (eyeMask > .001f)
+                        if (sleeping)
                         {
-                            float topShade = SStep(.2f, .95f, ey / Mathf.Max(.2f, upperCurve));
-                            Color eyeCol = Color.Lerp(sclera, scleraShade, topShade * .45f);
-                            float irisR = surprised ? .030f : .032f;
-                            float idx = su - (eyeCx - .004f);
-                            float idy = v - (eyeCy + (surprised ? 0f : .002f));
-                            float idist = Mathf.Sqrt(idx * idx + idy * idy);
-                            float irisMask = 1f - SStep(irisR * .82f, irisR, idist);
-                            if (irisMask > .001f)
-                            {
-                                float ringT = Mathf.Clamp01(idist / irisR);
-                                Color irisCol = Color.Lerp(irisInner, irisOuter, ringT * ringT);
-                                irisCol = Color.Lerp(irisCol, pupil, Mathf.Clamp01((idy / irisR) * .6f + .2f) * .45f);
-                                float pupilMask = 1f - SStep(irisR * .36f, irisR * .48f, idist);
-                                irisCol = Color.Lerp(irisCol, pupil, pupilMask);
-                                float specDx = (u - (dx >= 0f ? eyeCx : 1f - eyeCx)) - .011f;
-                                float specDy = (v - eyeCy) - .011f;
-                                float spec = 1f - SStep(.004f, .009f, Mathf.Sqrt(specDx * specDx + specDy * specDy));
-                                irisCol = Color.Lerp(irisCol, Color.white, spec * .95f);
-                                eyeCol = Color.Lerp(eyeCol, irisCol, irisMask);
-                            }
-                            c = Color.Lerp(c, eyeCol, eyeMask);
+                            // Peaceful closed eyelid: smooth downward-curved lash arc with soft upper eyelid shade.
+                            float lidArcY = eyeCy - .008f - (1f - ex * ex) * .014f;
+                            float lidShade = SoftEllipse(su, v, eyeCx, eyeCy + .010f, eyeRx * .95f, .028f);
+                            c = Color.Lerp(c, skinShadow, lidShade * .26f);
+                            float closedD = Mathf.Abs(v - lidArcY) / .0075f;
+                            float closedMask = (1f - SStep(.3f, 1.1f, closedD)) * SStep(1.02f, .82f, Mathf.Abs(ex));
+                            c = Color.Lerp(c, lash, closedMask * .92f);
                         }
+                        else
+                        {
+                            // Eyelid crease above upper eye.
+                            float creaseY = eyeCy + (upperCurve * eyeRy) + .018f;
+                            float creaseD = Mathf.Abs(v - creaseY) / .0055f;
+                            float creaseMask = (1f - SStep(.3f, 1.1f, creaseD)) * Mathf.Clamp01(1f - Mathf.Abs(ex) * .92f);
+                            c = Color.Lerp(c, skinShadow, creaseMask * .48f);
 
-                        // Crisp dark upper eyelash line + soft lower lash hint.
-                        float lashTopY = eyeCy + upperCurve * eyeRy;
-                        float lashD = Mathf.Abs(v - lashTopY) / (surprised ? .0075f : .0085f);
-                        float lashMask = (1f - SStep(.3f, 1.1f, lashD)) * SStep(1.06f, .86f, Mathf.Abs(ex));
-                        c = Color.Lerp(c, lash, lashMask * .92f);
+                            // Inside eye opening.
+                            float insideTop = SStep(.08f, -.08f, ey - upperCurve);
+                            float insideBot = SStep(-.08f, .08f, ey - lowerCurve);
+                            float eyeMask = insideTop * insideBot * SStep(1.04f, .92f, Mathf.Abs(ex));
+                            if (eyeMask > .001f)
+                            {
+                                float topShade = SStep(.2f, .95f, ey / Mathf.Max(.2f, upperCurve));
+                                Color eyeCol = Color.Lerp(sclera, scleraShade, topShade * .45f);
+                                float irisR = surprised ? .030f : .032f;
+                                float idx = su - (eyeCx - .004f);
+                                float idy = v - (eyeCy + (surprised ? 0f : .002f));
+                                float idist = Mathf.Sqrt(idx * idx + idy * idy);
+                                float irisMask = 1f - SStep(irisR * .82f, irisR, idist);
+                                if (irisMask > .001f)
+                                {
+                                    float ringT = Mathf.Clamp01(idist / irisR);
+                                    Color irisCol = Color.Lerp(irisInner, irisOuter, ringT * ringT);
+                                    irisCol = Color.Lerp(irisCol, pupil, Mathf.Clamp01((idy / irisR) * .6f + .2f) * .45f);
+                                    float pupilMask = 1f - SStep(irisR * .36f, irisR * .48f, idist);
+                                    irisCol = Color.Lerp(irisCol, pupil, pupilMask);
+                                    float specDx = (u - (dx >= 0f ? eyeCx : 1f - eyeCx)) - .011f;
+                                    float specDy = (v - eyeCy) - .011f;
+                                    float spec = 1f - SStep(.004f, .009f, Mathf.Sqrt(specDx * specDx + specDy * specDy));
+                                    irisCol = Color.Lerp(irisCol, Color.white, spec * .95f);
+                                    eyeCol = Color.Lerp(eyeCol, irisCol, irisMask);
+                                }
+                                c = Color.Lerp(c, eyeCol, eyeMask);
+                            }
 
-                        float lashBotY = eyeCy + lowerCurve * eyeRy;
-                        float botD = Mathf.Abs(v - lashBotY) / .0045f;
-                        float botMask = (1f - SStep(.2f, 1.1f, botD)) * SStep(.96f, .70f, Mathf.Abs(ex));
-                        c = Color.Lerp(c, skinShadow, botMask * .42f);
+                            // Crisp dark upper eyelash line + soft lower lash hint.
+                            float lashTopY = eyeCy + upperCurve * eyeRy;
+                            float lashD = Mathf.Abs(v - lashTopY) / (surprised ? .0075f : .0085f);
+                            float lashMask = (1f - SStep(.3f, 1.1f, lashD)) * SStep(1.06f, .86f, Mathf.Abs(ex));
+                            c = Color.Lerp(c, lash, lashMask * .92f);
+
+                            float lashBotY = eyeCy + lowerCurve * eyeRy;
+                            float botD = Mathf.Abs(v - lashBotY) / .0045f;
+                            float botMask = (1f - SStep(.2f, 1.1f, botD)) * SStep(.96f, .70f, Mathf.Abs(ex));
+                            c = Color.Lerp(c, skinShadow, botMask * .42f);
+                        }
                     }
 
                     // Mouth & lips.
-                    if (surprised)
+                    if (surprised || yawning)
                     {
-                        float mx = dx / .068f;
-                        float my = (v - .240f) / .060f;
+                        float mx = dx / (yawning ? .078f : .068f);
+                        float my = (v - (yawning ? .232f : .240f)) / (yawning ? .082f : .060f);
                         float md = Mathf.Sqrt(mx * mx + my * my);
                         float lipRim = 1f - SStep(.82f, 1.12f, md);
                         c = Color.Lerp(c, upperLip, lipRim * .75f);
@@ -3103,8 +3144,9 @@ namespace ZombieSurvivor
                 Vector3 calf = (ankle - knee).normalized;
                 int first = vertices.Count;
                 var swatch = new Vector2(((int)Paint.Denim + .5f) / 16f, .5f);
-                Ring(hip - thigh * .040f, thigh, .078f, .081f);
-                Ring(Vector3.Lerp(hip, knee, .23f), thigh, .081f, .082f);
+                Ring(hip - thigh * .058f, thigh, .068f, .072f);
+                Ring(Vector3.Lerp(hip, knee, .08f), thigh, .077f, .080f);
+                Ring(Vector3.Lerp(hip, knee, .28f), thigh, .079f, .080f);
                 Ring(Vector3.Lerp(hip, knee, .63f), Vector3.Lerp(thigh, calf, .16f).normalized, .072f, .074f);
                 Ring(knee, (thigh + calf).normalized, .064f, .068f);
                 Ring(Vector3.Lerp(knee, ankle, .30f), Vector3.Lerp(thigh, calf, .84f).normalized, .065f, .067f);
