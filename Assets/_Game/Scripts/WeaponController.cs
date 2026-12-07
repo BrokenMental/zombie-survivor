@@ -224,7 +224,7 @@ namespace ZombieSurvivor
         }
         private void Update()
         {
-            if (!Session.IsRunning || Session.IntroPlaying) return;
+            if (!Session.IsRunning || Session.IntroPlaying || Session.IsPlayerGrabbed) return;
             if (Session.Player.IsResting || Session.Player.IsHiding)
             {
                 CancelClubSwing();
@@ -548,7 +548,15 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, guardHand, recover * .85f);
                     }
                 }
-                if (player.TryGetPhoneHandPose(out Vector3 phoneHandLocal, out Quaternion phoneRotLocal))
+                if (Session.IsPlayerGrabbed)
+                {
+                    float push = Session.StrugglePulse;
+                    float sway = Mathf.Sin(Time.time * 26f) * .04f;
+                    finalRight = new Vector3(.18f + sway, .10f + push * .04f, .36f + push * .16f);
+                    finalLeft = new Vector3(-.18f + sway, .10f + push * .04f, .36f + push * .16f);
+                    player.UpdatePhoneVisual(Vector3.zero, Quaternion.identity, visible: false);
+                }
+                else if (player.TryGetPhoneHandPose(out Vector3 phoneHandLocal, out Quaternion phoneRotLocal))
                 {
                     finalRight = phoneHandLocal;
                     player.UpdatePhoneVisual(finalRight, phoneRotLocal, visible: true);

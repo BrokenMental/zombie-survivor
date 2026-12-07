@@ -319,6 +319,8 @@ namespace ZombieSurvivor
                 float limit = Mathf.Lerp(3.0f, 2.2f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, -.85f, back)));
                 return dist < limit && !ArenaCover.Blocks(rayOrigin, point);
             }
+            if (night < .05f)
+                return !ArenaCover.Blocks(rayOrigin, point);
             Vector3 delta = point - coneApex;
             float sqrDistance = delta.sqrMagnitude;
             float forward = Vector3.Dot(facing, delta);

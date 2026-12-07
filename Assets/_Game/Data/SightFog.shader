@@ -82,11 +82,14 @@ Shader "ZombieSurvivor/SightFog"
                 float nearRadius = _SurvivorNearSight.z * lerp(1.0, .85, BlindSpotFactor(playerDelta, nearDistance));
                 float nearLight = nearRadius > .01 ? lerp(.96, .88, night) * (1 - smoothstep(nearRadius * .58, nearRadius, nearDistance)) : 0;
                 float shade = max(wallShade, min(max(radiusShade, coneShade), 1 - nearLight));
+                // In bright daylight (night == 0, outside unlit rooms), keep 360-degree vision open; only walls occlude.
+                float darkCone = saturate(night + _SurvivorBuildingLight.x);
+                shade = lerp(wallShade, shade, darkCone);
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
                 float haze = lerp(.12, .58, smoothstep(18, 135, distance));
                 // Background mountains and water remain visible in daylight without extending combat vision.
-                shade = lerp(shade, max(coneShade, haze), backdrop * (1 - night));
+                shade = lerp(shade, max(coneShade * darkCone, haze), backdrop * (1 - night));
                 float hazeWeight, mistAlpha, farMist;
                 EvaluateDarkHaze(position, night, hazeWeight, mistAlpha, farMist);
                 // Remove the sharp fan cut whenever the player does not have a flashlight (both inside the starting house and outdoors).

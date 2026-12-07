@@ -791,6 +791,16 @@ namespace ZombieSurvivor
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
+            if (arena != null && arena.IsPlayerGrabbed)
+            {
+                ArmSwing = 0f;
+                gaitTravel = Vector3.zero;
+                useStandingRig = true;
+                canTurnInPlace = true;
+                float shake = Mathf.Sin(Time.time * 28f) * (2.5f + arena.StrugglePulse * 7f);
+                stanceRotation = Quaternion.Euler(-7f - arena.StrugglePulse * 6f, shake, shake * .6f);
+                return;
+            }
             if (arena != null && arena.IntroPlaying)
             {
                 if (traversalDuration > 0f)

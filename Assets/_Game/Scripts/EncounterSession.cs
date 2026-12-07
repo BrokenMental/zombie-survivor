@@ -90,6 +90,19 @@ namespace ZombieSurvivor
         private bool lowBatteryWarned;
         private int lastInteractionFrame = -1;
         private int lastPickupFrame = -1;
+        internal EnemyController GrabbingEnemy { get; private set; }
+        public bool IsPlayerGrabbed => GrabbingEnemy != null;
+        public float GrabStruggle { get; private set; }
+        internal float StrugglePulse => Mathf.Clamp01(1f - (Time.time - lastStruggleTapAt) / .18f);
+        internal float GrabBitePhase => GrabbingEnemy != null ? Mathf.Repeat((Time.time - grabStartedAt) * 1.35f, 1f) : 0f;
+        internal bool CanGrabPlayer => IsRunning && !IntroPlaying && GrabbingEnemy == null
+            && Time.time >= nextGrabAllowedAt && Player != null && !Player.IsRolling
+            && !Player.IsResting && !Player.IsHiding && !Player.IsTraversing;
+        private float grabStartedAt;
+        private float nextBiteAt;
+        private float nextGrabAllowedAt;
+        private float lastStruggleTapAt = float.NegativeInfinity;
+        private Vector3 grabFacing = Vector3.forward;
         private int introStep;
         private float introStepElapsed;
         private static readonly (string speaker, string line, float duration)[] IntroLines =
@@ -331,6 +344,8 @@ namespace ZombieSurvivor
             Vision.ResetSight();
             State = play ? SessionState.Playing : SessionState.Ready;
             IntroPlaying = false;
+            ReleaseGrab(false);
+            nextGrabAllowedAt = 0f;
             introStep = 0;
             introStepElapsed = 0f;
             bool lieInBed = district != null && district.StartingBed.HasValue
@@ -406,13 +421,23 @@ namespace ZombieSurvivor
             }
             ReadActionButtons();
             if (!IsRunning) return;
-            if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
-            else if (keyboard != null && keyboard.fKey.isPressed && Time.time >= nextHoldPush) TryHoldPushProp();
-            if (keyboard != null && keyboard.gKey.wasPressedThisFrame) PickUp();
-            if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
-            if (keyboard != null && keyboard.kKey.wasPressedThisFrame) CycleFlashlightMount();
-            if (keyboard != null && keyboard.jKey.wasPressedThisFrame) CycleFlashlightStrength();
-            if (keyboard != null && keyboard.tKey.wasPressedThisFrame) UseDecoy();
+            if (IsPlayerGrabbed)
+            {
+                if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame
+                    || keyboard.fKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame))
+                    RegisterStruggleTap();
+                UpdateGrab(Time.deltaTime);
+            }
+            else
+            {
+                if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
+                else if (keyboard != null && keyboard.fKey.isPressed && Time.time >= nextHoldPush) TryHoldPushProp();
+                if (keyboard != null && keyboard.gKey.wasPressedThisFrame) PickUp();
+                if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
+                if (keyboard != null && keyboard.kKey.wasPressedThisFrame) CycleFlashlightMount();
+                if (keyboard != null && keyboard.jKey.wasPressedThisFrame) CycleFlashlightStrength();
+                if (keyboard != null && keyboard.tKey.wasPressedThisFrame) UseDecoy();
+            }
             ListenToMovement();
             Advance(Time.deltaTime);
             if (IsRunning) Audio.Tick();
@@ -1055,6 +1080,11 @@ namespace ZombieSurvivor
                 if (PrototypeGUI.MapCloseButton.Contains(point)) CloseMap();
                 return;
             }
+            if (IsPlayerGrabbed && GrabButtonRect(PrototypeGUI.Width, PrototypeGUI.Height).Contains(point))
+            {
+                RegisterStruggleTap();
+                return;
+            }
             if (PrototypeGUI.MiniMap.Contains(point)) OpenMap();
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
@@ -1392,6 +1422,7 @@ namespace ZombieSurvivor
                 }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
+                if (IsPlayerGrabbed) DrawGrabPrompt(width, height);
             }
             if (!IsRunning)
             {
@@ -1477,6 +1508,92 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(left + 20f, y, contentWidth, controlsHeight + 2f), OpeningControls, openingText);
             y += controlsHeight + 16f;
             if (PrototypeGUI.Button(new Rect(left + 20f, y, contentWidth, 38f), "탈출 시작", true, shortcut: PrototypeGUI.EnterKeyLabel)) StartNewEscape();
+        }
+
+        internal bool TryStartGrab(EnemyController enemy)
+        {
+            if (enemy == null || !CanGrabPlayer) return false;
+            GrabbingEnemy = enemy;
+            GrabStruggle = .12f;
+            grabStartedAt = Time.time;
+            nextBiteAt = Time.time + .65f;
+            lastStruggleTapAt = float.NegativeInfinity;
+            Vector3 toEnemy = Vector3.ProjectOnPlane(enemy.transform.position - Player.transform.position, Vector3.up);
+            grabFacing = toEnemy.sqrMagnitude > .001f ? toEnemy.normalized : Player.transform.forward;
+            Player.FaceTravel(grabFacing);
+            Vector3 holdPos = Player.transform.position + grabFacing * .72f;
+            holdPos.y = enemy.transform.position.y;
+            enemy.transform.SetPositionAndRotation(holdPos, Quaternion.LookRotation(-grabFacing));
+            Audio?.PlayZombieAttack(enemy);
+            return true;
+        }
+
+        public void RegisterStruggleTap()
+        {
+            if (!IsPlayerGrabbed) return;
+            GrabStruggle = Mathf.Clamp01(GrabStruggle + .20f);
+            lastStruggleTapAt = Time.time;
+            Audio?.PlayImpact(GrabbingEnemy.transform.position, melee: true);
+            if (GrabStruggle >= 1f) ReleaseGrab(shoved: true);
+        }
+
+        internal void ReleaseGrab(bool shoved)
+        {
+            var enemy = GrabbingEnemy;
+            GrabbingEnemy = null;
+            GrabStruggle = 0f;
+            if (shoved && enemy != null)
+            {
+                enemy.ApplyGrabBreak(grabFacing, knockback: 2.6f, stunDuration: 1.35f);
+                nextGrabAllowedAt = Time.time + 3.5f;
+            }
+        }
+
+        private void UpdateGrab(float dt)
+        {
+            if (GrabbingEnemy == null) return;
+            if (!IsRunning || !GrabbingEnemy.gameObject.activeSelf || GrabbingEnemy.Health.IsDead)
+            {
+                ReleaseGrab(false);
+                return;
+            }
+            GrabStruggle = Mathf.Max(0f, GrabStruggle - .14f * dt);
+            Player.FaceTravel(grabFacing);
+            Vector3 holdPos = Player.transform.position + grabFacing * (.72f + StrugglePulse * .12f);
+            holdPos.y = GrabbingEnemy.transform.position.y;
+            GrabbingEnemy.transform.SetPositionAndRotation(holdPos, Quaternion.LookRotation(-grabFacing));
+            if (Time.time >= nextBiteAt)
+            {
+                nextBiteAt = Time.time + .95f;
+                Audio?.PlayZombieAttack(GrabbingEnemy);
+                PlayerHealth.TakeDamage(GrabbingEnemy.ContactDamage);
+                if (!IsRunning) ReleaseGrab(false);
+            }
+        }
+
+        private static Rect GrabButtonRect(float width, float height)
+        {
+            float bw = Mathf.Min(210f, width - 48f);
+            float bh = 44f;
+            return new Rect((width - bw) * .5f, height - (height >= 520f ? 214f : 112f), bw, bh);
+        }
+
+        private void DrawGrabPrompt(float width, float height)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Rect btn = GrabButtonRect(width, height);
+            Rect panel = new Rect(btn.x - 16f, btn.y - 54f, btn.width + 32f, btn.height + 66f);
+            PrototypeGUI.Panel(panel, true);
+            PrototypeGUI.Fill(new Rect(panel.x, panel.y, panel.width, 3f), new Color(.92f, .24f, .24f));
+            GUI.Label(new Rect(panel.x + 12f, panel.y + 8f, panel.width - 24f, 18f),
+                "좀비에게 붙잡혔습니다! 뿌리치세요!", PrototypeGUI.SmallHeading);
+            Rect bar = new Rect(panel.x + 14f, panel.y + 30f, panel.width - 28f, 12f);
+            PrototypeGUI.Fill(bar, HealthTrack);
+            PrototypeGUI.Fill(new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * Mathf.Clamp01(GrabStruggle), bar.height - 2f),
+                Color.Lerp(new Color(.95f, .42f, .24f), PrototypeGUI.Accent, GrabStruggle));
+            float pulse = StrugglePulse * 3f;
+            Rect animatedBtn = new Rect(btn.x - pulse, btn.y - pulse * .5f, btn.width + pulse * 2f, btn.height + pulse);
+            PrototypeGUI.Control(animatedBtn, "뿌리치기! (연타)", true, shortcut: "F / " + PrototypeGUI.SpaceKeyLabel);
         }
 
         private void AdvanceIntroStep()

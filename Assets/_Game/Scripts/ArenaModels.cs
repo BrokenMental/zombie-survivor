@@ -34,6 +34,8 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[ZombieKinds, AttackFrames];
+        private const int GrabFrames = 6;
+        private static readonly Mesh[,] zombieGrab = new Mesh[ZombieKinds, GrabFrames];
         private const int HitFrames = 6;
         private const int SitFrames = 16;
         private const int BedFrames = 8;
@@ -181,6 +183,17 @@ namespace ZombieSurvivor
             var mesh = CreateZombie(kind, raised: raised, reach: reach);
             mesh.name += " (attack)";
             return zombieAttack[slot, frame] = mesh;
+        }
+
+        internal static Mesh ZombieGrabPose(EnemySettings.EnemyKind kind, float bitePhase)
+        {
+            int frame = Mathf.Clamp(Mathf.RoundToInt(Mathf.Repeat(bitePhase, 1f) * (GrabFrames - 1)), 0, GrabFrames - 1);
+            int slot = (int)kind;
+            if (zombieGrab[slot, frame] != null) return zombieGrab[slot, frame];
+            float bite = Mathf.Sin((frame / (float)(GrabFrames - 1)) * Mathf.PI);
+            var mesh = CreateZombie(kind, grab: 1f, bite: bite);
+            mesh.name += " (grab)";
+            return zombieGrab[slot, frame] = mesh;
         }
 
         internal static Mesh SurvivorHitPose(float age) => HitPose(ZombieKinds, Survivor, age);
@@ -1012,7 +1025,7 @@ namespace ZombieSurvivor
         }
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
-            float gaitPhase = -1f, float cycle = 0f)
+            float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f)
         {
             var model = new ModelBuilder();
             bool fast = kind == EnemySettings.EnemyKind.Runner || kind == EnemySettings.EnemyKind.Charger;
@@ -1060,13 +1073,26 @@ namespace ZombieSurvivor
                 Quaternion.Euler(croucher ? 30f : fast || ambusher ? 16f : 8f, 0f, fast ? -5f : 3f));
             for (int side = -1; side <= 1; side += 2)
             {
-                float armSwing = side * sway * (fast ? .13f : .09f);
-                float lead = side > 0 ? 1f : .72f;
-                Vector3 elbow = new Vector3(side * (shoulder + .055f),
-                    -.112f + armSwing + raised * .27f * lead, .15f + armSwing + reach * .16f);
-                Vector3 wrist = new Vector3(side * (shoulder + .045f),
-                    -.26f + armSwing + raised * .37f * lead + reach * .30f,
-                    (side > 0 ? .31f : .23f) + armSwing * 1.35f + reach * (lunger ? .54f : .34f));
+                float armSwing = side * sway * (fast ? .18f : .13f);
+                float lead = side > 0 ? 1f : .82f;
+                Vector3 elbow;
+                Vector3 wrist;
+                if (grab > .01f)
+                {
+                    // Both arms reach forward and wrap inward around the player's shoulders while biting.
+                    elbow = new Vector3(side * (shoulder + .06f), .02f + bite * .04f, .24f + bite * .05f);
+                    wrist = new Vector3(side * (shoulder - .045f), .08f + bite * .03f, .58f + bite * .04f);
+                }
+                else
+                {
+                    float walkReach = gaitPhase >= 0f ? .09f + Mathf.Abs(sway) * .06f : 0f;
+                    elbow = new Vector3(side * (shoulder + .055f + raised * .09f - reach * .04f),
+                        -.09f + armSwing * 1.1f + raised * .36f * lead - reach * .06f,
+                        .17f + walkReach + armSwing + raised * .04f + reach * .24f);
+                    wrist = new Vector3(side * (shoulder + .045f + raised * .11f - reach * .14f * lead),
+                        -.19f + armSwing * 1.25f + raised * .52f * lead + reach * .24f,
+                        (side > 0 ? .34f : .27f) + walkReach * 1.4f + armSwing * 1.5f + reach * (lunger ? .62f : .46f));
+                }
                 model.Limb(new Vector3(side * shoulder, brute ? .23f : .155f, .04f), elbow, brute ? .23f : .145f, clothing);
                 Vector3 forearm = Vector3.Lerp(elbow, wrist, .86f);
                 model.Limb(elbow, forearm, brute ? .176f : .094f, skin);
@@ -1103,9 +1129,10 @@ namespace ZombieSurvivor
             if (kind == EnemySettings.EnemyKind.Tracker)
                 model.RoundedBox(0f, .554f, headZ - .089f, .344f, .31f, .255f, Paint.Navy, .096f);
             model.RotateFrom(neck, new Vector3(0f, .351f, headZ - .03f),
-                Quaternion.Euler(-2f - sway * 3f, sway * -5f, 7f + sway * 3f));
+                Quaternion.Euler(-4f - sway * 6f + grab * (12f + bite * 22f), sway * -8f, 9f + sway * 5.5f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
-                Quaternion.Euler(reach * 17f - raised * 9f, sway * -8f - raised * 9f, sway * 4.5f));
+                Quaternion.Euler(reach * 24f - raised * 14f + grab * (14f + bite * 12f),
+                    sway * -12f - raised * 16f + reach * 12f, sway * 7.5f));
             if (croucher) model.LowerProfile(.73f);
             string name = kind switch
             {

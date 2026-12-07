@@ -56,6 +56,9 @@ namespace ZombieSurvivor
         public bool IsInvestigating => alive && Time.time < heardUntil;
         public bool IsPausedByLostLight => alive && Time.time < lightPauseUntil;
         public bool HasWeapon { get; private set; }
+        internal int ContactDamage => settings != null ? settings.contactDamage : 10;
+        internal bool IsGrabbingPlayer => session != null && session.GrabbingEnemy == this;
+        private float stunnedUntil;
         public bool CanBreakProps => HasWeapon || settings.kind == EnemySettings.EnemyKind.Brute
             || settings.kind == EnemySettings.EnemyKind.Armored || settings.kind == EnemySettings.EnemyKind.Charger;
         public bool VisibleToPlayer { get; private set; }
@@ -104,6 +107,7 @@ namespace ZombieSurvivor
             attackStarted = float.NegativeInfinity;
             hitStarted = float.NegativeInfinity;
             nextStairClimb = 0f;
+            stunnedUntil = 0f;
             attackPending = false;
             knockbackRemaining = Vector3.zero;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
@@ -189,6 +193,11 @@ namespace ZombieSurvivor
         private void Update()
         {
             if (!alive || session == null || !session.IsRunning) return;
+            if (IsGrabbingPlayer)
+            {
+                SetGrabPose(session.GrabBitePhase);
+                return;
+            }
             Vector3 position = transform.position;
             if (knockbackRemaining.sqrMagnitude > .00001f)
             {
@@ -196,6 +205,11 @@ namespace ZombieSurvivor
                 knockbackRemaining -= pushStep;
                 position = ArenaCover.Move(position, pushStep, session.GroundBounds, session, this);
                 transform.position = position;
+            }
+            if (Time.time < stunnedUntil)
+            {
+                SetPose(0f);
+                return;
             }
             Vector3 playerPosition = session.Player.transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(playerPosition - position, Vector3.up);
@@ -223,6 +237,16 @@ namespace ZombieSurvivor
             if (sensesTarget && InAttackRange(position, playerPosition, delta)
                 && (settings.blind || CanSee(playerPosition)))
             {
+                bool canGrab = !HasWeapon
+                    && settings.kind != EnemySettings.EnemyKind.Brute
+                    && settings.kind != EnemySettings.EnemyKind.Armored
+                    && settings.kind != EnemySettings.EnemyKind.Charger
+                    && delta.sqrMagnitude <= 1.25f * 1.25f;
+                if (canGrab && session.TryStartGrab(this))
+                {
+                    SetGrabPose(0f);
+                    return;
+                }
                 attackStarted = Time.time;
                 attackPending = true;
                 session.Audio?.PlayZombieAttack(this);
@@ -361,6 +385,24 @@ namespace ZombieSurvivor
                 wanderHeading = transform.forward;
                 nextWanderTurn = Time.time;
             }
+        }
+
+        private void SetGrabPose(float bitePhase)
+        {
+            if (!useCharacterModel) return;
+            Mesh pose = ArenaModels.ZombieGrabPose(modelKind, bitePhase);
+            if (model.sharedMesh != pose) model.sharedMesh = pose;
+        }
+
+        internal void ApplyGrabBreak(Vector3 pushDirection, float knockback, float stunDuration)
+        {
+            stunnedUntil = Time.time + stunDuration;
+            attackPending = false;
+            attackStarted = float.NegativeInfinity;
+            hitStarted = Time.time;
+            Vector3 push = Vector3.ProjectOnPlane(pushDirection, Vector3.up);
+            if (push.sqrMagnitude > .0001f)
+                knockbackRemaining = Vector3.ClampMagnitude(knockbackRemaining + push.normalized * knockback, MaxKnockbackQueued * 2f);
         }
 
         private void SetPose(float distance, float attackProgress = -1f)
