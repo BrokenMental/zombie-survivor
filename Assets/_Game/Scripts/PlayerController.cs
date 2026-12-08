@@ -1055,8 +1055,8 @@ namespace ZombieSurvivor
                 // Stick smoothly to stairs and ramps when walking downward.
                 if (nextPosition.y <= startPosition.y + .02f)
                 {
-                    float floor = arena != null ? arena.GroundHeightAt(nextPosition) : 1f;
-                    float steppedY = ArenaCover.MoveVertically(nextPosition, -.36f, floor, out bool hitStep);
+                    float street = arena != null ? arena.StreetHeight(nextPosition) : groundBounds.max.y;
+                    float steppedY = ArenaCover.MoveVertically(nextPosition, -.36f, street + 1f, out bool hitStep);
                     if (hitStep && nextPosition.y - steppedY <= .36f)
                         nextPosition.y = steppedY;
                 }
