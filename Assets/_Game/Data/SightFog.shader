@@ -14,7 +14,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
             float4 _SurvivorDarkHaze; // No-lamp darkness haze, opening exterior darkness, night blend
-            float4 _SurvivorBuildingLight; // x: dark interior, y: lit interior, z: flashlight on
+            float4 _SurvivorBuildingLight; // x: dark interior, y: lit interior, z: flashlight on, w: hotel intro
             float4 _SurvivorBuildingBounds; // Current building center and extents on XZ
             float4 _SurvivorBeacon; // Rescue beacon XZ, power active, player elevated
             float4 _SurvivorStartingHouse; // Starting house center and extents on XZ
@@ -102,12 +102,15 @@ Shader "ZombieSurvivor/SightFog"
 
                 if (inRoom > .001)
                 {
-                    // Lit building interior stays clearly visible; unlit interior becomes very dark unless cut by the flashlight.
+                    // Keep daylight silhouettes visible through sight shading, even in unlit rooms.
                     shade = lerp(shade, wallShade, inRoom * _SurvivorBuildingLight.y);
                     float darkRoom = lerp(.22, .96, smoothstep(1.5, 4.4, nearDistance));
                     float beamCut = max(radiusShade, coneShade);
                     darkRoom *= lerp(1.0, beamCut, _SurvivorBuildingLight.z);
                     shade = max(shade, inRoom * _SurvivorBuildingLight.x * darkRoom);
+                    float daylightLimit = lerp(.24, .48, _SurvivorBuildingLight.x);
+                    daylightLimit = lerp(daylightLimit, .12, _SurvivorBuildingLight.w);
+                    shade = lerp(shade, min(shade, daylightLimit), inRoom * (1 - night));
                 }
                 if (_SurvivorBeacon.z > .5 && position.y > 1.5)
                 {

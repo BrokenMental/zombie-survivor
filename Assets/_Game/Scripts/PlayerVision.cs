@@ -391,7 +391,8 @@ namespace ZombieSurvivor
             var currentRoom = session.CurrentBuilding;
             float darkInterior = currentRoom != null && !currentRoom.IsOn ? 1f : 0f;
             float litInterior = currentRoom != null && currentRoom.IsOn ? 1f : 0f;
-            Shader.SetGlobalVector(BuildingLightId, new Vector4(darkInterior, litInterior, FlashlightOn ? 1f : 0f, 0f));
+            Shader.SetGlobalVector(BuildingLightId, new Vector4(darkInterior, litInterior,
+                FlashlightOn ? 1f : 0f, session.IntroPlaying ? 1f : 0f));
             Shader.SetGlobalVector(BuildingBoundsId, currentRoom != null
                 ? new Vector4(currentRoom.Interior.center.x, currentRoom.Interior.center.z,
                     currentRoom.Interior.extents.x, currentRoom.Interior.extents.z)
@@ -417,6 +418,7 @@ namespace ZombieSurvivor
 
         private void UpdateLighting(float night, Vector3 facing, Vector3 lampPosition)
         {
+            bool intro = session.IntroPlaying;
             float elapsed = session.Elapsed;
             float morning = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, MorningEnd, elapsed));
             float descent = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MorningEnd, NightStart, elapsed));
@@ -432,8 +434,8 @@ namespace ZombieSurvivor
             {
                 session.Sun.transform.rotation = rotation;
                 session.Sun.color = Color.Lerp(Color.Lerp(MorningLight, Daylight, morning), SunsetLight, warmth * morning);
-                session.Sun.intensity = Mathf.Lerp(1.25f, 1.45f, morning) * (1f - night);
-                session.Sun.shadowStrength = Mathf.Lerp(.46f, .62f, morning) * (1f - night);
+                session.Sun.intensity = (intro ? .72f : Mathf.Lerp(1.25f, 1.45f, morning)) * (1f - night);
+                session.Sun.shadowStrength = (intro ? .14f : Mathf.Lerp(.30f, .40f, morning)) * (1f - night);
                 session.Sun.enabled = night < 1f;
             }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
@@ -455,6 +457,15 @@ namespace ZombieSurvivor
             nearbyLight.range = NearNightRadius + (session.PowerOn ? 6f : 1.5f);
             nearbyLight.intensity = (session.PowerOn ? 1.45f : 1.05f) * localLight;
             nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .35f;
+            if (intro && session.ArenaCamera != null)
+            {
+                Vector3 subject = session.Player.transform.position + Vector3.up * .30f;
+                Vector3 towardCamera = session.ArenaCamera.transform.position - subject;
+                nearbyLight.transform.position = subject + Vector3.ClampMagnitude(towardCamera, 1.65f) + Vector3.up * .40f;
+                nearbyLight.range = 5f;
+                nearbyLight.intensity = 1.45f;
+                nearbyLight.enabled = true;
+            }
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;
             if (!flashlight.enabled) return;
