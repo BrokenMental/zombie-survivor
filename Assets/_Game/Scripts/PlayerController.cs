@@ -110,6 +110,7 @@ namespace ZombieSurvivor
         private Transform faceOverlay;
         private MeshRenderer faceRenderer;
         private Material faceMaterial;
+        private Material travelerMaterial;
         public bool IsTraversing => traversalDuration > 0f;
         public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
         public bool IsElevatorWaiting => traversalDuration > 0f && traversalIsElevator && traversalDelay > 0f;
@@ -172,6 +173,12 @@ namespace ZombieSurvivor
                 travelerRig = new TravelerRig(BodyVisual);
                 if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
                 {
+                    var fabric = Resources.Load<Texture2D>("TravelerFabrics");
+                    if (fabric != null && body.sharedMaterial != null)
+                    {
+                        travelerMaterial = new Material(body.sharedMaterial) { name = "Traveler fabric", mainTexture = fabric };
+                        body.sharedMaterial = travelerMaterial;
+                    }
                     Arms = new TravelerArms(BodyVisual, body.sharedMaterial);
                     var phoneObj = new GameObject("Intro Smartphone", typeof(MeshFilter), typeof(MeshRenderer));
                     phoneObj.transform.SetParent(BodyVisual, false);
@@ -220,6 +227,7 @@ namespace ZombieSurvivor
         {
             if (health != null) health.Damaged -= ShowHitReaction;
             if (faceMaterial != null) Destroy(faceMaterial);
+            if (travelerMaterial != null) Destroy(travelerMaterial);
             Arms?.Dispose();
             travelerRig?.Dispose();
             move.Dispose();

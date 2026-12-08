@@ -7,7 +7,8 @@ namespace ZombieSurvivor
     internal sealed class TravelerArms : IDisposable
     {
         private const int Sides = 18;
-        private static readonly float[] SleeveRadii = { .068f, .078f, .064f, .057f, .051f, .044f, .039f };
+        private const int CuffStart = 6;
+        private static readonly float[] SleeveRadii = { .068f, .078f, .064f, .057f, .051f, .044f, .044f, .039f };
         private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
         private readonly MeshRenderer renderer;
@@ -48,8 +49,9 @@ namespace ZombieSurvivor
                 {
                     for (int edge = 0; edge < Sides; edge++)
                     {
-                        palette.Add(ArenaModels.TravelerSleeveSwatch(ring >= SleeveRadii.Length - 2));
-                        if (ring == 0) continue;
+                        palette.Add(ArenaModels.TravelerSleeveUv(ring >= CuffStart,
+                            (Circle[edge].x + 1f) * .5f, ring / (float)(SleeveRadii.Length - 1)));
+                        if (ring == 0 || ring == CuffStart) continue;
                         int a = first + (ring - 1) * Sides + edge;
                         int b = first + (ring - 1) * Sides + (edge + 1) % Sides;
                         indices.Add(a);
@@ -60,7 +62,12 @@ namespace ZombieSurvivor
                         indices.Add(a + Sides);
                     }
                 }
-                foreach (int index in handIndices) indices.Add(palette.Count + index);
+                for (int index = 0; index < handIndices.Length; index += 3)
+                {
+                    indices.Add(palette.Count + handIndices[index]);
+                    indices.Add(palette.Count + handIndices[index + (arm == 0 ? 1 : 2)]);
+                    indices.Add(palette.Count + handIndices[index + (arm == 0 ? 2 : 1)]);
+                }
                 palette.AddRange(handPalette);
             }
             armVertexCount = palette.Count / 2;
@@ -120,14 +127,17 @@ namespace ZombieSurvivor
             WriteRing(elbow, axis, frame, 3, ref start);
             WriteRing(Vector3.Lerp(elbow, wrist, .42f), forearm, frame, 4, ref start);
             WriteRing(wrist - forearm * .045f, forearm, frame, 5, ref start);
-            WriteRing(wrist + forearm * .012f, forearm, frame, 6, ref start);
+            // Separate the UV islands at the shared sleeve and cuff edge.
+            WriteRing(wrist - forearm * .045f, forearm, frame, CuffStart, ref start);
+            WriteRing(wrist + forearm * .012f, forearm, frame, 7, ref start);
 
             Quaternion handAngle = Quaternion.FromToRotation(Vector3.up, forearm);
             Vector3 handCenter = wrist + forearm * .016f;
+            Vector3 handMirror = new(side, 1f, 1f);
             for (int i = 0; i < handVertices.Length; i++, start++)
             {
-                positions[start] = handCenter + handAngle * handVertices[i];
-                normals[start] = handAngle * handNormals[i];
+                positions[start] = handCenter + handAngle * Vector3.Scale(handVertices[i], handMirror);
+                normals[start] = handAngle * Vector3.Scale(handNormals[i], handMirror);
             }
         }
 

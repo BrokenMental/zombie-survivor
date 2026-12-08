@@ -44,6 +44,7 @@ namespace ZombieSurvivor
             (new Vector2(36.8f, -20.5f), new Vector2(1.85f, 3.2f), .72f)
         };
         private Material palette;
+        private Material suiteMaterials;
         private int coverLayer;
         private Mesh lamp, tree, planter, bench, parasol, shrub;
         private Mesh chestBase, chestLid, streetChestBase, streetChestLid, binBase, binLid;
@@ -1193,9 +1194,9 @@ namespace ZombieSurvivor
                     batteryMesh, InventoryItem.Battery);
 
                 var desk = Place(suite, deskBase, suiteOrigin + new Vector3(-2.35f, 0f, 5.45f),
-                    new Vector3(1.53f, .93f, .86f), "House desk");
+                    new Vector3(1.53f, .93f, .86f), "House desk", suiteMaterials);
                 desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
-                var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer").transform;
+                var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer", material: suiteMaterials).transform;
                 drawer.localRotation = Quaternion.identity;
                 AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     decoyMesh, InventoryItem.Decoy);
@@ -1208,7 +1209,7 @@ namespace ZombieSurvivor
                 PlaceHotelLoot(lobby, lobby.position + new Vector3(-2.90f, .37f, 2.15f), InventoryItem.Bag);
 
                 var bedObject = Place(suite, bed, suiteOrigin + new Vector3(-5.65f, 0f, 6.20f),
-                    new Vector3(2.1f, .8f, 3.25f));
+                    new Vector3(2.1f, .8f, 3.25f), material: suiteMaterials);
                 var headboard = bedObject.AddComponent<BoxCollider>();
                 headboard.center = new Vector3(0f, .70f, 1.58f);
                 headboard.size = new Vector3(2.1f, 1.36f, .22f);
@@ -1217,7 +1218,7 @@ namespace ZombieSurvivor
                     new Vector3(.96f, 1.30f, .15f), Vector3.right));
 
                 var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.04f, 0f, 5.45f),
-                    new Vector3(.58f, .55f, .59f));
+                    new Vector3(.58f, .55f, .59f), material: suiteMaterials);
                 chairObject.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
                 var backCollider = chairObject.AddComponent<BoxCollider>();
                 backCollider.center = new Vector3(0f, .80f, -.245f);
@@ -1225,7 +1226,7 @@ namespace ZombieSurvivor
                 restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1.035f, -.92f), false));
                 var tvObject = Place(suite, tv, suiteOrigin + new Vector3(-4.85f, 0f, 1.78f),
-                    new Vector3(1.38f, .48f, .44f), name: "House television");
+                    new Vector3(1.38f, .48f, .44f), name: "House television", material: suiteMaterials);
                 var screenCollider = tvObject.AddComponent<BoxCollider>();
                 screenCollider.center = Vector3.up * .96f;
                 screenCollider.size = new Vector3(1.24f, .72f, .08f);
@@ -1286,10 +1287,10 @@ namespace ZombieSurvivor
         {
             var roomCover = new List<Bounds>();
             Vector3 half = startingHouseInterior.extents;
-            var room = ArenaModels.HotelRoom(half.x, roomCover);
+            var room = ArenaModels.HotelRoom(new Vector2(half.x, half.z), roomCover);
             districtMeshes.Add(room);
             Transform suite = hotelFloors[HotelFloors - 1];
-            var interior = Place(suite, room, suite.position);
+            var interior = Place(suite, room, suite.position, material: suiteMaterials);
             AddBoxCover(interior, roomCover);
             PlaceSuiteWardrobe(suite);
             PlaceSuiteLight(suite, half);
@@ -1310,8 +1311,8 @@ namespace ZombieSurvivor
             districtMeshes.Add(body);
             districtMeshes.Add(door);
             var wardrobe = Place(suite, body, suite.position + new Vector3(-2.30f, 0f, 3.25f),
-                new Vector3(.74f, 2.08f, 1.48f));
-            var panel = Place(wardrobe.transform, door, wardrobe.transform.position + new Vector3(-.37f, 0f, -.69f));
+                new Vector3(.74f, 2.08f, 1.48f), material: suiteMaterials);
+            var panel = Place(wardrobe.transform, door, wardrobe.transform.position + new Vector3(-.37f, 0f, -.69f), material: suiteMaterials);
             weaponContainers.Add(new WeaponContainer(null, wardrobe, panel.transform, false,
                 new Vector3(-.48f, 1.09f, .54f), "옷장 열기", null, doorSwing: -94f, closePrompt: "옷장 닫기"));
         }
@@ -1421,6 +1422,12 @@ namespace ZombieSurvivor
         {
             bounds = ground.bounds;
             palette = material;
+            var suiteTexture = Resources.Load<Texture2D>("SuiteSurfaces");
+            if (palette != null && suiteTexture != null)
+            {
+                suiteMaterials = new Material(palette) { name = "Suite wood, cloth and metal", mainTexture = suiteTexture };
+                suiteMaterials.SetFloat("_Smoothness", .24f);
+            }
             coverLayer = LayerMask.NameToLayer("ArenaCover");
             lamp = Keep(ArenaModels.StreetLight());
             tree = Keep(ArenaModels.ParkTree());
@@ -2584,13 +2591,14 @@ namespace ZombieSurvivor
             return mesh;
         }
 
-        private GameObject Place(Transform parent, Mesh mesh, Vector3 position, Vector3 size = default, string name = null)
+        private GameObject Place(Transform parent, Mesh mesh, Vector3 position, Vector3 size = default,
+            string name = null, Material material = null)
         {
             var item = new GameObject(name ?? mesh.name, typeof(MeshFilter), typeof(MeshRenderer));
             item.transform.SetParent(parent, false);
             item.transform.position = position;
             item.GetComponent<MeshFilter>().sharedMesh = mesh;
-            item.GetComponent<MeshRenderer>().sharedMaterial = palette;
+            item.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : palette;
             if (size != default)
             {
                 item.layer = coverLayer;
@@ -2603,6 +2611,7 @@ namespace ZombieSurvivor
 
         private void OnDestroy()
         {
+            if (suiteMaterials != null) Destroy(suiteMaterials);
             if (greenhouseGlassMaterial != null) Destroy(greenhouseGlassMaterial);
             foreach (var mesh in ownedMeshes) Destroy(mesh);
             foreach (var mesh in districtMeshes) Destroy(mesh);
