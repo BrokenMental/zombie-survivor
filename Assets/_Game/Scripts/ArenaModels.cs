@@ -396,16 +396,6 @@ namespace ZombieSurvivor
                 Vector3 foot = Vector3.Lerp(new Vector3(x, -.37f, .81f), new Vector3(x, -.43f, .62f), kneeBend);
                 model.RoundedBox(foot.x, foot.y, foot.z, .115f, .185f, .095f, Paint.Ivory, .042f);
             }
-            // Pull a cozy blanket up over the legs and lower torso once tucked into bed.
-            if (recline >= .35f)
-            {
-                float tuck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, .95f, recline));
-                float blanketLen = Mathf.Lerp(.92f, 1.38f, tuck);
-                float blanketZ = Mathf.Lerp(.46f, .24f, tuck);
-                float blanketY = -.32f;
-                model.SoftBox(0f, blanketY, blanketZ, .72f, .26f, blanketLen, Paint.Bandage, .16f, .10f);
-                model.SoftBox(0f, blanketY + .022f, blanketZ - blanketLen * .5f + .11f, .73f, .25f, .21f, Paint.Denim, .09f, .085f);
-            }
             return CombinePose(upperSource, model.Build("Bed legs"), hipPivot, Vector3.zero, torsoRot,
                 recline >= .99f ? "Traveler (lying)" : "Traveler (bed transition)");
         }
@@ -1991,8 +1981,6 @@ namespace ZombieSurvivor
             for (int panel = -1; panel <= 1; panel++)
                 model.SoftBox(panel * .65f, 1.01f, 1.43f, .65f, .65f, .19f, Paint.OchreSkin, .074f, .078f);
             model.SoftBox(0f, .624f, 0f, 1.98f, .19f, 3.10f, Paint.Ivory, .14f, .047f);
-            model.SoftBox(0f, .741f, -.35f, 1.92f, .10f, 2.27f, Paint.Bandage, .13f, .035f);
-            model.SoftBox(0f, .786f, -1.04f, 1.96f, .045f, .54f, Paint.Denim, .11f, .016f);
             for (int side = -1; side <= 1; side += 2)
             {
                 model.SoftBox(side * .48f, .745f, 1.04f, .82f, .045f, .60f, Paint.Bandage, .12f, .016f);
@@ -2000,6 +1988,67 @@ namespace ZombieSurvivor
                 model.Limb(new Vector3(side * .80f, .24f, -1.22f), new Vector3(side * .87f, .025f, -1.28f), .105f, Paint.Rust);
             }
             return model.Build("House bed");
+        }
+
+        internal sealed class BedBlanket
+        {
+            private const int Columns = 17;
+            private const int Rows = 23;
+            private readonly Vector3[] flat = new Vector3[Columns * Rows];
+            private readonly Vector3[] tucked = new Vector3[Columns * Rows];
+            private readonly Vector3[] vertices = new Vector3[Columns * Rows];
+            internal Mesh Mesh { get; }
+            private float currentBlend;
+
+            internal BedBlanket()
+            {
+                var uv = new Vector2[flat.Length];
+                var triangles = new List<int>((Columns - 1) * (Rows - 1) * 6);
+                for (int row = 0; row < Rows; row++)
+                for (int column = 0; column < Columns; column++)
+                {
+                    int index = row * Columns + column;
+                    float u = column / (float)(Columns - 1), v = row / (float)(Rows - 1);
+                    float edge = Mathf.Abs(u * 2f - 1f);
+                    float edgeDrop = .085f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.95f, 1f, edge));
+                    float footDrop = .06f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .035f, v)));
+                    float fold = .008f * Mathf.Sin(u * Mathf.PI * 7f + v * Mathf.PI * 2f);
+                    float x = Mathf.Lerp(-1.017f, 1.017f, u);
+                    flat[index] = new Vector3(x, .774f - Mathf.Max(edgeDrop, footDrop) + fold, Mathf.Lerp(-1.58f, .785f, v));
+                    float z = Mathf.Lerp(-1.58f, .55f, v);
+                    float body = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, .68f, edge)))
+                        * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-1.0f, -.63f, z));
+                    float lift = Mathf.Lerp(.30f, .34f, Mathf.InverseLerp(-.45f, .52f, z)) * body;
+                    tucked[index] = new Vector3(x, flat[index].y + lift, z);
+                    uv[index] = TexturedSwatch(Paint.Denim, u, v);
+
+                    if (row == 0 || column == 0) continue;
+                    int a = index - Columns - 1;
+                    triangles.Add(a);
+                    triangles.Add(a + Columns);
+                    triangles.Add(index);
+                    triangles.Add(a);
+                    triangles.Add(index);
+                    triangles.Add(a + 1);
+                }
+
+                Mesh = new Mesh { name = "501 blanket" };
+                Mesh.MarkDynamic();
+                Mesh.vertices = flat;
+                Mesh.uv = uv;
+                Mesh.SetTriangles(triangles, 0);
+                Mesh.RecalculateNormals();
+            }
+
+            internal void SetBlend(float blend)
+            {
+                if (Mathf.Approximately(blend, currentBlend) || Mesh == null) return;
+                currentBlend = blend;
+                for (int i = 0; i < vertices.Length; i++) vertices[i] = Vector3.Lerp(flat[i], tucked[i], blend);
+                Mesh.vertices = vertices;
+                Mesh.RecalculateNormals();
+                Mesh.RecalculateBounds();
+            }
         }
 
         internal const float HotelBalconyDepth = 1.35f;

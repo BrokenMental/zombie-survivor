@@ -329,10 +329,11 @@ namespace ZombieSurvivor
             internal readonly Vector3 Target, Position, Forward, StandPoint, EdgePosition, EdgeForward;
             internal readonly bool Lying;
             internal readonly MeshFilter Furniture;
+            internal readonly ArenaModels.BedBlanket Blanket;
             internal string Prompt => Lying ? "눕기" : "앉기";
 
             internal RestSpot(Transform furniture, Vector3 position, Vector3 target, Vector3 standPoint, bool lying,
-                Vector3 edgePosition = default, Vector3 edgeForward = default)
+                Vector3 edgePosition = default, Vector3 edgeForward = default, ArenaModels.BedBlanket blanket = null)
             {
                 Position = furniture.TransformPoint(position);
                 Target = furniture.TransformPoint(target);
@@ -342,6 +343,7 @@ namespace ZombieSurvivor
                 EdgeForward = edgeForward != default ? furniture.TransformDirection(edgeForward).normalized : Forward;
                 Lying = lying;
                 Furniture = furniture.GetComponent<MeshFilter>();
+                Blanket = blanket;
             }
         }
 
@@ -1213,9 +1215,12 @@ namespace ZombieSurvivor
                 var headboard = bedObject.AddComponent<BoxCollider>();
                 headboard.center = new Vector3(0f, .70f, 1.58f);
                 headboard.size = new Vector3(2.1f, 1.36f, .22f);
+                var blanket = new ArenaModels.BedBlanket();
+                districtMeshes.Add(blanket.Mesh);
+                Place(bedObject.transform, blanket.Mesh, bedObject.transform.position, name: "Bed blanket", material: suiteMaterials);
                 restSpots.Add(new RestSpot(bedObject.transform, new Vector3(0f, 1.32f, .30f),
                     new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1.035f, .1f), true,
-                    new Vector3(.96f, 1.30f, .15f), Vector3.right));
+                    new Vector3(.96f, 1.30f, .15f), Vector3.right, blanket));
 
                 var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.04f, 0f, 5.45f),
                     new Vector3(.58f, .55f, .59f), material: suiteMaterials);

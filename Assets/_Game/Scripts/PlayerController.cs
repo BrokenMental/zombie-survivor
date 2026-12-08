@@ -261,6 +261,7 @@ namespace ZombieSurvivor
             RollCooldownRemaining = 0;
             walkPhase = 0;
             ArmSwing = 0f;
+            furniture?.Blanket?.SetBlend(0f);
             furniture = null;
             restPhase = RestPhase.None;
             restProgress = 0f;
@@ -795,6 +796,7 @@ namespace ZombieSurvivor
                     transform.SetPositionAndRotation(restExitPoint, Quaternion.LookRotation(TravelFacing));
                     if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                     if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+                    spot.Blanket?.SetBlend(0f);
                     furniture = null;
                     restPhase = RestPhase.None;
                     SitBlend = 0f;
@@ -830,6 +832,7 @@ namespace ZombieSurvivor
                 Quaternion edgeRot = Quaternion.LookRotation(spot.EdgeForward);
                 if (restProgress <= .35f)
                 {
+                    spot.Blanket?.SetBlend(0f);
                     float s1 = Mathf.SmoothStep(0f, 1f, restProgress / .35f);
                     SitBlend = s1;
                     LieBlend = 0f;
@@ -867,6 +870,7 @@ namespace ZombieSurvivor
 
         private void UpdateBedPose(float progress)
         {
+            furniture?.Blanket?.SetBlend(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, .96f, progress)));
             if (bodyModel == null) return;
             bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(progress, out float recline);
             LieBlend = recline;
