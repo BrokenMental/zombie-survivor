@@ -88,6 +88,8 @@ namespace ZombieSurvivor
         internal IReadOnlyList<ShrubSpot> ShrubSpots => shrubSpots;
         private readonly List<BuildingLight> buildingLights = new();
         internal IReadOnlyList<BuildingLight> BuildingLights => buildingLights;
+        private BuildingLight startingRoomLight;
+        private bool hotelLightingFeed;
         private readonly List<VerticalAccess> verticalAccesses = new();
         public IReadOnlyList<VerticalAccess> VerticalAccesses => verticalAccesses;
         private readonly List<BuildingWindow> buildingWindows = new();
@@ -108,8 +110,13 @@ namespace ZombieSurvivor
         private Texture2D tvReporterOpen;
         private Texture2D tvReporterClosed;
         private Texture2D tvScreenOff;
-        private bool tvIsOn;
+        private bool tvRequestedOn;
         internal Vector3 TvScreenCenter { get; private set; }
+        internal Vector3 TvButtonTarget { get; private set; }
+        internal bool HasTelevision => tvRenderer != null;
+        internal bool HasTvPower => HasLightingPower(true);
+        internal bool TvIsOn => HasTelevision && tvRequestedOn && HasTvPower;
+        internal string TvPrompt => !HasTvPower ? "TV 전원 버튼" : TvIsOn ? "TV 끄기" : "TV 켜기";
         internal Vector3 DeskPhonePosition { get; private set; }
         internal Vector3 DeskPhoneStandPoint { get; private set; }
         private Bounds startingHouseInterior;
@@ -184,6 +191,7 @@ namespace ZombieSurvivor
 
         internal BuildingLight BuildingAt(Vector3 point)
         {
+            if (startingRoomLight != null && startingRoomLight.ContainsPlanar(point)) return startingRoomLight;
             for (int i = 0; i < buildingLights.Count; i++)
             {
                 var room = buildingLights[i];
@@ -254,25 +262,31 @@ namespace ZombieSurvivor
             private readonly bool isDrawer;
             private readonly Vector3 closedLocalPos;
             private readonly float openDuration;
+            private readonly float doorSwing;
             private bool openTarget;
             internal WeaponSettings Weapon { get; }
             internal PickableItem LootItem { get; }
             internal Vector3 Target { get; }
             internal string OpenPrompt { get; }
+            internal string ClosePrompt { get; }
+            internal bool CanInteract => !IsOpen || ClosePrompt != null;
+            internal string Prompt => IsOpen ? ClosePrompt : OpenPrompt;
             internal bool IsOpen => openTarget;
             internal bool IsFullyOpen => openTarget && OpenProgress >= .999f;
             internal float OpenProgress { get; private set; }
 
             internal WeaponContainer(WeaponSettings weapon, GameObject item, Transform movingPart, bool isDrawer,
-                Vector3 target, string prompt, PickableItem lootItem)
+                Vector3 target, string prompt, PickableItem lootItem, float doorSwing = 0f, string closePrompt = null)
             {
                 Weapon = weapon;
                 this.movingPart = movingPart;
                 this.isDrawer = isDrawer;
+                this.doorSwing = doorSwing;
                 closedLocalPos = movingPart != null ? movingPart.localPosition : Vector3.zero;
                 openDuration = isDrawer ? .36f : .32f;
                 Target = item.transform.TransformPoint(target);
                 OpenPrompt = prompt;
+                ClosePrompt = closePrompt;
                 LootItem = lootItem;
                 ApplyAnimation();
             }
@@ -302,6 +316,7 @@ namespace ZombieSurvivor
                 if (movingPart != null)
                 {
                     if (isDrawer) movingPart.localPosition = closedLocalPos + Vector3.forward * (.36f * eased);
+                    else if (doorSwing != 0f) movingPart.localRotation = Quaternion.Euler(0f, doorSwing * eased, 0f);
                     else movingPart.localRotation = Quaternion.Euler(-88f * eased, 0f, 0f);
                 }
                 LootItem?.SetState(openTarget && OpenProgress >= .18f, openTarget && OpenProgress >= .75f);
@@ -366,16 +381,19 @@ namespace ZombieSurvivor
             public Bounds Interior { get; }
             public Vector3 CeilingCenter { get; }
             public bool IsStartingHouse { get; }
-            public bool IsOn { get; private set; }
+            public bool HasPower => district.HasLightingPower(IsStartingHouse);
+            public bool IsOn => switchOn && HasPower;
             public Transform SwitchTransform { get; }
             internal MeshFilter Visual { get; }
             public Vector3 Target => SwitchTransform.position + SwitchTransform.forward * .046f;
-            public string Prompt => IsOn ? "불 끄기" : "불 켜기";
+            public string Prompt => !HasPower ? "조명 스위치" : IsOn ? "불 끄기" : "불 켜기";
+            private readonly ArenaDistrict district;
             private readonly Pose[] candidates;
             private readonly bool startsLit;
+            private bool switchOn;
 
             internal BuildingLight(Bounds interior, Vector3 ceilingCenter, bool isStartingHouse,
-                Transform switchTransform, MeshFilter visual, Pose[] candidates, bool startsLit)
+                Transform switchTransform, MeshFilter visual, Pose[] candidates, bool startsLit, ArenaDistrict district)
             {
                 Interior = interior;
                 CeilingCenter = ceilingCenter;
@@ -384,6 +402,7 @@ namespace ZombieSurvivor
                 Visual = visual;
                 this.candidates = candidates;
                 this.startsLit = startsLit;
+                this.district = district;
                 Reset(true);
             }
 
@@ -393,12 +412,14 @@ namespace ZombieSurvivor
                 && point.y >= Interior.min.y - .25f
                 && point.y <= Interior.max.y - .35f;
 
-            internal void Toggle() => IsOn = !IsOn;
-            internal void SetOn(bool on) => IsOn = on;
+            internal void Toggle()
+            {
+                if (HasPower) switchOn = !switchOn;
+            }
 
             internal void Reset(bool randomize)
             {
-                IsOn = startsLit;
+                switchOn = startsLit;
                 if (candidates == null || candidates.Length == 0 || SwitchTransform == null) return;
                 int index = randomize ? Random.Range(0, candidates.Length) : 0;
                 var pose = candidates[index];
@@ -792,16 +813,23 @@ namespace ZombieSurvivor
 
         internal void SetTvOn(bool on)
         {
-            tvIsOn = on;
-            if (tvScreenMaterial == null) return;
-            tvScreenMaterial.mainTexture = on ? tvReporterClosed : tvScreenOff;
+            tvRequestedOn = on;
+            UpdateTvScreen(Time.time);
         }
 
-        internal void AnimateTvReporter(float time)
+        private bool HasLightingPower(bool hotelCircuit) => (hotelCircuit && hotelLightingFeed) || AnyGeneratorRunning;
+
+        internal void DisconnectHotelLightingFeed()
         {
-            if (!tvIsOn || tvScreenMaterial == null) return;
-            bool mouthOpen = Mathf.Sin(time * 13f) > .05f;
-            tvScreenMaterial.mainTexture = mouthOpen ? tvReporterOpen : tvReporterClosed;
+            hotelLightingFeed = false;
+            UpdateTvScreen(Time.time);
+        }
+
+        private void UpdateTvScreen(float time)
+        {
+            if (!HasTelevision || tvScreenMaterial == null) return;
+            Texture2D texture = !TvIsOn ? tvScreenOff : Mathf.Sin(time * 13f) > .05f ? tvReporterOpen : tvReporterClosed;
+            if (tvScreenMaterial.mainTexture != texture) tvScreenMaterial.mainTexture = texture;
         }
 
         private static Texture2D CreateTvTexture(bool on, bool mouthOpen)
@@ -1096,6 +1124,7 @@ namespace ZombieSurvivor
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
+            UpdateTvScreen(Time.time);
             for (int i = 0; i < weaponContainers.Count; i++) weaponContainers[i].Advance(dt);
             if (fireSites.Count == 0) return;
             Camera cam = Camera.main;
@@ -1196,8 +1225,12 @@ namespace ZombieSurvivor
                 restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
                     new Vector3(0f, .69f, .16f), new Vector3(0f, 1.035f, -.92f), false));
                 var tvObject = Place(suite, tv, suiteOrigin + new Vector3(-4.85f, 0f, 1.78f),
-                    new Vector3(1.38f, 1.32f, .44f), name: "House television");
+                    new Vector3(1.38f, .48f, .44f), name: "House television");
+                var screenCollider = tvObject.AddComponent<BoxCollider>();
+                screenCollider.center = Vector3.up * .96f;
+                screenCollider.size = new Vector3(1.24f, .72f, .08f);
                 TvScreenCenter = tvObject.transform.position + new Vector3(0f, .96f, .06f);
+                TvButtonTarget = tvObject.transform.position + new Vector3(.55f, .61f, .081f);
                 var screenQuad = GameObject.CreatePrimitive(PrimitiveType.Quad);
                 screenQuad.name = "TV broadcast screen";
                 Destroy(screenQuad.GetComponent<Collider>());
@@ -1258,6 +1291,8 @@ namespace ZombieSurvivor
             Transform suite = hotelFloors[HotelFloors - 1];
             var interior = Place(suite, room, suite.position);
             AddBoxCover(interior, roomCover);
+            PlaceSuiteWardrobe(suite);
+            PlaceSuiteLight(suite, half);
             var plaque = ArenaModels.HotelEntryPlaque();
             districtMeshes.Add(plaque);
             for (int side = -1; side <= 1; side += 2)
@@ -1266,6 +1301,33 @@ namespace ZombieSurvivor
                 var entry = Place(hotelFloors[0], plaque, center, name: "Seaview Hotel sign");
                 entry.transform.rotation = Quaternion.Euler(0f, side > 0 ? 0f : 180f, 0f);
             }
+        }
+
+        private void PlaceSuiteWardrobe(Transform suite)
+        {
+            Mesh body = ArenaModels.SuiteWardrobe();
+            Mesh door = ArenaModels.SuiteWardrobeDoor();
+            districtMeshes.Add(body);
+            districtMeshes.Add(door);
+            var wardrobe = Place(suite, body, suite.position + new Vector3(-2.30f, 0f, 3.25f),
+                new Vector3(.74f, 2.08f, 1.48f));
+            var panel = Place(wardrobe.transform, door, wardrobe.transform.position + new Vector3(-.37f, 0f, -.69f));
+            weaponContainers.Add(new WeaponContainer(null, wardrobe, panel.transform, false,
+                new Vector3(-.48f, 1.09f, .54f), "옷장 열기", null, doorSwing: -94f, closePrompt: "옷장 닫기"));
+        }
+
+        private void PlaceSuiteLight(Transform suite, Vector3 hotelHalfSize)
+        {
+            const float h = ArenaModels.HotelStoreyHeight;
+            Vector3 roomMin = new Vector3(-hotelHalfSize.x + .31f, 0f, ArenaModels.HotelCorridorHalf + .08f);
+            Vector3 roomMax = new Vector3(ArenaModels.HotelRoomSplitX - .08f, h, hotelHalfSize.z - .31f);
+            var bounds = new Bounds();
+            bounds.SetMinMax(suite.position + roomMin, suite.position + roomMax);
+            var pose = new Pose(suite.position + new Vector3(-3.76f, 1.24f, ArenaModels.HotelCorridorHalf + .10f), Quaternion.identity);
+            var control = Place(suite, ArenaModels.LightSwitch, pose.position, name: "501 room light switch");
+            startingRoomLight = new BuildingLight(bounds, new Vector3(bounds.center.x, bounds.max.y - .48f, bounds.center.z),
+                true, control.transform, control.GetComponent<MeshFilter>(), new[] { pose }, true, this);
+            buildingLights.Add(startingRoomLight);
         }
 
         private void PlaceHotelLoot(Transform parent, Vector3 position, InventoryItem item)
@@ -1350,6 +1412,8 @@ namespace ZombieSurvivor
             foreach (var door in buildingDoors) door.Reset();
             foreach (var gen in powerGenerators) gen.Reset();
             foreach (var prop in movableProps) prop.Reset();
+            hotelLightingFeed = activeTheme == Theme.SeasidePromenade;
+            SetTvOn(false);
             SetBeaconVisible(false);
         }
 
@@ -1421,6 +1485,7 @@ namespace ZombieSurvivor
             activeCutaway = null;
             visibleStoreys = 0;
             tvRenderer = null;
+            startingRoomLight = null;
             shelters.Clear();
             mapStructures.Clear();
             mapParks.Clear();
@@ -2290,7 +2355,7 @@ namespace ZombieSurvivor
                 new Vector3(Mathf.Max(1f, size.x - .36f), size.y, Mathf.Max(1f, size.z - .36f)));
             Vector3 ceiling = position + Vector3.up * (size.y - .65f);
             buildingLights.Add(new BuildingLight(interior, ceiling, isStartingHouse,
-                switchObject.transform, switchObject.GetComponent<MeshFilter>(), candidates.ToArray(), isStartingHouse || startsLit));
+                switchObject.transform, switchObject.GetComponent<MeshFilter>(), candidates.ToArray(), isStartingHouse || startsLit, this));
         }
 
         internal void UpdateStoreyCutaway(Vector3 playerPosition, bool overview)

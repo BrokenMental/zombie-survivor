@@ -524,10 +524,10 @@ namespace ZombieSurvivor
 
         private (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
             ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
-            ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) FindInteraction()
+            ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) FindInteraction()
         {
             if (Player.IsTraversing) return default;
-            if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null, null);
+            if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null, null, false);
             if (Player.IsHiding || district == null) return default;
 
             Vector3 position = Player.transform.position;
@@ -536,21 +536,21 @@ namespace ZombieSurvivor
             float bestDistance = reachSquared;
             (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
                 ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
-                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) nearest = default;
+                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) nearest = default;
             foreach (var container in district.WeaponContainers)
             {
-                if (container.IsOpen) continue;
+                if (!container.CanInteract) continue;
                 float distance = (container.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target) || !IsLookingAtTarget(container.Target)) continue;
                 bestDistance = distance;
-                nearest = (container.OpenPrompt, container, null, null, null, null, null, null, null);
+                nearest = (container.Prompt, container, null, null, null, null, null, null, null, false);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
                 if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target) || !IsLookingAtTarget(rest.Target)) continue;
                 bestDistance = distance;
-                nearest = (rest.Prompt, null, rest, null, null, null, null, null, null);
+                nearest = (rest.Prompt, null, rest, null, null, null, null, null, null, false);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null)
@@ -559,7 +559,7 @@ namespace ZombieSurvivor
                 if (distance <= bestDistance && IsLookingAtButton(eye, room.Target))
                 {
                     bestDistance = distance;
-                    nearest = (room.Prompt, null, null, room, null, null, null, null, null);
+                    nearest = (room.Prompt, null, null, room, null, null, null, null, null, false);
                 }
             }
             foreach (var access in district.VerticalAccesses)
@@ -571,7 +571,7 @@ namespace ZombieSurvivor
                 float distance = (entry - position).sqrMagnitude;
                 if (distance > bestDistance || !(hasButton ? IsLookingAtButton(eye, entry) : IsLookingAtTarget(entry))) continue;
                 bestDistance = distance;
-                nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null);
+                nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null, false);
             }
             foreach (var window in district.BuildingWindows)
             {
@@ -579,7 +579,7 @@ namespace ZombieSurvivor
                 float distance = (window.Target - position).sqrMagnitude;
                 if (distance > bestDistance || !IsLookingAtTarget(window.Target)) continue;
                 bestDistance = distance;
-                nearest = (window.Prompt, null, null, null, null, window, null, null, null);
+                nearest = (window.Prompt, null, null, null, null, window, null, null, null, false);
             }
             foreach (var door in district.BuildingDoors)
             {
@@ -588,7 +588,7 @@ namespace ZombieSurvivor
                 if (distance > bestDistance || !IsLookingAtTarget(door.Target)) continue;
                 bestDistance = distance;
                 bool locked = door.LockMessage(position, inventory.HasProgress(InventoryItem.RoomKey)) != null;
-                nearest = (locked ? "잠긴 객실" : door.Prompt, null, null, null, null, null, door, null, null);
+                nearest = (locked ? "잠긴 객실" : door.Prompt, null, null, null, null, null, door, null, null, false);
             }
             foreach (var generator in district.PowerGenerators)
             {
@@ -597,7 +597,7 @@ namespace ZombieSurvivor
                 float distance = (target - position).sqrMagnitude;
                 if (distance > bestDistance || !IsLookingAtButton(eye, target)) continue;
                 bestDistance = distance;
-                nearest = (generator.Prompt, null, null, null, null, null, null, generator, null);
+                nearest = (generator.Prompt, null, null, null, null, null, null, generator, null, false);
             }
             foreach (var prop in district.MovableProps)
             {
@@ -605,8 +605,11 @@ namespace ZombieSurvivor
                 float distance = (prop.Target - position).sqrMagnitude;
                 if (distance > bestDistance || !IsLookingAtTarget(prop.Target)) continue;
                 bestDistance = distance;
-                nearest = (prop.Prompt, null, null, null, null, null, null, null, prop);
+                nearest = (prop.Prompt, null, null, null, null, null, null, null, prop, false);
             }
+            Vector3 tvButton = district.TvButtonTarget;
+            if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
+                return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
             return nearest;
         }
 
@@ -716,7 +719,7 @@ namespace ZombieSurvivor
         private void DrawNearbyIndicators(
             (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
                 ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
-                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop) interaction,
+                ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) interaction,
             (string prompt, ArenaDistrict.PickableItem item) pickup)
         {
             if (IntroPlaying || district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
@@ -735,7 +738,7 @@ namespace ZombieSurvivor
             }
             foreach (var container in district.WeaponContainers)
             {
-                if (container.IsOpen) continue;
+                if (!container.CanInteract) continue;
                 Vector3 target = container.Target;
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
@@ -777,6 +780,9 @@ namespace ZombieSurvivor
             {
                 DrawWorldIndicator(room.Target, interaction.light == room, "F");
             }
+            Vector3 tvButton = district.TvButtonTarget;
+            if (district.HasTelevision && (tvButton - position).sqrMagnitude <= interactMarkerRangeSq && !ArenaCover.Blocks(eye, tvButton))
+                DrawWorldIndicator(tvButton, interaction.television, "F");
             foreach (var generator in district.PowerGenerators)
             {
                 Vector3 target = generator.ButtonTarget;
@@ -836,8 +842,9 @@ namespace ZombieSurvivor
             var interaction = FindInteraction();
             if (interaction.container != null)
             {
-                interaction.container.SetOpen(true);
+                interaction.container.SetOpen(!interaction.container.IsOpen);
                 Player.TriggerReach(interaction.container.Target);
+                if (interaction.container.ClosePrompt != null) Audio.PlayDoorThud(interaction.container.Target);
             }
             else if (interaction.rest.HasValue)
             {
@@ -845,9 +852,12 @@ namespace ZombieSurvivor
             }
             else if (interaction.light != null)
             {
-                interaction.light.Toggle();
-                Player.TriggerReach(interaction.light.Target);
-                Audio.PlaySwitchClick(interaction.light.Target);
+                var light = interaction.light;
+                if (PressPoweredControl(light.Target, light.HasPower)) light.Toggle();
+            }
+            else if (interaction.television)
+            {
+                if (PressPoweredControl(district.TvButtonTarget, district.HasTvPower)) district.SetTvOn(!district.TvIsOn);
             }
             else if (interaction.vertical != null)
             {
@@ -914,13 +924,20 @@ namespace ZombieSurvivor
                 Player.TriggerReach(interaction.generator.ButtonTarget);
                 Audio.PlayGeneratorStart(interaction.generator.Target);
                 district.SetBeaconVisible(true);
-                foreach (var roomLight in district.BuildingLights) roomLight.SetOn(true);
                 ShowDialogue("나레이션", "발전기가 가동되며 주변 전등과 엘리베이터에 전력이 들어왔습니다. 높은 곳에서 목적지 신호를 확인하세요.", 3.8f);
             }
             else if (interaction.prop != null)
             {
                 PushProp(interaction.prop);
             }
+        }
+
+        private bool PressPoweredControl(Vector3 button, bool hasPower)
+        {
+            Player.TriggerReach(button);
+            Audio.PlaySwitchClick(button);
+            if (!hasPower) ShowDialogue("주인공", "전기가 끊겼어. 발전기를 먼저 가동해야겠어.", 2.8f);
+            return hasPower;
         }
 
         private void TryHoldPushProp()
@@ -1415,6 +1432,7 @@ namespace ZombieSurvivor
             {
                 if (district.HotelFloorAt(Player.transform.position) > 0) return;
                 leftStartingHotel = true;
+                district.DisconnectHotelLightingFeed();
             }
             var previousWave = CurrentWave;
             bool requiresRescue = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden;
@@ -2265,14 +2283,14 @@ namespace ZombieSurvivor
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
-                Player.TriggerReach(district.TvScreenCenter);
+                Player.TriggerReach(district.TvButtonTarget);
                 district.SetTvOn(true);
-                Audio.PlaySwitchClick(district.TvScreenCenter);
+                Audio.PlaySwitchClick(district.TvButtonTarget);
             }
             else if (introStep == 2)
             {
                 district.SetTvOn(false);
-                Audio.PlaySwitchClick(district.TvScreenCenter);
+                Audio.PlaySwitchClick(district.TvButtonTarget);
                 if (Player.IsResting) Player.TryStandUp();
                 Player.FaceTravel(Vector3.back);
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
@@ -2323,10 +2341,6 @@ namespace ZombieSurvivor
                     introYawnFinished = true;
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
                 }
-            }
-            else if (introStep == 1)
-            {
-                district.AnimateTvReporter(Time.time);
             }
         }
 

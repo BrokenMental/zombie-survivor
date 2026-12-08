@@ -597,6 +597,8 @@ namespace ZombieSurvivor
             model.Box(0f, .24f, 0f, 1.38f, .48f, .44f, Paint.Rust, .025f);
             model.Box(0f, .55f, 0f, .18f, .14f, .16f, Paint.Boots, .015f);
             model.Box(0f, .96f, 0f, 1.24f, .72f, .08f, Paint.Boots, .02f);
+            model.Box(.55f, .61f, .051f, .104f, .062f, .026f, Paint.Ink, .009f);
+            model.Box(.55f, .61f, .066f, .041f, .033f, .023f, Paint.Cyan, .006f);
             return model.Build("House television");
         }
 
@@ -2793,12 +2795,6 @@ namespace ZombieSurvivor
             model.Limb(new Vector3(-7.32f, .79f, 6.95f), new Vector3(-7.32f, 1.29f, 6.95f), .06f, Paint.Boots);
             model.RoundedBox(-7.32f, 1.28f, 6.95f, .40f, .30f, .40f, Paint.Ivory, .18f);
 
-            // Wardrobe near the suite entryway (east wall, clear of room door & desk)
-            Furniture(new Vector3(-2.30f, 1.04f, 3.25f), new Vector3(.74f, 2.08f, 1.48f), Paint.Rust);
-            model.Box(-2.69f, 1.66f, 3.25f, .05f, .12f, 1.18f, Paint.OchreSkin, .012f);
-            for (int side = -1; side <= 1; side += 2)
-                model.Box(-2.69f, 1.08f, 3.25f + side * .18f, .08f, .24f, .05f, Paint.Silver, .012f);
-
             // Traveler luggage rack & suitcase near west bedroom wall
             Furniture(new Vector3(-7.95f, .24f, 5.75f), new Vector3(.66f, .48f, 1.18f), Paint.Boots);
             model.Box(-7.95f, .64f, 5.75f, .48f, .34f, .86f, Paint.Denim, .065f, new Vector3(0f, 8f, 0f));
@@ -2815,6 +2811,29 @@ namespace ZombieSurvivor
                 model.Box(center.x, center.y, center.z, size.x, size.y, size.z, paint, .055f);
                 cover.Add(new Bounds(center, size));
             }
+        }
+
+        internal static Mesh SuiteWardrobe()
+        {
+            var model = new ModelBuilder();
+            model.Box(.32f, 1.04f, 0f, .10f, 2.08f, 1.48f, Paint.Rust, .02f);
+            for (int side = -1; side <= 1; side += 2)
+                model.Box(0f, 1.04f, side * .69f, .74f, 2.08f, .10f, Paint.Rust, .02f);
+            foreach (float height in new[] { .06f, .48f, 1.63f, 2.02f })
+                model.Box(0f, height, 0f, .74f, .12f, 1.48f, Paint.OchreSkin, .02f);
+            model.Limb(new Vector3(.10f, 1.46f, -.62f), new Vector3(.10f, 1.46f, .62f), .03f, Paint.Silver);
+            model.Box(.11f, 1.01f, .31f, .17f, .72f, .36f, Paint.Denim, .04f);
+            model.Box(0f, .58f, -.36f, .41f, .08f, .35f, Paint.Bandage, .02f);
+            return model.Build("501 wardrobe carcass");
+        }
+
+        internal static Mesh SuiteWardrobeDoor()
+        {
+            var model = new ModelBuilder();
+            model.Box(0f, 1.04f, .69f, .07f, 2f, 1.38f, Paint.Rust, .018f);
+            model.Box(-.046f, 1.04f, .69f, .025f, 1.85f, 1.12f, Paint.OchreSkin, .01f);
+            model.Box(-.086f, 1.09f, 1.23f, .07f, .23f, .045f, Paint.Silver, .009f);
+            return model.Build("501 wardrobe door");
         }
 
         internal static Mesh HotelEntryPlaque()
