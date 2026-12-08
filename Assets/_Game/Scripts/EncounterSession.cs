@@ -2027,8 +2027,11 @@ namespace ZombieSurvivor
             if (vignetteZombie != null) { Destroy(vignetteZombie); vignetteZombie = null; vignetteZombieMesh = null; }
         }
 
+        private bool WaitingForPhoneAnswer => introStep == 3 && Player != null && !Player.HasAnsweredPhone;
+
         private void AdvanceIntroStep()
         {
+            if (WaitingForPhoneAnswer) return;
             introStep++;
             introStepElapsed = 0f;
             if (introStep >= IntroLines.Length)
@@ -2167,13 +2170,17 @@ namespace ZombieSurvivor
 
         private void DrawIntroOverlay(float width, float height)
         {
-            var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
-            if (introStep == 3 && Event.current.type == EventType.Repaint)
+            if (WaitingForPhoneAnswer)
             {
-                float pillW = 210f;
-                PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 20f, pillW, 28f), true);
-                GUI.Label(new Rect((width - pillW) * .5f + 12f, 24f, pillW - 24f, 20f), "전화 수신 중 · 대사관 구조팀", PrototypeGUI.Caption);
+                if (Event.current.type == EventType.Repaint)
+                {
+                    float pillW = 210f;
+                    PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 20f, pillW, 28f), true);
+                    GUI.Label(new Rect((width - pillW) * .5f + 12f, 24f, pillW - 24f, 20f), "전화 수신 중 · 대사관 구조팀", PrototypeGUI.Caption);
+                }
+                return;
             }
+            var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
             DrawDialogueBox(width, height, beat.speaker, beat.line, showControls: true);
         }
 

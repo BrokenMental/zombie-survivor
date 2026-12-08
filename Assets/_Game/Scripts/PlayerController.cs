@@ -94,6 +94,9 @@ namespace ZombieSurvivor
         private bool traversalArc;
         private bool traversalIsElevator;
         internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
+        private const float PhoneLiftStart = 1.65f;
+        private const float PhoneAnswerTime = 2.15f;
+        internal bool HasAnsweredPhone => phonePoseMode == PhonePoseMode.DrawAndAnswer && Time.time - phonePoseStarted >= PhoneAnswerTime;
         internal enum CinematicArmMode { None, YawnAndStretch }
         private ArenaModels.FaceExpression faceExpression = ArenaModels.FaceExpression.Normal;
         private PhonePoseMode phonePoseMode;
@@ -645,16 +648,16 @@ namespace ZombieSurvivor
                     phoneRotLocal = pocketRot;
                 }
                 // Stage 2 (1.15..1.65s): pull the phone cleanly out of the pocket.
-                else if (age < 1.65f)
+                else if (age < PhoneLiftStart)
                 {
-                    float t = Mathf.SmoothStep(0f, 1f, (age - 1.15f) / .50f);
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.15f, PhoneLiftStart, age));
                     handLocal = Vector3.Lerp(pocket, midLift, t);
                     phoneRotLocal = Quaternion.Slerp(pocketRot, earRot, t * .45f);
                 }
                 // Stage 3 (1.65..2.15s): bring the phone up to the ear to answer.
                 else
                 {
-                    float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 1.65f) / .50f));
+                    float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PhoneLiftStart, PhoneAnswerTime, age));
                     handLocal = Vector3.Lerp(midLift, ear, t);
                     phoneRotLocal = Quaternion.Slerp(Quaternion.Slerp(pocketRot, earRot, .45f), earRot, t);
                 }
