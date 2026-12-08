@@ -101,6 +101,8 @@ namespace ZombieSurvivor
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private string pickupNotice;
         private float pickupNoticeUntil;
+        private string interactionTooltip;
+        private float interactionTooltipUntil;
         private string dialogueSpeaker;
         private string dialogueLine;
         private float dialogueUntil;
@@ -427,6 +429,8 @@ namespace ZombieSurvivor
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
             pickupNoticeUntil = 0f;
+            interactionTooltip = null;
+            interactionTooltipUntil = 0f;
             dialogueSpeaker = null;
             dialogueLine = null;
             dialogueUntil = 0f;
@@ -870,7 +874,7 @@ namespace ZombieSurvivor
                     Audio.PlaySwitchClick(button);
                     if (!PowerOn)
                     {
-                        ShowDialogue("주인공", "전기가 끊겨서 엘리베이터가 움직이지 않아. 발전기를 먼저 가동해야겠어.", 3.0f);
+                        ShowInteractionTooltip("전력이 없습니다. 발전기를 먼저 가동하세요.");
                         return;
                     }
                 }
@@ -897,20 +901,20 @@ namespace ZombieSurvivor
                     Player.TriggerReach(window.Target);
                     EmitNoise(window.Target, 22f);
                     Audio.PlayDoorThud(window.Target);
-                    ShowDialogue("주인공", "이 창문은 너무 두꺼워서 깨지지 않아…! 소리만 크게 났네.", 2.8f);
+                    ShowInteractionTooltip("유리가 너무 두꺼워 깨지지 않습니다.");
                 }
             }
             else if (interaction.door != null)
             {
                 if (interaction.door.IsJammed)
                 {
-                    ShowDialogue("주인공", "잔해가 문을 눌러서 열 수 없어. 다른 입구를 찾아야겠어.", 2.6f);
+                    ShowInteractionTooltip("잔해에 막혀 있습니다. 다른 입구를 찾으세요.");
                     return;
                 }
                 string locked = interaction.door.LockMessage(Player.transform.position, inventory.HasProgress(InventoryItem.RoomKey));
                 if (locked != null)
                 {
-                    ShowDialogue("주인공", locked, 2.6f);
+                    ShowInteractionTooltip(locked);
                     Audio.PlayDoorThud(interaction.door.Target);
                     return;
                 }
@@ -936,7 +940,7 @@ namespace ZombieSurvivor
         {
             Player.TriggerReach(button);
             Audio.PlaySwitchClick(button);
-            if (!hasPower) ShowDialogue("주인공", "전기가 끊겼어. 발전기를 먼저 가동해야겠어.", 2.8f);
+            if (!hasPower) ShowInteractionTooltip("전력이 없습니다. 발전기를 먼저 가동하세요.");
             return hasPower;
         }
 
@@ -965,10 +969,16 @@ namespace ZombieSurvivor
             dialogueUntil = Time.time + Mathf.Max(1f, duration);
         }
 
+        private void ShowInteractionTooltip(string message)
+        {
+            interactionTooltip = message;
+            interactionTooltipUntil = Time.time + 2.6f;
+        }
+
         internal bool CollectInventoryItem(InventoryItem item)
         {
             if (inventory.TryCollect(item)) return true;
-            ShowDialogue("나레이션", "아이템 칸이 가득 찼습니다.", 2f);
+            ShowInteractionTooltip("아이템 칸이 가득 찼습니다.");
             return false;
         }
 
@@ -1713,6 +1723,7 @@ namespace ZombieSurvivor
                     else if (Time.time < pickupNoticeUntil)
                         PrototypeGUI.Control(PrototypeGUI.PickupButton, pickupNotice, compact: true);
                     DrawNearbyIndicators(interaction, pickup);
+                    if (Time.time < interactionTooltipUntil) DrawInteractionTooltip(width);
                 }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
@@ -1730,6 +1741,13 @@ namespace ZombieSurvivor
                 if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "다시 시작", shortcut: "R")) Restart();
                 if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "시작 화면")) ReturnToTitle();
             }
+        }
+
+        private void DrawInteractionTooltip(float screenWidth)
+        {
+            float controlsTop = Vision.HasFlashlight ? PrototypeGUI.FlashlightMountButton.yMin
+                : DecoyCount > 0 ? PrototypeGUI.DecoyButton.yMin : PrototypeGUI.RollButton.yMin;
+            PrototypeGUI.Tooltip(interactionTooltip, screenWidth, controlsTop - 8f);
         }
 
         private void LateUpdate()

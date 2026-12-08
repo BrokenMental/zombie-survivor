@@ -608,9 +608,9 @@ namespace ZombieSurvivor
 
             internal string LockMessage(Vector3 playerPosition, bool hasRoomKey) => roomLock switch
             {
-                RoomLock.OtherGuest => "다른 투숙객의 객실이라 잠겨 있어.",
+                RoomLock.OtherGuest => "다른 투숙객의 객실이 잠겨 있습니다.",
                 RoomLock.StartingRoom when IsClosed && playerPosition.z <= Target.z && !hasRoomKey
-                    => "501호 문이 잠겼어. 객실 키가 필요해.",
+                    => "501호 객실 키가 필요합니다.",
                 _ => null
             };
 

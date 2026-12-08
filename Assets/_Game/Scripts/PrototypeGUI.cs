@@ -16,6 +16,7 @@ namespace ZombieSurvivor
         private static GUIStyle compactAction;
         private static GUIStyle shortcutStyle;
         private static GUIStyle indicatorBadge;
+        private static GUIStyle tooltip;
         private static Font koreanFont;
         internal const string EnterKeyLabel = "엔터";
         internal const string EscapeKeyLabel = "esc";
@@ -74,12 +75,13 @@ namespace ZombieSurvivor
         private static GUIStyle CompactAction => compactAction ??= MakeStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
         private static GUIStyle Shortcut => shortcutStyle ??= MakeStyle(7, FontStyle.Normal, new Color(.84f, .91f, .95f), TextAnchor.MiddleCenter);
 
-        private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft)
+        private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
+            bool wordWrap = false)
         {
             var style = new GUIStyle(GUI.skin.label)
             {
                 font = koreanFont ??= Resources.Load<Font>("NanumGothic-Regular"),
-                fontSize = size, fontStyle = weight, alignment = align, clipping = TextClipping.Clip
+                fontSize = size, fontStyle = weight, alignment = align, clipping = TextClipping.Clip, wordWrap = wordWrap
             };
             style.normal.textColor = style.hover.textColor = style.active.textColor = tint;
             return style;
@@ -97,6 +99,19 @@ namespace ZombieSurvivor
         internal static void Panel(Rect rect, bool accent = false)
         {
             DrawSurface(rect, Surface, accent ? AccentBorder : Border);
+        }
+
+        internal static void Tooltip(string message, float screenWidth, float bottom)
+        {
+            tooltip ??= MakeStyle(12, FontStyle.Normal, TextColor, TextAnchor.MiddleCenter, wordWrap: true);
+            const float padding = 12f;
+            var content = new GUIContent(message);
+            float textWidth = Mathf.Min(tooltip.CalcSize(content).x, screenWidth - 2f * (padding + 16f));
+            float width = textWidth + 2f * padding;
+            float height = Mathf.Max(28f, tooltip.CalcHeight(content, textWidth) + 10f);
+            var rect = new Rect((screenWidth - width) * .5f, bottom - height, width, height);
+            Panel(rect);
+            GUI.Label(new Rect(rect.x + padding, rect.y, textWidth, rect.height), content, tooltip);
         }
 
         internal static void Segment(Vector2 start, Vector2 end, Color color, float thickness = 1.4f)
