@@ -34,20 +34,27 @@ namespace ZombieSurvivor
         public bool IsCinematicPlaying => IntroPlaying || biteVignetteActive;
         public bool SettingsOpen { get; private set; }
         public bool MapOpen { get; private set; }
-        public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen;
+        internal bool InventoryOpen { get; private set; }
+        public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen && !InventoryOpen;
         internal bool ShowsInteractionControl => IsRunning && FindInteraction().prompt != null;
-        internal bool ShowsPickupControl => IsRunning && (Elapsed < pickupNoticeUntil || FindPickup().prompt != null);
+        internal bool ShowsPickupControl => IsRunning && FindPickup().prompt != null;
         private int interactionPressFrame = -1;
         private int pickupPressFrame = -1;
         private int lastFlashlightFrame = -1;
         private int lastFlashlightMountFrame = -1;
         private int lastFlashlightStrengthFrame = -1;
         internal bool CoversInteractionControl(Vector2 point) =>
-            (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
+            InventoryOpen || PrototypeGUI.InventoryButton.Contains(point)
+            || (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool PowerOn => district != null && district.AnyGeneratorRunning;
-        public int DecoyCount { get; private set; }
+        public int DecoyCount => inventory.Count(InventoryItem.Decoy);
+        private readonly SurvivorInventory inventory = new();
+        private bool showProgressItems;
+        private int inventoryPage;
+        private int selectedInventorySlot = -1;
+        private string inventoryNotice;
         internal Bounds StartingHouseInterior => district.StartingHouseInterior;
         public ArenaDistrict.BuildingLight CurrentBuilding => district != null && Player != null ? district.BuildingAt(Player.transform.position) : null;
         internal ArenaDistrict.BuildingLight BuildingAt(Vector3 point) => district != null ? district.BuildingAt(point) : null;
@@ -140,7 +147,7 @@ namespace ZombieSurvivor
         private GUIStyle openingText;
         private const float OpeningPanelWidth = 416f;
         private const string OpeningStory = "지진 직후 해안 리조트 5층 객실에서 깨어났습니다. 1층 로비로 내려가 대사관 구조 지점까지 탈출하세요.";
-        private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 손전등 L · 위치 K · 세기 J · 지도 M\n앉기 C · 점프 X · 구르기 "
+        private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 아이템 I · 손전등 L · 지도 M\n앉기 C · 점프 X · 구르기 "
             + PrototypeGUI.ShiftKeyLabel + " · 달리기 " + PrototypeGUI.ControlKeyLabel
             + "\n무기 교체 " + PrototypeGUI.SpaceKeyLabel + " · 설정 " + PrototypeGUI.EscapeKeyLabel;
         private int shownRescueDistance = -1;
@@ -173,7 +180,7 @@ namespace ZombieSurvivor
 
         public void OpenSettings()
         {
-            if (SettingsOpen || MapOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
+            if (SettingsOpen || MapOpen || InventoryOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
             SettingsOpen = true;
             if (State == SessionState.Playing)
             {
@@ -211,6 +218,27 @@ namespace ZombieSurvivor
             if (!MapOpen) return;
             Time.timeScale = resumeTimeScale;
             MapOpen = false;
+            SetAudioPaused(false);
+        }
+
+        private void OpenInventory()
+        {
+            if (!IsRunning || IsCinematicPlaying || IsPlayerGrabbed || Player.IsTraversing) return;
+            showProgressItems = false;
+            inventoryPage = 0;
+            selectedInventorySlot = -1;
+            inventoryNotice = null;
+            InventoryOpen = true;
+            resumeTimeScale = Time.timeScale;
+            Time.timeScale = 0;
+            SetAudioPaused(true);
+        }
+
+        private void CloseInventory()
+        {
+            if (!InventoryOpen) return;
+            InventoryOpen = false;
+            Time.timeScale = resumeTimeScale;
             SetAudioPaused(false);
         }
 
@@ -282,6 +310,7 @@ namespace ZombieSurvivor
         {
             CloseSettings();
             CloseMap();
+            CloseInventory();
             SetAudioPaused(true);
         }
         private void OnPlayerDamaged()
@@ -327,13 +356,14 @@ namespace ZombieSurvivor
         {
             if (!CanAdvance) return;
             CurrentTheme++;
-            ResetEncounter(true, false);
+            ResetEncounter(true, false, keepInventory: true);
         }
 
-        private void ResetEncounter(bool play, bool playIntro = false)
+        private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false)
         {
             CloseSettings();
             CloseMap();
+            CloseInventory();
             for (int i = 0; i < enemies.Count; i++)
             {
                 enemies[i].ActiveIndex = -1;
@@ -362,7 +392,7 @@ namespace ZombieSurvivor
             Player.enabled = play;
             Elapsed = 0;
             Kills = 0;
-            DecoyCount = 0;
+            if (!keepInventory) inventory.Reset();
             nextGeneratorNoise = 0f;
             nextSpawn = Waves.At(0).spawnInterval;
             spawnCount = 0;
@@ -406,6 +436,12 @@ namespace ZombieSurvivor
         private void Update()
         {
             var keyboard = Keyboard.current;
+            if (InventoryOpen)
+            {
+                if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame))
+                    CloseInventory();
+                return;
+            }
             if (MapOpen)
             {
                 if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.mKey.wasPressedThisFrame))
@@ -456,6 +492,11 @@ namespace ZombieSurvivor
                 OpenMap();
                 return;
             }
+            if (keyboard != null && keyboard.iKey.wasPressedThisFrame)
+            {
+                OpenInventory();
+                if (InventoryOpen) return;
+            }
             ReadActionButtons();
             if (!IsRunning) return;
             if (IsPlayerGrabbed)
@@ -475,6 +516,7 @@ namespace ZombieSurvivor
                 if (keyboard != null && keyboard.jKey.wasPressedThisFrame) CycleFlashlightStrength();
                 if (keyboard != null && keyboard.tKey.wasPressedThisFrame) UseDecoy();
             }
+            district?.CloseStartingRoomAfterExit(Player.transform.position);
             ListenToMovement();
             Advance(Time.deltaTime);
             if (IsRunning) Audio.Tick();
@@ -514,7 +556,7 @@ namespace ZombieSurvivor
             if (room != null && room.SwitchTransform != null)
             {
                 float distance = (room.Target - position).sqrMagnitude;
-                if (distance <= bestDistance && !ArenaCover.Blocks(eye, room.Target) && IsLookingAtTarget(room.Target))
+                if (distance <= bestDistance && IsLookingAtButton(eye, room.Target))
                 {
                     bestDistance = distance;
                     nearest = (room.Prompt, null, null, room, null, null, null, null, null);
@@ -523,11 +565,11 @@ namespace ZombieSurvivor
             foreach (var access in district.VerticalAccesses)
             {
                 if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs && access.LowerStorey > 0) continue;
-                Vector3 entry = access.EntryPoint(position);
+                bool hasButton = access.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
+                Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 float distance = (entry - position).sqrMagnitude;
-                if (access.LowerStorey > 0 && distance > 1.15f * 1.15f) continue;
-                if (distance > bestDistance || !IsLookingAtTarget(entry)) continue;
+                if (distance > bestDistance || !(hasButton ? IsLookingAtButton(eye, entry) : IsLookingAtTarget(entry))) continue;
                 bestDistance = distance;
                 nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null);
             }
@@ -545,13 +587,15 @@ namespace ZombieSurvivor
                 float distance = (door.Target - position).sqrMagnitude;
                 if (distance > bestDistance || !IsLookingAtTarget(door.Target)) continue;
                 bestDistance = distance;
-                nearest = (door.Prompt, null, null, null, null, null, door, null, null);
+                bool locked = door.LockMessage(position, inventory.HasProgress(InventoryItem.RoomKey)) != null;
+                nearest = (locked ? "잠긴 객실" : door.Prompt, null, null, null, null, null, door, null, null);
             }
             foreach (var generator in district.PowerGenerators)
             {
-                if (generator.IsRunning || Mathf.Abs(generator.Target.y - position.y) > 1.5f) continue;
-                float distance = (generator.Target - position).sqrMagnitude;
-                if (distance > bestDistance || !IsLookingAtTarget(generator.Target)) continue;
+                Vector3 target = generator.ButtonTarget;
+                if (generator.IsRunning || Mathf.Abs(target.y - position.y) > 1.5f) continue;
+                float distance = (target - position).sqrMagnitude;
+                if (distance > bestDistance || !IsLookingAtButton(eye, target)) continue;
                 bestDistance = distance;
                 nearest = (generator.Prompt, null, null, null, null, null, null, generator, null);
             }
@@ -612,6 +656,22 @@ namespace ZombieSurvivor
         }
 
         private bool IsLookingAtLoot(Vector3 point) => IsLookingAtTarget(point);
+
+        private bool IsLookingAtButton(Vector3 eye, Vector3 target)
+        {
+            if (ArenaCover.Blocks(eye, target)) return false;
+            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson && ArenaCamera != null)
+            {
+                Transform view = ArenaCamera.transform;
+                Vector3 offset = target - view.position;
+                return Vector3.Dot(offset, view.forward) > 0f
+                    && Vector3.Cross(offset, view.forward).sqrMagnitude <= .14f * .14f
+                    && !ArenaCover.Blocks(view.position, target);
+            }
+            Vector3 horizontal = Vector3.ProjectOnPlane(target - eye, Vector3.up);
+            return Vector3.Dot(horizontal, Player.TravelFacing) > 0f
+                && Vector3.Cross(horizontal, Player.TravelFacing).sqrMagnitude <= .20f * .20f;
+        }
 
         private bool IsLookingAtTarget(Vector3 point)
         {
@@ -704,11 +764,11 @@ namespace ZombieSurvivor
             foreach (var access in district.VerticalAccesses)
             {
                 if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs && access.LowerStorey > 0) continue;
-                Vector3 entry = access.EntryPoint(position);
+                bool hasButton = access.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
+                Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
-                float maxSq = access.LowerStorey > 0 ? 1.8f * 1.8f : interactMarkerRangeSq;
-                if ((entry - position).sqrMagnitude > maxSq) continue;
-                DrawWorldIndicator(entry + Vector3.up * .18f, interaction.vertical == access, "F");
+                if ((entry - position).sqrMagnitude > interactMarkerRangeSq || (hasButton && ArenaCover.Blocks(eye, entry))) continue;
+                DrawWorldIndicator(hasButton ? entry : entry + Vector3.up * .18f, interaction.vertical == access, "F");
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null
@@ -719,9 +779,10 @@ namespace ZombieSurvivor
             }
             foreach (var generator in district.PowerGenerators)
             {
-                if (generator.IsRunning || Mathf.Abs(generator.Target.y - position.y) > 1.5f) continue;
-                if ((generator.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(generator.Target + Vector3.up * .25f, interaction.generator == generator, "F");
+                Vector3 target = generator.ButtonTarget;
+                if (generator.IsRunning || Mathf.Abs(target.y - position.y) > 1.5f) continue;
+                if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
+                DrawWorldIndicator(target, interaction.generator == generator, "F");
             }
             foreach (var prop in district.MovableProps)
             {
@@ -790,15 +851,20 @@ namespace ZombieSurvivor
             }
             else if (interaction.vertical != null)
             {
-                if (interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator && !PowerOn)
-                {
-                    ShowDialogue("주인공", "전기가 끊겨서 엘리베이터가 움직이지 않아. 발전기를 먼저 가동해야겠어.", 3.0f);
-                    return;
-                }
-                Vector3 start = Player.transform.position;
-                Vector3 destination = interaction.vertical.ExitPoint(start);
                 bool isElevator = interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
-                if (isElevator) Audio.PlaySwitchClick(start);
+                Vector3 start = Player.transform.position;
+                if (isElevator)
+                {
+                    Vector3 button = interaction.vertical.ControlTarget(start);
+                    Player.TriggerReach(button);
+                    Audio.PlaySwitchClick(button);
+                    if (!PowerOn)
+                    {
+                        ShowDialogue("주인공", "전기가 끊겨서 엘리베이터가 움직이지 않아. 발전기를 먼저 가동해야겠어.", 3.0f);
+                        return;
+                    }
+                }
+                Vector3 destination = interaction.vertical.ExitPoint(start);
                 Player.StartTraversal(start, destination, interaction.vertical.Duration, isElevator: isElevator,
                     route: interaction.vertical.StoreyRoute(start));
             }
@@ -831,13 +897,21 @@ namespace ZombieSurvivor
                     ShowDialogue("주인공", "잔해가 문을 눌러서 열 수 없어. 다른 입구를 찾아야겠어.", 2.6f);
                     return;
                 }
+                string locked = interaction.door.LockMessage(Player.transform.position, inventory.HasProgress(InventoryItem.RoomKey));
+                if (locked != null)
+                {
+                    ShowDialogue("주인공", locked, 2.6f);
+                    Audio.PlayDoorThud(interaction.door.Target);
+                    return;
+                }
                 interaction.door.Toggle();
+                district.CloseStartingRoomAfterExit(Player.transform.position);
                 Player.TriggerReach(interaction.door.Target);
                 Audio.PlayDoorThud(interaction.door.Target);
             }
             else if (interaction.generator != null && interaction.generator.TryStart())
             {
-                Player.TriggerReach(interaction.generator.Target);
+                Player.TriggerReach(interaction.generator.ButtonTarget);
                 Audio.PlayGeneratorStart(interaction.generator.Target);
                 district.SetBeaconVisible(true);
                 foreach (var roomLight in district.BuildingLights) roomLight.SetOn(true);
@@ -871,22 +945,26 @@ namespace ZombieSurvivor
         {
             dialogueSpeaker = speaker;
             dialogueLine = line;
-            dialogueUntil = Elapsed + Mathf.Max(1f, duration);
+            dialogueUntil = Time.time + Mathf.Max(1f, duration);
         }
 
-        internal bool HealPlayer(int amount) => PlayerHealth != null && PlayerHealth.Heal(amount);
-
-        internal bool AddDecoy(int count)
+        internal bool CollectInventoryItem(InventoryItem item)
         {
-            if (count <= 0) return false;
-            DecoyCount += count;
-            return true;
+            if (inventory.TryCollect(item)) return true;
+            ShowDialogue("나레이션", "아이템 칸이 가득 찼습니다.", 2f);
+            return false;
         }
 
         private void UseDecoy()
         {
-            if (!IsRunning || IntroPlaying || DecoyCount <= 0) return;
-            DecoyCount--;
+            int index = inventory.IndexOf(InventoryItem.Decoy);
+            if (!IsRunning || IntroPlaying || index < 0) return;
+            DeployDecoy(index);
+        }
+
+        private void DeployDecoy(int index)
+        {
+            inventory.ConsumeAt(index);
             Vector3 dropPoint = Player.transform.position + Player.TravelFacing * 4.5f;
             EmitNoise(dropPoint, 40f);
             Audio.PlayImpact(dropPoint, melee: true);
@@ -995,7 +1073,7 @@ namespace ZombieSurvivor
             {
                 Player.TriggerReach(pickup.item.Target);
                 pickupNotice = $"획득 · {pickup.item.DisplayName}";
-                pickupNoticeUntil = Elapsed + 2.5f;
+                pickupNoticeUntil = Time.time + 2.5f;
             }
         }
 
@@ -1228,6 +1306,11 @@ namespace ZombieSurvivor
             if (MapOpen)
             {
                 if (PrototypeGUI.MapCloseButton.Contains(point)) CloseMap();
+                return;
+            }
+            if (PrototypeGUI.InventoryButton.Contains(point))
+            {
+                OpenInventory();
                 return;
             }
             if (IsPlayerGrabbed && GrabButtonRect(PrototypeGUI.Width, PrototypeGUI.Height).Contains(point))
@@ -1508,6 +1591,11 @@ namespace ZombieSurvivor
                 DrawFullMap(width, height);
                 return;
             }
+            if (InventoryOpen)
+            {
+                DrawInventory(width, height);
+                return;
+            }
             if (State == SessionState.Ready)
             {
                 DrawOpening(width, height);
@@ -1561,9 +1649,10 @@ namespace ZombieSurvivor
                     PrototypeGUI.Panel(new Rect(width * .5f - 84f, height * .5f - 48f, 168f, 26f), true);
                     GUI.Label(new Rect(width * .5f - 78f, height * .5f - 45f, 156f, 20f), "엘리베이터 문 닫히는 중…", PrototypeGUI.Caption);
                 }
-                if (!string.IsNullOrEmpty(dialogueLine) && Elapsed < dialogueUntil && Event.current.type == EventType.Repaint)
+                if (!string.IsNullOrEmpty(dialogueLine) && Time.time < dialogueUntil && Event.current.type == EventType.Repaint)
                     DrawDialogueBox(width, height, dialogueSpeaker, dialogueLine, showControls: false);
                 if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "설정", compact: true, shortcut: PrototypeGUI.EscapeKeyLabel)) OpenSettings();
+                PrototypeGUI.Control(PrototypeGUI.InventoryButton, "아이템", compact: true, shortcut: "I");
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, compact: true, shortcut: "C");
@@ -1603,7 +1692,7 @@ namespace ZombieSurvivor
                     if (pickup.prompt != null)
                         PrototypeGUI.Control(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null, compact: true,
                             shortcut: pickup.item != null ? "G" : null);
-                    else if (Elapsed < pickupNoticeUntil)
+                    else if (Time.time < pickupNoticeUntil)
                         PrototypeGUI.Control(PrototypeGUI.PickupButton, pickupNotice, compact: true);
                     DrawNearbyIndicators(interaction, pickup);
                 }
@@ -1635,6 +1724,120 @@ namespace ZombieSurvivor
             }
             if (district != null && followCamera != null)
                 district.UpdateStoreyCutaway(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
+        }
+
+        private void DrawInventory(float width, float height)
+        {
+            const float rowHeight = 46f;
+            int rowsPerPage = Mathf.Max(1, Mathf.FloorToInt((height - 166f) / rowHeight));
+            IReadOnlyList<InventoryItem> contents = showProgressItems ? inventory.Progress : inventory.Items;
+            int slots = showProgressItems ? Mathf.Max(contents.Count, SurvivorInventory.Columns) : inventory.Capacity;
+            int totalRows = (slots + SurvivorInventory.Columns - 1) / SurvivorInventory.Columns;
+            int pageCount = (totalRows + rowsPerPage - 1) / rowsPerPage;
+            inventoryPage = Mathf.Clamp(inventoryPage, 0, pageCount - 1);
+            int firstSlot = inventoryPage * rowsPerPage * SurvivorInventory.Columns;
+            int visibleRows = Mathf.Min(rowsPerPage, totalRows - inventoryPage * rowsPerPage);
+            float panelWidth = Mathf.Min(440f, width - 28f);
+            float panelHeight = 142f + visibleRows * rowHeight;
+            var panel = new Rect((width - panelWidth) * .5f, (height - panelHeight) * .5f, panelWidth, panelHeight);
+            PrototypeGUI.Fill(new Rect(0f, 0f, width, height), PrototypeGUI.Backdrop);
+            PrototypeGUI.Panel(panel, true);
+            float left = panel.x + 14f;
+            float right = panel.xMax - 14f;
+            float top = panel.y + 12f;
+            if (PrototypeGUI.Button(new Rect(left, top, 74f, 30f), "아이템", !showProgressItems, compact: true))
+                SelectInventoryTab(false);
+            if (PrototypeGUI.Button(new Rect(left + 80f, top, 74f, 30f), "진행", showProgressItems, compact: true))
+                SelectInventoryTab(true);
+            if (PrototypeGUI.Button(new Rect(right - 66f, top, 66f, 30f), "닫기", compact: true, shortcut: "I"))
+            {
+                CloseInventory();
+                return;
+            }
+            // Repaint the selected tab with its own grid on the next GUI event.
+            if (contents != (showProgressItems ? inventory.Progress : inventory.Items)) return;
+            GUI.Label(new Rect(left, top + 37f, right - left, 19f), showProgressItems
+                ? (contents.Count == 0 ? "진행 아이템 없음" : $"진행 아이템 {contents.Count}개")
+                : $"{contents.Count} / {inventory.Capacity}칸", PrototypeGUI.Caption);
+
+            const float gap = 5f;
+            float cellWidth = (right - left - gap * (SurvivorInventory.Columns - 1)) / SurvivorInventory.Columns;
+            for (int i = 0; i < visibleRows * SurvivorInventory.Columns; i++)
+            {
+                int slot = firstSlot + i;
+                int column = i % SurvivorInventory.Columns;
+                int row = i / SurvivorInventory.Columns;
+                var cell = new Rect(left + column * (cellWidth + gap), top + 58f + row * rowHeight, cellWidth, rowHeight - gap);
+                if (slot >= contents.Count)
+                    PrototypeGUI.Panel(cell);
+                else if (showProgressItems)
+                    PrototypeGUI.Control(cell, SurvivorInventory.Name(contents[slot]), compact: true);
+                else if (PrototypeGUI.Button(cell, SurvivorInventory.Name(contents[slot]), slot == selectedInventorySlot, compact: true))
+                {
+                    selectedInventorySlot = slot;
+                    inventoryNotice = null;
+                }
+            }
+
+            float footer = panel.yMax - 63f;
+            if (pageCount > 1)
+            {
+                if (inventoryPage > 0 && PrototypeGUI.Button(new Rect(left, footer, 56f, 24f), "이전", compact: true))
+                    MoveInventoryPage(-1);
+                GUI.Label(new Rect(left + 62f, footer + 3f, 50f, 20f), $"{inventoryPage + 1}/{pageCount}", PrototypeGUI.Caption);
+                if (inventoryPage + 1 < pageCount && PrototypeGUI.Button(new Rect(left + 108f, footer, 56f, 24f), "다음", compact: true))
+                    MoveInventoryPage(1);
+            }
+            if (!showProgressItems && selectedInventorySlot >= 0 && selectedInventorySlot < contents.Count)
+            {
+                InventoryItem selected = contents[selectedInventorySlot];
+                if (selected is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy
+                    && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), "사용", true, compact: true))
+                {
+                    UseSelectedInventoryItem(selected);
+                    if (!InventoryOpen) return;
+                }
+                if (selectedInventorySlot >= 0
+                    && PrototypeGUI.Button(new Rect(right - 54f, footer, 54f, 24f), "버리기", compact: true))
+                {
+                    inventory.ConsumeAt(selectedInventorySlot);
+                    selectedInventorySlot = -1;
+                    inventoryNotice = null;
+                }
+            }
+            if (!string.IsNullOrEmpty(inventoryNotice))
+                GUI.Label(new Rect(left, panel.yMax - 29f, right - left, 21f), inventoryNotice, PrototypeGUI.Caption);
+        }
+
+        private void SelectInventoryTab(bool progress)
+        {
+            showProgressItems = progress;
+            inventoryPage = 0;
+            selectedInventorySlot = -1;
+            inventoryNotice = null;
+        }
+
+        private void MoveInventoryPage(int direction)
+        {
+            inventoryPage += direction;
+            selectedInventorySlot = -1;
+            inventoryNotice = null;
+        }
+
+        private void UseSelectedInventoryItem(InventoryItem item)
+        {
+            if (item == InventoryItem.Decoy)
+            {
+                CloseInventory();
+                DeployDecoy(selectedInventorySlot);
+                return;
+            }
+            bool used = item == InventoryItem.Battery ? Vision.TryAddBattery(50f) : PlayerHealth.Heal(35);
+            inventoryNotice = used ? $"사용 · {SurvivorInventory.Name(item)}"
+                : item == InventoryItem.Battery ? "손전등 배터리가 가득 찼습니다." : "체력이 가득 찼습니다.";
+            if (!used) return;
+            inventory.ConsumeAt(selectedInventorySlot);
+            selectedInventorySlot = -1;
         }
 
         private void DrawFullMap(float width, float height)

@@ -45,6 +45,7 @@ namespace ZombieSurvivor
             new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
         public static Rect SettingsButton => new Rect(Width - 86, 16, 70, 33);
+        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 84f, 16f, 76f, 33f);
         public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
         public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);

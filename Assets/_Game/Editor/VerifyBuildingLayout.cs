@@ -79,6 +79,7 @@ namespace ZombieSurvivor.Editor
             var suite = GameObject.Find("Seaview Resort - Floor 5");
             Check(player.transform.position.y > suite.transform.position.y, "opening ends on the fifth floor");
             var hotelStairs = district.VerticalAccesses.Where(access =>
+                access.Kind == ArenaDistrict.VerticalAccessKind.Stairs &&
                 Mathf.Abs(access.BottomPoint.x - hotel.x) < hotelSize.x * .5f &&
                 Mathf.Abs(access.BottomPoint.z - hotel.z) < hotelSize.z * .5f).OrderBy(access => access.BottomPoint.y).ToArray();
             Check(hotelStairs.Length == 4, "four flights connect the hotel floors");
@@ -156,8 +157,8 @@ namespace ZombieSurvivor.Editor
                 Check(!Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
                     $"hotel floor {floor} west room door starts closed");
                 yield return PressFAt(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward);
-                Check(Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
-                    $"hotel floor {floor} west room door opens with F");
+                Check(!Clear(corridor + new Vector3(-2.855f, 0f, .5f), Vector3.forward, 1.4f),
+                    $"hotel floor {floor} other guest's door stays locked after F");
                 Check(!Clear(corridor + new Vector3(2.57f, 0f, .5f), Vector3.forward, 1.4f),
                     $"hotel floor {floor} east room door starts closed");
                 Check(!Clear(corridor + new Vector3(-2.5f, 0f, 5.0f), Vector3.right, 1.6f),
@@ -166,7 +167,7 @@ namespace ZombieSurvivor.Editor
                 Vector3 westBalc = origin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
                 Check(!Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} balcony window starts closed");
                 yield return PressFAt(westBalc, Vector3.forward);
-                Check(Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} balcony window opens with F");
+                Check(!Clear(westBalc, Vector3.forward, 1.55f), $"hotel floor {floor} other guest's balcony stays locked after F");
                 Vector3 deckPos = origin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
                 Check(Physics.Raycast(deckPos, Vector3.down, out var deck, 1.25f, cover)
                     && Mathf.Abs(deck.point.y - origin.y) < .05f, $"hotel floor {floor} balcony has a deck collider");

@@ -1110,6 +1110,47 @@ namespace ZombieSurvivor
             return model.Build("Noise decoy");
         }
 
+        internal static Mesh HotelLoot(InventoryItem item)
+        {
+            var model = new ModelBuilder();
+            switch (item)
+            {
+                case InventoryItem.Bag:
+                    model.Box(0f, .19f, 0f, .42f, .36f, .26f, Paint.Denim, .045f);
+                    model.Box(0f, .14f, .135f, .30f, .18f, .08f, Paint.Navy, .024f);
+                    model.Box(0f, .38f, 0f, .15f, .047f, .05f, Paint.Boots, .012f);
+                    model.Box(0f, .23f, .18f, .24f, .023f, .018f, Paint.Amber);
+                    break;
+                case InventoryItem.RoomKey:
+                    model.Box(-.045f, .030f, 0f, .12f, .055f, .09f, Paint.Amber, .012f);
+                    model.Box(.052f, .028f, 0f, .11f, .025f, .034f, Paint.Silver);
+                    model.Box(.09f, .028f, .025f, .035f, .025f, .045f, Paint.Silver);
+                    break;
+                case InventoryItem.Cloth:
+                    model.Box(0f, .035f, 0f, .24f, .06f, .17f, Paint.Bandage, .018f);
+                    model.Box(.018f, .07f, -.014f, .20f, .028f, .15f, Paint.Ivory, .012f);
+                    break;
+                case InventoryItem.Brochure:
+                    model.Box(0f, .014f, 0f, .20f, .028f, .28f, Paint.Cyan, .005f);
+                    model.Box(0f, .03f, .06f, .14f, .006f, .045f, Paint.Ivory);
+                    break;
+            }
+            return model.Build(SurvivorInventory.Name(item));
+        }
+
+        internal static Mesh EquipmentButton(bool onPost)
+        {
+            var model = new ModelBuilder();
+            if (onPost)
+            {
+                model.Box(0f, -.61f, -.035f, .065f, 1.23f, .065f, Paint.Steel, .008f);
+                model.Box(0f, -1.22f, -.035f, .23f, .06f, .21f, Paint.Denim, .012f);
+            }
+            model.Box(0f, 0f, .018f, .17f, .24f, .04f, Paint.Ink, .012f);
+            model.Box(0f, 0f, .051f, .095f, .095f, .042f, Paint.Amber, .016f);
+            return model.Build("Equipment button");
+        }
+
         internal static Mesh MovableCrate()
         {
             var model = new ModelBuilder();
@@ -2010,21 +2051,23 @@ namespace ZombieSurvivor
             internal readonly bool IsGlass;
             internal readonly string OpenPrompt;
             internal readonly string ClosePrompt;
+            internal readonly ArenaDistrict.RoomLock Lock;
 
             internal static HotelOpening Hinged(Vector3 hingeLocal, Vector3 targetLocal, float width, float height,
                 float closedYaw, float openSwing, bool startsClosed, bool isGlass = false,
-                string openPrompt = "문 열기", string closePrompt = "문 닫기") =>
+                string openPrompt = "문 열기", string closePrompt = "문 닫기", ArenaDistrict.RoomLock roomLock = ArenaDistrict.RoomLock.None) =>
                 new HotelOpening(hingeLocal, targetLocal, width, height, closedYaw, openSwing, Vector3.zero,
-                    false, startsClosed, isGlass, openPrompt, closePrompt);
+                    false, startsClosed, isGlass, openPrompt, closePrompt, roomLock);
 
             internal static HotelOpening Sliding(Vector3 centerLocal, float width, float height, Vector3 slideOffset,
-                bool startsClosed = true, string openPrompt = "발코니 창문 열기", string closePrompt = "발코니 창문 닫기") =>
+                bool startsClosed = true, string openPrompt = "발코니 창문 열기", string closePrompt = "발코니 창문 닫기",
+                ArenaDistrict.RoomLock roomLock = ArenaDistrict.RoomLock.None) =>
                 new HotelOpening(centerLocal, centerLocal + Vector3.up * 1.08f, width, height, 0f, 0f, slideOffset,
-                    true, startsClosed, true, openPrompt, closePrompt);
+                    true, startsClosed, true, openPrompt, closePrompt, roomLock);
 
             private HotelOpening(Vector3 localPosition, Vector3 targetOffset, float width, float height,
                 float closedYaw, float openSwing, Vector3 slideOffset, bool isSliding, bool startsClosed, bool isGlass,
-                string openPrompt, string closePrompt)
+                string openPrompt, string closePrompt, ArenaDistrict.RoomLock roomLock)
             {
                 LocalPosition = localPosition;
                 TargetOffset = targetOffset;
@@ -2038,6 +2081,7 @@ namespace ZombieSurvivor
                 IsGlass = isGlass;
                 OpenPrompt = openPrompt;
                 ClosePrompt = closePrompt;
+                Lock = roomLock;
             }
         }
 
@@ -2188,7 +2232,8 @@ namespace ZombieSurvivor
                     new Vector3(center, .04f, z),
                     openingWidth, lintel - .04f,
                     new Vector3(slideDir * 1.65f, 0f, 0f),
-                    startsClosed: true));
+                    startsClosed: true, roomLock: floor == 4 && side == 1 && slideDir < 0f
+                        ? ArenaDistrict.RoomLock.None : ArenaDistrict.RoomLock.OtherGuest));
 
                 float deckWidth = bayWidth - .26f;
                 float deckCenter = side * (hz + HotelBalconyDepth * .5f);
@@ -2341,9 +2386,9 @@ namespace ZombieSurvivor
                 WallX(HotelFoyerLeftX, stairWallX, -landingSide * HotelCorridorHalf, Paint.Peach);
                 // Elevator doors on the wall closing the non-landing side of the foyer
                 float elevZ = -landingSide * (HotelCorridorHalf - .09f);
-                model.Box(foyerCenterX, 1.18f, elevZ, 1.44f, 2.36f, .07f, Paint.Denim, .015f);
-                model.Box(foyerCenterX - .33f, 1.12f, elevZ + landingSide * .02f, .62f, 2.16f, .04f, Paint.Steel, .01f);
-                model.Box(foyerCenterX + .33f, 1.12f, elevZ + landingSide * .02f, .62f, 2.16f, .04f, Paint.Steel, .01f);
+                model.Box(foyerCenterX, 1.18f, elevZ, 1.06f, 2.36f, .07f, Paint.Denim, .015f);
+                model.Box(foyerCenterX - .24f, 1.12f, elevZ + landingSide * .02f, .44f, 2.16f, .04f, Paint.Steel, .01f);
+                model.Box(foyerCenterX + .24f, 1.12f, elevZ + landingSide * .02f, .44f, 2.16f, .04f, Paint.Steel, .01f);
                 model.Box(foyerCenterX, 2.48f, elevZ + landingSide * .03f, .48f, .18f, .05f, Paint.Ink, .01f);
                 model.Box(foyerCenterX, 2.48f, elevZ + landingSide * .04f, .20f, .08f, .04f, Paint.Amber);
 
@@ -2379,7 +2424,8 @@ namespace ZombieSurvivor
                         new Vector3(doorCenter - doorHalf, 0f, corridorZ),
                         new Vector3(doorCenter, 1.05f, corridorZ),
                         doorHalf * 2f, 2.14f, 0f, side > 0 ? -92f : 92f,
-                        startsClosed: true, isGlass: false, openPrompt: "객실 문 열기", closePrompt: "객실 문 닫기"));
+                        startsClosed: true, isGlass: false, openPrompt: "객실 문 열기", closePrompt: "객실 문 닫기",
+                        roomLock: isStartingSuite ? ArenaDistrict.RoomLock.StartingRoom : ArenaDistrict.RoomLock.OtherGuest));
 
                     // En-suite bathroom in the inner-west corner of the room
                     float bathWallX = left + 2.40f;

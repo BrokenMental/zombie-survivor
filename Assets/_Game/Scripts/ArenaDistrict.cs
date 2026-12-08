@@ -75,6 +75,10 @@ namespace ZombieSurvivor
         private readonly List<WeaponContainer> weaponContainers = new();
         internal IReadOnlyList<WeaponContainer> WeaponContainers => weaponContainers;
         private readonly List<PickableItem> pickables = new();
+        private readonly List<PickableItem> looseSupplies = new();
+        private BuildingDoor startingRoomDoor;
+        private Mesh equipmentButtonMesh;
+        private Mesh equipmentRoofButtonMesh;
         private PickableItem flashlightPickup;
         private PickableItem clubPickup;
         internal IReadOnlyList<PickableItem> Pickables => pickables;
@@ -365,7 +369,7 @@ namespace ZombieSurvivor
             public bool IsOn { get; private set; }
             public Transform SwitchTransform { get; }
             internal MeshFilter Visual { get; }
-            public Vector3 Target => SwitchTransform.position;
+            public Vector3 Target => SwitchTransform.position + SwitchTransform.forward * .046f;
             public string Prompt => IsOn ? "불 끄기" : "불 켜기";
             private readonly Pose[] candidates;
             private readonly bool startsLit;
@@ -412,15 +416,19 @@ namespace ZombieSurvivor
             public float Duration { get; }
             internal int LowerStorey { get; }
             private readonly bool leadsToRoof;
+            private readonly Vector3 bottomControl;
+            private readonly Vector3 topControl;
 
             internal VerticalAccess(VerticalAccessKind kind, Vector3 bottomPoint, Vector3 topPoint, int lowerStorey = 0,
-                bool leadsToRoof = false)
+                bool leadsToRoof = false, Vector3 bottomControl = default, Vector3 topControl = default)
             {
                 Kind = kind;
                 BottomPoint = bottomPoint;
                 TopPoint = topPoint;
                 LowerStorey = lowerStorey;
                 this.leadsToRoof = leadsToRoof;
+                this.bottomControl = bottomControl;
+                this.topControl = topControl;
                 Duration = lowerStorey > 0 ? 2.25f : kind switch
                 {
                     VerticalAccessKind.Stairs => 1.15f,
@@ -435,6 +443,8 @@ namespace ZombieSurvivor
 
             public Vector3 EntryPoint(Vector3 playerPosition) => IsAtBottom(playerPosition) ? BottomPoint : TopPoint;
             public Vector3 ExitPoint(Vector3 playerPosition) => IsAtBottom(playerPosition) ? TopPoint : BottomPoint;
+            public Vector3 ControlTarget(Vector3 position) => Kind == VerticalAccessKind.Elevator
+                ? (IsAtBottom(position) ? bottomControl : topControl) : EntryPoint(position);
 
             internal Vector3[] StoreyRoute(Vector3 position)
             {
@@ -453,6 +463,8 @@ namespace ZombieSurvivor
             public string PromptFor(Vector3 playerPosition)
             {
                 bool goingUp = IsAtBottom(playerPosition);
+                if (Kind == VerticalAccessKind.Elevator && LowerStorey > 0)
+                    return $"엘리베이터 · {(goingUp ? LowerStorey + 1 : LowerStorey)}층";
                 if (LowerStorey > 0)
                     return goingUp
                         ? (leadsToRoof ? "옥상 계단 오르기" : $"{LowerStorey + 1}층 계단 오르기")
@@ -516,6 +528,8 @@ namespace ZombieSurvivor
             }
         }
 
+        internal enum RoomLock { None, OtherGuest, StartingRoom }
+
         public sealed class BuildingDoor
         {
             public const int MaxHealth = 45;
@@ -535,9 +549,12 @@ namespace ZombieSurvivor
             private readonly bool startsClosed;
             private readonly string openPrompt;
             private readonly string closePrompt;
+            private readonly RoomLock roomLock;
+            private bool closeOnExit;
 
             internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation,
-                bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기")
+                bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기",
+                RoomLock roomLock = RoomLock.None)
             {
                 Target = target;
                 this.hinge = hinge;
@@ -548,11 +565,12 @@ namespace ZombieSurvivor
                 this.startsClosed = isJammed || startsClosed;
                 this.openPrompt = openPrompt;
                 this.closePrompt = closePrompt;
+                this.roomLock = roomLock;
                 Reset();
             }
 
             internal BuildingDoor(Vector3 target, Transform panel, Collider blocker, Vector3 closedLocalPosition,
-                Vector3 openLocalPosition, bool startsClosed, string openPrompt, string closePrompt)
+                Vector3 openLocalPosition, bool startsClosed, string openPrompt, string closePrompt, RoomLock roomLock = RoomLock.None)
             {
                 Target = target;
                 hinge = panel;
@@ -563,19 +581,37 @@ namespace ZombieSurvivor
                 this.startsClosed = startsClosed;
                 this.openPrompt = openPrompt;
                 this.closePrompt = closePrompt;
+                this.roomLock = roomLock;
                 Reset();
+            }
+
+            internal string LockMessage(Vector3 playerPosition, bool hasRoomKey) => roomLock switch
+            {
+                RoomLock.OtherGuest => "다른 투숙객의 객실이라 잠겨 있어.",
+                RoomLock.StartingRoom when IsClosed && playerPosition.z <= Target.z && !hasRoomKey
+                    => "501호 문이 잠겼어. 객실 키가 필요해.",
+                _ => null
+            };
+
+            internal void CloseAfterExit(Vector3 playerPosition)
+            {
+                if (IsClosed || IsBroken || Mathf.Abs(playerPosition.y - Target.y) > 1f) return;
+                if (playerPosition.z > Target.z && Mathf.Abs(playerPosition.x - Target.x) < .8f)
+                    closeOnExit = true;
+                if (closeOnExit && playerPosition.z <= Target.z - .55f) Toggle();
             }
 
             public void Toggle()
             {
-                if (IsBroken || IsJammed) return;
+                if (IsBroken || IsJammed || roomLock == RoomLock.OtherGuest) return;
                 IsClosed = !IsClosed;
+                closeOnExit = false;
                 ApplyState();
             }
 
             public bool Damage(int amount)
             {
-                if (!IsClosed || IsBroken || IsJammed || amount <= 0) return false;
+                if (!IsClosed || IsBroken || IsJammed || roomLock == RoomLock.OtherGuest || amount <= 0) return false;
                 Health = Mathf.Max(0, Health - amount);
                 if (Health > 0) return false;
                 IsBroken = true;
@@ -589,6 +625,7 @@ namespace ZombieSurvivor
                 Health = MaxHealth;
                 IsBroken = false;
                 IsClosed = startsClosed;
+                closeOnExit = false;
                 ApplyState();
             }
 
@@ -609,15 +646,17 @@ namespace ZombieSurvivor
             public const int MaxHealth = 100;
             public const float AlertDelay = 10f;
             public Vector3 Target { get; }
+            public Vector3 ButtonTarget { get; }
             public bool IsRunning { get; private set; }
             public int Health { get; private set; } = MaxHealth;
             public float RunElapsed { get; private set; }
             public bool AlertActive => IsRunning && RunElapsed >= AlertDelay;
             public string Prompt => IsRunning ? $"발전기 가동 중 ({Health}%)" : "발전기 가동";
 
-            internal PowerGenerator(Vector3 target)
+            internal PowerGenerator(Vector3 target, Vector3 buttonTarget)
             {
                 Target = target;
+                ButtonTarget = buttonTarget;
                 Reset();
             }
 
@@ -1122,7 +1161,7 @@ namespace ZombieSurvivor
                 var lid = Place(chest.transform, chestLid, chest.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "House chest lid").transform;
                 AddSupplyContainer(chest, lid, false, "상자 열기", new Vector3(0f, .78f, .04f),
-                    batteryMesh, "건전지", session => session.Vision.TryAddBattery(50f));
+                    batteryMesh, InventoryItem.Battery);
 
                 var desk = Place(suite, deskBase, suiteOrigin + new Vector3(-2.35f, 0f, 5.45f),
                     new Vector3(1.53f, .93f, .86f), "House desk");
@@ -1130,8 +1169,14 @@ namespace ZombieSurvivor
                 var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer").transform;
                 drawer.localRotation = Quaternion.identity;
                 AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
-                    decoyMesh, "소음 유인기", session => session.AddDecoy(1));
+                    decoyMesh, InventoryItem.Decoy);
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)), suite);
+                PlaceHotelLoot(suite, desk.transform.TransformPoint(new Vector3(.35f, .96f, -.13f)), InventoryItem.RoomKey);
+                PlaceHotelLoot(suite, desk.transform.TransformPoint(new Vector3(.07f, .96f, .05f)), InventoryItem.Brochure);
+                PlaceHotelLoot(suite, suiteOrigin + new Vector3(-4.04f, 0f, 7.05f), InventoryItem.Bag);
+                PlaceHotelLoot(suite, suiteOrigin + new Vector3(-4.26f, 0f, 4.85f), InventoryItem.Cloth);
+                Transform lobby = hotelFloors[0];
+                PlaceHotelLoot(lobby, lobby.position + new Vector3(-2.90f, .37f, 2.15f), InventoryItem.Bag);
 
                 var bedObject = Place(suite, bed, suiteOrigin + new Vector3(-5.65f, 0f, 6.20f),
                     new Vector3(2.1f, .8f, 3.25f));
@@ -1223,14 +1268,28 @@ namespace ZombieSurvivor
             }
         }
 
-        private void AddSupplyContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
-            Mesh supplyMesh, string itemName, System.Func<EncounterSession, bool> onPickup)
+        private void PlaceHotelLoot(Transform parent, Vector3 position, InventoryItem item)
         {
+            Mesh mesh = ArenaModels.HotelLoot(item);
+            districtMeshes.Add(mesh);
+            string name = SurvivorInventory.Name(item);
+            var visual = Place(parent, mesh, position, name: $"Loot - {name}").GetComponent<MeshFilter>();
+            var pickable = new PickableItem(name, visual.transform, mesh.bounds.center, visual,
+                session => session.CollectInventoryItem(item));
+            pickables.Add(pickable);
+            looseSupplies.Add(pickable);
+        }
+
+        private void AddSupplyContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
+            Mesh supplyMesh, InventoryItem supply)
+        {
+            string itemName = SurvivorInventory.Name(supply);
             Transform lootParent = isDrawer ? movingPart : item.transform;
             var loot = Place(lootParent, supplyMesh, lootParent.TransformPoint(point), name: $"Loot - {itemName}").transform;
             loot.localRotation = Quaternion.Euler(0f, 35f, 0f);
             var filter = loot.GetComponent<MeshFilter>();
-            var pickable = new PickableItem(itemName, lootParent, point, filter, onPickup, revealed: false);
+            var pickable = new PickableItem(itemName, lootParent, point, filter,
+                session => session.CollectInventoryItem(supply), revealed: false);
             pickables.Add(pickable);
             Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
             weaponContainers.Add(new WeaponContainer(null, item, movingPart, isDrawer, interactTarget, prompt, pickable));
@@ -1285,6 +1344,7 @@ namespace ZombieSurvivor
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
             flashlightPickup?.Reset(true);
             clubPickup?.Reset(true);
+            foreach (var item in looseSupplies) item.Reset(true);
             foreach (var light in buildingLights) light.Reset(true);
             foreach (var window in buildingWindows) window.Reset();
             foreach (var door in buildingDoors) door.Reset();
@@ -1366,6 +1426,8 @@ namespace ZombieSurvivor
             mapParks.Clear();
             weaponContainers.Clear();
             pickables.Clear();
+            looseSupplies.Clear();
+            startingRoomDoor = null;
             restSpots.Clear();
             shrubSpots.Clear();
             buildingLights.Clear();
@@ -1766,19 +1828,36 @@ namespace ZombieSurvivor
                 PlaceGlazing(hotelFloor.transform, panes);
                 PlaceHotelOpenings(hotelFloor.transform, origin, floor + 1, openings, doorMeshes);
                 hotelFloors.Add(hotelFloor.transform);
-                PlaceBuildingSwitch(origin, new Vector3(footprint.x, levelHeight, footprint.y), block, true, hotelFloor.transform);
+                var lightSwitch = floor == 0
+                    ? new Pose(origin + new Vector3(-footprint.x * .5f + .37f, 1.24f, -.85f), Quaternion.LookRotation(Vector3.right))
+                    : new Pose(origin + new Vector3(-5.20f, 1.24f, -ArenaModels.HotelCorridorHalf + .09f), Quaternion.identity);
+                PlaceBuildingSwitch(origin, new Vector3(footprint.x, levelHeight, footprint.y), block, true, hotelFloor.transform,
+                    fixedSwitch: lightSwitch);
                 if (floor < HotelFloors - 1)
                     PlaceStoreyStairs(hotelFloor.transform, steps, stairLeft, stairRight, floor, levelHeight);
             }
 
-            // Connect the hotel elevator doors (1F lobby <-> 2~5F hallways) via VerticalAccessKind.Elevator.
             float elevFoyerX = (ArenaModels.HotelFoyerLeftX + stairLeft - .10f) * .5f;
             Vector3 HotelElevatorPoint(int f) => f == 0
                 ? position + new Vector3(stairLeft - .85f, 1.025f, 0f)
-                : position + new Vector3(elevFoyerX, f * levelHeight + 1.025f, 0f);
+                : position + new Vector3(elevFoyerX, f * levelHeight + 1.025f,
+                    (f % 2 == 0 ? 1f : -1f) * (ArenaModels.HotelCorridorHalf - .76f));
+            Vector3 HotelElevatorButton(int floor, bool up)
+            {
+                Transform parent = hotelFloors[floor];
+                float side = up ? 1f : -1f;
+                if (floor == 0)
+                    return PlaceEquipmentButton(parent, parent.position + new Vector3(stairLeft - .20f, 1.25f, .99f),
+                        Vector3.left, "Hotel elevator up button");
+                float landingSide = floor % 2 == 0 ? -1f : 1f;
+                return PlaceEquipmentButton(parent, parent.position + new Vector3(elevFoyerX + side * .62f, 1.25f,
+                        -landingSide * (ArenaModels.HotelCorridorHalf - .16f)), Vector3.forward * landingSide,
+                    up ? "Hotel elevator up button" : "Hotel elevator down button");
+            }
             for (int floor = 0; floor < HotelFloors - 1; floor++)
                 verticalAccesses.Add(new VerticalAccess(VerticalAccessKind.Elevator,
-                    HotelElevatorPoint(floor), HotelElevatorPoint(floor + 1), floor + 1));
+                    HotelElevatorPoint(floor), HotelElevatorPoint(floor + 1), floor + 1,
+                    bottomControl: HotelElevatorButton(floor, true), topControl: HotelElevatorButton(floor + 1, false)));
 
             buildingCover.Clear();
             var roof = ArenaModels.HotelRoof(footprint, buildingCover);
@@ -1826,7 +1905,7 @@ namespace ZombieSurvivor
                     SetGlazingMaterial(glass);
                     buildingDoors.Add(new BuildingDoor(worldTarget, panel.transform, blocker,
                         op.LocalPosition, op.LocalPosition + op.SlideOffset, op.StartsClosed,
-                        op.OpenPrompt, op.ClosePrompt));
+                        op.OpenPrompt, op.ClosePrompt, op.Lock));
                 }
                 else
                 {
@@ -1847,11 +1926,16 @@ namespace ZombieSurvivor
                     }
                     Quaternion closed = Quaternion.Euler(0f, op.ClosedYaw, 0f);
                     Quaternion open = Quaternion.Euler(0f, op.ClosedYaw + op.OpenSwing, 0f);
-                    buildingDoors.Add(new BuildingDoor(worldTarget, doorObj.transform, blocker, closed, open,
-                        isJammed: false, startsClosed: op.StartsClosed, openPrompt: op.OpenPrompt, closePrompt: op.ClosePrompt));
+                    var door = new BuildingDoor(worldTarget, doorObj.transform, blocker, closed, open,
+                        isJammed: false, startsClosed: op.StartsClosed, openPrompt: op.OpenPrompt, closePrompt: op.ClosePrompt,
+                        roomLock: op.Lock);
+                    buildingDoors.Add(door);
+                    if (op.Lock == RoomLock.StartingRoom) startingRoomDoor = door;
                 }
             }
         }
+
+        internal void CloseStartingRoomAfterExit(Vector3 playerPosition) => startingRoomDoor?.CloseAfterExit(playerPosition);
 
         private Transform PlaceTower(Vector3 position, Vector2 footprint, int block)
         {
@@ -1989,7 +2073,18 @@ namespace ZombieSurvivor
             }
             var obj = Place(districtRoot, accessMesh, anchor, name: $"{kind} - Building {block + 1}");
             obj.transform.rotation = rotation;
-            verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint));
+            if (kind != VerticalAccessKind.Elevator)
+            {
+                verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint));
+                return;
+            }
+            Vector3 front = Vector3.right * sideSign;
+            Vector3 bottomControl = PlaceEquipmentButton(obj.transform, anchor + front * .79f + new Vector3(0f, 1.25f, .66f),
+                front, "Elevator ground button");
+            Vector3 topControl = PlaceEquipmentButton(obj.transform, topPoint + new Vector3(0f, .25f, .83f),
+                Vector3.back, "Elevator roof button", onPost: true);
+            verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint,
+                bottomControl: bottomControl, topControl: topControl));
         }
 
         private void PlaceBuildingWindows(Vector3 position, Vector3 size, int block)
@@ -2099,14 +2194,9 @@ namespace ZombieSurvivor
             var lid = Place(container.transform, chestLid, hinge, name: "Supply lid");
             int kind = index % 3;
             Mesh itemMesh = kind == 0 ? batteryMesh : kind == 1 ? medkitMesh : decoyMesh;
-            string itemName = kind == 0 ? "건전지" : kind == 1 ? "응급 키트" : "소음 유인기";
-            System.Func<EncounterSession, bool> onCollect = kind == 0
-                ? session => session.Vision.TryAddBattery(50f)
-                : kind == 1
-                    ? session => session.HealPlayer(35)
-                    : session => session.AddDecoy(1);
+            InventoryItem item = kind == 0 ? InventoryItem.Battery : kind == 1 ? InventoryItem.Medkit : InventoryItem.Decoy;
             AddSupplyContainer(container, lid.transform, false, "보물상자 열기", new Vector3(0f, .72f, .04f),
-                itemMesh, itemName, onCollect);
+                itemMesh, item);
         }
 
         private void BuildGeneratorsAndBeacon()
@@ -2116,11 +2206,23 @@ namespace ZombieSurvivor
             {
                 var genObj = Place(districtRoot, generatorMesh, sites[i], new Vector3(1.56f, 1.05f, .96f),
                     name: "Power generator " + (i + 1));
-                powerGenerators.Add(new PowerGenerator(genObj.transform.position + Vector3.up * .7f));
+                Vector3 button = PlaceEquipmentButton(genObj.transform, genObj.transform.position + new Vector3(.44f, .76f, .50f),
+                    Vector3.forward, "Generator start button");
+                powerGenerators.Add(new PowerGenerator(genObj.transform.position + Vector3.up * .7f, button));
             }
             Vector3 rescue = RescuePoint(bounds);
             rescueBeacon = Place(districtRoot, beaconMesh, new Vector3(rescue.x, 0f, rescue.z), name: "Rescue beacon");
             rescueBeacon.SetActive(false);
+        }
+
+        private Vector3 PlaceEquipmentButton(Transform parent, Vector3 position, Vector3 front, string name, bool onPost = false)
+        {
+            Mesh mesh = onPost
+                ? equipmentRoofButtonMesh ??= Keep(ArenaModels.EquipmentButton(true))
+                : equipmentButtonMesh ??= Keep(ArenaModels.EquipmentButton(false));
+            var button = Place(parent, mesh, position, name: name);
+            button.transform.rotation = Quaternion.LookRotation(front);
+            return position + front * .078f;
         }
 
         private void PlaceBuildingMovableProps(Vector3 position, Vector3 size, int block)
@@ -2156,7 +2258,7 @@ namespace ZombieSurvivor
         }
 
         private void PlaceBuildingSwitch(Vector3 position, Vector3 size, int block, bool isStartingHouse,
-            Transform parent = null, bool startsLit = false)
+            Transform parent = null, bool startsLit = false, Pose? fixedSwitch = null)
         {
             const float wallInset = .37f;
             const float switchHeight = 1.24f;
@@ -2172,7 +2274,12 @@ namespace ZombieSurvivor
                 new Pose(position + new Vector3(doorOffset, switchHeight, -innerZ), Quaternion.LookRotation(Vector3.forward)),
                 new Pose(position + new Vector3(-doorOffset, switchHeight, innerZ), Quaternion.LookRotation(Vector3.back))
             };
-            if (!isStartingHouse)
+            if (fixedSwitch.HasValue)
+            {
+                candidates.Clear();
+                candidates.Add(fixedSwitch.Value);
+            }
+            else if (!isStartingHouse)
             {
                 candidates.Add(new Pose(position + new Vector3(-innerX, switchHeight, size.z * .24f), Quaternion.LookRotation(Vector3.right)));
                 candidates.Add(new Pose(position + new Vector3(doorOffset, switchHeight, innerZ), Quaternion.LookRotation(Vector3.back)));
