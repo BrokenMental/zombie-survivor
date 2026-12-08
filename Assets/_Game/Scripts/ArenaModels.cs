@@ -2169,7 +2169,7 @@ namespace ZombieSurvivor
                 model.Box(0f, h - .12f, z + side * .28f, w + .33f, .24f, .32f, Paint.Denim, .018f);
             }
 
-            AddStairWayfinding(model, stairLeft, stairRight, floor, hasUpperFloor: floor < 4);
+            AddStairLandingTrim(model, stairLeft, stairRight, floor);
 
             // Stairwell enclosure along stairWallX on ALL floors (only the active landing has a doorway).
             {
@@ -2523,7 +2523,7 @@ namespace ZombieSurvivor
             const float door = ShopDoorWidth;
             bool roof = floor == 3;
             AddStoreySlab(model, cover, hx, hz, stairLeft, stairRight, floor, hasUpperFloor: !roof);
-            AddStairWayfinding(model, stairLeft, stairRight, floor, hasUpperFloor: !roof);
+            AddStairLandingTrim(model, stairLeft, stairRight, floor);
             if (roof)
             {
                 // Keep the centers of the roof edges open for rooftop bridges.
@@ -2656,23 +2656,12 @@ namespace ZombieSurvivor
                 AddBuildingBox(model, cover, Point(u, (bottom + top) * .5f), Size(width, top - bottom, thickness), paint);
         }
 
-        private static void AddStairWayfinding(ModelBuilder model, float stairLeft, float stairRight,
-            int floor, bool hasUpperFloor)
+        private static void AddStairLandingTrim(ModelBuilder model, float stairLeft, float stairRight, int floor)
         {
             int side = (floor & 1) == 0 ? -1 : 1;
             float z = side * (HotelStairOpening + .63f);
             model.Box((stairLeft + stairRight) * .5f, .018f, z, stairRight - stairLeft, .026f, .84f, Paint.Denim);
             model.Box(stairLeft - .74f, .018f, z, 1.53f, .027f, .21f, Paint.Amber);
-            if (hasUpperFloor) Arrow(side < 0 ? stairLeft + .75f : stairRight - .75f, Paint.Ivory);
-            if (floor > 0) Arrow(side < 0 ? stairRight - .75f : stairLeft + .75f, Paint.Amber);
-
-            void Arrow(float x, Paint color)
-            {
-                var tip = new Vector3(x, .042f, z - side * .30f);
-                model.Limb(new Vector3(x, .042f, z + side * .31f), tip, .085f, color);
-                model.Limb(tip, new Vector3(x - .24f, .042f, z), .085f, color);
-                model.Limb(tip, new Vector3(x + .24f, .042f, z), .085f, color);
-            }
         }
 
         internal static Mesh BuildingGlazing(List<Bounds> panes)
