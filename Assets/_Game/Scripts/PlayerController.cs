@@ -94,13 +94,21 @@ namespace ZombieSurvivor
         private bool traversalArc;
         private bool traversalIsElevator;
         internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
+        private const float PhoneDrawStart = 1.15f;
         private const float PhoneLiftStart = 1.65f;
         private const float PhoneAnswerTime = 2.15f;
+        private static readonly Pose PhonePocket = new(new Vector3(.167f, -.275f, .067f),
+            Quaternion.LookRotation(new Vector3(-1f, .08f, .12f), Vector3.up));
+        private static readonly Pose PhoneAtEar = new(new Vector3(.135f, .401f, .017f),
+            Quaternion.LookRotation(new Vector3(-1f, -.04f, .05f), new Vector3(0f, 1f, -.13f)));
+        private static readonly Pose PhoneInView = new(new Vector3(.115f, .225f, .317f),
+            Quaternion.LookRotation(new Vector3(-.25f, .67f, -.70f), new Vector3(0f, .72f, .69f)));
         internal bool HasAnsweredPhone => phonePoseMode == PhonePoseMode.DrawAndAnswer && Time.time - phonePoseStarted >= PhoneAnswerTime;
         internal enum CinematicArmMode { None, YawnAndStretch }
         private ArenaModels.FaceExpression faceExpression = ArenaModels.FaceExpression.Normal;
         private PhonePoseMode phonePoseMode;
         private float phonePoseStarted = float.NegativeInfinity;
+        private bool lowerPhoneFromEar;
         private CinematicArmMode cinematicArmMode;
         private float cinematicArmStarted = float.NegativeInfinity;
         private float bedLyingElapsed;
@@ -620,76 +628,85 @@ namespace ZombieSurvivor
 
         internal void SetPhonePose(PhonePoseMode mode)
         {
+            lowerPhoneFromEar = mode == PhonePoseMode.LookAtScreen && HasAnsweredPhone;
             phonePoseMode = mode;
             phonePoseStarted = Time.time;
             if (mode == PhonePoseMode.None && phoneRenderer != null)
                 phoneRenderer.enabled = false;
         }
 
-        internal bool TryGetPhoneHandPose(out Vector3 handLocal, out Quaternion phoneRotLocal)
+        private float PhonePoseAge => Mathf.Max(0f, Time.time - phonePoseStarted);
+        private float PhoneLookDuration => lowerPhoneFromEar ? .56f : .75f;
+        private Quaternion PhoneHeadRotation
         {
-            if (phonePoseMode == PhonePoseMode.None)
+            get
             {
-                handLocal = default;
-                phoneRotLocal = Quaternion.identity;
-                return false;
+                float look = PhonePhase(PhonePoseAge, PhoneLookDuration * .24f, PhoneLookDuration);
+                return Quaternion.Euler(24f * look, 17f * look, 0f);
             }
-            float age = Mathf.Max(0f, Time.time - phonePoseStarted);
-            Vector3 pocket = new Vector3(.205f, -.33f, .05f);
-            Vector3 midLift = new Vector3(.22f, .06f, .21f);
-            Vector3 ear = new Vector3(.155f, .44f, .05f);
-            Vector3 look = new Vector3(.10f, .24f, .28f);
-            Quaternion pocketRot = Quaternion.Euler(15f, 0f, -12f);
-            Quaternion earRot = Quaternion.Euler(-8f, -84f, 16f);
-            Quaternion lookRot = Quaternion.Euler(-52f, 162f, 6f);
+        }
+
+        internal bool TryGetPhoneHandPose(Vector3 restingWrist, out Vector3 wrist, out Pose phone, out float grip)
+        {
+            wrist = restingWrist;
+            phone = Pose.identity;
+            grip = 0f;
+            if (phonePoseMode == PhonePoseMode.None)
+                return false;
+
+            float age = PhonePoseAge;
             if (phonePoseMode == PhonePoseMode.DrawAndAnswer)
             {
-                // Stage 1 (0..1.15s): rummage inside the right pocket before pulling the phone out.
-                if (age < 1.15f)
+                Pose lifted = new(new Vector3(.234f, .028f, .205f),
+                    Quaternion.LookRotation(new Vector3(-.9f, .28f, -.32f), Vector3.up));
+                if (age < PhoneDrawStart)
                 {
-                    float reach = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .22f));
-                    float wiggle = Mathf.Clamp01((age - .18f) / .20f);
-                    Vector3 rummage = new Vector3(
-                        Mathf.Sin(age * 17f) * .030f,
-                        Mathf.Cos(age * 21f) * .026f,
-                        Mathf.Sin(age * 13f) * .024f) * wiggle;
-                    handLocal = Vector3.Lerp(new Vector3(.24f, -.28f, .08f), pocket, reach) + rummage;
-                    phoneRotLocal = pocketRot;
+                    float reach = PhonePhase(age, 0f, .36f);
+                    grip = PhonePhase(age, .54f, PhoneDrawStart);
+                    float search = PhonePhase(age, .26f, .50f) * (1f - grip);
+                    Vector3 pocketWrist = PhonePocket.position + PhonePocket.rotation * ArenaModels.PhoneGripWrist;
+                    wrist = Vector3.Lerp(restingWrist, pocketWrist, reach)
+                        + new Vector3(.014f, Mathf.Sin(age * 16f) * .016f, Mathf.Sin(age * 11f) * .011f) * search;
+                    phone = PhonePocket;
+                    return true;
                 }
-                // Stage 2 (1.15..1.65s): pull the phone cleanly out of the pocket.
-                else if (age < PhoneLiftStart)
-                {
-                    float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.15f, PhoneLiftStart, age));
-                    handLocal = Vector3.Lerp(pocket, midLift, t);
-                    phoneRotLocal = Quaternion.Slerp(pocketRot, earRot, t * .45f);
-                }
-                // Stage 3 (1.65..2.15s): bring the phone up to the ear to answer.
-                else
-                {
-                    float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(PhoneLiftStart, PhoneAnswerTime, age));
-                    handLocal = Vector3.Lerp(midLift, ear, t);
-                    phoneRotLocal = Quaternion.Slerp(Quaternion.Slerp(pocketRot, earRot, .45f), earRot, t);
-                }
+
+                phone = age < PhoneLiftStart
+                    ? MovePhone(PhonePocket, new Vector3(.224f, -.105f, .101f), lifted,
+                        PhonePhase(age, PhoneDrawStart, PhoneLiftStart))
+                    : MovePhone(lifted, new Vector3(.242f, .336f, .155f), PhoneAtEar,
+                        PhonePhase(age, PhoneLiftStart, PhoneAnswerTime));
+            }
+            else
+            {
+                float progress = PhonePhase(age, 0f, PhoneLookDuration);
+                phone = lowerPhoneFromEar
+                    ? MovePhone(PhoneAtEar, new Vector3(.23f, .32f, .28f), PhoneInView, progress)
+                    : MovePhone(PhonePocket, new Vector3(.25f, .04f, .18f), PhoneInView, progress);
+                grip = lowerPhoneFromEar ? 1f : PhonePhase(age, 0f, .16f);
+                wrist = Vector3.Lerp(restingWrist, phone.position + phone.rotation * ArenaModels.PhoneGripWrist, grip);
                 return true;
             }
-            float lowerT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .32f));
-            handLocal = Vector3.Lerp(ear, look, lowerT);
-            phoneRotLocal = Quaternion.Slerp(earRot, lookRot, lowerT);
+
+            grip = 1f;
+            wrist = phone.position + phone.rotation * ArenaModels.PhoneGripWrist;
             return true;
         }
 
-        internal void UpdatePhoneVisual(Vector3 handLocal, Quaternion phoneRotLocal, bool visible)
+        private static float PhonePhase(float age, float start, float end) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, age));
+
+        private static Pose MovePhone(Pose start, Vector3 through, Pose end, float t) =>
+            new(Vector3.Lerp(Vector3.Lerp(start.position, through, t), Vector3.Lerp(through, end.position, t), t),
+                Quaternion.Slerp(start.rotation, end.rotation, t));
+
+        internal void UpdatePhoneVisual(Pose? phone)
         {
             if (phoneVisual == null || phoneRenderer == null) return;
-            if (!visible)
-            {
-                phoneRenderer.enabled = false;
-                return;
-            }
-            bool showMesh = phonePoseMode == PhonePoseMode.LookAtScreen || (Time.time - phonePoseStarted) >= 1.15f;
-            phoneRenderer.enabled = showMesh;
-            if (!showMesh) return;
-            phoneVisual.SetLocalPositionAndRotation(handLocal + phoneRotLocal * new Vector3(0f, .025f, .028f), phoneRotLocal);
+            phoneRenderer.enabled = phone.HasValue && PhonePoseAge >=
+                (phonePoseMode == PhonePoseMode.DrawAndAnswer ? PhoneDrawStart : lowerPhoneFromEar ? 0f : .16f);
+            if (phone.HasValue)
+                phoneVisual.SetLocalPositionAndRotation(phone.Value.position, phone.Value.rotation);
         }
 
         private void SetBedShoesVisible(bool visible, Vector3 standPoint, Quaternion facing)
@@ -965,8 +982,10 @@ namespace ZombieSurvivor
                 }
                 if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
                 else if (bodyModel != null)
-                    bodyModel.sharedMesh = faceExpression == ArenaModels.FaceExpression.Surprised
-                        ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+                    bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
+                        ? travelerRig.LookAtPhone(PhoneHeadRotation)
+                        : faceExpression == ArenaModels.FaceExpression.Surprised
+                            ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
                 return;
             }
             if (traversalDuration > 0f)
@@ -1238,7 +1257,10 @@ namespace ZombieSurvivor
                 rot = run.rotation;
                 offset = run.position;
             }
-            faceOverlay.SetLocalPositionAndRotation(hip + offset - rot * hip, rot);
+            Quaternion head = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
+                && bodyModel.sharedMesh == travelerRig.Mesh ? PhoneHeadRotation : Quaternion.identity;
+            Vector3 headOffset = TravelerRig.PhoneHeadPivot - head * TravelerRig.PhoneHeadPivot;
+            faceOverlay.SetLocalPositionAndRotation(hip + offset + rot * (headOffset - hip), rot * head);
         }
 
         private void PoseShoulderRoll(float yaw)

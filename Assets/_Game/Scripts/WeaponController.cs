@@ -548,28 +548,27 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, guardHand, recover * .85f);
                     }
                 }
+                Pose? phone = null;
+                float phoneGrip = 0f;
                 if (Session.IsPlayerGrabbed)
                 {
                     float push = Session.StrugglePulse;
                     float sway = Mathf.Sin(Time.time * 26f) * .04f;
                     finalRight = new Vector3(.18f + sway, .10f + push * .04f, .36f + push * .16f);
                     finalLeft = new Vector3(-.18f + sway, .10f + push * .04f, .36f + push * .16f);
-                    player.UpdatePhoneVisual(Vector3.zero, Quaternion.identity, visible: false);
                 }
                 else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft))
                 {
                     finalRight = cinRight;
                     finalLeft = cinLeft;
-                    player.UpdatePhoneVisual(Vector3.zero, Quaternion.identity, visible: false);
                 }
-                else if (player.TryGetPhoneHandPose(out Vector3 phoneHandLocal, out Quaternion phoneRotLocal))
+                else if (player.TryGetPhoneHandPose(finalRight, out Vector3 phoneWrist, out Pose phonePose, out phoneGrip))
                 {
-                    finalRight = phoneHandLocal;
-                    player.UpdatePhoneVisual(finalRight, phoneRotLocal, visible: true);
+                    finalRight = phoneWrist;
+                    phone = phonePose;
                 }
                 else
                 {
-                    player.UpdatePhoneVisual(Vector3.zero, Quaternion.identity, visible: false);
                     if (!attacking && !passivePose && player.HasReach(out Vector3 reachWorld, out float reachBlend))
                     {
                         Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
@@ -578,8 +577,9 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }
                 }
-                player.Arms.Pose(finalRight, finalLeft,
-                    player.HitReaction * (1f - tuck), !firstPerson, torsoPitch, torsoOffset, runTorso.rotation);
+                player.UpdatePhoneVisual(phone);
+                player.Arms.Pose(finalRight, finalLeft, player.HitReaction * (1f - tuck), !firstPerson,
+                    torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity);
             }
         }
 

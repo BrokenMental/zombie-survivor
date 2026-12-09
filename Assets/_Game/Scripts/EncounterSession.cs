@@ -2393,13 +2393,16 @@ namespace ZombieSurvivor
                 Vector3 p = Player.transform.position;
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
                 Vector3 right = Vector3.Cross(Vector3.up, front);
-                followCamera.SetCinematicShot(p + front * 1.48f + right * .52f + Vector3.up * .36f, p + Vector3.up * .12f);
+                followCamera.SetCinematicShot(p + front * 1.42f + right * .72f + Vector3.up * .31f,
+                    p + right * .10f + Vector3.up * .105f);
             }
             else if (introStep == 4)
             {
-                Vector3 face = Player.transform.position + Vector3.up * .45f;
+                Vector3 p = Player.transform.position;
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
-                followCamera.SetCinematicShot(face + front * .92f + Vector3.up * .02f, face - Vector3.up * .03f);
+                Vector3 right = Vector3.Cross(Vector3.up, front);
+                followCamera.SetCinematicShot(p + front * 1.05f + right * .58f + Vector3.up * .49f,
+                    p + right * .06f + Vector3.up * .35f);
             }
         }
 

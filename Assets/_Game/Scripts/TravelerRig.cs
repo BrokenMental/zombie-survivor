@@ -25,6 +25,8 @@ namespace ZombieSurvivor
         private float previousTurnYaw, settledTime;
         private bool wasWalking;
         private bool needsStandingTorso;
+        private bool posingPhone;
+        private Quaternion previousPhoneHead;
         private int firstStoppingFoot;
         private int turningFoot = -1;
 
@@ -107,6 +109,7 @@ namespace ZombieSurvivor
 
         internal Mesh Advance(Vector3 root, Vector3 travel, float yaw, bool sprinting, bool canTurn, float dt)
         {
+            posingPhone = false;
             Quaternion heading = Quaternion.Euler(0f, yaw, 0f);
             float distance = travel.magnitude;
             FootPlanted = false;
@@ -269,8 +272,35 @@ namespace ZombieSurvivor
             }
         }
 
+        internal static readonly Vector3 PhoneHeadPivot = Vector3.up * .31f;
+
+        internal Mesh LookAtPhone(Quaternion head)
+        {
+            if (posingPhone && head == previousPhoneHead) return Mesh;
+            if (!posingPhone)
+            {
+                Array.Copy(restVertices, vertices, vertices.Length);
+                Array.Copy(restNormals, normals, normals.Length);
+            }
+            posingPhone = true;
+            previousPhoneHead = head;
+            needsStandingTorso = true;
+            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            for (int i = 0; i < torsoEnd; i++)
+            {
+                Vector3 rest = restVertices[i];
+                if (rest.y <= .29f) continue;
+                float neckBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.29f, .37f, rest.y));
+                vertices[i] = Vector3.Lerp(rest, PhoneHeadPivot + head * (rest - PhoneHeadPivot), neckBlend);
+                normals[i] = Vector3.Lerp(restNormals[i], head * restNormals[i], neckBlend).normalized;
+            }
+            UploadPose();
+            return Mesh;
+        }
+
         internal Mesh Roll(float tuck, Quaternion rotation, out float groundOffset)
         {
+            posingPhone = false;
             Mesh.name = "Traveler (shoulder roll)";
             needsStandingTorso = true;
             Vector3 hips = Vector3.down * (.075f * tuck);

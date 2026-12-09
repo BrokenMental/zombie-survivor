@@ -505,6 +505,33 @@ namespace ZombieSurvivor
             return model.Build("Traveler hand");
         }
 
+        internal static readonly Vector3 PhoneGripWrist = new(.016f, -.084f, -.025f);
+
+        // Match TravelerHand's topology so the right hand can close around the phone.
+        internal static Mesh TravelerPhoneGrip()
+        {
+            var model = new ModelBuilder();
+            Vector3 wrist = PhoneGripWrist;
+            model.Profile(new Vector3(.014f, -.054f, -.030f) - wrist, Paint.TravelerSkin, .9f,
+                (-.047f, .020f, .016f, .005f), (-.031f, .025f, .019f, .003f),
+                (-.010f, .028f, .019f, 0f), (.014f, .032f, .020f, -.001f),
+                (.040f, .028f, .015f, 0f));
+            for (int finger = 0; finger < 4; finger++)
+            {
+                Vector3 joint = new Vector3(.028f, -.040f + finger * .018f, -.019f) - wrist;
+                int first = model.VertexCount;
+                model.SoftBox(joint.x, joint.y, joint.z, .016f, .040f - finger * .001f,
+                    .022f, Paint.TravelerSkin, .007f, .010f);
+                model.RotateFrom(first, joint, Quaternion.LookRotation(new Vector3(-.8f, 0f, .6f),
+                    new Vector3(.6f, .15f, .8f)));
+            }
+            Vector3 thumb = new Vector3(-.023f, -.036f, -.016f) - wrist;
+            int thumbStart = model.VertexCount;
+            model.SoftBox(thumb.x, thumb.y, thumb.z, .019f, .055f, .021f, Paint.TravelerSkin, .009f, .015f);
+            model.RotateFrom(thumbStart, thumb, Quaternion.Euler(32f, 0f, 18f));
+            return model.Build("Traveler phone grip");
+        }
+
         internal static Vector2 TravelerSleeveUv(bool cuff, float u, float v) =>
             TexturedSwatch(cuff ? Paint.DeepGreen : Paint.Jacket, u, v);
 
