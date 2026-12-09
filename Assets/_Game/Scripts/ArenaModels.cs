@@ -943,6 +943,7 @@ namespace ZombieSurvivor
         internal const float HotelStoreyHeight = 3.25f;
         internal const float HotelStairHalfRun = 2.88f;
         internal const float HotelStairOpening = 3.05f;
+        private const float GroundFloorFinishHeight = .035f;
 
         internal static Mesh WindowFrame(bool thick)
         {
@@ -1049,7 +1050,7 @@ namespace ZombieSurvivor
         internal static Mesh RooftopBridge(float length)
         {
             var model = new ModelBuilder();
-            model.Box(0f, -.08f, 0f, 1.85f, .16f, length, Paint.OchreSkin, .02f);
+            model.Box(0f, -.06f, 0f, 1.85f, .20f, length, Paint.OchreSkin, .02f);
             for (int side = -1; side <= 1; side += 2)
                 model.Box(side * .88f, .46f, 0f, .09f, .92f, length, Paint.Steel, .015f);
             return model.Build("Rooftop bridge");
@@ -2342,11 +2343,9 @@ namespace ZombieSurvivor
 
             void BuildLobbyInterior()
             {
-                // Central carpeted lobby promenade & branch to stairwell
-                model.Box(0f, .022f, 0f, 2.48f, .036f, d * .92f, Paint.Denim, .04f);
-                model.Box(0f, .026f, 0f, 2.08f, .032f, d * .90f, Paint.Amber, .02f);
-                model.Box(0f, .030f, 0f, 1.92f, .030f, d * .89f, Paint.Denim, .02f);
-                model.Box(2.85f, .022f, -3.85f, 4.70f, .032f, 1.48f, Paint.Denim, .03f);
+                const float carpetTop = GroundFloorFinishHeight + .025f;
+                AddCarpetRunner(model, 0f, carpetTop, 2.48f, d * .92f, .20f, .08f);
+                model.FloorPatch(1.24f, 5.20f, -4.59f, -3.11f, carpetTop, Paint.Denim);
 
                 // Elevator doors on the stairwell wall facing the lobby
                 AddElevatorDoors(stairWallX, 0f, -1f);
@@ -2412,15 +2411,16 @@ namespace ZombieSurvivor
                 float innerNorth = hz - wall;
                 float innerSouth = -hz + wall;
 
-                // Central corridor carpet & stairwell foyer carpet
-                model.Box((-hx + stairWallX) * .5f, .016f, 0f, hx + stairWallX - .5f, .026f, 1.58f, Paint.Denim);
-                model.Box((-hx + stairWallX) * .5f, .020f, 0f, hx + stairWallX - .7f, .022f, 1.18f, Paint.Amber);
-                model.Box((-hx + stairWallX) * .5f, .024f, 0f, hx + stairWallX - .8f, .020f, 1.02f, Paint.Denim);
+                const float carpetTop = .028f;
+                const float corridorCarpetHalfDepth = .79f;
+                // Rotate the runner dimensions to follow the corridor along X.
+                AddCarpetRunner(model, (-hx + stairWallX) * .5f, carpetTop,
+                    hx + stairWallX - .5f, corridorCarpetHalfDepth * 2f, .10f, .08f, alongX: true);
                 float foyerCenterX = (HotelFoyerLeftX + stairWallX) * .5f;
                 float foyerCarpetEnd = Mathf.Abs(stairDoorCenter) + .225f;
-                const float foyerCarpetStart = .225f;
-                model.Box(foyerCenterX, .018f, landingSide * (foyerCarpetStart + foyerCarpetEnd) * .5f,
-                    1.10f, .024f, foyerCarpetEnd - foyerCarpetStart, Paint.Denim);
+                model.FloorPatch(foyerCenterX - .55f, foyerCenterX + .55f,
+                    landingSide > 0 ? corridorCarpetHalfDepth : -foyerCarpetEnd,
+                    landingSide > 0 ? foyerCarpetEnd : -corridorCarpetHalfDepth, carpetTop, Paint.Denim);
 
                 // Stairwell foyer enclosure walls
                 // Close foyer beyond stairwell doorway on the landing side
@@ -2604,14 +2604,16 @@ namespace ZombieSurvivor
                             .77f, 2.42f, h, wall, Paint.Silver, Paint.Navy, alongX: false);
                 }
                 model.Box(0f, h - .07f, z, footprint.x, .14f, wall + .10f, Paint.Navy);
-                model.Box(x, h - .07f, 0f, wall + .10f, .14f, footprint.y, Paint.Navy);
+                model.Box(x, h - .07f, 0f, wall + .10f, .14f, footprint.y - 2f * wall - .10f, Paint.Navy);
             }
 
             if (floor == 0)
             {
                 Box(-hx + 2.35f, .51f, -2.1f, 2.66f, 1.02f, .78f, Paint.Rust);
                 model.Box(-hx + 2.35f, 1.03f, -2.1f, 2.76f, .12f, .88f, Paint.Ivory);
-                model.Box(0f, .018f, 0f, 1.48f, .028f, footprint.y - .40f, Paint.Denim);
+                float carpetHalfDepth = footprint.y * .5f - .20f;
+                model.FloorPatch(-.74f, .74f, -carpetHalfDepth, carpetHalfDepth,
+                    GroundFloorFinishHeight + .025f, Paint.Denim);
             }
             else if (floor == 1)
             {
@@ -2648,7 +2650,8 @@ namespace ZombieSurvivor
         {
             if (floor == 0)
             {
-                Slab(-hx, hx, -hz, hz);
+                // City terrain is continuous beneath the building. Give the floor finish its own height.
+                Slab(-hx, hx, -hz, hz, GroundFloorFinishHeight);
                 return;
             }
             Slab(-hx, stairLeft, -hz, hz);
@@ -2668,9 +2671,9 @@ namespace ZombieSurvivor
                 Rail(unusedLane, landingSide * HotelStairOpening, shaftWidth * .5f);
             }
 
-            void Slab(float left, float right, float back, float front) =>
-                AddBuildingBox(model, cover, new Vector3((left + right) * .5f, -.10f, (back + front) * .5f),
-                    new Vector3(right - left, .20f, front - back), Paint.Silver);
+            void Slab(float left, float right, float back, float front, float top = 0f) =>
+                AddBuildingBox(model, cover, new Vector3((left + right) * .5f, (top - .20f) * .5f, (back + front) * .5f),
+                    new Vector3(right - left, top + .20f, front - back), Paint.Silver);
 
             void Rail(float x, float z, float width) =>
                 AddBuildingBox(model, cover, new Vector3(x, .56f, z), new Vector3(width, 1.12f, .10f), Paint.Denim);
@@ -2701,8 +2704,30 @@ namespace ZombieSurvivor
         {
             int side = (floor & 1) == 0 ? -1 : 1;
             float z = side * (HotelStairOpening + .63f);
-            model.Box((stairLeft + stairRight) * .5f, .018f, z, stairRight - stairLeft, .026f, .84f, Paint.Denim);
-            model.Box(stairLeft - .74f, .018f, z, 1.53f, .027f, .21f, Paint.Amber);
+            float top = floor == 0 ? GroundFloorFinishHeight + .015f : .042f;
+            model.FloorPatch(stairLeft, stairRight, z - .42f, z + .42f, top, Paint.Denim);
+            model.FloorPatch(stairLeft - 1.5f, stairLeft, z - .105f, z + .105f, top, Paint.Amber);
+        }
+
+        private static void AddCarpetRunner(ModelBuilder model, float centerX, float y, float width, float depth,
+            float margin, float stripe, bool alongX = false)
+        {
+            float halfRun = (alongX ? width : depth) * .5f;
+            float halfWidth = (alongX ? depth : width) * .5f;
+            float inset = halfWidth - margin;
+            float inner = inset - stripe;
+            // The border, stripes and center meet along their edges on one plane.
+            Patch(-halfWidth, -inset, Paint.Denim);
+            Patch(-inset, -inner, Paint.Amber);
+            Patch(-inner, inner, Paint.Denim);
+            Patch(inner, inset, Paint.Amber);
+            Patch(inset, halfWidth, Paint.Denim);
+
+            void Patch(float min, float max, Paint paint)
+            {
+                if (alongX) model.FloorPatch(centerX - halfRun, centerX + halfRun, min, max, y, paint);
+                else model.FloorPatch(centerX + min, centerX + max, -halfRun, halfRun, y, paint);
+            }
         }
 
         internal static Mesh BuildingGlazing(List<Bounds> panes)
@@ -2734,7 +2759,7 @@ namespace ZombieSurvivor
             model.Box(.08f, .13f, -.34f, 4.16f, .017f, 1.80f, Paint.Cyan, .075f);
             for (int side = -1; side <= 1; side += 2)
             {
-                model.Box(side * 2.70f, .065f, -.43f, .75f, .13f, 2.60f, Paint.Silver, .05f);
+                model.Box(side * 2.70f, .065f, -.44f, .75f, .13f, 1.92f, Paint.Silver, .005f);
                 model.Box(side * 2.33f, .16f, -.29f, .22f, .15f, 2.23f, Paint.Ivory, .042f);
                 model.Box(0f, .16f, -.29f + side * 1.10f, 4.66f, .15f, .24f, Paint.Ivory, .04f);
                 model.Box(side * 1.83f, .38f, 1.17f, .59f, .19f, .83f, Paint.Ivory, .04f, new Vector3(0f, side * 11f, 0f));
@@ -2772,19 +2797,20 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             const int steps = 18;
-            // Span flush across the full stair shaft opening so both ends anchor seamlessly into the lower and upper floor slabs.
-            float halfRun = HotelStairOpening + .04f;
+            float halfRun = HotelStairOpening;
             float tread = 2f * halfRun / steps;
             float rise = height / steps;
-            // Bottom floor apron & top floor landing connector eliminate any gap at the ends of the flight.
-            model.Box(0f, -.09f, -HotelStairOpening - .06f, 1.42f, .20f, .28f, Paint.Silver, .006f);
-            model.Box(0f, height - .10f, HotelStairOpening + .07f, 1.42f, .20f, .26f, Paint.Silver, .006f);
+            // Recess the connectors below the landings and end the last tread at the slab edge.
+            model.Box(0f, -.12f, -HotelStairOpening - .06f, 1.42f, .20f, .28f, Paint.Silver, .006f);
+            model.Box(0f, height - .12f, HotelStairOpening + .07f, 1.42f, .20f, .26f, Paint.Silver, .006f);
             for (int step = 0; step < steps; step++)
             {
                 float y = (step + 1) * rise;
-                float z = -halfRun + (step + .5f) * tread;
+                float back = -halfRun + step * tread;
+                float front = Mathf.Min(halfRun, back + tread + .022f);
+                float z = (back + front) * .5f;
                 float thickness = rise + .22f;
-                model.Box(0f, y - thickness * .5f, z, 1.40f, thickness, tread + .022f, Paint.Silver, .009f);
+                model.Box(0f, y - thickness * .5f, z, 1.40f, thickness, front - back, Paint.Silver, .009f);
                 model.Box(0f, y + .006f, z - tread * .35f, 1.30f, .013f, .053f, Paint.Amber);
             }
             foreach (float side in new[] { -.68f, .68f })
@@ -3520,6 +3546,10 @@ namespace ZombieSurvivor
                 Face(paint, top);
                 Face(paint, bottom);
             }
+
+            public void FloorPatch(float left, float right, float back, float front, float y, Paint paint) =>
+                Face(paint, new Vector3(left, y, back), new Vector3(left, y, front),
+                    new Vector3(right, y, front), new Vector3(right, y, back));
 
             public void BrokenWall(Vector3 baseCenter, float width, float height, float depth, float yaw, Paint paint, int seed)
             {

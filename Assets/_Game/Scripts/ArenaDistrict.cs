@@ -393,10 +393,12 @@ namespace ZombieSurvivor
             private readonly ArenaDistrict district;
             private readonly Pose[] candidates;
             private readonly bool startsLit;
+            private readonly bool stackedStorey;
             private bool switchOn;
 
             internal BuildingLight(Bounds interior, Vector3 ceilingCenter, bool isStartingHouse,
-                Transform switchTransform, MeshFilter visual, Pose[] candidates, bool startsLit, ArenaDistrict district)
+                Transform switchTransform, MeshFilter visual, Pose[] candidates, bool startsLit, ArenaDistrict district,
+                bool stackedStorey = false)
             {
                 Interior = interior;
                 CeilingCenter = ceilingCenter;
@@ -405,15 +407,20 @@ namespace ZombieSurvivor
                 Visual = visual;
                 this.candidates = candidates;
                 this.startsLit = startsLit;
+                this.stackedStorey = stackedStorey;
                 this.district = district;
                 Reset(true);
             }
 
-            internal bool ContainsPlanar(Vector3 point) =>
-                Mathf.Abs(point.x - Interior.center.x) <= Interior.extents.x
-                && Mathf.Abs(point.z - Interior.center.z) <= Interior.extents.z
-                && point.y >= Interior.min.y - .25f
-                && point.y <= Interior.max.y - .35f;
+            internal bool ContainsPlanar(Vector3 point)
+            {
+                if (Mathf.Abs(point.x - Interior.center.x) > Interior.extents.x
+                    || Mathf.Abs(point.z - Interior.center.z) > Interior.extents.z) return false;
+                // Allow a small overlap at each landing so adjacent storeys always cover the stairs.
+                return stackedStorey
+                    ? point.y >= Interior.min.y - .02f && point.y <= Interior.max.y
+                    : point.y >= Interior.min.y - .25f && point.y <= Interior.max.y - .35f;
+            }
 
             internal void Toggle()
             {
@@ -2367,7 +2374,8 @@ namespace ZombieSurvivor
                 new Vector3(Mathf.Max(1f, size.x - .36f), size.y, Mathf.Max(1f, size.z - .36f)));
             Vector3 ceiling = position + Vector3.up * (size.y - .65f);
             buildingLights.Add(new BuildingLight(interior, ceiling, isStartingHouse,
-                switchObject.transform, switchObject.GetComponent<MeshFilter>(), candidates.ToArray(), isStartingHouse || startsLit, this));
+                switchObject.transform, switchObject.GetComponent<MeshFilter>(), candidates.ToArray(), isStartingHouse || startsLit, this,
+                stackedStorey: parent != null));
         }
 
         internal void UpdateStoreyCutaway(Vector3 playerPosition, bool overview)
