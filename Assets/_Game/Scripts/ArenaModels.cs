@@ -2143,6 +2143,7 @@ namespace ZombieSurvivor
             const float h = HotelStoreyHeight, wall = .31f, inWall = .16f, lobbyDoorWidth = 2.60f;
             float stairWallX = stairLeft - SuiteWallOffset;
             int landingSide = (floor & 1) == 0 ? -1 : 1;
+            float stairDoorCenter = landingSide > 0 ? 4.85f : -3.85f;
             Paint stone = floor == 0 ? Paint.Silver : Paint.Ivory;
             AddStoreySlab(model, cover, hx, hz, stairLeft, stairRight, floor, hasUpperFloor: floor < 4);
 
@@ -2219,28 +2220,17 @@ namespace ZombieSurvivor
 
             AddStairLandingTrim(model, stairLeft, stairRight, floor);
 
-            // Stairwell enclosure along stairWallX on ALL floors (only the active landing has a doorway).
+            // On the north landings, keep the open leaf beyond both stair approaches.
             {
                 const float doorHalf = .78f;
-                float doorCenter = landingSide * 3.85f;
-                float doorMin = Mathf.Min(doorCenter - doorHalf, doorCenter + doorHalf);
-                float doorMax = Mathf.Max(doorCenter - doorHalf, doorCenter + doorHalf);
-                if (landingSide < 0)
-                {
-                    WallZ(stairWallX, -hz + wall, doorMin, Paint.Peach);
-                    WallZ(stairWallX, doorMax, hz - wall, Paint.Peach);
-                }
-                else
-                {
-                    WallZ(stairWallX, -hz + wall, doorMin, Paint.Peach);
-                    WallZ(stairWallX, doorMax, hz - wall, Paint.Peach);
-                }
-                BoxCover(stairWallX, (h + 2.18f) * .5f, doorCenter, inWall, h - 2.18f, doorHalf * 2f, Paint.Denim);
-                model.Box(stairWallX, .017f, doorCenter, .50f, .026f, doorHalf * 2f, Paint.Amber);
+                WallZ(stairWallX, -hz + wall, stairDoorCenter - doorHalf, Paint.Peach);
+                WallZ(stairWallX, stairDoorCenter + doorHalf, hz - wall, Paint.Peach);
+                BoxCover(stairWallX, (h + 2.18f) * .5f, stairDoorCenter, inWall, h - 2.18f, doorHalf * 2f, Paint.Denim);
+                model.Box(stairWallX, .017f, stairDoorCenter, .50f, .026f, doorHalf * 2f, Paint.Amber);
                 openings.Add(HotelOpening.Hinged(
-                    new Vector3(stairWallX, 0f, doorCenter - doorHalf),
-                    new Vector3(stairWallX, 1.05f, doorCenter),
-                    doorHalf * 2f, 2.15f, -90f, 92f,
+                    new Vector3(stairWallX, 0f, stairDoorCenter + landingSide * doorHalf),
+                    new Vector3(stairWallX, 1.05f, stairDoorCenter),
+                    doorHalf * 2f, 2.15f, landingSide * 90f, -landingSide * 92f,
                     startsClosed: false, isGlass: false, openPrompt: "계단실 문 열기", closePrompt: "계단실 문 닫기"));
             }
 
@@ -2427,11 +2417,14 @@ namespace ZombieSurvivor
                 model.Box((-hx + stairWallX) * .5f, .020f, 0f, hx + stairWallX - .7f, .022f, 1.18f, Paint.Amber);
                 model.Box((-hx + stairWallX) * .5f, .024f, 0f, hx + stairWallX - .8f, .020f, 1.02f, Paint.Denim);
                 float foyerCenterX = (HotelFoyerLeftX + stairWallX) * .5f;
-                model.Box(foyerCenterX, .018f, landingSide * 2.15f, 1.10f, .024f, 3.85f, Paint.Denim);
+                float foyerCarpetEnd = Mathf.Abs(stairDoorCenter) + .225f;
+                const float foyerCarpetStart = .225f;
+                model.Box(foyerCenterX, .018f, landingSide * (foyerCarpetStart + foyerCarpetEnd) * .5f,
+                    1.10f, .024f, foyerCarpetEnd - foyerCarpetStart, Paint.Denim);
 
                 // Stairwell foyer enclosure walls
                 // Close foyer beyond stairwell doorway on the landing side
-                WallX(HotelFoyerLeftX, stairWallX, landingSide * 4.75f, Paint.Peach);
+                WallX(HotelFoyerLeftX, stairWallX, stairDoorCenter + landingSide * .90f, Paint.Peach);
                 // Close opposite side of foyer at corridor wall & add elevator doors facing corridor
                 WallX(HotelFoyerLeftX, stairWallX, -landingSide * HotelCorridorHalf, Paint.Peach);
                 // Elevator doors on the wall closing the non-landing side of the foyer

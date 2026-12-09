@@ -808,30 +808,21 @@ namespace ZombieSurvivor
             Vector3 projected = ArenaCamera.WorldToScreenPoint(worldPoint);
             if (projected.z <= 0f) return;
             Vector2 screen = PrototypeGUI.FromScreen(projected);
+            float size = focused ? 15f : 9f;
+            const float border = 1f;
+            var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
+            Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f, .72f);
             if (focused)
-            {
-                float pulse = 1f + .08f * Mathf.Sin(Time.unscaledTime * 7f);
-                float size = 20f * pulse;
-                var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
                 PrototypeGUI.Fill(rect, new Color(.08f, .10f, .14f, .82f));
-                Color accent = PrototypeGUI.Accent;
-                PrototypeGUI.Fill(new Rect(rect.x, rect.y, rect.width, 2f), accent);
-                PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - 2f, rect.width, 2f), accent);
-                PrototypeGUI.Fill(new Rect(rect.x, rect.y, 2f, rect.height), accent);
-                PrototypeGUI.Fill(new Rect(rect.xMax - 2f, rect.y, 2f, rect.height), accent);
+
+            PrototypeGUI.Fill(new Rect(rect.x, rect.y, rect.width, border), frame);
+            PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - border, rect.width, border), frame);
+            PrototypeGUI.Fill(new Rect(rect.x, rect.y, border, rect.height), frame);
+            PrototypeGUI.Fill(new Rect(rect.xMax - border, rect.y, border, rect.height), frame);
+            if (focused)
                 GUI.Label(rect, keyLabel, PrototypeGUI.IndicatorBadge);
-            }
             else
-            {
-                const float size = 12f;
-                var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
-                Color frame = new Color(.95f, .96f, .98f, .72f);
-                PrototypeGUI.Fill(new Rect(rect.x, rect.y, rect.width, 1.5f), frame);
-                PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - 1.5f, rect.width, 1.5f), frame);
-                PrototypeGUI.Fill(new Rect(rect.x, rect.y, 1.5f, rect.height), frame);
-                PrototypeGUI.Fill(new Rect(rect.xMax - 1.5f, rect.y, 1.5f, rect.height), frame);
-                PrototypeGUI.Fill(new Rect(screen.x - 2f, screen.y - 2f, 4f, 4f), frame);
-            }
+                PrototypeGUI.Fill(new Rect(screen.x - 1f, screen.y - 1f, 2f, 2f), frame);
         }
 
         private void Interact()
