@@ -729,8 +729,8 @@ namespace ZombieSurvivor
             if (IntroPlaying || district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
-            const float itemMarkerRangeSq = 2.15f * 2.15f;
-            const float interactMarkerRangeSq = 1.85f * 1.85f;
+            const float itemMarkerRangeSq = 1.80f * 1.80f;
+            const float interactMarkerRangeSq = 1.55f * 1.55f;
 
             foreach (var pickable in district.Pickables)
             {
@@ -812,9 +812,9 @@ namespace ZombieSurvivor
             const float border = 1f;
             var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
             Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f);
-            frame.a = focused ? .50f : .44f;
+            frame.a = focused ? .65f : .44f;
             if (focused)
-                PrototypeGUI.Fill(rect, new Color(.08f, .10f, .14f, .28f));
+                PrototypeGUI.Fill(rect, new Color(.08f, .10f, .14f, .38f));
 
             PrototypeGUI.Fill(new Rect(rect.x, rect.y, rect.width, border), frame);
             PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - border, rect.width, border), frame);

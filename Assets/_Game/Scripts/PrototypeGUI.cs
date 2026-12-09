@@ -75,7 +75,7 @@ namespace ZombieSurvivor
             {
                 if (indicatorBadge != null) return indicatorBadge;
                 Color tint = Accent;
-                tint.a = .82f;
+                tint.a = .94f;
                 indicatorBadge = MakeStyle(8, FontStyle.Bold, tint, TextAnchor.MiddleCenter);
                 indicatorBadge.padding = new RectOffset();
                 return indicatorBadge;
