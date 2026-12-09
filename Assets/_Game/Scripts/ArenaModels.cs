@@ -2139,13 +2139,13 @@ namespace ZombieSurvivor
         internal static Mesh HotelStorey(Vector2 footprint, int floor, float stairLeft, float stairRight,
             List<Bounds> cover, List<Bounds> panes, List<HotelOpening> openings)
         {
-            var model = new ModelBuilder();
+            var model = new ModelBuilder(suiteTexture: true);
             float w = footprint.x, d = footprint.y, hx = w * .5f, hz = d * .5f;
             const float h = HotelStoreyHeight, wall = .31f, inWall = .16f, lobbyDoorWidth = 2.60f;
             float stairWallX = stairLeft - SuiteWallOffset;
             int landingSide = (floor & 1) == 0 ? -1 : 1;
             float stairDoorCenter = landingSide > 0 ? 4.85f : -3.85f;
-            Paint stone = floor == 0 ? Paint.Silver : Paint.Ivory;
+            Paint stone = floor == 0 ? Paint.Denim : Paint.Ivory;
             AddStoreySlab(model, cover, hx, hz, stairLeft, stairRight, floor, hasUpperFloor: floor < 4);
 
             // Exterior walls (west/east and south/north)
@@ -2199,10 +2199,23 @@ namespace ZombieSurvivor
                         leafWidth, 2.34f, 180f, side > 0 ? -96f : 96f,
                         startsClosed: false, isGlass: true, openPrompt: "로비 문 열기", closePrompt: "로비 문 닫기"));
 
-                    model.Box(0f, 2.83f, z + side * 1.06f, 5.25f, .24f, 2.45f, Paint.Denim, .065f);
-                    model.Box(0f, 2.81f, z + side * 2.25f, 5.19f, .095f, .10f, Paint.Amber, .015f);
+                    model.SoftBox(0f, 2.85f, z + side * 1.06f, 5.25f, .26f, 2.45f, Paint.Navy, .045f);
+                    model.SoftBox(0f, 2.79f, z + side * 2.22f, 5.21f, .54f, .18f, Paint.Denim, .032f);
+                    model.Box(0f, 2.55f, z + side * 2.32f, 5.02f, .027f, .025f, Paint.Amber, .008f);
+                    for (int lamp = -1; lamp <= 1; lamp++)
+                        model.SoftBox(lamp * 1.47f, 2.708f, z + side * 1.43f, .22f, .04f, .22f,
+                            Paint.Ivory, .09f);
                     for (int wing = -1; wing <= 1; wing += 2)
-                        BoxCover(wing * 2.43f, 1.37f, z + side * 1.86f, .23f, 2.74f, .26f, Paint.Steel);
+                    {
+                        float pierX = wing * 2.43f;
+                        float pierZ = z + side * 1.86f;
+                        model.SoftBox(pierX, 1.37f, pierZ, .29f, 2.74f, .34f, Paint.Steel, .045f);
+                        model.SoftBox(pierX, .15f, pierZ, .38f, .30f, .42f, Paint.Denim, .04f);
+                        cover.Add(new Bounds(new Vector3(pierX, 1.37f, pierZ), new Vector3(.29f, 2.74f, .34f)));
+                        cover.Add(new Bounds(new Vector3(pierX, .15f, pierZ), new Vector3(.38f, .30f, .42f)));
+                    }
+                    model.HotelSign("EXIT", new Vector3(0f, 2.54f, z - side * .19f),
+                        side > 0 ? 180f : 0f, .64f, .023f, Paint.DeepGreen);
                 }
                 else
                 {
@@ -2215,8 +2228,18 @@ namespace ZombieSurvivor
                     AddWindowBay(model, cover, panes, z, 4.4725f, 1.645f, .88f, .88f, 2.44f, h, wall, stone, Paint.Denim);
                     AddWindowBay(model, cover, panes, z, (stairWallX + hx) * .5f, hx - stairWallX, 2.15f,
                         .82f, 2.48f, h, wall, stone, Paint.Denim);
+                    foreach (float jamb in new[] { -5.325f, -1.775f, 1.775f, HotelFoyerLeftX, stairWallX })
+                        model.Box(jamb, 1.43f, z + side * .167f, .12f, 2.86f, .054f, Paint.Silver, .012f);
                 }
-                model.Box(0f, h - .12f, z + side * .28f, w + .33f, .24f, .32f, Paint.Denim, .018f);
+                if (floor > 0 || side < 0)
+                    for (int split = -1; split <= 1; split += 2)
+                        model.Box(x + side * .167f, 1.43f, split * d / 6f, .054f, 2.86f, .12f,
+                            floor == 0 ? Paint.Steel : Paint.Silver, .012f);
+                model.Box(0f, h - .12f, z + side * .28f, w + .33f, .24f, .32f, Paint.Navy, .018f);
+                model.Box(x + side * .28f, h - .12f, 0f, .32f, .24f, d - .075f, Paint.Navy, .018f);
+                for (int end = -1; end <= 1; end += 2)
+                    model.Box(side * (hx - .08f), h * .5f - .09f, end * (hz - .08f),
+                        .28f, h - .42f, .28f, Paint.Steel, .02f);
             }
 
             AddStairLandingTrim(model, stairLeft, stairRight, floor);
@@ -2227,7 +2250,13 @@ namespace ZombieSurvivor
                 WallZ(stairWallX, -hz + wall, stairDoorCenter - doorHalf, Paint.Peach);
                 WallZ(stairWallX, stairDoorCenter + doorHalf, hz - wall, Paint.Peach);
                 BoxCover(stairWallX, (h + 2.18f) * .5f, stairDoorCenter, inWall, h - 2.18f, doorHalf * 2f, Paint.Denim);
-                model.Box(stairWallX, .017f, stairDoorCenter, .50f, .026f, doorHalf * 2f, Paint.Amber);
+                model.FloorPatch(stairWallX - .25f, stairWallX + .25f,
+                    stairDoorCenter - doorHalf, stairDoorCenter + doorHalf,
+                    floor == 0 ? GroundFloorFinishHeight + .012f : .038f, Paint.Amber);
+                model.HotelSign("STAIRS", new Vector3(stairWallX - .115f, 2.42f, stairDoorCenter),
+                    -90f, .91f, .023f, Paint.DeepGreen);
+                model.HotelSign(floor == 0 ? "LOBBY" : $"FLOOR {floor + 1}",
+                    new Vector3(stairWallX + .115f, 2.42f, stairDoorCenter), 90f, 1.20f, .023f, Paint.Denim);
                 openings.Add(HotelOpening.Hinged(
                     new Vector3(stairWallX, 0f, stairDoorCenter + landingSide * doorHalf),
                     new Vector3(stairWallX, 1.05f, stairDoorCenter),
@@ -2280,9 +2309,15 @@ namespace ZombieSurvivor
                 float deckCenter = side * (hz + HotelBalconyDepth * .5f);
                 float railZ = side * (hz + HotelBalconyDepth - .06f);
                 BoxCover(center, -.10f, deckCenter, deckWidth, .20f, HotelBalconyDepth, stone);
-                // Balcony railing (lower guard + top rail + corner posts)
-                BoxCover(center, .52f, railZ, deckWidth, 1.04f, .12f, Paint.Denim);
-                model.Box(center, 1.05f, railZ, deckWidth + .04f, .06f, .16f, Paint.Steel);
+                BoxCover(center, .20f, railZ, deckWidth, .40f, .12f, Paint.Denim);
+                model.SoftBox(center, 1.05f, railZ, deckWidth, .09f, .15f, Paint.Steel, .037f);
+                cover.Add(new Bounds(new Vector3(center, 1.05f, railZ), new Vector3(deckWidth, .09f, .15f)));
+                for (int post = -3; post <= 3; post++)
+                {
+                    model.Limb(new Vector3(center + post * .43f, .40f, railZ),
+                        new Vector3(center + post * .43f, 1.03f, railZ), .056f, Paint.Steel);
+                    cover.Add(new Bounds(new Vector3(center + post * .43f, .715f, railZ), new Vector3(.056f, .63f, .056f)));
+                }
                 for (int end = -1; end <= 1; end += 2)
                 {
                     BoxCover(center + end * (deckWidth - .12f) * .5f, .52f, deckCenter,
@@ -2349,13 +2384,17 @@ namespace ZombieSurvivor
 
                 // Elevator doors on the stairwell wall facing the lobby
                 AddElevatorDoors(stairWallX, 0f, -1f);
+                model.HotelSign("LIFT", new Vector3(stairWallX - .142f, 2.72f, 0f), -90f,
+                    .72f, .021f, Paint.Denim);
 
                 // Reception desk & back office (south-west quadrant)
                 float innerWest = -hx + wall;
                 float innerSouth = -hz + wall;
                 float innerNorth = hz - wall;
-                BoxCover(-5.65f, .53f, -2.35f, 4.45f, 1.06f, .88f, Paint.Rust);
-                model.Box(-5.65f, 1.10f, -2.35f, 4.60f, .12f, 1.02f, Paint.OchreSkin, .025f);
+                model.SoftBox(-5.65f, .53f, -2.35f, 4.45f, 1.06f, .88f, Paint.Rust, .075f);
+                cover.Add(new Bounds(new Vector3(-5.65f, .53f, -2.35f), new Vector3(4.45f, 1.06f, .88f)));
+                model.SoftBox(-5.65f, 1.10f, -2.35f, 4.60f, .12f, 1.02f, Paint.OchreSkin, .055f);
+                model.HotelSign("RECEPTION", new Vector3(-5.13f, .76f, -1.886f), 0f, 1.81f, .027f, Paint.Navy);
                 model.Box(-6.35f, 1.32f, -2.28f, .48f, .34f, .10f, Paint.Ink, .015f);
                 model.Box(-4.85f, 1.32f, -2.28f, .48f, .34f, .10f, Paint.Ink, .015f);
                 // Side return counter
@@ -2374,7 +2413,7 @@ namespace ZombieSurvivor
                 BoxCover(-3.20f, .68f, -7.40f, .92f, 1.36f, .64f, Paint.Steel);
 
                 // Waiting lounge (north-west quadrant)
-                model.Box(-5.55f, .020f, 4.70f, 4.85f, .028f, 4.30f, Paint.DeepGreen, .06f);
+                model.FloorPatch(-7.975f, -3.125f, 2.55f, 6.85f, GroundFloorFinishHeight + .02f, Paint.DeepGreen);
                 HotelSeat(-5.55f, 6.20f, 1f);
                 HotelSeat(-5.55f, 3.20f, -1f);
                 BoxCover(-5.55f, .24f, 4.70f, 1.55f, .48f, .88f, Paint.Rust);
@@ -2397,6 +2436,8 @@ namespace ZombieSurvivor
                 WallX(restLeft, restDoorCenter - restDoorHalf, restSouth, Paint.Peach);
                 WallX(restDoorCenter + restDoorHalf, stairWallX, restSouth, Paint.Peach);
                 BoxCover(restDoorCenter, (h + 2.15f) * .5f, restSouth, restDoorHalf * 2f, h - 2.15f, inWall, Paint.Denim);
+                model.HotelSign("WC", new Vector3(restDoorCenter, 2.42f, restSouth - .115f), 180f,
+                    .55f, .024f, Paint.Denim);
                 openings.Add(HotelOpening.Hinged(
                     new Vector3(restDoorCenter - restDoorHalf, 0f, restSouth),
                     new Vector3(restDoorCenter, 1.05f, restSouth),
@@ -2417,6 +2458,12 @@ namespace ZombieSurvivor
                 AddCarpetRunner(model, (-hx + stairWallX) * .5f, carpetTop,
                     hx + stairWallX - .5f, corridorCarpetHalfDepth * 2f, .10f, .08f, alongX: true);
                 float foyerCenterX = (HotelFoyerLeftX + stairWallX) * .5f;
+                for (int lamp = 0; lamp < 4; lamp++)
+                {
+                    float lampX = Mathf.Lerp(innerWest + .95f, foyerCenterX - .25f, lamp / 3f);
+                    model.Box(lampX, h - .18f, 0f, .44f, .19f, .18f, Paint.Steel, .023f);
+                    model.SoftBox(lampX, h - .27f, 0f, .70f, .07f, .30f, Paint.Ivory, .03f);
+                }
                 float foyerCarpetEnd = Mathf.Abs(stairDoorCenter) + .225f;
                 model.FloorPatch(foyerCenterX - .55f, foyerCenterX + .55f,
                     landingSide > 0 ? corridorCarpetHalfDepth : -foyerCarpetEnd,
@@ -2434,6 +2481,8 @@ namespace ZombieSurvivor
                 model.Box(foyerCenterX + .24f, 1.12f, elevZ + landingSide * .02f, .44f, 2.16f, .04f, Paint.Steel, .01f);
                 model.Box(foyerCenterX, 2.48f, elevZ + landingSide * .03f, .48f, .18f, .05f, Paint.Ink, .01f);
                 model.Box(foyerCenterX, 2.48f, elevZ + landingSide * .04f, .20f, .08f, .04f, Paint.Amber);
+                model.HotelSign("LIFT", new Vector3(foyerCenterX, 2.72f, elevZ + landingSide * .10f),
+                    landingSide > 0 ? 0f : 180f, .69f, .021f, Paint.Denim);
 
                 // Separate East Rooms from the foyer/utility core along HotelFoyerLeftX
                 WallZ(HotelFoyerLeftX, HotelCorridorHalf, innerNorth, Paint.Peach);
@@ -2461,7 +2510,12 @@ namespace ZombieSurvivor
                     // Corridor wall with room entry door
                     WallX(left - .08f, doorCenter - doorHalf, corridorZ, Paint.Peach);
                     WallX(doorCenter + doorHalf, right + .08f, corridorZ, Paint.Peach);
+                    AddBaseboard(left - .08f, doorCenter - doorHalf);
+                    AddBaseboard(doorCenter + doorHalf, right + .08f);
                     BoxCover(doorCenter, (h + 2.16f) * .5f, corridorZ, doorHalf * 2f, h - 2.16f, inWall, Paint.Denim);
+                    int roomNumber = (floor + 1) * 100 + (isWest ? 1 : 3) + (side < 0 ? 1 : 0);
+                    model.HotelSign(roomNumber.ToString(), new Vector3(doorCenter, 2.41f, corridorZ - side * .115f),
+                        side > 0 ? 180f : 0f, .60f, .023f, Paint.Navy);
                     model.Box(doorCenter, .017f, corridorZ, doorHalf * 2f, .026f, .36f, Paint.Amber);
                     openings.Add(HotelOpening.Hinged(
                         new Vector3(doorCenter - doorHalf, 0f, corridorZ),
@@ -2534,6 +2588,10 @@ namespace ZombieSurvivor
                         model.Box(left + 1.18f, .80f, side * 4.24f, 1.46f, .07f, .78f, Paint.OchreSkin, .015f);
                         BoxCover(right - .44f, 1.02f, side * 3.35f, .68f, 2.04f, 1.24f, Paint.Rust);
                     }
+
+                    void AddBaseboard(float from, float to) =>
+                        model.Box((from + to) * .5f, .16f, corridorZ - side * .093f, to - from, .17f, .03f,
+                            Paint.Rust, .009f);
                 }
             }
 
@@ -2548,9 +2606,13 @@ namespace ZombieSurvivor
 
             void HotelSeat(float x, float z, float backSign)
             {
-                BoxCover(x, .27f, z, 2.16f, .54f, .91f, Paint.Rust);
-                BoxCover(x, .66f, z + backSign * .35f, 2.16f, .56f, .22f, Paint.Denim);
-                model.RoundedBox(x, .52f, z - backSign * .05f, 2.00f, .17f, .71f, Paint.OchreSkin, .11f);
+                model.SoftBox(x, .27f, z, 2.16f, .54f, .91f, Paint.Rust, .09f);
+                cover.Add(new Bounds(new Vector3(x, .27f, z), new Vector3(2.16f, .54f, .91f)));
+                model.SoftBox(x, .70f, z + backSign * .35f, 2.16f, .64f, .26f, Paint.DeepGreen, .11f);
+                cover.Add(new Bounds(new Vector3(x, .70f, z + backSign * .35f), new Vector3(2.16f, .64f, .26f)));
+                for (int seat = -1; seat <= 1; seat++)
+                    model.SoftBox(x + seat * .65f, .52f, z - backSign * .05f, .63f, .17f, .71f,
+                        Paint.DeepGreen, .095f);
             }
         }
 
@@ -2740,13 +2802,29 @@ namespace ZombieSurvivor
 
         internal static Mesh HotelRoof(Vector2 footprint, List<Bounds> cover)
         {
-            var model = new ModelBuilder();
+            var model = new ModelBuilder(suiteTexture: true);
             float w = footprint.x, d = footprint.y;
-            model.Box(0f, .04f, 0f, w + .75f, .29f, d + .75f, Paint.Denim, .10f);
+            model.SoftBox(0f, .04f, 0f, w + .75f, .29f, d + .75f, Paint.Navy, .075f);
             cover.Add(new Bounds(Vector3.up * .04f, new Vector3(w + .75f, .29f, d + .75f)));
             model.Box(0f, .27f, 0f, w + .28f, .17f, d + .28f, Paint.Ivory, .08f);
-            model.Box(-w * .20f, .64f, -d * .14f, w * .32f, .72f, d * .27f, Paint.Steel, .08f);
-            model.Box(-w * .20f, 1.05f, -d * .14f, w * .35f, .15f, d * .31f, Paint.Denim, .065f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                AddBuildingBox(model, cover, new Vector3(0f, .51f, side * (d * .5f - .13f)),
+                    new Vector3(w, .32f, .20f), Paint.Denim);
+                AddBuildingBox(model, cover, new Vector3(side * (w * .5f - .10f), .51f, 0f),
+                    new Vector3(.20f, .32f, d - .46f), Paint.Denim);
+            }
+            float coreX = -w * .20f, coreZ = -d * .14f;
+            model.SoftBox(coreX, .77f, coreZ, w * .32f, .84f, d * .27f, Paint.Steel, .07f);
+            model.SoftBox(coreX, 1.21f, coreZ, w * .35f, .14f, d * .30f, Paint.Navy, .05f);
+            float ventZ = coreZ + d * .135f + .027f;
+            for (int grille = -1; grille <= 1; grille += 2)
+            {
+                float ventX = coreX + grille * .86f;
+                model.Box(ventX, .78f, ventZ, 1.32f, .58f, .06f, Paint.Navy, .023f);
+                for (int louver = -2; louver <= 2; louver++)
+                    model.Box(ventX, .78f + louver * .085f, ventZ + .037f, 1.18f, .043f, .025f, Paint.Silver, .008f);
+            }
             return model.Build("Starting house roof");
         }
 
@@ -2914,35 +2992,7 @@ namespace ZombieSurvivor
         internal static Mesh HotelEntryPlaque()
         {
             var model = new ModelBuilder();
-            model.Box(0f, 0f, 0f, 2.36f, .50f, .075f, Paint.Denim, .038f);
-            model.Box(0f, -.16f, .047f, 2.13f, .027f, .016f, Paint.Amber, .006f);
-            const string lettering = "SEAVIEW RESORT";
-            const float cell = .0275f;
-            float left = -lettering.Length * 6 * cell * .5f;
-            for (int letter = 0; letter < lettering.Length; letter++)
-            {
-                int[] pattern = lettering[letter] switch
-                {
-                    'S' => new[] { 15, 16, 16, 14, 1, 1, 30 },
-                    'E' => new[] { 31, 16, 16, 30, 16, 16, 31 },
-                    'A' => new[] { 14, 17, 17, 31, 17, 17, 17 },
-                    'V' => new[] { 17, 17, 17, 17, 17, 10, 4 },
-                    'I' => new[] { 14, 4, 4, 4, 4, 4, 14 },
-                    'W' => new[] { 17, 17, 17, 21, 21, 27, 17 },
-                    'H' => new[] { 17, 17, 17, 31, 17, 17, 17 },
-                    'O' => new[] { 14, 17, 17, 17, 17, 17, 14 },
-                    'R' => new[] { 30, 17, 17, 30, 20, 18, 17 },
-                    'T' => new[] { 31, 4, 4, 4, 4, 4, 4 },
-                    'L' => new[] { 16, 16, 16, 16, 16, 16, 31 },
-                    _ => System.Array.Empty<int>()
-                };
-                for (int row = 0; row < pattern.Length; row++)
-                for (int column = 0; column < 5; column++)
-                {
-                    if ((pattern[row] & (16 >> column)) == 0) continue;
-                    model.PlaqueLetterCell(left + (letter * 6 + column) * cell, .13f - row * cell, cell);
-                }
-            }
+            model.HotelSign("SEAVIEW RESORT", Vector3.zero, 0f, 4.02f, .042f, Paint.Navy);
             return model.Build("Seafront hotel entrance plaque");
         }
 
@@ -3638,9 +3688,54 @@ namespace ZombieSurvivor
                 for (int i = 0; i < vertices.Count; i++) vertices[i] -= Vector3.up * bottom;
             }
 
-            public void PlaqueLetterCell(float x, float y, float size)
+            public void HotelSign(string text, Vector3 center, float yaw, float width, float cell, Paint backing)
             {
-                const float surface = .040f;
+                int first = VertexCount;
+                Box(center.x, center.y, center.z, width, 7f * cell + .11f, .047f, backing, .016f);
+                // From the plate's +Z face, the viewer's right points along local -X.
+                float left = center.x + (text.Length * 6 - 1) * cell * .5f;
+                for (int letter = 0; letter < text.Length; letter++)
+                {
+                    int[] pattern = text[letter] switch
+                    {
+                        '0' => new[] { 14, 17, 19, 21, 25, 17, 14 },
+                        '1' => new[] { 4, 12, 4, 4, 4, 4, 14 },
+                        '2' => new[] { 14, 17, 1, 2, 4, 8, 31 },
+                        '3' => new[] { 30, 1, 1, 14, 1, 1, 30 },
+                        '4' => new[] { 2, 6, 10, 18, 31, 2, 2 },
+                        '5' => new[] { 31, 16, 16, 30, 1, 1, 30 },
+                        'A' => new[] { 14, 17, 17, 31, 17, 17, 17 },
+                        'B' => new[] { 30, 17, 17, 30, 17, 17, 30 },
+                        'C' => new[] { 15, 16, 16, 16, 16, 16, 15 },
+                        'E' => new[] { 31, 16, 16, 30, 16, 16, 31 },
+                        'F' => new[] { 31, 16, 16, 30, 16, 16, 16 },
+                        'I' => new[] { 14, 4, 4, 4, 4, 4, 14 },
+                        'L' => new[] { 16, 16, 16, 16, 16, 16, 31 },
+                        'N' => new[] { 17, 25, 21, 19, 17, 17, 17 },
+                        'O' => new[] { 14, 17, 17, 17, 17, 17, 14 },
+                        'P' => new[] { 30, 17, 17, 30, 16, 16, 16 },
+                        'R' => new[] { 30, 17, 17, 30, 20, 18, 17 },
+                        'S' => new[] { 15, 16, 16, 14, 1, 1, 30 },
+                        'T' => new[] { 31, 4, 4, 4, 4, 4, 4 },
+                        'V' => new[] { 17, 17, 17, 17, 17, 10, 4 },
+                        'W' => new[] { 17, 17, 17, 21, 21, 27, 17 },
+                        'X' => new[] { 17, 17, 10, 4, 10, 17, 17 },
+                        'Y' => new[] { 17, 17, 10, 4, 4, 4, 4 },
+                        _ => System.Array.Empty<int>()
+                    };
+                    for (int row = 0; row < pattern.Length; row++)
+                    for (int column = 0; column < 5; column++)
+                    {
+                        if ((pattern[row] & (16 >> column)) == 0) continue;
+                        PlaqueLetterCell(left - (letter * 6 + column + 1) * cell,
+                            center.y + (2.5f - row) * cell, center.z + .029f, cell);
+                    }
+                }
+                if (yaw != 0f) RotateFrom(first, center, Quaternion.Euler(0f, yaw, 0f));
+            }
+
+            private void PlaqueLetterCell(float x, float y, float surface, float size)
+            {
                 Face(Paint.Ivory, new Vector3(x, y, surface), new Vector3(x + size, y, surface),
                     new Vector3(x + size, y + size, surface), new Vector3(x, y + size, surface));
             }

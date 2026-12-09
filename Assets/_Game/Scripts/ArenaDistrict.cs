@@ -1310,7 +1310,7 @@ namespace ZombieSurvivor
             districtMeshes.Add(plaque);
             for (int side = -1; side <= 1; side += 2)
             {
-                Vector3 center = startingHousePosition + new Vector3(0f, 2.78f, side * (half.z + .055f));
+                Vector3 center = startingHousePosition + new Vector3(0f, 2.79f, side * (half.z + 2.193f));
                 var entry = Place(hotelFloors[0], plaque, center, name: "Seaview Hotel sign");
                 entry.transform.rotation = Quaternion.Euler(0f, side > 0 ? 0f : 180f, 0f);
             }
@@ -1907,7 +1907,8 @@ namespace ZombieSurvivor
                 openings.Clear();
                 var storey = ArenaModels.HotelStorey(footprint, floor, stairLeft, stairRight, buildingCover, panes, openings);
                 districtMeshes.Add(storey);
-                var hotelFloor = Place(districtRoot, storey, origin, name: $"Seaview Resort - Floor {floor + 1}");
+                var hotelFloor = Place(districtRoot, storey, origin, name: $"Seaview Resort - Floor {floor + 1}",
+                    material: suiteMaterials);
                 AddBoxCover(hotelFloor, buildingCover);
                 PlaceGlazing(hotelFloor.transform, panes);
                 PlaceHotelOpenings(hotelFloor.transform, origin, floor + 1, openings, doorMeshes);
@@ -1946,7 +1947,7 @@ namespace ZombieSurvivor
             buildingCover.Clear();
             var roof = ArenaModels.HotelRoof(footprint, buildingCover);
             districtMeshes.Add(roof);
-            var roofObject = Place(districtRoot, roof, position + Vector3.up * fullHeight);
+            var roofObject = Place(districtRoot, roof, position + Vector3.up * fullHeight, material: suiteMaterials);
             AddBoxCover(roofObject, buildingCover);
             hotelFloors.Add(roofObject.transform);
 
