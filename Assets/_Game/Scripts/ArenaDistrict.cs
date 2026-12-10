@@ -1271,7 +1271,7 @@ namespace ZombieSurvivor
             // Place the club out on the ruined street inside a searchable wooden chest, away from the starting house.
             if (weapons != null && weapons.Club != null)
             {
-                Vector3 clubSpot = FindOpenStreetSpot(At(5.8f, 0f, 14.5f), 2.0f);
+                Vector3 clubSpot = FindOpenStreetSpot(At(7.15f, 0f, 16.2f), .8f);
                 var clubBox = Place(districtRoot, streetChestBase, clubSpot, new Vector3(1.2f, .70f, .74f), "Street club chest");
                 var clubLid = Place(clubBox.transform, streetChestLid, clubBox.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "Street club chest lid").transform;
@@ -1554,10 +1554,13 @@ namespace ZombieSurvivor
                     Vector3 lampPosition = center - new Vector3(Mathf.Sign(column - centerIndex), 0, Mathf.Sign(row - centerIndex)) * (StreetSpacing * .30f);
                     if ((row + column) % 2 == 0)
                     {
-                        var lampObj = Place(districtRoot, lamp, lampPosition, new Vector3(.24f, 2.6f, .24f));
+                        bool resortCorner = theme == Theme.SeasidePromenade && block == StartingHouseBlock;
+                        Vector3 placedLamp = resortCorner ? center - new Vector3(11.85f, 0f, 11.85f) : lampPosition;
+                        var lampObj = Place(districtRoot, lamp, placedLamp, new Vector3(.24f, 2.6f, .24f));
                         // Earthquake damage: lean or topple street lamps across the city.
                         int tiltMode = (row * 3 + column) % 4;
-                        if (tiltMode == 0) lampObj.transform.rotation = Quaternion.Euler(22f, (row * 47) % 360, -14f);
+                        if (resortCorner) lampObj.transform.rotation = Quaternion.Euler(-10f, 225f, 8f);
+                        else if (tiltMode == 0) lampObj.transform.rotation = Quaternion.Euler(22f, (row * 47) % 360, -14f);
                         else if (tiltMode == 2) lampObj.transform.rotation = Quaternion.Euler(74f, (column * 67) % 360, 10f);
                         else if (tiltMode == 3) lampObj.transform.rotation = Quaternion.Euler(-11f, (block * 31) % 360, 9f);
                     }
@@ -1657,8 +1660,17 @@ namespace ZombieSurvivor
             float NextRange(float min, float max) => min + (float)rng.NextDouble() * (max - min);
             bool OverlapsAnyBuilding(Vector3 pos, float pad)
             {
-                if (activeTheme == Theme.SeasidePromenade && (pos - StartPosition).sqrMagnitude < (pad + 6.5f) * (pad + 6.5f))
-                    return true;
+                if (activeTheme == Theme.SeasidePromenade)
+                {
+                    float dx = pos.x - StartPosition.x;
+                    float dz = pos.z - StartPosition.z;
+                    float clear = pad + 6.5f;
+                    if (dx * dx + dz * dz < clear * clear) return true;
+                    // Keep the resort perimeter sidewalks and entry aprons clear of random debris.
+                    Vector3 rel = pos - bounds.center;
+                    if (rel.x >= 4.8f - pad && rel.x <= 29.6f + pad && rel.z >= 4.8f - pad && rel.z <= 29.6f + pad)
+                        return true;
+                }
                 for (int b = 0; b < mapStructures.Count; b++)
                 {
                     Bounds mb = mapStructures[b];
@@ -1696,6 +1708,7 @@ namespace ZombieSurvivor
             var cones = ArenaModels.RoadIncidentMarkers();
             districtMeshes.Add(cones);
             Place(districtRoot, cones, At(4.35f, 0f, 8.72f));
+            Place(districtRoot, cones, At(3.85f, 0f, 16.85f)).transform.rotation = Quaternion.Euler(0f, 180f, 0f);
             Place(districtRoot, cones, At(-10.65f, 0f, -4.35f)).transform.rotation = Quaternion.Euler(0f, 90f, 0f);
 
             // 3. Organic shattered concrete rubble piles strictly outside buildings.
@@ -1709,7 +1722,13 @@ namespace ZombieSurvivor
                 float x = NextRange(-bounds.extents.x + 7f, bounds.extents.x - 7f);
                 float z = NextRange(-bounds.extents.z + 7f, bounds.extents.z - 7f);
                 Vector3 pos = At(x, 0f, z);
-                if (OverlapsAnyBuilding(pos, 2.2f) || StreetOffset(x, z) < 0f) continue;
+                bool InWestDetour(Vector3 p)
+                {
+                    if (activeTheme != Theme.SeasidePromenade) return false;
+                    Vector3 rel = p - bounds.center;
+                    return rel.x >= -5.5f && rel.x <= 6.5f && rel.z >= 7.0f && rel.z <= 22.5f;
+                }
+                if (OverlapsAnyBuilding(pos, 2.2f) || InWestDetour(pos) || StreetOffset(x, z) < 0f) continue;
                 float s = NextRange(.78f, 1.38f);
                 Mesh rubble = placedRubble % 2 == 0 ? rubbleA : rubbleB;
                 var obj = Place(districtRoot, rubble, pos, name: $"Earthquake rubble {++placedRubble}");
@@ -1871,7 +1890,7 @@ namespace ZombieSurvivor
             }
             PlaceBuildingWindows(position, size, block);
             PlaceBuildingDoors(position, size, block, jammedSide);
-            PlaceBuildingMovableProps(position, size, block);
+            PlaceBuildingMovableProps(position, size, block, suffix);
             multiStoryRoofs.Add((position, size, roof));
             for (int side = -1; side <= 1; side += 2)
             {
@@ -1953,8 +1972,30 @@ namespace ZombieSurvivor
 
             var pool = ArenaModels.HotelPoolTerrace();
             districtMeshes.Add(pool);
-            Place(hotelFloors[0], pool, position + new Vector3(-4.95f, 0f, -footprint.y * .5f - 2.17f),
+            Place(hotelFloors[0], pool, position + new Vector3(-5.80f, 0f, -footprint.y * .5f - 1.98f),
                 new Vector3(6.15f, .48f, 3.56f));
+
+            var paving = ArenaModels.ResortStreetPaving(footprint);
+            districtMeshes.Add(paving);
+            Place(districtRoot, paving, position, name: "Resort street paving");
+
+            var crosswalk = ArenaModels.StreetCrosswalk();
+            districtMeshes.Add(crosswalk);
+            (float x, float z, float yaw)[] crossings =
+            {
+                (position.x - bounds.center.x, 0f, 90f),
+                (position.x - bounds.center.x, StreetSpacing, 90f),
+                (6.4f, 0f, 90f),
+                (0f, 6.4f, 0f),
+                (0f, 21.8f, 0f),
+                (StreetSpacing, position.z - bounds.center.z, 0f)
+            };
+            for (int i = 0; i < crossings.Length; i++)
+            {
+                var mark = Place(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
+                    name: $"Resort street crosswalk {i + 1}");
+                mark.transform.rotation = Quaternion.Euler(0f, crossings[i].yaw, 0f);
+            }
         }
 
         private void PlaceHotelOpenings(Transform floorTransform, Vector3 floorOrigin, int floorNumber,
@@ -2286,7 +2327,7 @@ namespace ZombieSurvivor
 
         private void BuildGeneratorsAndBeacon()
         {
-            Vector3[] sites = { At(7.5f, 0f, 8.5f), At(-24f, 0f, -20f) };
+            Vector3[] sites = { At(7.45f, 0f, 11.4f), At(-24f, 0f, -20f) };
             for (int i = 0; i < sites.Length; i++)
             {
                 var genObj = Place(districtRoot, generatorMesh, sites[i], new Vector3(1.56f, 1.05f, .96f),
@@ -2310,7 +2351,7 @@ namespace ZombieSurvivor
             return position + front * .078f;
         }
 
-        private void PlaceBuildingMovableProps(Vector3 position, Vector3 size, int block)
+        private void PlaceBuildingMovableProps(Vector3 position, Vector3 size, int block, string suffix = "")
         {
             int coverMask = 1 << coverLayer;
             if (block % 2 == 0)
@@ -2325,9 +2366,10 @@ namespace ZombieSurvivor
             }
             if (block % 3 == 0)
             {
-                // Outdoor heavy barrier near building entrance.
+                // Outdoor heavy barrier near building entrance, kept clear of split-building alley mouths.
+                float sideOffset = suffix == " west" ? -2.4f : 2.4f;
                 PlaceMovableProp("대형 바리케이드", 3.2f, 120, barrierMesh,
-                    position + new Vector3(2.4f, 0f, size.z * .5f + 2.2f),
+                    position + new Vector3(sideOffset, 0f, size.z * .5f + 2.2f),
                     new Vector3(2.05f, 1.08f, .74f), coverMask);
             }
         }

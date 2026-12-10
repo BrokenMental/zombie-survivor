@@ -13,19 +13,27 @@ namespace ZombieSurvivor.Editor
     public static class VerifyBuildingLayout
     {
         private const string Pending = "ZombieSurvivor.VerifyBuildingLayout";
+        private const string PendingStreet = "ZombieSurvivor.VerifyResortStreet";
 
         static VerifyBuildingLayout()
         {
             EditorApplication.playModeStateChanged += state =>
             {
-                if (state != PlayModeStateChange.EnteredPlayMode || !SessionState.GetBool(Pending, false)) return;
+                if (state != PlayModeStateChange.EnteredPlayMode) return;
+                bool layout = SessionState.GetBool(Pending, false);
+                bool street = SessionState.GetBool(PendingStreet, false);
+                if (!layout && !street) return;
                 SessionState.EraseBool(Pending);
+                SessionState.EraseBool(PendingStreet);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
                     if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2);
                 };
-                new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
+                if (street)
+                    new GameObject("Resort street verification").AddComponent<ResortStreetProbe>();
+                else
+                    new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
             };
         }
 
@@ -33,6 +41,13 @@ namespace ZombieSurvivor.Editor
         {
             EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
             SessionState.SetBool(Pending, true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        public static void RunResortStreet()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingStreet, true);
             EditorApplication.EnterPlaymode();
         }
     }
@@ -276,6 +291,157 @@ namespace ZombieSurvivor.Editor
         private void Check(bool condition, string message)
         {
             if (!condition) Debug.LogError("Building layout verification: " + message);
+        }
+
+        private static void SavePortrait(Camera camera, string name)
+        {
+            string directory = System.Environment.GetEnvironmentVariable("SURVIVOR_LAYOUT_CAPTURES");
+            if (string.IsNullOrEmpty(directory)) return;
+            Directory.CreateDirectory(directory);
+            var target = RenderTexture.GetTemporary(480, 854, 24);
+            var previous = RenderTexture.active;
+            var previousTarget = camera.targetTexture;
+            var image = new Texture2D(480, 854, TextureFormat.RGB24, false);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, 480, 854), 0, 0);
+            image.Apply();
+            File.WriteAllBytes(Path.Combine(directory, name + ".png"), image.EncodeToPNG());
+            camera.targetTexture = previousTarget;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(image);
+        }
+    }
+
+    public sealed class ResortStreetProbe : MonoBehaviour
+    {
+        private bool failed;
+        private int cover;
+        private Keyboard keyboard;
+        private PlayerController player;
+
+        private void OnEnable() => Application.logMessageReceived += ObserveLog;
+        private void OnDisable() => Application.logMessageReceived -= ObserveLog;
+
+        private void ObserveLog(string message, string stack, LogType type)
+        {
+            if (type == LogType.Exception && stack.Contains("UnityEditor.Search.SearchDatabase")
+                && stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup")) return;
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) failed = true;
+        }
+
+        private IEnumerator Start()
+        {
+            Application.runInBackground = true;
+            Time.captureFramerate = 60;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            yield return null;
+            var session = FindAnyObjectByType<EncounterSession>();
+            player = session.Player;
+            cover = 1 << LayerMask.NameToLayer("ArenaCover");
+            session.StartNewEscape();
+            yield return null;
+            session.SkipIntro();
+            yield return new WaitForSeconds(1f);
+
+            var lobby = GameObject.Find("Seaview Resort - Floor 1");
+            Vector3 hotel = lobby.transform.position;
+            Vector3 hotelSize = lobby.GetComponent<BoxCollider>().size;
+            var follow = Camera.main.GetComponent<FollowCamera>();
+
+            // 1. Verify pool terrace does not overlap the south canopy west pier.
+            var pool = lobby.transform.Find("Resort pool terrace");
+            Check(pool != null, "resort pool terrace exists");
+            if (pool != null)
+            {
+                Bounds poolBounds = pool.GetComponent<BoxCollider>().bounds;
+                float canopyWestPierMinX = hotel.x - 2.43f - .19f;
+                Check(poolBounds.max.x < canopyWestPierMinX - .05f,
+                    $"pool terrace east edge ({poolBounds.max.x:F2}) clears south canopy west pier ({canopyWestPierMinX:F2})");
+            }
+            Check(GameObject.Find("Resort street paving") != null, "resort street paving exists");
+            Check(GameObject.Find("Resort street crosswalk 1") != null && GameObject.Find("Resort street crosswalk 6") != null,
+                "resort street crosswalks exist");
+
+            // 2. Walk out the south lobby exit across the entry apron and crosswalk.
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.SetPositionAndRotation(hotel + new Vector3(0f, 1.025f, -hotelSize.z * .5f + .6f), Quaternion.Euler(0f, 180f, 0f));
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "street-south-exit");
+            yield return Walk(Key.W, 3.2f);
+            Check(player.transform.position.z < 2.0f, $"walking south from lobby crosses apron onto south street (z={player.transform.position.z:F2})");
+
+            // 3. Overview of the SW corner & south pool terrace (pool, canopy pier, generator, lamp, crosswalks).
+            follow.SetMode(FollowCamera.CameraMode.Overview, false);
+            player.transform.position = new Vector3(11.5f, 1.025f, 5.5f);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "street-sw-corner");
+            Check(Clear(new Vector3(6.0f, 1.0f, 6.0f), Vector3.forward, 15.0f),
+                "west resort sidewalk is unobstructed from SW corner to north crosswalk");
+            Check(Clear(new Vector3(6.2f, 1.0f, 4.9f), Vector3.right, 8.2f),
+                "south resort sidewalk curb lane is clear from SW corner to south entry apron");
+
+            // 4. Walk out the north lobby exit across the north apron and crosswalk.
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.SetPositionAndRotation(hotel + new Vector3(0f, 1.025f, hotelSize.z * .5f - .6f), Quaternion.identity);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "street-north-exit");
+            yield return Walk(Key.W, 3.2f);
+            Check(player.transform.position.z > 32.0f, $"walking north from lobby crosses apron onto north street (z={player.transform.position.z:F2})");
+
+            // 5. Walk the west street detour around the road depression and overturned car.
+            Check(GameObject.Find("Wrecked car 1") != null, "west street overturned car remains in place");
+            Check(GameObject.Find("Street club chest") != null, "street club chest exists along west sidewalk");
+            player.transform.SetPositionAndRotation(new Vector3(5.6f, 1.025f, 8.2f), Quaternion.identity);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "street-west-detour");
+            yield return Walk(Key.W, 4.0f);
+            Check(player.transform.position.z > 18.0f, $"walking north along west sidewalk detours cleanly past depression and club chest (z={player.transform.position.z:F2})");
+            Check(Clear(new Vector3(-4.1f, 1.0f, 8.5f), Vector3.forward, 11.5f),
+                "west lane outside overturned car provides a clear alternate detour");
+
+            // 6. Check east street crosswalk and split-building alley sightline.
+            Check(Clear(new Vector3(28.5f, 1.0f, 17.2f), Vector3.right, 11.5f),
+                "east resort crosswalk is unobstructed");
+            player.transform.SetPositionAndRotation(new Vector3(27.8f, 1.025f, 12.0f), Quaternion.Euler(0f, 20f, 0f));
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "street-east-sidewalk");
+
+            // Block 13 (-51.6, -17.2) is a split building with a 3.2m central alley.
+            Vector3 alleyMouth = new Vector3(-51.6f, 1.025f, -26.5f);
+            Check(Clear(alleyMouth, Vector3.forward, 18.0f), "split-building alley has an unobstructed sightline and passage");
+            player.transform.SetPositionAndRotation(alleyMouth, Quaternion.identity);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(follow.GetComponent<Camera>(), "street-alley-sightline");
+
+            Debug.Log(failed ? "Resort street verification failed" : "Resort street verification passed");
+            EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator Walk(Key key, float seconds)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            yield return new WaitForSeconds(seconds);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+        }
+
+        private bool Clear(Vector3 start, Vector3 direction, float distance) =>
+            !Physics.SphereCast(start, .23f, direction, out _, distance, cover, QueryTriggerInteraction.Ignore);
+
+        private void Check(bool condition, string message)
+        {
+            if (!condition) Debug.LogError("Resort street verification: " + message);
         }
 
         private static void SavePortrait(Camera camera, string name)

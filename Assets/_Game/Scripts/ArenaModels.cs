@@ -1767,6 +1767,62 @@ namespace ZombieSurvivor
             return model.Build("Road closure cones");
         }
 
+        internal static Mesh ResortStreetPaving(Vector2 footprint)
+        {
+            var model = new ModelBuilder();
+            float hx = footprint.x * .5f;
+            float hz = footprint.y * .5f;
+            const float outer = 12.35f;
+            const float apronHalf = 2.75f;
+            const float border = .40f;
+            const float curb = .24f;
+            const float walkY = .014f;
+            const float apronY = .018f;
+            const float curbY = .021f;
+
+            // Perimeter sidewalk flush with the surrounding street curbs, without overlapping the lobby interior floor.
+            model.FloorPatch(-outer + curb, -hx, -outer + curb, outer - curb, walkY, Paint.Steel);
+            model.FloorPatch(hx, outer - curb, -outer + curb, outer - curb, walkY, Paint.Steel);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float innerZ = side > 0 ? hz : -outer + curb;
+                float outerZ = side > 0 ? outer - curb : -hz;
+                model.FloorPatch(-hx, -apronHalf, innerZ, outerZ, walkY, Paint.Steel);
+                model.FloorPatch(apronHalf, hx, innerZ, outerZ, walkY, Paint.Steel);
+
+                float apronInner = side > 0 ? hz : -outer;
+                float apronOuter = side > 0 ? outer : -hz;
+                model.FloorPatch(-apronHalf + border, apronHalf - border, apronInner, apronOuter, apronY, Paint.Bandage);
+                model.FloorPatch(-apronHalf, -apronHalf + border, apronInner, apronOuter, apronY, Paint.Denim);
+                model.FloorPatch(apronHalf - border, apronHalf, apronInner, apronOuter, apronY, Paint.Denim);
+
+                // Curb strips outside the entry aprons.
+                float curbBack = side > 0 ? outer - curb : -outer;
+                float curbFront = side > 0 ? outer : -outer + curb;
+                model.FloorPatch(-outer, -apronHalf, curbBack, curbFront, curbY, Paint.Denim);
+                model.FloorPatch(apronHalf, outer, curbBack, curbFront, curbY, Paint.Denim);
+            }
+            model.FloorPatch(-outer, -outer + curb, -outer + curb, outer - curb, curbY, Paint.Denim);
+            model.FloorPatch(outer - curb, outer, -outer + curb, outer - curb, curbY, Paint.Denim);
+            return model.Build("Resort street paving");
+        }
+
+        internal static Mesh StreetCrosswalk(float span = 8.4f, float width = 3.2f)
+        {
+            var model = new ModelBuilder();
+            const int stripes = 6;
+            const float stripeWidth = .34f;
+            float pitch = (width - stripeWidth) / (stripes - 1);
+            float start = -width * .5f;
+            float halfSpan = span * .5f;
+            for (int i = 0; i < stripes; i++)
+            {
+                float z0 = start + i * pitch;
+                model.FloorPatch(-halfSpan, halfSpan, z0, z0 + stripeWidth, .015f, Paint.Silver);
+            }
+            return model.Build("Street crosswalk");
+        }
+
         internal static Mesh FireFlame()
         {
             var model = new ModelBuilder();
