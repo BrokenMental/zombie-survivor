@@ -14,6 +14,7 @@ namespace ZombieSurvivor.Editor
     {
         private const string Pending = "ZombieSurvivor.VerifyBuildingLayout";
         private const string PendingStreet = "ZombieSurvivor.VerifyResortStreet";
+        private const string PendingPhone = "ZombieSurvivor.VerifyIntroPhone";
 
         static VerifyBuildingLayout()
         {
@@ -22,15 +23,19 @@ namespace ZombieSurvivor.Editor
                 if (state != PlayModeStateChange.EnteredPlayMode) return;
                 bool layout = SessionState.GetBool(Pending, false);
                 bool street = SessionState.GetBool(PendingStreet, false);
-                if (!layout && !street) return;
+                bool phone = SessionState.GetBool(PendingPhone, false);
+                if (!layout && !street && !phone) return;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
+                SessionState.EraseBool(PendingPhone);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
                     if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2);
                 };
-                if (street)
+                if (phone)
+                    new GameObject("Intro phone verification").AddComponent<IntroPhoneProbe>();
+                else if (street)
                     new GameObject("Resort street verification").AddComponent<ResortStreetProbe>();
                 else
                     new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
@@ -48,6 +53,13 @@ namespace ZombieSurvivor.Editor
         {
             EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
             SessionState.SetBool(PendingStreet, true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        public static void RunIntroPhone()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingPhone, true);
             EditorApplication.EnterPlaymode();
         }
     }
@@ -442,6 +454,111 @@ namespace ZombieSurvivor.Editor
         private void Check(bool condition, string message)
         {
             if (!condition) Debug.LogError("Resort street verification: " + message);
+        }
+
+        private static void SavePortrait(Camera camera, string name)
+        {
+            string directory = System.Environment.GetEnvironmentVariable("SURVIVOR_LAYOUT_CAPTURES");
+            if (string.IsNullOrEmpty(directory)) return;
+            Directory.CreateDirectory(directory);
+            var target = RenderTexture.GetTemporary(480, 854, 24);
+            var previous = RenderTexture.active;
+            var previousTarget = camera.targetTexture;
+            var image = new Texture2D(480, 854, TextureFormat.RGB24, false);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, 480, 854), 0, 0);
+            image.Apply();
+            File.WriteAllBytes(Path.Combine(directory, name + ".png"), image.EncodeToPNG());
+            camera.targetTexture = previousTarget;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(image);
+        }
+    }
+
+    public sealed class IntroPhoneProbe : MonoBehaviour
+    {
+        private bool failed;
+        private Keyboard keyboard;
+
+        private void OnEnable() => Application.logMessageReceived += ObserveLog;
+        private void OnDisable() => Application.logMessageReceived -= ObserveLog;
+
+        private void ObserveLog(string message, string stack, LogType type)
+        {
+            if (type == LogType.Exception && stack.Contains("UnityEditor.Search.SearchDatabase")
+                && stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup")) return;
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) failed = true;
+        }
+
+        private IEnumerator Start()
+        {
+            Application.runInBackground = true;
+            Time.captureFramerate = 60;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            yield return null;
+            var session = FindAnyObjectByType<EncounterSession>();
+            var player = session.Player;
+            var cam = Camera.main;
+            session.StartNewEscape();
+            yield return new WaitForSeconds(.9f);
+
+            // Advance intro steps 0 -> 1 -> 2 -> 3 (DrawAndAnswer).
+            for (int step = 0; step < 3; step++)
+            {
+                yield return PressEnter();
+                yield return new WaitForSeconds(.25f);
+            }
+            var answeredProp = typeof(PlayerController).GetProperty("HasAnsweredPhone",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Check(session.IntroPlaying && !(bool)answeredProp.GetValue(player), "intro step 3 begins phone draw before answering");
+
+            yield return new WaitForSeconds(.65f); // ~0.90s into DrawAndAnswer (pocket grip)
+            SavePortrait(cam, "phone-1-pocket");
+
+            yield return new WaitForSeconds(.55f); // ~1.45s (drawing out of pocket)
+            SavePortrait(cam, "phone-2-draw");
+
+            yield return new WaitForSeconds(.45f); // ~1.90s (lifting to ear)
+            SavePortrait(cam, "phone-3-lift");
+
+            yield return new WaitForSeconds(.45f); // ~2.35s (holding at ear)
+            Check((bool)answeredProp.GetValue(player), "phone reaches ear and marks call answered");
+            SavePortrait(cam, "phone-4-ear");
+
+            // Advance to intro step 4 (LookAtScreen after call disconnects).
+            yield return PressEnter();
+            yield return new WaitForSeconds(.28f);
+            SavePortrait(cam, "phone-5-lower");
+
+            yield return new WaitForSeconds(.50f);
+            SavePortrait(cam, "phone-6-screen");
+
+            // Complete intro and confirm clean exit.
+            yield return PressEnter();
+            yield return new WaitForSeconds(.2f);
+            Check(!session.IntroPlaying, "advancing past LookAtScreen ends the intro cleanly");
+
+            Debug.Log(failed ? "Intro phone verification failed" : "Intro phone verification passed");
+            EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator PressEnter()
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+        }
+
+        private void Check(bool condition, string message)
+        {
+            if (!condition) Debug.LogError("Intro phone verification: " + message);
         }
 
         private static void SavePortrait(Camera camera, string name)

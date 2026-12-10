@@ -97,7 +97,7 @@ namespace ZombieSurvivor
         private const float PhoneDrawStart = 1.15f;
         private const float PhoneLiftStart = 1.65f;
         private const float PhoneAnswerTime = 2.15f;
-        private static readonly Pose PhonePocket = new(new Vector3(.167f, -.275f, .067f),
+        private static readonly Pose PhonePocket = new(new Vector3(.215f, -.225f, .088f),
             Quaternion.LookRotation(new Vector3(-1f, .08f, .12f), Vector3.up));
         private static readonly Pose PhoneAtEar = new(new Vector3(.135f, .401f, .017f),
             Quaternion.LookRotation(new Vector3(-1f, -.04f, .05f), new Vector3(0f, 1f, -.13f)));
@@ -205,6 +205,11 @@ namespace ZombieSurvivor
                     faceMaterial.mainTexture = ArenaModels.TravelerFaceNormal;
                     if (faceMaterial.HasProperty("_BaseMap"))
                         faceMaterial.SetTexture("_BaseMap", ArenaModels.TravelerFaceNormal);
+                    if (faceMaterial.HasProperty("_Smoothness"))
+                        faceMaterial.SetFloat("_Smoothness", 0f);
+                    if (faceMaterial.HasProperty("_SpecularHighlights"))
+                        faceMaterial.SetFloat("_SpecularHighlights", 0f);
+                    faceMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
                     faceRenderer.sharedMaterial = faceMaterial;
                     faceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     faceOverlay = faceObj.transform;
@@ -982,10 +987,13 @@ namespace ZombieSurvivor
                 }
                 if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
                 else if (bodyModel != null)
+                {
                     bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                         ? travelerRig.LookAtPhone(PhoneHeadRotation)
                         : faceExpression == ArenaModels.FaceExpression.Surprised
                             ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+                    SyncFaceOverlay();
+                }
                 return;
             }
             if (traversalDuration > 0f)
