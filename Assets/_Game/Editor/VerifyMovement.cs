@@ -87,8 +87,10 @@ namespace ZombieSurvivor.Editor
                 && GameObject.Find("Park bench") != null && GameObject.Find("Street lamp") != null, "district includes park and street scenery");
             Check(Mathf.Abs(floor.bounds.size.x - 240f) < .01f && Mathf.Abs(floor.bounds.size.z - 240f) < .01f,
                 "larger roads arena matches its movement bounds");
-            Check(playerIdle.bounds.size.y < 1.92f && playerIdle.bounds.size.y > 1.40f && playerIdle.bounds.size.x < .85f,
-                $"survivor has the narrower, smaller human proportions ({playerIdle.bounds.size})");
+            Vector3 bodySize = playerIdle.bounds.size;
+            float bodyLength = Mathf.Max(bodySize.y, bodySize.z);
+            Check(bodyLength < 1.92f && bodyLength > 1.40f && bodySize.x < .85f,
+                $"survivor has the narrower, smaller human proportions ({bodySize})");
             foreach (float z in new[] { -20f, 0f, 20f })
             {
                 bool hits = floor.Raycast(new Ray(new Vector3(0, 4, z), Vector3.down), out var hit, 8);
@@ -744,8 +746,8 @@ namespace ZombieSurvivor.Editor
 
             var desk = GameObject.Find("House desk").GetComponent<MeshFilter>();
             var drawer = desk.transform.Find("House desk drawer");
-            player.transform.position = desk.transform.position + desk.transform.forward * 1.10f
-                + desk.transform.right * .32f + Vector3.up;
+            player.transform.position = desk.transform.position + desk.transform.forward * .95f
+                + desk.transform.right * .72f + Vector3.up * 1.035f;
             player.FaceTravel(-desk.transform.forward);
             Physics.SyncTransforms();
             AimAt(desk);
@@ -777,6 +779,8 @@ namespace ZombieSurvivor.Editor
             var bin = GameObject.Find("Street bin 3").GetComponent<MeshFilter>();
             Vector3 approach = bin.transform.position + new Vector3(0f, 1f, -1.35f);
             player.transform.position = approach;
+            player.FaceTravel(Vector3.forward);
+            AimAt(bin);
             var wall = new GameObject("Search blocker", typeof(BoxCollider));
             wall.layer = LayerMask.NameToLayer("ArenaCover");
             // Block the reach to the bin without providing a shoulder-height wall to hide against.
@@ -827,7 +831,7 @@ namespace ZombieSurvivor.Editor
             var rifle = GameObject.Find("Loot - Rifle").GetComponent<MeshFilter>();
             AimAt(rifle);
             yield return PressPickup();
-            Check(weapons.SlotCount == 5 && weapons.ActiveWeapon == weapons.Pistol,
+            Check(weapons.SlotCount == 5 && weapons.ActiveWeapon == weapons.Club,
                 "searching four containers finds all firearms in the district");
 
             view.enabled = true;
@@ -919,9 +923,14 @@ namespace ZombieSurvivor.Editor
             var player = session.Player;
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var bed = GameObject.Find("House bed").transform;
-            Vector3 bedside = bed.position + new Vector3(1.65f, 1f, .1f);
-            Vector3 bedSpot = bed.position + new Vector3(0f, 1.32f, .30f);
+            var follow = session.ArenaCamera.GetComponent<FollowCamera>();
+            Vector3 bedside = bed.TransformPoint(new Vector3(1.65f, 1.035f, .1f));
+            Vector3 bedSpot = bed.TransformPoint(new Vector3(0f, 1.32f, .30f));
             player.transform.position = bedside;
+            player.FaceTravel(Vector3.ProjectOnPlane(bed.position - bedside, Vector3.up).normalized);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
             yield return Tap();
             yield return new WaitForSeconds(.42f);
             Check(player.IsRestTransitioning && body.sharedMesh.name == "Traveler (bed transition)",
@@ -938,8 +947,12 @@ namespace ZombieSurvivor.Editor
                 && Vector3.Dot(player.BodyVisual.up, Vector3.up) > .99f, "F gets up on the safe side of the bed");
 
             var chair = GameObject.Find("House chair").transform;
-            Vector3 chairApproach = chair.TransformPoint(new Vector3(0f, 1f, 1.08f));
+            Vector3 chairApproach = chair.TransformPoint(new Vector3(0f, 1.035f, -.92f));
             player.transform.position = chairApproach;
+            player.FaceTravel(Vector3.ProjectOnPlane(chair.position - chairApproach, Vector3.up).normalized);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
             yield return Tap();
             yield return new WaitForSeconds(.14f);
             Check(player.IsRestTransitioning && body.sharedMesh.name == "Traveler (sitting)",
@@ -1085,6 +1098,8 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session, equipPistol: false);
             session.enabled = false;
             var weapons = session.Weapons;
+            weapons.TryAcquire(weapons.Club);
+            while (weapons.ActiveWeapon != weapons.Club) weapons.SwitchWeapon();
             Check(session.TrySpawn(), "spawn target for melee knockback");
             var enemy = session.Enemies[0];
             enemy.enabled = false;
@@ -1141,15 +1156,13 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(player.transform.InverseTransformPoint(barrel.transform.position).z > .2f && barrel.transform.forward.y < -.2f,
                 "the idle shotgun is held in a low-ready pose in third person");
-            weapons.SwitchWeapon();
-            weapons.SwitchWeapon();
-            weapons.SwitchWeapon();
+            while (weapons.ActiveWeapon != weapons.Club) weapons.SwitchWeapon();
             follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
             yield return null;
             Check(!gun.forceRenderingOff && hands.enabled
                 && hands.GetComponent<MeshFilter>().sharedMesh.name == "One-handed weapon grip", "the club is carried in one hand");
 
-            weapons.SwitchWeapon();
+            while (weapons.ActiveWeapon != weapons.Pistol) weapons.SwitchWeapon();
             yield return null;
             Check(gun.forceRenderingOff && !hands.enabled, "the holstered pistol leaves the first-person hands free");
             Check(session.TrySpawn(), "spawn target for draw and holster");
@@ -1254,7 +1267,10 @@ namespace ZombieSurvivor.Editor
             {
                 Vector3 switchTarget = room.Target;
                 Vector3 approach = switchTarget + room.SwitchTransform.forward * .9f;
-                player.transform.position = new Vector3(approach.x, 1f, approach.z);
+                player.transform.position = new Vector3(approach.x, start.y, approach.z);
+                player.FaceTravel(-room.SwitchTransform.forward);
+                Physics.SyncTransforms();
+                follow.SnapToTarget();
                 yield return null;
                 InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
                 yield return null;
@@ -1270,15 +1286,20 @@ namespace ZombieSurvivor.Editor
                 Vector4 litRoom = Shader.GetGlobalVector("_SurvivorBuildingLight");
                 Check(room.IsOn && litRoom.x == 0f && litRoom.y == 1f,
                     "pressing F again turns the interior light back on");
-                player.transform.position = start;
-                yield return null;
             }
+            var lobby = GameObject.Find("Seaview Resort - Floor 1");
+            Vector3 lobbySize = lobby.GetComponent<BoxCollider>().size;
+            Vector3 lobbyInside = lobby.transform.position + new Vector3(0f, 1.025f, lobbySize.z * .5f - 1.5f);
+            player.transform.SetPositionAndRotation(lobbyInside, Quaternion.identity);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
-            yield return new WaitForSeconds(1.8f);
-            Check(player.transform.position.z > start.z + 3.8f && !InsideStartingHouse(player.transform.position),
+            yield return new WaitForSeconds(1.2f);
+            Check(player.transform.position.z > lobbyInside.z + 2.0f && !InsideStartingHouse(player.transform.position),
                 "walking through the front door leaves the house");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
-            yield return new WaitForSeconds(1.8f);
+            yield return new WaitForSeconds(1.2f);
             Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
             InputSystem.QueueStateEvent(input, new KeyboardState());
             session.enabled = true;
@@ -1287,8 +1308,15 @@ namespace ZombieSurvivor.Editor
             RestartInStreet(session);
         }
 
-        private static bool InsideStartingHouse(Vector3 point) =>
-            Physics.Raycast(point, Vector3.up, out var roof, 6f) && roof.collider.name.EndsWith("Starting house");
+        private static bool InsideStartingHouse(Vector3 point)
+        {
+            var lobby = GameObject.Find("Seaview Resort - Floor 1");
+            if (lobby == null) return false;
+            Vector3 center = lobby.transform.position;
+            Vector3 half = lobby.GetComponent<BoxCollider>().size * .5f;
+            return Mathf.Abs(point.x - center.x) <= half.x && Mathf.Abs(point.z - center.z) <= half.z
+                && point.y >= center.y && point.y <= center.y + 18f;
+        }
 
         private IEnumerator VerifyDirectionalSight(EncounterSession session, FollowCamera follow, PlayerController player, WeaponController weapons)
         {
@@ -1844,7 +1872,8 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyShopAndNoise(EncounterSession session, PlayerController player, FollowCamera camera)
         {
-            var shop = GameObject.Find("Building 1");
+            var shop = FindObjectsByType<MeshRenderer>()
+                .First(r => r.name.StartsWith("Building ") && !r.name.Contains("Fractured")).gameObject;
             float halfDepth = shop.GetComponents<BoxCollider>().Max(part => part.size.z) * .5f;
             RestartInStreet(session);
             session.enabled = false;

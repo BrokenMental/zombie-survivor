@@ -2126,7 +2126,7 @@ namespace ZombieSurvivor
             flight.transform.rotation = Quaternion.Euler(0f, direction > 0f ? 0f : 180f, 0f);
             flight.layer = coverLayer;
             flight.AddComponent<MeshCollider>().sharedMesh = steps;
-            const float entrance = ArenaModels.HotelStairOpening + .33f;
+            const float entrance = ArenaModels.HotelStairOpening + .56f;
             const float standingClearance = 1.025f;
             var bottom = origin + new Vector3(0f, standingClearance, -direction * entrance);
             var top = origin + new Vector3(0f, height + standingClearance, direction * entrance);
