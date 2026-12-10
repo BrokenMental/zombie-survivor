@@ -1528,20 +1528,25 @@ namespace ZombieSurvivor
             Mesh obstacle = null;
             Mesh alternateObstacle = null;
             Mesh glazing = null;
+            Mesh lotPaving = null;
             var lotCover = new List<Bounds>();
             var alternateLotCover = new List<Bounds>();
             if (theme == Theme.HarborMarket)
             {
                 obstacle = ArenaModels.MarketStall(0, lotCover);
                 alternateObstacle = ArenaModels.MarketStall(1, alternateLotCover);
+                lotPaving = ArenaModels.HarborPlazaPaving();
                 districtMeshes.Add(obstacle);
                 districtMeshes.Add(alternateObstacle);
+                districtMeshes.Add(lotPaving);
             }
             else if (theme == Theme.BotanicalGarden)
             {
                 obstacle = ArenaModels.Greenhouse(lotCover, out glazing);
+                lotPaving = ArenaModels.GreenhouseWalkway();
                 districtMeshes.Add(obstacle);
                 districtMeshes.Add(glazing);
+                districtMeshes.Add(lotPaving);
             }
 
             float centerIndex = (BlocksPerSide - 1) * .5f;
@@ -1576,6 +1581,11 @@ namespace ZombieSurvivor
                         var size = new Vector3(7.6f, theme == Theme.BotanicalGarden ? 2.96f : 2.6f, 3f);
                         float angle = row % 2 == 0 ? 0f : 90f;
                         Quaternion rotation = Quaternion.Euler(0, angle, 0);
+                        if (lotPaving != null)
+                        {
+                            var pad = Place(districtRoot, lotPaving, center);
+                            pad.transform.rotation = rotation;
+                        }
                         Vector3 offset = rotation * new Vector3(0, 0, 3.5f + column % 2);
                         PlaceLot(obstacle, lotCover, center - offset, rotation);
                         PlaceLot(alternateObstacle != null ? alternateObstacle : obstacle,
@@ -1600,6 +1610,7 @@ namespace ZombieSurvivor
                 }
             }
             BuildEarthquakeRuins();
+            if (theme == Theme.HarborMarket) BuildHarborMarketLandmarks();
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
             BuildFurniture(weapons);
             if (hotelFloors.Count > 0)
@@ -1669,6 +1680,14 @@ namespace ZombieSurvivor
                     // Keep the resort perimeter sidewalks and entry aprons clear of random debris.
                     Vector3 rel = pos - bounds.center;
                     if (rel.x >= 4.8f - pad && rel.x <= 29.6f + pad && rel.z >= 4.8f - pad && rel.z <= 29.6f + pad)
+                        return true;
+                }
+                else
+                {
+                    Vector3 rel = pos - bounds.center;
+                    if (rel.x * rel.x + rel.z * rel.z < (pad + 7.2f) * (pad + 7.2f)) return true;
+                    if (activeTheme == Theme.BotanicalGarden
+                        && rel.x >= bounds.extents.x - 20f && Mathf.Abs(rel.z) <= 6.5f + pad)
                         return true;
                 }
                 for (int b = 0; b < mapStructures.Count; b++)
@@ -2492,14 +2511,45 @@ namespace ZombieSurvivor
             shelters.Add(new Shelter(home, exit, false));
         }
 
+        private void BuildHarborMarketLandmarks()
+        {
+            Mesh crosswalk = ArenaModels.StreetCrosswalk();
+            Mesh arch = ArenaModels.DistrictLandmarkArch("HARBOR MARKET", rescue: false);
+            districtMeshes.Add(crosswalk);
+            districtMeshes.Add(arch);
+            (float x, float z, float yaw)[] crossings =
+            {
+                (6.4f, 0f, 90f), (-6.4f, 0f, 90f),
+                (0f, 6.4f, 0f), (0f, -6.4f, 0f)
+            };
+            for (int i = 0; i < crossings.Length; i++)
+            {
+                var mark = Place(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
+                    name: $"Harbor crosswalk {i + 1}");
+                mark.transform.rotation = Quaternion.Euler(0f, crossings[i].yaw, 0f);
+            }
+            Place(districtRoot, arch, At(StreetSpacing * .5f, 0f, 5.2f), name: "Harbor market arch");
+        }
+
         private void BuildRescuePier()
         {
             Mesh marker = ArenaModels.RescuePoint();
             Mesh pier = ArenaModels.RescuePier();
+            Mesh approach = ArenaModels.RescueApproachPaving();
+            Mesh arch = ArenaModels.DistrictLandmarkArch("RESCUE PIER", rescue: true);
+            Mesh crosswalk = ArenaModels.StreetCrosswalk();
             districtMeshes.Add(marker);
             districtMeshes.Add(pier);
+            districtMeshes.Add(approach);
+            districtMeshes.Add(arch);
+            districtMeshes.Add(crosswalk);
             Place(districtRoot, marker, RescuePoint(bounds)).transform.rotation = Quaternion.Euler(0, 90f, 0);
             Place(districtRoot, pier, At(bounds.extents.x + 10.5f, -.42f, 0));
+            Place(districtRoot, approach, At(bounds.extents.x - 8.2f, 0f, 0f), name: "Rescue approach paving");
+            Place(districtRoot, arch, At(bounds.extents.x - 12.2f, 0f, 0f), name: "Rescue pier arch")
+                .transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+            foreach (float x in new[] { 0f, StreetSpacing, StreetSpacing * 2f })
+                Place(districtRoot, crosswalk, At(x, 0f, 0f), name: $"Rescue route crosswalk {x:0}");
         }
 
         private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y, bounds.center.z + z);

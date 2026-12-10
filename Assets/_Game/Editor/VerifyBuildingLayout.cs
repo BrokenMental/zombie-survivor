@@ -16,6 +16,7 @@ namespace ZombieSurvivor.Editor
         private const string PendingStreet = "ZombieSurvivor.VerifyResortStreet";
         private const string PendingPhone = "ZombieSurvivor.VerifyIntroPhone";
         private const string PendingMotion = "ZombieSurvivor.VerifyMotionAudit";
+        private const string PendingDistricts = "ZombieSurvivor.VerifyDistrictsAudit";
 
         static VerifyBuildingLayout()
         {
@@ -26,17 +27,21 @@ namespace ZombieSurvivor.Editor
                 bool street = SessionState.GetBool(PendingStreet, false);
                 bool phone = SessionState.GetBool(PendingPhone, false);
                 bool motion = SessionState.GetBool(PendingMotion, false);
-                if (!layout && !street && !phone && !motion) return;
+                bool districts = SessionState.GetBool(PendingDistricts, false);
+                if (!layout && !street && !phone && !motion && !districts) return;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
                 SessionState.EraseBool(PendingMotion);
+                SessionState.EraseBool(PendingDistricts);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
                     if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2);
                 };
-                if (motion)
+                if (districts)
+                    new GameObject("Districts audit verification").AddComponent<DistrictsAuditProbe>();
+                else if (motion)
                     new GameObject("Motion audit verification").AddComponent<MotionAuditProbe>();
                 else if (phone)
                     new GameObject("Intro phone verification").AddComponent<IntroPhoneProbe>();
@@ -72,6 +77,13 @@ namespace ZombieSurvivor.Editor
         {
             EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
             SessionState.SetBool(PendingMotion, true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        public static void RunDistrictsAudit()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingDistricts, true);
             EditorApplication.EnterPlaymode();
         }
     }
@@ -742,6 +754,144 @@ namespace ZombieSurvivor.Editor
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
+        }
+
+        private static void SavePortrait(Camera camera, string name)
+        {
+            string directory = System.Environment.GetEnvironmentVariable("SURVIVOR_LAYOUT_CAPTURES");
+            if (string.IsNullOrEmpty(directory)) return;
+            Directory.CreateDirectory(directory);
+            var target = RenderTexture.GetTemporary(480, 854, 24);
+            var previous = RenderTexture.active;
+            var previousTarget = camera.targetTexture;
+            var image = new Texture2D(480, 854, TextureFormat.RGB24, false);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, 480, 854), 0, 0);
+            image.Apply();
+            File.WriteAllBytes(Path.Combine(directory, name + ".png"), image.EncodeToPNG());
+            camera.targetTexture = previousTarget;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(image);
+        }
+    }
+
+    public sealed class DistrictsAuditProbe : MonoBehaviour
+    {
+        private bool failed;
+        private int cover;
+        private Keyboard keyboard;
+
+        private void OnEnable() => Application.logMessageReceived += ObserveLog;
+        private void OnDisable() => Application.logMessageReceived -= ObserveLog;
+
+        private void ObserveLog(string message, string stack, LogType type)
+        {
+            if (type == LogType.Exception && stack.Contains("UnityEditor.Search.SearchDatabase")
+                && stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup")) return;
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) failed = true;
+        }
+
+        private IEnumerator Start()
+        {
+            Application.runInBackground = true;
+            Time.captureFramerate = 60;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            yield return null;
+            var session = FindAnyObjectByType<EncounterSession>();
+            var player = session.Player;
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            var cam = follow.GetComponent<Camera>();
+            cover = 1 << LayerMask.NameToLayer("ArenaCover");
+            session.StartNewEscape();
+            yield return null;
+            session.SkipIntro();
+            yield return new WaitForSeconds(.4f);
+
+            // Step outside the hotel so survival time can advance and clear Map 1.
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.1f);
+
+            // 1. Advance to Harbor Market (Map 2).
+            session.Advance(181f);
+            yield return null;
+            session.AdvanceToNextMap();
+            yield return new WaitForSeconds(.4f);
+            Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket, "advanced to Harbor Market");
+            Check(GameObject.Find("Harbor market arch") != null, "Harbor Market landmark arch exists");
+            Check(GameObject.Find("Harbor plaza paving") != null, "Harbor Market plaza paving exists");
+            Check(GameObject.Find("Harbor crosswalk 1") != null && GameObject.Find("Harbor crosswalk 4") != null,
+                "Harbor Market central intersection crosswalks exist");
+            Check(Clear(new Vector3(17.2f, 1.0f, 2.0f), Vector3.forward, 10.0f),
+                "walking under the Harbor Market arch into the stall plaza is clear");
+
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.SetPositionAndRotation(new Vector3(17.2f, 1.025f, .5f), Quaternion.identity);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(cam, "harbor-market-arch");
+            yield return Walk(Key.W, 2.8f);
+            Check(player.transform.position.z > 7.5f,
+                $"walking through the Harbor Market arch enters the market plaza (z={player.transform.position.z:F2})");
+
+            follow.SetMode(FollowCamera.CameraMode.Overview, false);
+            player.transform.position = new Vector3(17.2f, 1.025f, 17.2f);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(cam, "harbor-market-plaza");
+
+            // 2. Advance to Botanical Garden (Map 3).
+            session.Advance(181f);
+            yield return null;
+            session.AdvanceToNextMap();
+            yield return new WaitForSeconds(.4f);
+            Check(session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden, "advanced to Botanical Garden");
+            Check(GameObject.Find("Greenhouse garden walkway") != null, "Botanical Garden greenhouse walkway exists");
+            Check(GameObject.Find("Rescue pier arch") != null, "Botanical Garden rescue pier arch exists");
+            Check(GameObject.Find("Rescue approach paving") != null, "Botanical Garden rescue approach paving exists");
+            Check(Clear(new Vector3(101.0f, 1.0f, 0f), Vector3.right, 15.0f),
+                "eastbound rescue corridor through the Rescue Pier arch is unobstructed");
+
+            follow.SetMode(FollowCamera.CameraMode.Overview, false);
+            player.transform.position = new Vector3(17.2f, 1.025f, 17.2f);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(cam, "botanical-greenhouse-lot");
+
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.SetPositionAndRotation(new Vector3(102.0f, 1.025f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(cam, "botanical-rescue-arch");
+            yield return Walk(Key.W, 3.0f);
+            Check(player.transform.position.x > 109.5f,
+                $"walking east passes cleanly under the Rescue Pier arch toward the pier (x={player.transform.position.x:F2})");
+
+            Debug.Log(failed ? "Districts audit verification failed" : "Districts audit verification passed");
+            EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator Walk(Key key, float seconds)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            yield return new WaitForSeconds(seconds);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+        }
+
+        private bool Clear(Vector3 start, Vector3 direction, float distance) =>
+            !Physics.SphereCast(start, .23f, direction, out _, distance, cover, QueryTriggerInteraction.Ignore);
+
+        private void Check(bool condition, string message)
+        {
+            if (!condition) Debug.LogError("Districts audit verification: " + message);
         }
 
         private static void SavePortrait(Camera camera, string name)

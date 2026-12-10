@@ -1824,6 +1824,68 @@ namespace ZombieSurvivor
             return model.Build("Street crosswalk");
         }
 
+        internal static Mesh HarborPlazaPaving()
+        {
+            var model = new ModelBuilder();
+            const float half = 8.4f;
+            const float border = .36f;
+            const float aisle = 1.65f;
+            model.FloorPatch(-half + border, half - border, -half + border, -aisle, .014f, Paint.Steel);
+            model.FloorPatch(-half + border, half - border, aisle, half - border, .014f, Paint.Steel);
+            model.FloorPatch(-half + border, half - border, -aisle, aisle, .017f, Paint.Bandage);
+            model.FloorPatch(-half, half, -half, -half + border, .019f, Paint.Denim);
+            model.FloorPatch(-half, half, half - border, half, .019f, Paint.Denim);
+            model.FloorPatch(-half, -half + border, -half + border, half - border, .019f, Paint.Denim);
+            model.FloorPatch(half - border, half, -half + border, half - border, .019f, Paint.Denim);
+            return model.Build("Harbor plaza paving");
+        }
+
+        internal static Mesh GreenhouseWalkway()
+        {
+            var model = new ModelBuilder();
+            const float half = 7.8f;
+            const float path = 1.45f;
+            const float border = .28f;
+            model.FloorPatch(-half, half, -path, path, .015f, Paint.Bandage);
+            model.FloorPatch(-half, half, -path - border, -path, .017f, Paint.Steel);
+            model.FloorPatch(-half, half, path, path + border, .017f, Paint.Steel);
+            model.FloorPatch(-path * .65f, path * .65f, -half, -path - border, .015f, Paint.Bandage);
+            model.FloorPatch(-path * .65f, path * .65f, path + border, half, .015f, Paint.Bandage);
+            return model.Build("Greenhouse garden walkway");
+        }
+
+        internal static Mesh DistrictLandmarkArch(string title, bool rescue)
+        {
+            var model = new ModelBuilder();
+            Paint accent = rescue ? Paint.DeepGreen : Paint.Navy;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * 3.15f;
+                model.SoftBox(x, 1.68f, 0f, .32f, 3.36f, .34f, Paint.Steel, .04f);
+                model.SoftBox(x, .18f, 0f, .44f, .36f, .44f, accent, .04f);
+            }
+            model.SoftBox(0f, 3.24f, 0f, 6.72f, .64f, .32f, accent, .045f);
+            model.Box(0f, 2.91f, 0f, 6.50f, .04f, .34f, Paint.Amber, .01f);
+            float signWidth = rescue ? 3.9f : 4.6f;
+            model.HotelSign(title, new Vector3(0f, 3.24f, .175f), 0f, signWidth, .025f, accent);
+            model.HotelSign(title, new Vector3(0f, 3.24f, -.175f), 180f, signWidth, .025f, accent);
+            return model.Build(rescue ? "Rescue pier arch" : "Harbor market arch");
+        }
+
+        internal static Mesh RescueApproachPaving()
+        {
+            var model = new ModelBuilder();
+            const float halfX = 4.6f;
+            const float halfZ = 2.8f;
+            const float stripe = .38f;
+            model.FloorPatch(-halfX, halfX, -halfZ + stripe, halfZ - stripe, .015f, Paint.Bandage);
+            model.FloorPatch(-halfX, halfX, -halfZ, -halfZ + stripe, .018f, Paint.DeepGreen);
+            model.FloorPatch(-halfX, halfX, halfZ - stripe, halfZ, .018f, Paint.DeepGreen);
+            for (int i = -2; i <= 2; i++)
+                model.FloorPatch(i * 2.2f - .45f, i * 2.2f + .45f, -.32f, .32f, .019f, Paint.Amber);
+            return model.Build("Rescue approach paving");
+        }
+
         internal static Mesh FireFlame()
         {
             var model = new ModelBuilder();
@@ -3766,14 +3828,18 @@ namespace ZombieSurvivor
                         'C' => new[] { 15, 16, 16, 16, 16, 16, 15 },
                         'E' => new[] { 31, 16, 16, 30, 16, 16, 31 },
                         'F' => new[] { 31, 16, 16, 30, 16, 16, 16 },
+                        'H' => new[] { 17, 17, 17, 31, 17, 17, 17 },
                         'I' => new[] { 14, 4, 4, 4, 4, 4, 14 },
+                        'K' => new[] { 17, 18, 20, 24, 20, 18, 17 },
                         'L' => new[] { 16, 16, 16, 16, 16, 16, 31 },
+                        'M' => new[] { 17, 27, 21, 21, 17, 17, 17 },
                         'N' => new[] { 17, 25, 21, 19, 17, 17, 17 },
                         'O' => new[] { 14, 17, 17, 17, 17, 17, 14 },
                         'P' => new[] { 30, 17, 17, 30, 16, 16, 16 },
                         'R' => new[] { 30, 17, 17, 30, 20, 18, 17 },
                         'S' => new[] { 15, 16, 16, 14, 1, 1, 30 },
                         'T' => new[] { 31, 4, 4, 4, 4, 4, 4 },
+                        'U' => new[] { 17, 17, 17, 17, 17, 17, 14 },
                         'V' => new[] { 17, 17, 17, 17, 17, 10, 4 },
                         'W' => new[] { 17, 17, 17, 21, 21, 27, 17 },
                         'X' => new[] { 17, 17, 10, 4, 10, 17, 17 },
