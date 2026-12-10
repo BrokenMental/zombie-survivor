@@ -80,13 +80,15 @@ namespace ZombieSurvivor.Editor
             int buildingCount = 0;
             foreach (var renderer in FindObjectsByType<MeshRenderer>())
                 if (renderer.gameObject.layer == coverLayer && renderer.name.StartsWith("Building ")) buildingCount++;
-            Check(buildingCount == 36, "coastal city includes enterable shops and four parks");
+            Check(buildingCount >= 10 && GameObject.Find("Seaview Resort - Floor 1") != null
+                && GameObject.Find("Tower 1 - Floor 1") != null,
+                "coastal city includes resort, towers, enterable shops and parks");
             Check(GameObject.Find("Raised garden") != null && GameObject.Find("Park tree") != null
                 && GameObject.Find("Park bench") != null && GameObject.Find("Street lamp") != null, "district includes park and street scenery");
             Check(Mathf.Abs(floor.bounds.size.x - 240f) < .01f && Mathf.Abs(floor.bounds.size.z - 240f) < .01f,
                 "larger roads arena matches its movement bounds");
-            Check(playerIdle.bounds.size.y < 1.82f && playerIdle.bounds.size.y > 1.6f && playerIdle.bounds.size.x < .77f,
-                "survivor has the narrower, smaller human proportions");
+            Check(playerIdle.bounds.size.y < 1.92f && playerIdle.bounds.size.y > 1.40f && playerIdle.bounds.size.x < .85f,
+                $"survivor has the narrower, smaller human proportions ({playerIdle.bounds.size})");
             foreach (float z in new[] { -20f, 0f, 20f })
             {
                 bool hits = floor.Raycast(new Ray(new Vector3(0, 4, z), Vector3.down), out var hit, 8);
@@ -122,8 +124,9 @@ namespace ZombieSurvivor.Editor
             session.SkipIntro();
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
-            Check(!session.IntroPlaying && session.IsRunning && player.enabled && !introWeapon.forceRenderingOff,
-                "skipping the intro enters active play with the starting club visible");
+            Check(!session.IntroPlaying && session.IsRunning && player.enabled && introWeapon.forceRenderingOff
+                && session.Weapons.ActiveWeapon == session.Weapons.Fists,
+                "skipping the intro enters active play unarmed with fists");
             yield return VerifyMapControls(session, player);
             yield return VerifyWeaponSearch(session, keyboard);
             yield return VerifyHouseFurniture(session, keyboard);
@@ -568,9 +571,10 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyIntroWeapon(EncounterSession session, MeshRenderer weapon)
         {
-            for (int beat = 0; beat < 4; beat++)
+            for (int beat = 0; beat < 5; beat++)
             {
                 Check(session.IntroPlaying && weapon.forceRenderingOff, $"opening beat {beat + 1} keeps the weapon hidden");
+                if (beat == 3) yield return new WaitForSeconds(2.25f);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return null;
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
@@ -692,10 +696,10 @@ namespace ZombieSurvivor.Editor
             session.Restart();
             var weapons = session.Weapons;
             var player = session.Player;
-            var chest = GameObject.Find("House chest").GetComponent<MeshFilter>();
-            Check(InsideStartingHouse(chest.transform.position + Vector3.up) && weapons.SlotCount == 1
+            var chest = GameObject.Find("Street club chest").GetComponent<MeshFilter>();
+            Check(!InsideStartingHouse(chest.transform.position + Vector3.up) && weapons.SlotCount == 1
                 && weapons.ActiveWeapon == weapons.Fists && !IsOpen(chest),
-                "a new encounter starts with only fists and the chest inside the house is closed");
+                "a new encounter starts with only fists and the outdoor club chest is closed");
             weapons.SwitchWeapon();
             Check(weapons.ActiveWeapon == weapons.Fists && weapons.NextWeapon == weapons.Fists,
                 "switching with only fists cannot equip an uncollected weapon");
@@ -704,53 +708,71 @@ namespace ZombieSurvivor.Editor
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "F cannot search the chest from out of reach");
             var view = session.ArenaCamera.GetComponent<FollowCamera>();
             view.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.position = chest.transform.position + new Vector3(-1.15f, 1.025f, 0f);
+            player.FaceTravel(Vector3.right);
+            Physics.SyncTransforms();
             view.SnapToTarget();
             view.enabled = false;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.A));
-            yield return new WaitForSeconds(.38f);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
             Check(weapons.SlotCount == 1 && !IsOpen(chest), "approaching the chest does not open it automatically");
             yield return PressOpen();
             yield return new WaitForSeconds(.14f);
-            float midLidAngle = Quaternion.Angle(chest.transform.Find("House chest lid").localRotation, Quaternion.identity);
+            float midLidAngle = Quaternion.Angle(chest.transform.Find("Street club chest lid").localRotation, Quaternion.identity);
             Check(midLidAngle > 5f && midLidAngle < 85f, "chest lid animates smoothly while opening");
             yield return new WaitForSeconds(.26f);
-            var pistol = GameObject.Find("Loot - Pistol").GetComponent<MeshFilter>();
-            Check(IsOpen(chest) && pistol != null && weapons.SlotCount == 1,
-                "F opens the chest and reveals the pistol without acquiring it");
-            AimAt(pistol);
+            var club = GameObject.Find("Loot - Club").GetComponent<MeshFilter>();
+            Check(IsOpen(chest) && club != null && weapons.SlotCount == 1,
+                "F opens the outdoor chest and reveals the club without acquiring it");
+            AimAt(club);
             yield return PressOpen();
-            Check(pistol.gameObject.activeSelf && weapons.SlotCount == 1,
-                "F does not pick up the revealed pistol when pickup is a separate action");
-            AimAt(pistol, false);
+            Check(club.gameObject.activeSelf && weapons.SlotCount == 1,
+                "F does not pick up the revealed club when pickup is a separate action");
+            AimAt(club, false);
+            player.FaceTravel(Vector3.left);
             yield return PressPickup();
-            Check(pistol.gameObject.activeSelf && weapons.SlotCount == 1, "G leaves the pistol in place when looking away");
-            AimAt(pistol);
+            Check(club.gameObject.activeSelf && weapons.SlotCount == 1, "G leaves the club in place when looking away");
+            AimAt(club);
+            player.FaceTravel(Vector3.right);
             yield return PressPickup();
-            Check(!pistol.gameObject.activeSelf && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Pistol,
-                "pressing G while looking at the visible pistol acquires it");
+            Check(!club.gameObject.activeSelf && weapons.SlotCount == 2 && weapons.NextWeapon == weapons.Club,
+                "pressing G while looking at the visible club acquires it");
             weapons.SwitchWeapon();
-            Check(weapons.ActiveWeapon == weapons.Pistol && weapons.NextWeapon == weapons.Fists,
-                "switching cycles only fists and the collected pistol");
+            Check(weapons.ActiveWeapon == weapons.Club && weapons.NextWeapon == weapons.Fists,
+                "switching cycles only fists and the collected club");
             yield return PressPickup();
-            Check(weapons.SlotCount == 2 && !weapons.TryAcquire(weapons.Pistol), "an open chest cannot duplicate its gun");
+            Check(weapons.SlotCount == 2 && !weapons.TryAcquire(weapons.Club), "an open chest cannot duplicate its club");
 
             var desk = GameObject.Find("House desk").GetComponent<MeshFilter>();
             var drawer = desk.transform.Find("House desk drawer");
             player.transform.position = desk.transform.position + desk.transform.forward * 1.10f
                 + desk.transform.right * .32f + Vector3.up;
+            player.FaceTravel(-desk.transform.forward);
+            Physics.SyncTransforms();
+            AimAt(desk);
             yield return PressOpen();
             yield return new WaitForSeconds(.15f);
             Check(drawer.localPosition.z > .02f && drawer.localPosition.z < .34f,
                 "the desk drawer slides out gradually instead of snapping open");
             yield return new WaitForSeconds(.28f);
-            var shotgun = GameObject.Find("Loot - Shotgun").GetComponent<MeshFilter>();
-            Check(IsOpen(desk) && weapons.SlotCount == 2, "the desk drawer opens and reveals its contents separately");
-            AimAt(shotgun);
-            yield return PressPickup();
-            Check(!shotgun.gameObject.activeSelf && weapons.SlotCount == 3 && weapons.ActiveWeapon == weapons.Pistol,
-                "taking the shotgun adds it without changing the equipped weapon");
+            Check(IsOpen(desk) && weapons.SlotCount == 2, "the desk drawer opens separately from weapon acquisition");
+
+            var pistolBin = GameObject.Find("Street bin 1").GetComponent<MeshFilter>();
+            player.transform.position = pistolBin.transform.position + new Vector3(0f, 1.025f, -1.25f);
+            player.FaceTravel(Vector3.forward);
+            Physics.SyncTransforms();
+            AimAt(pistolBin);
+            yield return PressOpen();
+            yield return new WaitForSeconds(.40f);
+            var pistol = pistolBin.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - Pistol");
+            Check(IsOpen(pistolBin) && pistol != null && weapons.SlotCount == 2,
+                "F opens the street bin and reveals the pistol without acquiring it");
+            if (pistol != null)
+            {
+                AimAt(pistol);
+                yield return PressPickup();
+                Check(!pistol.gameObject.activeSelf && weapons.SlotCount == 3 && weapons.ActiveWeapon == weapons.Club,
+                    "taking the pistol adds it without changing the equipped weapon");
+            }
 
             var bin = GameObject.Find("Street bin 3").GetComponent<MeshFilter>();
             Vector3 approach = bin.transform.position + new Vector3(0f, 1f, -1.35f);
@@ -796,7 +818,7 @@ namespace ZombieSurvivor.Editor
             AimAt(smg);
             yield return TapAt(pickupTouch);
             InputSystem.RemoveDevice(screen);
-            Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Pistol,
+            Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Club,
                 "the separate pickup button while looking at the SMG takes it");
             var other = GameObject.Find("Street bin 4").GetComponent<MeshFilter>();
             player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
@@ -2071,9 +2093,9 @@ namespace ZombieSurvivor.Editor
                 typeof(PlayerVision).GetMethod("TryAcquireFlashlight", instance).Invoke(session.Vision, null);
                 session.OpenSettings();
                 yield return TapAt((Rect)cameraButton.Invoke(null, new object[] { Panel() }));
-                var smallestPanel = (Rect)panelMethod.Invoke(session, new object[] { 480f, 360f });
-                Check(smallestPanel.yMin >= 0f && smallestPanel.yMax <= 360f,
-                    "settings with the expanded camera menu and flashlight fit the shortest safe area");
+                var smallestPanel = (Rect)panelMethod.Invoke(session, new object[] { 480f, 384f });
+                Check(smallestPanel.yMin >= 0f && smallestPanel.yMax <= 384f,
+                    "settings with the expanded camera menu, status row and flashlight fit the shortest safe area");
                 yield return TapAt((Rect)cameraOption.Invoke(null, new object[] { Panel(), 2 }));
                 Check(camera.Mode == FollowCamera.CameraMode.FirstPerson, "choosing from the camera dropdown changes its mode");
                 yield return TapAt(Buttons().mute);

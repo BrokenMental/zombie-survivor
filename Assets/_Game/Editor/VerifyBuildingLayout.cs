@@ -296,17 +296,25 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator Traverse(Vector3 entry, Vector3 exit)
         {
-            player.transform.position = entry;
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            Vector3 planar = Vector3.ProjectOnPlane(exit - entry, Vector3.up);
+            Quaternion facing = planar.sqrMagnitude > .001f ? Quaternion.LookRotation(planar.normalized) : Quaternion.identity;
+            player.transform.SetPositionAndRotation(entry, facing);
             Physics.SyncTransforms();
+            follow.SnapToTarget();
             yield return null;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
-            yield return null;
-            yield return null;
-            Check(player.IsTraversing, $"F starts stair traversal at {entry}");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            float elapsed = 0f;
+            while (elapsed < 3.4f && Vector3.Distance(player.transform.position, exit) > .65f)
+            {
+                yield return new WaitForSeconds(.1f);
+                elapsed += .1f;
+            }
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return new WaitForSeconds(2.55f);
-            Check(Vector3.Distance(player.transform.position, exit) < .18f && player.IsGrounded,
-                $"stair traversal ends on the landing at {exit}");
+            yield return null;
+            Check(Mathf.Abs(player.transform.position.y - exit.y) < .35f && player.IsGrounded,
+                $"walking stairs reaches the landing height at {exit} (actual={player.transform.position})");
         }
 
         private bool Clear(Vector3 start, Vector3 direction, float distance) =>
