@@ -15,6 +15,7 @@ namespace ZombieSurvivor.Editor
         private const string Pending = "ZombieSurvivor.VerifyBuildingLayout";
         private const string PendingStreet = "ZombieSurvivor.VerifyResortStreet";
         private const string PendingPhone = "ZombieSurvivor.VerifyIntroPhone";
+        private const string PendingMotion = "ZombieSurvivor.VerifyMotionAudit";
 
         static VerifyBuildingLayout()
         {
@@ -24,16 +25,20 @@ namespace ZombieSurvivor.Editor
                 bool layout = SessionState.GetBool(Pending, false);
                 bool street = SessionState.GetBool(PendingStreet, false);
                 bool phone = SessionState.GetBool(PendingPhone, false);
-                if (!layout && !street && !phone) return;
+                bool motion = SessionState.GetBool(PendingMotion, false);
+                if (!layout && !street && !phone && !motion) return;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
+                SessionState.EraseBool(PendingMotion);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
                     if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2);
                 };
-                if (phone)
+                if (motion)
+                    new GameObject("Motion audit verification").AddComponent<MotionAuditProbe>();
+                else if (phone)
                     new GameObject("Intro phone verification").AddComponent<IntroPhoneProbe>();
                 else if (street)
                     new GameObject("Resort street verification").AddComponent<ResortStreetProbe>();
@@ -60,6 +65,13 @@ namespace ZombieSurvivor.Editor
         {
             EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
             SessionState.SetBool(PendingPhone, true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        public static void RunMotionAudit()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingMotion, true);
             EditorApplication.EnterPlaymode();
         }
     }
@@ -559,6 +571,169 @@ namespace ZombieSurvivor.Editor
         private void Check(bool condition, string message)
         {
             if (!condition) Debug.LogError("Intro phone verification: " + message);
+        }
+
+        private static void SavePortrait(Camera camera, string name)
+        {
+            string directory = System.Environment.GetEnvironmentVariable("SURVIVOR_LAYOUT_CAPTURES");
+            if (string.IsNullOrEmpty(directory)) return;
+            Directory.CreateDirectory(directory);
+            var target = RenderTexture.GetTemporary(480, 854, 24);
+            var previous = RenderTexture.active;
+            var previousTarget = camera.targetTexture;
+            var image = new Texture2D(480, 854, TextureFormat.RGB24, false);
+            camera.targetTexture = target;
+            camera.Render();
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, 480, 854), 0, 0);
+            image.Apply();
+            File.WriteAllBytes(Path.Combine(directory, name + ".png"), image.EncodeToPNG());
+            camera.targetTexture = previousTarget;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(image);
+        }
+    }
+
+    public sealed class MotionAuditProbe : MonoBehaviour
+    {
+        private bool failed;
+        private Keyboard keyboard;
+
+        private void OnEnable() => Application.logMessageReceived += ObserveLog;
+        private void OnDisable() => Application.logMessageReceived -= ObserveLog;
+
+        private void ObserveLog(string message, string stack, LogType type)
+        {
+            if (type == LogType.Exception && stack.Contains("UnityEditor.Search.SearchDatabase")
+                && stack.Contains("UnityEditor.Search.SearchInit.IndexationOnStartup")) return;
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert) failed = true;
+        }
+
+        private IEnumerator Start()
+        {
+            Application.runInBackground = true;
+            Time.captureFramerate = 60;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            keyboard = InputSystem.AddDevice<Keyboard>();
+            yield return null;
+            var session = FindAnyObjectByType<EncounterSession>();
+            var player = session.Player;
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            var cam = follow.GetComponent<Camera>();
+            session.StartNewEscape();
+            yield return null;
+
+            // 1. Bed lying (at opening start)
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            session.SkipIntro();
+            yield return new WaitForSeconds(1.0f);
+
+            // Check desk chair sitting in Room 501 (approach from behind the chair, facing toward the chair/desk)
+            var chair = GameObject.Find("House chair");
+            if (chair != null)
+            {
+                Vector3 stand = chair.transform.position - chair.transform.forward * .68f + Vector3.up * 1.025f;
+                player.transform.SetPositionAndRotation(stand, Quaternion.LookRotation(chair.transform.forward));
+                Physics.SyncTransforms();
+                yield return null;
+                yield return Press(Key.F);
+                yield return new WaitForSeconds(.7f);
+                follow.SnapToTarget();
+                yield return null;
+                SavePortrait(cam, "motion-9-chair");
+                yield return Press(Key.W);
+                yield return new WaitForSeconds(.6f);
+            }
+
+            // Move outside onto open street (south of resort) for locomotion, jump, roll, crouch, shrub, combat
+            Vector3 street = new Vector3(17.2f, 1.025f, -3.5f);
+            player.transform.SetPositionAndRotation(street, Quaternion.identity);
+            Physics.SyncTransforms();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            follow.SnapToTarget();
+            yield return null;
+
+            // Walk forward
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.45f);
+            SavePortrait(cam, "motion-1-walk");
+
+            // Sprint forward
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            yield return new WaitForSeconds(.55f);
+            SavePortrait(cam, "motion-2-sprint");
+
+            // Strafe right
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
+            yield return new WaitForSeconds(.40f);
+            SavePortrait(cam, "motion-3-strafe");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.2f);
+
+            // Jump mid-air
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+            yield return new WaitForSeconds(.18f);
+            SavePortrait(cam, "motion-4-jump");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.55f);
+
+            // Shoulder roll mid-tuck
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            yield return new WaitForSeconds(.22f);
+            SavePortrait(cam, "motion-5-roll");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.65f);
+
+            // Crouch
+            yield return Press(Key.C);
+            yield return new WaitForSeconds(.35f);
+            SavePortrait(cam, "motion-6-crouch");
+            yield return Press(Key.C);
+            yield return new WaitForSeconds(.35f);
+
+            // Shrub prone hide (near south park shrub at ~17.2-3.8=13.4, -17.2+6.1=-11.1)
+            player.transform.SetPositionAndRotation(new Vector3(13.4f, 1.025f, -9.6f), Quaternion.Euler(0f, 180f, 0f));
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            yield return Press(Key.C);
+            yield return new WaitForSeconds(.55f);
+            follow.SnapToTarget();
+            yield return null;
+            SavePortrait(cam, "motion-10-shrub");
+            yield return Press(Key.C);
+            yield return new WaitForSeconds(.45f);
+
+            // Combat: spawn a zombie nearby, trigger club/fist attack and player hit reaction
+            player.transform.SetPositionAndRotation(new Vector3(17.2f, 1.025f, 1.0f), Quaternion.identity);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            if (session.TrySpawn() && session.Enemies.Count > 0)
+            {
+                var enemy = session.Enemies[0];
+                enemy.transform.position = player.transform.position + Vector3.forward * 1.45f;
+                enemy.transform.forward = Vector3.back;
+                yield return new WaitForSeconds(.16f);
+                SavePortrait(cam, "motion-11-combat");
+                player.GetComponent<Health>().TakeDamage(5);
+                yield return new WaitForSeconds(.12f);
+                SavePortrait(cam, "motion-12-hit");
+            }
+
+            Debug.Log(failed ? "Motion audit verification failed" : "Motion audit verification passed");
+            EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator Press(Key key)
+        {
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
         }
 
         private static void SavePortrait(Camera camera, string name)

@@ -232,14 +232,14 @@ namespace ZombieSurvivor
 
             float recoil = 1f - Mathf.SmoothStep(0f, 1f, frame / (float)HitFrames);
             Vector3 hip = Vector3.down * .36f;
-            Quaternion tilt = Quaternion.Euler(-29f * recoil, 0f, 12f * recoil);
+            Quaternion tilt = Quaternion.Euler(-20f * recoil, 0f, 9f * recoil);
             Mesh mesh = Object.Instantiate(idle);
             mesh.name = idle.name + " (hit)";
             Vector3[] points = idle.vertices;
             for (int i = 0; i < points.Length; i++)
             {
                 Vector3 point = points[i];
-                float upperBody = Mathf.InverseLerp(-.58f, .16f, point.y);
+                float upperBody = Mathf.InverseLerp(-.42f, .08f, point.y);
                 points[i] = Vector3.Lerp(point, hip + tilt * (point - hip), upperBody);
             }
             mesh.vertices = points;
@@ -430,6 +430,7 @@ namespace ZombieSurvivor
             {
                 float x = side * .125f;
                 var hip = new Vector3(x, -.80f, -.04f);
+                if (side < 0) model.RoundedBox(0f, -.79f, -.03f, .34f, .18f, .25f, Paint.Denim, .075f);
                 var knee = new Vector3(x, -.84f, -.39f);
                 var ankle = new Vector3(x, -.86f, -.74f);
                 model.Trousers(hip, knee, ankle);

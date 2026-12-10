@@ -493,8 +493,8 @@ namespace ZombieSurvivor
                     {
                         torsoPitch = 82f;
                         torsoOffset = new Vector3(0f, -.44f, 0f);
-                        freeRight = new Vector3(.22f, -.78f, .44f);
-                        freeLeft = new Vector3(-.22f, -.78f, .44f);
+                        freeRight = new Vector3(.20f, -.85f, .78f);
+                        freeLeft = new Vector3(-.20f, -.85f, .78f);
                     }
                     else
                     {
@@ -509,8 +509,8 @@ namespace ZombieSurvivor
                     float cb = player.CrouchPoseBlend;
                     torsoPitch = ArenaModels.CrouchTorsoPitch * cb;
                     torsoOffset = ArenaModels.CrouchTorsoOffset * cb;
-                    freeRight = Vector3.Lerp(freeRight, new Vector3(.24f, -.54f, .14f + swing), cb);
-                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.24f, -.54f, .14f - swing), cb);
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(.25f, -.44f, .24f + swing), cb);
+                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.25f, -.44f, .24f - swing), cb);
                 }
                 if (tuck > 0f)
                 {
