@@ -36,8 +36,33 @@ namespace ZombieSurvivor
             (.583f, .081f, .091f, -.011f), (.603f, .052f, .069f, -.012f),
             (.617f, .013f, .027f, -.012f)
         };
-        private static readonly (float y, float width, float depth, float forward)[] WalkerHead = UndeadProfile(1.11f, 1.03f, .012f);
-        private static readonly (float y, float width, float depth, float forward)[] RunnerHead = UndeadProfile(1.02f, 1.08f, .006f);
+        private readonly struct UndeadHeadStyle
+        {
+            internal readonly (float y, float width, float depth, float forward)[] Profile;
+            internal readonly float Width, EyeTilt, MouthTilt;
+
+            internal UndeadHeadStyle(float width, float height, float chin, float eyeTilt, float mouthTilt)
+            {
+                Width = width;
+                EyeTilt = eyeTilt;
+                MouthTilt = mouthTilt;
+                Profile = UndeadProfile(width, height, chin);
+            }
+        }
+
+        private static readonly UndeadHeadStyle[] UndeadHeads =
+        {
+            new(1.11f, 1.03f, .012f, eyeTilt: 6f, mouthTilt: 5f), // Walker
+            new(1.02f, 1.08f, .006f, eyeTilt: 11f, mouthTilt: -9f), // Runner
+            new(1.30f, 1.05f, .017f, eyeTilt: -7f, mouthTilt: 3f), // Brute
+            new(1.00f, 1.06f, .009f, eyeTilt: -3f, mouthTilt: 0f), // Ambusher
+            new(.98f, 1.01f, .013f, eyeTilt: 4f, mouthTilt: -5f), // Croucher
+            new(1.04f, 1.12f, .013f, eyeTilt: 9f, mouthTilt: -2f), // Tracker
+            new(1.19f, 1.06f, .024f, eyeTilt: -10f, mouthTilt: 7f), // Brawler
+            new(1.10f, 1.05f, .015f, eyeTilt: 4f, mouthTilt: -6f), // Charger
+            new(1.24f, 1.06f, .010f, eyeTilt: -4f, mouthTilt: 2f), // Armored
+            new(.96f, 1.16f, .004f, eyeTilt: 14f, mouthTilt: -10f) // Lunger
+        };
 
         private static (float y, float width, float depth, float forward)[] UndeadProfile(float width, float height, float chin)
         {
@@ -67,6 +92,7 @@ namespace ZombieSurvivor
         private const float TravelerJacketRoundness = .94f;
         private static readonly Mesh[,] walkMeshes = new Mesh[ZombieKinds, WalkFrames];
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
+        private static readonly ModelBuilder[] undeadHeadGeometry = new ModelBuilder[ZombieKinds];
         private const int AttackFrames = 9;
         private static readonly Mesh[,] zombieAttack = new Mesh[ZombieKinds, AttackFrames];
         private const int GrabFrames = 6;
@@ -1256,7 +1282,7 @@ namespace ZombieSurvivor
             bool ambusher = kind == EnemySettings.EnemyKind.Ambusher;
             bool croucher = kind == EnemySettings.EnemyKind.Croucher;
             bool lunger = kind == EnemySettings.EnemyKind.Lunger;
-            bool detailedHead = kind == EnemySettings.EnemyKind.Walker || kind == EnemySettings.EnemyKind.Runner;
+            bool roundedTorso = kind == EnemySettings.EnemyKind.Walker || kind == EnemySettings.EnemyKind.Runner;
             Paint skin = fast ? Paint.OchreSkin : Paint.GreenSkin;
             if (kind == EnemySettings.EnemyKind.Runner) skin = Paint.Peach;
             if (brute) skin = Paint.OchreSkin;
@@ -1288,7 +1314,7 @@ namespace ZombieSurvivor
             }
             model.RoundedBox(0, -.34f, 0, brute ? .49f : .35f, .19f, .30f, Paint.Denim, .062f);
             int waist = model.VertexCount;
-            if (detailedHead)
+            if (roundedTorso)
             {
                 model.Profile(Vector3.zero, clothing, .94f, 28,
                     (-.34f, .152f, .110f, 0f), (-.24f, .163f, .132f, .009f),
@@ -1296,10 +1322,17 @@ namespace ZombieSurvivor
                     (.15f, .228f, .151f, .006f), (.20f, .192f, .129f, .008f),
                     (.24f, .125f, .100f, .017f), (.263f, .081f, .077f, .030f));
             }
-            else model.RoundedBox(0, -.084f, .015f, shoulder * 2 + .04f, torsoHeight, brute ? .44f : .32f, clothing, .10f);
+            else
+            {
+                model.RoundedBox(0, -.084f, .015f, shoulder * 2 + .04f, torsoHeight, brute ? .44f : .32f, clothing, .10f);
+                if (!brute)
+                    model.Profile(Vector3.zero, clothing, .95f, 20,
+                        (.145f, .138f, .133f, .025f), (.191f, .122f, .116f, .040f),
+                        (.225f, .087f, .082f, .055f), (.246f, .074f, .071f, .060f));
+            }
             if (brute)
                 model.Box(0, .012f, .238f, .43f, armored ? .39f : .244f, .075f, armored ? Paint.Navy : Paint.Steel, .037f);
-            else if (!detailedHead)
+            else if (!roundedTorso)
                 model.Box(.091f, -.14f, .173f, .086f, .21f, .035f, Paint.Boots, .014f, new Vector3(0f, 0f, -21f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
                 Quaternion.Euler(croucher ? 30f : fast || ambusher ? 16f : 8f, 0f, fast ? -5f : 3f));
@@ -1331,40 +1364,10 @@ namespace ZombieSurvivor
                 model.Limb(forearm, wrist, brute ? .142f : .078f,
                     kind == EnemySettings.EnemyKind.Brawler ? Paint.Bandage : skin);
             }
-            if (!detailedHead) model.RoundedBox(0, .285f, headZ - .033f, .155f, .19f, .156f, skin, .045f);
             int neck = model.VertexCount;
-            float headWidth = brute ? .334f : .273f;
-            if (detailedHead) ModelUndeadFace(model, headZ, skin, kind == EnemySettings.EnemyKind.Runner, reach, grab * bite);
-            else
-            {
-                model.RoundedBox(0, .505f, headZ, headWidth, .319f, .275f, skin, .108f);
-                model.RoundedBox(.011f, .397f, headZ + .037f, headWidth * .76f, .145f, .235f, skin, .061f);
-                model.RoundedBox(-.022f, .636f, headZ - .048f, headWidth * .78f, .076f, .175f,
-                    fast ? Paint.Rust : Paint.DeepGreen, .044f);
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    float eye = .532f + side * .009f;
-                    model.Box(side * .064f, eye, headZ + .128f, .062f, .041f, .028f, Paint.Ink, .013f,
-                        new Vector3(0f, side * 12f, side * -14f));
-                    model.Box(side * .060f, eye + .002f, headZ + .144f, .033f, .015f, .011f,
-                        ambusher ? Paint.Silver : Paint.Bandage, .005f);
-                }
-                model.RoundedBox(.006f, .489f, headZ + .137f, .047f, .076f, .043f, skin, .017f);
-                model.Box(.022f, .421f, headZ + .15f, .104f, .034f, .023f, Paint.Ink, .009f,
-                    new Vector3(0f, 0f, -13f));
-                model.Box(.032f, .43f, headZ + .163f, .044f, .012f, .012f, Paint.Bandage, .003f);
-            }
-            if (ambusher)
-            {
-                model.RoundedBox(0, .579f, headZ - .068f, .348f, .269f, .281f, Paint.Ink, .111f);
-                model.RoundedBox(.012f, .441f, headZ + .153f, .17f, .083f, .052f, Paint.Denim, .023f);
-            }
-            if (armored || kind == EnemySettings.EnemyKind.Charger)
-                model.RoundedBox(0f, .61f, headZ - .025f, headWidth + .065f, .186f, .29f,
-                    armored ? Paint.Navy : Paint.OchreSkin, .085f);
-            if (kind == EnemySettings.EnemyKind.Tracker)
-                model.RoundedBox(0f, .554f, headZ - .089f, .344f, .31f, .255f, Paint.Navy, .096f);
-            model.RotateFrom(neck, new Vector3(0f, detailedHead ? .315f : .351f, headZ - .03f),
+            ModelUndeadFace(model, kind, new Vector3(0f, roundedTorso ? -.045f : brute ? -.037f : -.068f, headZ),
+                skin, reach, grab * bite);
+            model.RotateFrom(neck, new Vector3(0f, .315f, headZ - .03f),
                 Quaternion.Euler(-4f - sway * 6f + grab * (12f + bite * 22f), sway * -8f, 9f + sway * 5.5f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
                 Quaternion.Euler(reach * 24f - raised * 14f + grab * (14f + bite * 12f),
@@ -1381,16 +1384,48 @@ namespace ZombieSurvivor
             return model.Build(name);
         }
 
-        private static void ModelUndeadFace(ModelBuilder model, float headZ, Paint skin, bool runner, float reach, float bite)
+        private static void ModelUndeadFace(ModelBuilder model, EnemySettings.EnemyKind kind, Vector3 origin,
+            Paint skin, float reach, float bite)
         {
-            var profile = runner ? RunnerHead : WalkerHead;
-            var origin = new Vector3(0f, -.045f, headZ);
-            Paint socket = runner ? Paint.Rust : Paint.DeepGreen;
-            const float eyeY = .562f;
+            int slot = (int)kind;
+            var head = undeadHeadGeometry[slot] ??= CreateUndeadHead(kind, skin);
+            model.AppendUndeadHead(head, origin);
+            if (kind == EnemySettings.EnemyKind.Ambusher) return;
+
+            var style = UndeadHeads[slot];
+            var profile = style.Profile;
+            Paint socket = UndeadSocket(skin);
             float mouthHeight = .008f + .013f * Mathf.Max(reach, bite);
             float mouthY = .453f - mouthHeight * .28f;
+            float slant = style.MouthTilt;
+            model.UndeadFacePatch(origin, profile, socket, .006f, mouthY, .039f, mouthHeight + .004f, slant, .0018f, .003f);
+            model.UndeadFacePatch(origin, profile, Paint.Ink, .006f, mouthY, .034f, mouthHeight, slant, .0038f, .004f);
+            int lastTooth = mouthHeight > .014f ? 2 : 1;
+            for (int tooth = -2; tooth <= lastTooth; tooth++)
+                model.UndeadFacePatch(origin, profile, Paint.Bandage, .006f + tooth * .010f,
+                    mouthY + mouthHeight * .39f + tooth * slant * .00017f, .0044f, .0027f - Mathf.Abs(tooth) * .0004f,
+                    slant, .008f, .001f);
+        }
+
+        private static Paint UndeadSocket(Paint skin) => skin switch
+        {
+            Paint.Silver => Paint.Steel,
+            Paint.GreenSkin => Paint.DeepGreen,
+            _ => Paint.Rust
+        };
+
+        private static ModelBuilder CreateUndeadHead(EnemySettings.EnemyKind kind, Paint skin)
+        {
+            var model = new ModelBuilder();
+            Vector3 origin = Vector3.zero;
+            var style = UndeadHeads[(int)kind];
+            var profile = style.Profile;
+            bool blind = kind == EnemySettings.EnemyKind.Croucher;
+            bool masked = kind == EnemySettings.EnemyKind.Ambusher;
+            Paint socket = UndeadSocket(skin);
+            const float eyeY = .562f;
             model.UndeadSkull(origin, skin, profile);
-            model.UndeadScalp(origin, profile, runner);
+            ModelUndeadHeadwear(model, kind, origin, profile);
 
             Vector3 nose = origin + new Vector3(.003f, .524f, .116f);
             model.Profile(nose, skin, .92f, 16,
@@ -1399,28 +1434,62 @@ namespace ZombieSurvivor
                 (.035f, .005f, .004f, -.001f));
             for (int side = -1; side <= 1; side += 2)
             {
-                float eye = eyeY + side * (runner ? .003f : .0015f);
-                float tilt = side * (runner ? 11f : 6f);
-                float x = side * .052f;
+                float eye = eyeY + side * .002f;
+                float tilt = side * style.EyeTilt;
+                float x = side * .049f * style.Width;
                 model.UndeadFacePatch(origin, profile, socket, x, eye - .004f, .026f, .012f, tilt, .0020f, .002f);
-                model.UndeadFacePatch(origin, profile, Paint.Boots, x, eye, .021f, .0075f, tilt, .0035f, .003f);
-                model.UndeadFacePatch(origin, profile, Paint.Bandage, x, eye - .0005f, .017f, .0047f, tilt, .0068f, .004f);
-                model.UndeadFacePatch(origin, profile, Paint.Steel, x - .002f, eye - .001f, .005f, .0045f, 0f, .0102f, .001f);
-                model.UndeadFacePatch(origin, profile, Paint.Ink, x - .002f, eye - .001f, .0025f, .003f, 0f, .011f, .001f);
+                if (blind)
+                {
+                    model.UndeadFacePatch(origin, profile, skin, x, eye, .021f, .008f, tilt, .005f, .003f);
+                    model.UndeadFacePatch(origin, profile, Paint.DeepGreen, x, eye - .002f, .018f, .0024f, tilt, .009f, .001f);
+                }
+                else
+                {
+                    model.UndeadFacePatch(origin, profile, Paint.Boots, x, eye, .021f, .0075f, tilt, .0035f, .003f);
+                    model.UndeadFacePatch(origin, profile, Paint.Bandage, x, eye - .0005f, .017f, .0047f, tilt, .0068f, .004f);
+                    model.UndeadFacePatch(origin, profile, Paint.Steel, x - .002f, eye - .001f, .005f, .0045f, 0f, .0102f, .001f);
+                    model.UndeadFacePatch(origin, profile, Paint.Ink, x - .002f, eye - .001f, .0025f, .003f, 0f, .011f, .001f);
+                }
                 model.UndeadFacePatch(origin, profile, Paint.TravelerHair, x, eye + .020f, .026f, .003f, tilt, .0025f, .002f);
-                var ear = origin + new Vector3(side * (runner ? .107f : .118f), .507f, -.018f);
+                if (masked || kind == EnemySettings.EnemyKind.Tracker || kind == EnemySettings.EnemyKind.Armored) continue;
+                var ear = origin + new Vector3(side * .106f * style.Width, .507f, -.018f);
                 model.Profile(ear, skin, .98f, 14, (-.032f, .005f, .008f, 0f), (-.021f, .013f, .017f, 0f),
                     (.013f, .015f, .017f, -.003f), (.031f, .007f, .009f, -.003f));
             }
 
-            float slant = runner ? -9f : 5f;
-            model.UndeadFacePatch(origin, profile, socket, .006f, mouthY, .039f, mouthHeight + .004f, slant, .0018f, .003f);
-            model.UndeadFacePatch(origin, profile, Paint.Ink, .006f, mouthY, .034f, mouthHeight, slant, .0038f, .004f);
-            int lastTooth = mouthHeight > .014f ? 2 : 1;
-            for (int tooth = -2; tooth <= lastTooth; tooth++)
-                model.UndeadFacePatch(origin, profile, Paint.Bandage, .006f + tooth * .010f,
-                    mouthY + mouthHeight * .39f + tooth * slant * .00017f, .0044f, .0027f - Mathf.Abs(tooth) * .0004f,
-                    slant, .008f, .001f);
+            if (masked)
+            {
+                model.UndeadFacePatch(origin, profile, Paint.Boots, 0f, .454f, .093f, .037f, 0f, .017f, .020f);
+                model.UndeadFacePatch(origin, profile, Paint.Denim, 0f, .456f, .072f, .027f, 0f, .027f, .019f);
+                for (int vent = -1; vent <= 1; vent++)
+                    model.UndeadFacePatch(origin, profile, Paint.Boots, vent * .024f, .450f, .008f, .004f, 0f, .046f, .002f);
+            }
+            return model;
+        }
+
+        private static void ModelUndeadHeadwear(ModelBuilder model, EnemySettings.EnemyKind kind, Vector3 origin,
+            (float y, float width, float depth, float forward)[] profile)
+        {
+            var (paint, back, front, thickness) = kind switch
+            {
+                EnemySettings.EnemyKind.Runner => (Paint.Boots, .473f, .638f, .005f),
+                EnemySettings.EnemyKind.Brute => (Paint.TravelerHair, .525f, .631f, .004f),
+                EnemySettings.EnemyKind.Ambusher => (Paint.Ink, .33f, .615f, .030f),
+                EnemySettings.EnemyKind.Croucher => (Paint.DeepGreen, .465f, .626f, .006f),
+                EnemySettings.EnemyKind.Tracker => (Paint.Navy, .34f, .622f, .026f),
+                EnemySettings.EnemyKind.Brawler => (Paint.Boots, .489f, .619f, .009f),
+                EnemySettings.EnemyKind.Charger => (Paint.Amber, .587f, .615f, .020f),
+                EnemySettings.EnemyKind.Armored => (Paint.Navy, .465f, .613f, .026f),
+                EnemySettings.EnemyKind.Lunger => (Paint.Boots, .500f, .649f, .008f),
+                _ => (Paint.TravelerHair, .473f, .605f, .009f)
+            };
+            model.UndeadScalp(origin, profile, paint, back, front, thickness);
+            if (kind == EnemySettings.EnemyKind.Charger)
+                model.Profile(origin, Paint.OchreSkin, 1f, 32,
+                    (.603f, .144f, .167f, .023f), (.614f, .159f, .180f, .023f), (.624f, .147f, .166f, .023f));
+            if (kind == EnemySettings.EnemyKind.Armored)
+                model.Profile(origin, Paint.Steel, .94f, 32,
+                    (.603f, .162f, .127f, .009f), (.617f, .168f, .134f, .010f), (.627f, .158f, .126f, .009f));
         }
 
         private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance, bool traveler = false)
@@ -3633,6 +3702,14 @@ namespace ZombieSurvivor
                 }
             }
 
+            public void AppendUndeadHead(ModelBuilder head, Vector3 origin)
+            {
+                int first = vertices.Count;
+                foreach (Vector3 vertex in head.vertices) vertices.Add(origin + vertex);
+                uv.AddRange(head.uv);
+                foreach (int index in head.triangles) triangles.Add(first + index);
+            }
+
             public void UndeadSkull(Vector3 origin, Paint skin, (float y, float width, float depth, float forward)[] profile)
             {
                 const int sides = 40;
@@ -3664,13 +3741,14 @@ namespace ZombieSurvivor
                 }
             }
 
-            public void UndeadScalp(Vector3 origin, (float y, float width, float depth, float forward)[] profile, bool runner)
+            public void UndeadScalp(Vector3 origin, (float y, float width, float depth, float forward)[] profile,
+                Paint paint, float back, float front, float bulk)
             {
                 const int sides = 32;
                 const int levels = 8;
                 int first = vertices.Count;
                 float crown = profile[^1].y;
-                var swatch = PaletteSwatch(runner ? Paint.Boots : Paint.TravelerHair);
+                var swatch = PaletteSwatch(paint);
                 for (int level = 0; level <= levels; level++)
                 {
                     float t = level / (float)levels;
@@ -3679,11 +3757,11 @@ namespace ZombieSurvivor
                         float angle = side * (2f * Mathf.PI / sides);
                         float x = Mathf.Cos(angle);
                         float z = Mathf.Sin(angle);
-                        float hairline = Mathf.Lerp(.473f, runner ? .638f : .605f, Mathf.SmoothStep(0f, 1f, .5f + .5f * z));
+                        float hairline = Mathf.Lerp(back, front, Mathf.SmoothStep(0f, 1f, .5f + .5f * z));
                         hairline += Mathf.Sin(angle * 5f) * .005f + x * .006f;
-                        float y = Mathf.Lerp(hairline, crown, t);
+                        float y = Mathf.Lerp(Mathf.Min(hairline, crown - .008f), crown, t);
                         var ring = UndeadRing(profile, y);
-                        float thickness = Mathf.Lerp(.0018f, runner ? .005f : .009f, Mathf.Sin(t * Mathf.PI * .75f));
+                        float thickness = Mathf.Lerp(Mathf.Max(.0018f, bulk * .33f), bulk, Mathf.Sin(t * Mathf.PI * .75f));
                         vertices.Add(origin + new Vector3(x * (ring.width + thickness), y + thickness,
                             ring.forward + z * (ring.depth + thickness)));
                         uv.Add(swatch);

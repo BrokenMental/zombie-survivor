@@ -417,19 +417,43 @@ namespace ZombieSurvivor.Editor
             Check(session.CurrentBuilding == null && bodyRenderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.On,
                 "leaving the room restores the player shadow outdoors");
 
-            foreach (var (setting, label) in new[] { (session.Settings, "walker"), (session.FastSettings, "runner") })
+            var settings = AssetDatabase.FindAssets("t:EnemySettings", new[] { "Assets/_Game/Data" })
+                .Select(guid => AssetDatabase.LoadAssetAtPath<EnemySettings>(AssetDatabase.GUIDToAssetPath(guid)))
+                .Where(setting => setting != null).OrderBy(setting => setting.kind).ToArray();
+            Check(settings.Select(setting => setting.kind).Distinct().Count() == System.Enum.GetValues(typeof(EnemySettings.EnemyKind)).Length,
+                "the face audit covers every zombie type");
+            const System.Reflection.BindingFlags poseFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var setPose = typeof(EnemyController).GetMethod("SetPose", poseFlags);
+            var setGrabPose = typeof(EnemyController).GetMethod("SetGrabPose", poseFlags);
+            foreach (var setting in settings)
             {
+                string label = setting.kind.ToString().ToLowerInvariant();
                 var enemy = Instantiate(session.EnemyPrefab);
-                enemy.Spawn(session, setting, player.transform.position + new Vector3(label == "runner" ? 2f : -2f, 0f, 3f));
+                enemy.Spawn(session, setting, player.transform.position + new Vector3(-2f, 0f, 3f));
                 enemy.transform.rotation = Quaternion.identity;
-                enemy.GetComponent<Renderer>().forceRenderingOff = false;
-                Mesh mesh = enemy.GetComponent<MeshFilter>().sharedMesh;
-                Check(mesh != null && mesh.vertexCount > 500 && mesh.normals.Length == mesh.vertexCount,
-                    $"the {label} head and body use a complete mesh and smooth normals");
-                Vector3 head = enemy.transform.position + Vector3.up * .51f + Vector3.forward * .15f;
+                var renderer = enemy.GetComponent<Renderer>();
+                renderer.forceRenderingOff = false;
+                var filter = enemy.GetComponent<MeshFilter>();
+                Mesh idle = filter.sharedMesh;
+                CheckMesh(idle, "idle");
+                Vector3 head = enemy.transform.position + Vector3.up * (setting.blind ? .10f : .48f) + Vector3.forward * .15f;
                 Vector3 eye = head + new Vector3(.28f, .03f, .90f);
                 camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(head - eye));
                 SavePortrait(camera, label + "-face");
+
+                setPose.Invoke(enemy, new object[] { .12f, -1f });
+                CheckMesh(filter.sharedMesh, "walk");
+                Check(filter.sharedMesh != idle, $"the {label} uses a separate walk pose");
+                setPose.Invoke(enemy, new object[] { 0f, .5f });
+                CheckMesh(filter.sharedMesh, "attack");
+                SavePortrait(camera, label + "-attack");
+                setGrabPose.Invoke(enemy, new object[] { .5f });
+                CheckMesh(filter.sharedMesh, "grab");
+                foreach (Renderer actorPart in enemy.GetComponentsInChildren<Renderer>()) actorPart.forceRenderingOff = true;
+
+                void CheckMesh(Mesh mesh, string pose) => Check(mesh != null && mesh.vertexCount > 500
+                    && mesh.normals.Length == mesh.vertexCount && mesh.subMeshCount == 1,
+                    $"the {label} {pose} pose has a complete one-material mesh with normals");
             }
         }
 
