@@ -33,6 +33,7 @@ namespace ZombieSurvivor
         private readonly List<Bounds> buildingCover = new List<Bounds>();
         private readonly List<Bounds> mapStructures = new List<Bounds>();
         private readonly List<Bounds> mapParks = new List<Bounds>();
+        private readonly List<Bounds> shorelineFurniture = new();
         private Transform districtRoot;
         private Theme activeTheme;
         private Bounds bounds;
@@ -1821,6 +1822,7 @@ namespace ZombieSurvivor
             districtMeshes.Add(car0);
             districtMeshes.Add(car1);
             districtMeshes.Add(car2);
+            var tireAndBodyVertices = new[] { car0.vertices, car1.vertices, car2.vertices };
             var carSpots = new (float x, float z, float yaw, int variant)[]
             {
                 (-2.15f, 13.6f, 24f, 2), (4.6f, -19.2f, -64f, 1),
@@ -1834,13 +1836,27 @@ namespace ZombieSurvivor
                 Vector3 pos = At(car.x, 0f, car.z);
                 if (OverlapsAnyBuilding(pos, 2.8f)) continue;
                 Mesh m = car.variant == 0 ? car0 : car.variant == 1 ? car1 : car2;
+                var rotation = Quaternion.Euler(0f, car.yaw, 0f);
+                pos.y = WreckGroundHeight(pos, rotation, tireAndBodyVertices[car.variant]);
                 var obj = Place(districtRoot, m, pos, name: $"Wrecked car {i + 1}");
                 obj.layer = coverLayer;
                 obj.AddComponent<MeshCollider>().sharedMesh = m;
-                obj.transform.rotation = Quaternion.Euler(0f, car.yaw, 0f);
+                obj.transform.rotation = rotation;
                 if (i % 2 == 0)
                     AddFireEffect(obj.transform, new Vector3(0f, .78f, 1.05f), .85f, i * 1.3f, withLight: true);
             }
+        }
+
+        private float WreckGroundHeight(Vector3 position, Quaternion rotation, Vector3[] vertices)
+        {
+            float baseHeight = float.NegativeInfinity;
+            foreach (Vector3 vertex in vertices)
+            {
+                if (bounds.max.y - vertex.y <= baseHeight) continue;
+                Vector3 sample = position + rotation * vertex;
+                baseHeight = Mathf.Max(baseHeight, StreetHeight(sample) - vertex.y);
+            }
+            return baseHeight;
         }
 
         private Vector3 FindOpenStreetSpot(Vector3 preferred, float pad)
@@ -2570,7 +2586,7 @@ namespace ZombieSurvivor
             if ((row & 1) == 0)
                 PlaceFlashlight(center + new Vector3(-.42f, .55f, .10f), parkBench.transform, "Park flashlight");
             if (activeTheme != Theme.BotanicalGarden)
-                Place(districtRoot, parasol, center + new Vector3(0, 0, -2.3f), new Vector3(.48f, 2.1f, .48f));
+                Place(districtRoot, parasol, center + new Vector3(.35f, 0, -3.05f), new Vector3(.48f, 2.1f, .48f));
             BuildShrubShelter(center + new Vector3(-3.8f, 0, 6.1f), Vector3.forward);
             BuildShrubShelter(center + new Vector3(3.8f, 0, -6.1f), Vector3.back);
         }
@@ -2595,9 +2611,26 @@ namespace ZombieSurvivor
             {
                 float offset = i * 22.5f + 8f;
                 BuildShrubShelter(At(-x, 0, offset), Vector3.left);
-                BuildShrubShelter(At(x, 0, offset), Vector3.right);
-                BuildShrubShelter(At(offset, 0, -z), Vector3.back);
+                BuildShorelineShelter(At(x, 0, offset), Vector3.right);
+                BuildShorelineShelter(At(offset, 0, -z), Vector3.back);
                 BuildShrubShelter(At(offset, 0, z), Vector3.forward);
+            }
+        }
+
+        private void BuildShorelineShelter(Vector3 preferred, Vector3 outward)
+        {
+            Bounds mesh = shrub.bounds;
+            bool east = outward == Vector3.right;
+            Vector3 footprint = east ? new Vector3(mesh.size.z, mesh.size.y, mesh.size.x) : mesh.size;
+            Vector3 alongShore = Vector3.Cross(Vector3.up, outward);
+            foreach (float offset in new[] { 0f, 1.5f, -1.5f, 3f, -3f, 4.5f, -4.5f, 6f, -6f })
+            {
+                Vector3 position = preferred + offset * alongShore;
+                var clearance = new Bounds(position + Quaternion.LookRotation(outward) * mesh.center,
+                    footprint + new Vector3(.8f, 0f, .8f));
+                if (shorelineFurniture.Exists(fixture => fixture.Intersects(clearance))) continue;
+                BuildShrubShelter(position, outward);
+                return;
             }
         }
 
@@ -2674,10 +2707,9 @@ namespace ZombieSurvivor
                 .transform.rotation = Quaternion.Euler(0, 90f, 0);
             for (int side = -1; side <= 1; side += 2)
             {
-                Place(scenery, parasol, At(x - 5f, 0, side * 13f), new Vector3(.48f, 2.1f, .48f));
-                Place(scenery, bench, At(x - 5f, 0, side * 15.1f), new Vector3(1.85f, .5f, .62f))
-                    .transform.rotation = Quaternion.Euler(0, 90f, 0);
-                Place(scenery, parasol, At(side * 15f, 0, -z + 5f), new Vector3(.48f, 2.1f, .48f));
+                PlaceShorelineFurniture(parasol, At(x - 5f, 0, side * 13f), new Vector3(.48f, 2.1f, .48f));
+                PlaceShorelineFurniture(bench, At(x - 5f, 0, side * 16.1f), new Vector3(1.85f, .5f, .62f), 90f);
+                PlaceShorelineFurniture(parasol, At(side * 15f, 0, -z + 5f), new Vector3(.48f, 2.1f, .48f));
             }
             var westernBank = new Vector3(bounds.size.z, 2.3f, 2.4f);
             Place(scenery, Keep(ArenaModels.BorderWall(westernBank, false)), At(-x + .6f, 0, 0), westernBank)
@@ -2706,6 +2738,13 @@ namespace ZombieSurvivor
                 float northOffset = Mathf.Abs(across) < 36f ? 43f : 30f + i % 3 * 7f;
                 Place(scenery, mesh, At(across, -.1f, z + northOffset));
                 Place(scenery, mesh, At(-x - 29f - i % 3 * 5f, -.1f, back)).transform.rotation = Quaternion.Euler(0, 38f + i * 23f, 0);
+            }
+
+            void PlaceShorelineFurniture(Mesh mesh, Vector3 position, Vector3 colliderSize, float yaw = 0f)
+            {
+                var fixture = Place(scenery, mesh, position, colliderSize);
+                fixture.transform.rotation = Quaternion.Euler(0f, yaw, 0f);
+                shorelineFurniture.Add(fixture.GetComponent<MeshRenderer>().bounds);
             }
         }
 

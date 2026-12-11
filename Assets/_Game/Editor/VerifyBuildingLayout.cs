@@ -1064,25 +1064,48 @@ namespace ZombieSurvivor.Editor
             yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "street-alley-sightline");
 
-            VerifyWreckCover(follow.GetComponent<Camera>());
+            Camera camera = follow.GetComponent<Camera>();
+            VerifyWreckCover(camera, session.Ground);
+            VerifyShorelineSpacing(camera);
             Debug.Log(failed ? "Resort street verification failed" : "Resort street verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
-        private void VerifyWreckCover(Camera camera)
+        private void VerifyWreckCover(Camera camera, Collider road)
         {
             var wrecks = FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)
-                .Where(collider => collider.name.StartsWith("Wrecked car ", System.StringComparison.Ordinal))
-                .GroupBy(collider => collider.sharedMesh.name).ToArray();
-            Check(wrecks.Length == 3, $"street includes all three wreck variants (found {wrecks.Length})");
-            foreach (var variant in wrecks)
+                .Where(collider => collider.name.StartsWith("Wrecked car ", System.StringComparison.Ordinal)).ToArray();
+            foreach (var wreck in wrecks)
+            {
+                Mesh mesh = wreck.sharedMesh;
+                float minimumGap = float.PositiveInfinity;
+                int groundedCorners = 0;
+                foreach (Vector3 vertex in mesh.vertices)
+                {
+                    if (vertex.y > mesh.bounds.min.y + .1f) continue;
+                    Vector3 point = wreck.transform.TransformPoint(vertex);
+                    if (!road.Raycast(new Ray(point + Vector3.up * 2f, Vector3.down), out var ground, 4f)) continue;
+                    float gap = point.y - ground.point.y;
+                    minimumGap = Mathf.Min(minimumGap, gap);
+                    if (Mathf.Abs(gap) < .04f)
+                    {
+                        int corner = (vertex.x > 0f ? 1 : 0) + (vertex.z > 0f ? 2 : 0);
+                        groundedCorners |= 1 << corner;
+                    }
+                }
+                bool touchesRoad = mesh.name == "Overturned car" ? groundedCorners != 0 : groundedCorners == 15;
+                Check(touchesRoad && minimumGap >= -.03f,
+                    $"{wreck.name} sits on the street surface (gap {minimumGap:F3}, contacts {groundedCorners})");
+            }
+            var variants = wrecks.GroupBy(collider => collider.sharedMesh.name).ToArray();
+            Check(variants.Length == 3, $"street includes all three wreck variants (found {variants.Length})");
+            foreach (var variant in variants)
             {
                 var wreck = variant.OrderBy(collider => collider.name).First();
                 Mesh visible = wreck.GetComponent<MeshFilter>().sharedMesh;
                 Check(visible == wreck.sharedMesh && (cover & (1 << wreck.gameObject.layer)) != 0,
                     $"{variant.Key} uses the visible mesh for cover");
                 Bounds bounds = visible.bounds;
-                Check(Mathf.Abs(bounds.min.y) < .001f, $"{variant.Key} rests on the road");
                 Vector3 across = wreck.transform.right;
                 Vector3 center = wreck.transform.TransformPoint(new Vector3(bounds.center.x, .55f, bounds.center.z));
                 Vector3 start = center + across * (bounds.extents.x + 1f);
@@ -1103,6 +1126,35 @@ namespace ZombieSurvivor.Editor
                 camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye));
                 SavePortrait(camera, variant.Key.ToLowerInvariant().Replace(' ', '-'));
             }
+        }
+
+        private void VerifyShorelineSpacing(Camera camera)
+        {
+            var renderers = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            var vegetation = renderers.Where(item => item.name is "Sheltering shrubs" or "Park tree").ToArray();
+            Transform scenery = GameObject.Find("Mountains, tunnel and sea").transform;
+            var coast = scenery.GetComponentsInChildren<MeshRenderer>()
+                .Where(item => item.name is "Beach parasol" or "Park bench").ToArray();
+            Check(coast.Length == 6, "shoreline includes four parasols and two benches");
+            foreach (var fixture in coast.Concat(renderers.Where(item => item.name == "Beach parasol"
+                && !item.transform.IsChildOf(scenery))))
+            {
+                Bounds clearance = fixture.bounds;
+                clearance.Expand(new Vector3(.2f, 0f, .2f));
+                Check(!vegetation.Any(item => clearance.Intersects(item.bounds)),
+                    $"{fixture.name} at {fixture.transform.position} has space around it");
+            }
+            foreach (var fixture in coast)
+                Check(!coast.Any(other => other != fixture && fixture.bounds.Intersects(other.bounds)),
+                    $"{fixture.name} at {fixture.transform.position} clears the neighboring furniture");
+
+            var east = coast.FirstOrDefault(item => item.name == "Beach parasol" && item.transform.position.x > 100f
+                && item.transform.position.z < 0f);
+            if (east == null) return;
+            Vector3 focus = east.bounds.center;
+            Vector3 eye = focus + new Vector3(-7f, 3f, 4f);
+            camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye));
+            SavePortrait(camera, "east-shore-parasol");
         }
 
         private IEnumerator Walk(Key key, float seconds)

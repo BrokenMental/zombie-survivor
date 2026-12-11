@@ -1932,10 +1932,8 @@ namespace ZombieSurvivor
             {
                 model.RoundedBox(.22f, .19f, -.40f, .24f, .15f, .68f, Paint.Steel, .06f);
                 model.Limb(new Vector3(.22f, .19f, -1.80f), new Vector3(.22f, .19f, .95f), .085f, Paint.Steel);
-                model.RotateFrom(0, new Vector3(0f, .65f, 0f), Quaternion.Euler(4f, 0f, 148f));
+                model.RotateFrom(0, new Vector3(0f, .65f, 0f), Quaternion.Euler(0f, 0f, 148f));
             }
-            else
-                model.RotateFrom(0, new Vector3(0f, .45f, 0f), Quaternion.Euler(van ? -6f : 7f, 0f, van ? -9f : 11f));
             model.SettleOnGround();
             return model.Build(van ? "Wrecked van" : overturned ? "Overturned car" : "Wrecked sedan");
         }
