@@ -885,22 +885,9 @@ namespace ZombieSurvivor
                 var window = interaction.window;
                 if (window.IsBroken)
                 {
-                    Player.StartTraversal(Player.transform.position, window.VaultDestination(Player.transform.position), .42f, arcVault: true);
+                    if (!Player.TryVaultWindow(window)) ShowVaultBlocked();
                 }
-                else if (window.TryBreak())
-                {
-                    Player.TriggerReach(window.Target);
-                    EmitNoise(window.Target, 28f);
-                    Audio.PlayGlassBreak(window.Target);
-                    ShowDialogue("나레이션", "창문이 깨지며 큰 소음이 울려 퍼졌습니다. 이제 넘어갈 수 있습니다.", 2.6f);
-                }
-                else
-                {
-                    Player.TriggerReach(window.Target);
-                    EmitNoise(window.Target, 22f);
-                    Audio.PlayDoorThud(window.Target);
-                    ShowInteractionTooltip("유리가 너무 두꺼워 깨지지 않습니다.");
-                }
+                else if (!Player.TryStrikeWindow(window)) ShowInteractionTooltip("창 가까이에서 유리를 향해 시도하세요.");
             }
             else if (interaction.door != null)
             {
@@ -965,6 +952,33 @@ namespace ZombieSurvivor
             dialogueSpeaker = speaker;
             dialogueLine = line;
             dialogueUntil = Time.time + Mathf.Max(1f, duration);
+        }
+
+        internal void StrikeWindowAtContact(ArenaDistrict.BuildingWindow window)
+        {
+            if (!IsRunning || window.IsBroken) return;
+            if (window.TryBreak())
+            {
+                EmitNoise(window.Target, 28f);
+                Audio.PlayGlassBreak(window.Target);
+                ShowInteractionTooltip("창문이 깨졌습니다. 다시 사용하면 넘어갑니다.");
+            }
+            else
+            {
+                EmitNoise(window.Target, 22f);
+                Audio.PlayDoorThud(window.Target);
+                ShowInteractionTooltip("유리가 너무 두꺼워 깨지지 않습니다.");
+            }
+        }
+
+        internal void ShowVaultBlocked() => ShowInteractionTooltip("넘어갈 공간이 막혀 있습니다.");
+
+        internal bool IsVaultLandingOccupied(Vector3 landing)
+        {
+            foreach (var enemy in activeEnemies)
+                if (ArenaCover.BodiesOverlap(landing, enemy.transform.position, ArenaCover.BodyRadius + enemy.BodyRadius))
+                    return true;
+            return false;
         }
 
         private void ShowInteractionTooltip(string message)
@@ -1480,7 +1494,7 @@ namespace ZombieSurvivor
                 }
             }
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteTriggered
-                && Elapsed >= FirstMapBiteEventAt && !IsPlayerGrabbed && Player != null && !Player.IsClimbingLadder
+                && Elapsed >= FirstMapBiteEventAt && !IsPlayerGrabbed && Player != null && !Player.IsTraversing
                 && Player.transform.position.y < 3.5f)
             {
                 TryStartBiteVignette();

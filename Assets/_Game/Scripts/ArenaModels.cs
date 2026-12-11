@@ -1606,7 +1606,7 @@ namespace ZombieSurvivor
             var counter = new Vector3(-.9f, .51f, -.58f);
             model.Box(counter.x, counter.y, counter.z, 4.32f, 1.02f, .78f, Paint.Rust, .045f);
             model.Box(counter.x, 1.03f, counter.z, 4.46f, .12f, .93f, Paint.OchreSkin, .04f);
-            cover.Add(new Bounds(counter, new Vector3(4.46f, 1.08f, .93f)));
+            cover.Add(new Bounds(new Vector3(counter.x, .545f, counter.z), new Vector3(4.46f, 1.09f, .93f)));
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Limb(new Vector3(side * 3.35f, 0f, -.99f), new Vector3(side * 3.35f, 2.48f, -.99f), .11f, Paint.Boots);
@@ -1625,6 +1625,7 @@ namespace ZombieSurvivor
             {
                 float x = -2.44f + crate * .72f;
                 model.Box(x, 1.17f, -.58f, .58f, .17f, .50f, Paint.OchreSkin, .028f);
+                cover.Add(new Bounds(new Vector3(x, 1.22f, -.58f), new Vector3(.58f, .26f, .50f)));
                 for (int fruit = 0; fruit < 4; fruit++)
                     model.RoundedBox(x - .17f + (fruit & 1) * .23f, 1.28f, -.71f + fruit / 2 * .21f,
                         .20f, .16f, .20f, variant == 0 ? Paint.Amber : Paint.GreenSkin, .075f);

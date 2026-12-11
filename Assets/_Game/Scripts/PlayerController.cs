@@ -27,6 +27,9 @@ namespace ZombieSurvivor
         private const float CrouchTransitionDuration = .22f;
         private const float HideTransitionDuration = .34f;
         private const float ReachDuration = .30f;
+        private const float WindowImpactTime = .28f;
+        private const float WindowStrikeDuration = .53f;
+        private const float VaultDuration = .74f;
         private const float RecoilSpeed = 5.5f;
         private const float MaxRecoilQueued = .85f;
         private enum RestPhase { None, Entering, Resting, Exiting }
@@ -91,8 +94,13 @@ namespace ZombieSurvivor
         private float traversalDuration;
         private float traversalElapsed;
         private float traversalDelay;
-        private bool traversalArc;
         private bool traversalIsElevator;
+        private ArenaDistrict.BuildingWindow strikeWindow;
+        private float strikeElapsed;
+        private Vector3 strikeStart, strikeStep;
+        private Vector3 vaultStart, vaultNear, vaultFar, vaultLanding, vaultHold;
+        private float vaultElapsed = -1f;
+        private bool vaultReturning;
         private ArenaDistrict.VerticalAccess climbingLadder;
         private Vector3[] ladderRoute;
         private float ladderDistance, ladderMinimum, ladderMaximum, ladderLength;
@@ -122,7 +130,10 @@ namespace ZombieSurvivor
         private MeshRenderer faceRenderer;
         private Material faceMaterial;
         private Material travelerMaterial;
-        public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder;
+        public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder || IsUsingObstacle;
+        internal bool IsUsingObstacle => strikeWindow != null || IsVaultingObstacle;
+        internal bool IsVaultingObstacle => vaultElapsed >= 0f;
+        internal float VaultTuck => Phase(vaultElapsed, .08f, .28f) * (1f - Phase(vaultElapsed, .49f, VaultDuration));
         internal bool IsClimbingLadder => climbingLadder != null;
         private float LadderContactWeight
         {
@@ -262,6 +273,7 @@ namespace ZombieSurvivor
         private void ShowHitReaction()
         {
             hitStarted = Time.time;
+            strikeWindow = null;
             avatarRig?.TriggerHit();
             if (IsResting) TryStandUp();
             if (IsHiding) ExitHide();
@@ -312,7 +324,9 @@ namespace ZombieSurvivor
             traversalRoute = null;
             climbingLadder = null;
             ladderRoute = null;
-            traversalArc = traversalIsElevator = false;
+            traversalIsElevator = false;
+            strikeWindow = null;
+            vaultElapsed = -1f;
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
@@ -329,7 +343,7 @@ namespace ZombieSurvivor
 
         public void ToggleCrouch()
         {
-            if (!isActiveAndEnabled || !IsGrounded || rollRemaining > 0f || IsClimbingLadder) return;
+            if (!isActiveAndEnabled || !IsGrounded || rollRemaining > 0f || IsTraversing) return;
             if (IsResting) { TryStandUp(); return; }
             if (IsHiding) { ExitHide(); return; }
             if (IsCrouching) { IsCrouching = false; return; }
@@ -338,7 +352,7 @@ namespace ZombieSurvivor
 
         public void RequestRoll()
         {
-            if (IsClimbingLadder) return;
+            if (IsTraversing) return;
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
@@ -358,6 +372,7 @@ namespace ZombieSurvivor
                 verticalSpeed = JumpSpeed * .72f;
                 return;
             }
+            if (IsTraversing) return;
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0)
@@ -533,7 +548,7 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool arcVault = false, bool isElevator = false,
+        internal void StartTraversal(Vector3 start, Vector3 end, float duration, bool isElevator = false,
             Vector3[] route = null)
         {
             if (IsResting) TryStandUp();
@@ -554,7 +569,6 @@ namespace ZombieSurvivor
             traversalDuration = Mathf.Max(.15f, duration);
             traversalElapsed = 0f;
             traversalDelay = isElevator ? .70f : 0f;
-            traversalArc = arcVault;
             traversalIsElevator = isElevator;
             climbingLadder = null;
             verticalSpeed = 0f;
@@ -566,6 +580,149 @@ namespace ZombieSurvivor
             Vector3 flat = Vector3.ProjectOnPlane(end - start, Vector3.up);
             if (flat.sqrMagnitude > .01f) FaceTravel(flat);
         }
+
+        private bool CanStartObstacle => IsGrounded && !IsTraversing && !IsRolling && !IsResting && !IsHiding
+            && arena != null && arena.IsRunning && !arena.IsCinematicPlaying && !arena.IsPlayerGrabbed;
+
+        internal bool TryStrikeWindow(ArenaDistrict.BuildingWindow window)
+        {
+            if (!CanStartObstacle || window.IsBroken) return false;
+            Vector3 position = transform.position;
+            Vector3 facing = Vector3.ProjectOnPlane(window.Target - position, Vector3.up).normalized;
+            Vector3 step = new Vector3(window.Target.x, position.y, window.Target.z) - facing * .58f;
+            if (facing == Vector3.zero || Vector3.Distance(position, step) > .90f
+                || !ArenaCover.CanTraverse(position, step) || !HasWindowStrikeAccess(step, window, facing)) return false;
+            strikeWindow = window;
+            strikeStart = position;
+            strikeStep = step;
+            strikeElapsed = 0f;
+            PrepareObstaclePose(facing);
+            return true;
+        }
+
+        internal bool TryVaultWindow(ArenaDistrict.BuildingWindow window)
+        {
+            if (!CanStartObstacle || !window.IsBroken) return false;
+            Vector3 from = transform.position;
+            Vector3 destination = window.VaultDestination(from);
+            Vector3 heading = Vector3.ProjectOnPlane(destination - window.Target, Vector3.up).normalized;
+            Vector3 near = window.Target - heading * .76f;
+            Vector3 far = window.Target + heading * .76f;
+            Vector3 hold = window.Target - Vector3.up * (ArenaModels.BuildingWindowHeight * .5f - .03f);
+            return Vector3.Distance(from, new Vector3(near.x, from.y, near.z)) <= .95f
+                && TryStartVault(near, far, destination, hold);
+        }
+
+        private bool TryVaultLowObstacle(Vector3 heading)
+        {
+            Vector3 position = transform.position;
+            if (!CanStartObstacle || !ArenaCover.TryFindLowObstacle(position, heading, out var near, out var far, out var hold))
+                return false;
+            Vector3 destination = new Vector3(far.x, position.y, far.z);
+            if (!TryStartVault(near, far, destination, hold)) arena.ShowVaultBlocked();
+            return true;
+        }
+
+        private bool TryStartVault(Vector3 near, Vector3 far, Vector3 destination, Vector3 hold)
+        {
+            Vector3 start = transform.position;
+            Vector3 footprint = new(destination.x, groundBounds.center.y, destination.z);
+            if (!groundBounds.Contains(footprint) || !ArenaCover.TryVaultLanding(destination, arena.Ground, out Vector3 landing)
+                || arena.IsVaultLandingOccupied(landing) || !ArenaCover.CanVault(start, near) || !ArenaCover.CanVault(near, far)
+                || !ArenaCover.CanVault(far, landing)) return false;
+            vaultStart = start;
+            vaultNear = near;
+            vaultFar = far;
+            vaultLanding = landing;
+            vaultHold = hold;
+            vaultElapsed = 0f;
+            vaultReturning = false;
+            IsGrounded = false;
+            PrepareObstaclePose(Vector3.ProjectOnPlane(far - near, Vector3.up).normalized);
+            return true;
+        }
+
+        private void PrepareObstaclePose(Vector3 facing)
+        {
+            IsCrouching = IsSprinting = false;
+            CrouchBlend = ArmSwing = verticalSpeed = 0f;
+            recoilRemaining = gaitTravel = Vector3.zero;
+            jumpRequested = rollRequested = false;
+            FaceTravel(facing);
+            if (followCamera != null && followCamera.UsesFacing) followCamera.SnapToTarget();
+        }
+
+        private void UpdateWindowStrike(float dt)
+        {
+            float previous = strikeElapsed;
+            strikeElapsed += dt;
+            Vector3 step = Vector3.Lerp(strikeStart, strikeStep, Phase(strikeElapsed, 0f, .15f));
+            if (!ArenaCover.CanTraverse(transform.position, step))
+            {
+                strikeWindow = null;
+                return;
+            }
+            transform.position = step;
+            if (previous < WindowImpactTime && strikeElapsed >= WindowImpactTime
+                && HasWindowStrikeAccess(step, strikeWindow, TravelFacing))
+                arena.StrikeWindowAtContact(strikeWindow);
+            if (strikeElapsed >= WindowStrikeDuration) strikeWindow = null;
+        }
+
+        private static bool HasWindowStrikeAccess(Vector3 step, ArenaDistrict.BuildingWindow window, Vector3 facing) =>
+            !ArenaCover.Blocks(step + Vector3.up * .24f, window.Target - facing * .10f);
+
+        private void UpdateVault(float dt)
+        {
+            float time = Mathf.Clamp(vaultElapsed + (vaultReturning ? -dt : dt), 0f, VaultDuration);
+            Vector3 position = time <= .24f ? Vector3.Lerp(vaultStart, vaultNear, Phase(time, 0f, .24f))
+                : time <= .49f ? Vector3.Lerp(vaultNear, vaultFar, Phase(time, .24f, .49f))
+                : Vector3.Lerp(vaultFar, vaultLanding, Phase(time, .49f, VaultDuration));
+            bool ending = time <= 0f || time >= VaultDuration;
+            if (!ArenaCover.CanVault(transform.position, position)
+                || (ending && (ArenaCover.Occupies(position) || arena.IsVaultLandingOccupied(position))))
+            {
+                vaultReturning = true;
+                return;
+            }
+            transform.position = position;
+            vaultElapsed = ending ? -1f : time;
+            IsGrounded = ending;
+        }
+
+        internal bool TryGetObstacleHands(out Vector3 right, out Vector3 left)
+        {
+            right = left = default;
+            if (!IsUsingObstacle || BodyVisual == null) return false;
+            Vector3 guard = new(.20f, .05f, .24f);
+            if (strikeWindow != null)
+            {
+                Vector3 drawBack = new(.28f, .27f, -.09f);
+                Vector3 impact = BodyVisual.InverseTransformPoint(strikeWindow.Target - TravelFacing * .07f);
+                right = Vector3.Lerp(guard, drawBack, Phase(strikeElapsed, 0f, .16f));
+                right = Vector3.Lerp(right, impact, Phase(strikeElapsed, .16f, WindowImpactTime));
+                Vector3 recover = strikeWindow.IsThick ? drawBack : guard;
+                right = Vector3.Lerp(right, recover, Phase(strikeElapsed, WindowImpactTime, WindowStrikeDuration));
+                left = new Vector3(-.19f, .08f, .26f);
+            }
+            else
+            {
+                Vector3 contact = BodyVisual.InverseTransformPoint(vaultHold);
+                float plant = Phase(vaultElapsed, .10f, .27f) * (1f - Phase(vaultElapsed, .35f, .52f));
+                right = Vector3.Lerp(guard, ReachHold(.16f), plant);
+                left = Vector3.Lerp(new Vector3(-.21f, .05f, .24f), ReachHold(-.16f), plant);
+
+                Vector3 ReachHold(float side)
+                {
+                    Vector3 shoulder = new(side, .15f, .07f);
+                    return shoulder + Vector3.ClampMagnitude(contact + Vector3.right * side - shoulder, .63f);
+                }
+            }
+            return true;
+        }
+
+        private static float Phase(float time, float start, float end) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, time));
 
         internal bool TryStartLadder(ArenaDistrict.VerticalAccess ladder)
         {
@@ -694,7 +851,7 @@ namespace ZombieSurvivor
         {
             if (!IsRidingElevator) return;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
-            traversalArc = traversalIsElevator = false;
+            traversalIsElevator = false;
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
@@ -1149,6 +1306,16 @@ namespace ZombieSurvivor
                 MoveOnLadder(input.y, dt);
                 return;
             }
+            if (strikeWindow != null)
+            {
+                if (arena.IsRunning) UpdateWindowStrike(dt);
+                return;
+            }
+            if (vaultElapsed >= 0f)
+            {
+                if (arena.IsRunning) UpdateVault(dt);
+                return;
+            }
             if (traversalDuration > 0f)
             {
                 if (traversalDelay > 0f)
@@ -1160,12 +1327,11 @@ namespace ZombieSurvivor
                 traversalElapsed += dt;
                 float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(traversalElapsed / traversalDuration));
                 Vector3 pos = TraversalPosition(t);
-                if (traversalArc) pos.y += Mathf.Sin(t * Mathf.PI) * .52f;
                 Vector3 travelDirection = Vector3.ProjectOnPlane(pos - prevPos, Vector3.up);
                 if (travelDirection.sqrMagnitude > .00001f) FaceTravel(travelDirection);
                 transform.position = pos;
-                IsGrounded = !traversalArc || t >= 1f;
-                if (!traversalArc && !traversalIsElevator)
+                IsGrounded = true;
+                if (!traversalIsElevator)
                 {
                     useStandingRig = true;
                     gaitTravel = travelDirection;
@@ -1178,7 +1344,7 @@ namespace ZombieSurvivor
                     traversalDuration = traversalElapsed = 0f;
                     traversalRoute = null;
                     climbingLadder = null;
-                    traversalArc = traversalIsElevator = false;
+                    traversalIsElevator = false;
                     IsGrounded = true;
                     ArmSwing = 0f;
                 }
@@ -1200,6 +1366,8 @@ namespace ZombieSurvivor
             {
                 jumpRequested = false;
                 rollRequested = false;
+                Vector3 heading = direction.sqrMagnitude > .01f ? direction.normalized : TravelFacing;
+                if (TryVaultLowObstacle(heading)) return;
                 IsGrounded = false;
                 verticalSpeed = JumpSpeed;
             }
@@ -1349,6 +1517,19 @@ namespace ZombieSurvivor
                 BodyVisual.localRotation = Quaternion.identity;
                 bodyModel.sharedMesh = travelerRig.Climb(LadderContact(-.10f, -.78f, .25f, .15f),
                     LadderContact(.10f, -.78f, -.25f, .15f), LadderContactWeight);
+                SyncFaceOverlay();
+                return;
+            }
+            if (IsUsingObstacle)
+            {
+                visualYaw = yaw;
+                float tuck = VaultTuck;
+                BodyVisual.localRotation = Quaternion.Euler(strikeWindow != null ? 4f : Mathf.Lerp(8f, 44f, tuck), 0f, 0f);
+                if (bodyModel != null && travelerRig != null)
+                {
+                    if (vaultElapsed >= 0f) bodyModel.sharedMesh = travelerRig.Vault(tuck, Phase(vaultElapsed, .27f, .47f));
+                    else bodyModel.sharedMesh = ArenaModels.Survivor;
+                }
                 SyncFaceOverlay();
                 return;
             }

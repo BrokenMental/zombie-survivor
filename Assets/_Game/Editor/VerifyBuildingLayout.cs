@@ -17,6 +17,7 @@ namespace ZombieSurvivor.Editor
         private const string PendingPhone = "ZombieSurvivor.VerifyIntroPhone";
         private const string PendingMotion = "ZombieSurvivor.VerifyMotionAudit";
         private const string PendingDistricts = "ZombieSurvivor.VerifyDistrictsAudit";
+        private const string PendingObstacles = "ZombieSurvivor.VerifyObstacleAudit";
 
         static VerifyBuildingLayout()
         {
@@ -28,12 +29,14 @@ namespace ZombieSurvivor.Editor
                 bool phone = SessionState.GetBool(PendingPhone, false);
                 bool motion = SessionState.GetBool(PendingMotion, false);
                 bool districts = SessionState.GetBool(PendingDistricts, false);
-                if (!layout && !street && !phone && !motion && !districts) return;
+                bool obstacles = SessionState.GetBool(PendingObstacles, false);
+                if (!layout && !street && !phone && !motion && !districts && !obstacles) return;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
                 SessionState.EraseBool(PendingMotion);
                 SessionState.EraseBool(PendingDistricts);
+                SessionState.EraseBool(PendingObstacles);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
@@ -48,7 +51,7 @@ namespace ZombieSurvivor.Editor
                 else if (street)
                     new GameObject("Resort street verification").AddComponent<ResortStreetProbe>();
                 else
-                    new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
+                    new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>().ObstaclesOnly = obstacles;
             };
         }
 
@@ -86,10 +89,18 @@ namespace ZombieSurvivor.Editor
             SessionState.SetBool(PendingDistricts, true);
             EditorApplication.EnterPlaymode();
         }
+
+        public static void RunObstacleAudit()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingObstacles, true);
+            EditorApplication.EnterPlaymode();
+        }
     }
 
     public sealed class BuildingLayoutProbe : MonoBehaviour
     {
+        internal bool ObstaclesOnly { get; set; }
         private bool failed;
         private int cover;
         private Keyboard keyboard;
@@ -123,6 +134,13 @@ namespace ZombieSurvivor.Editor
             Check(player.IsResting, "opening starts on the hotel bed");
             session.SkipIntro();
             yield return new WaitForSeconds(1f);
+            if (ObstaclesOnly)
+            {
+                yield return VerifyObstacleActions(session, district);
+                Debug.Log(failed ? "Obstacle verification failed" : "Obstacle verification passed");
+                EditorApplication.Exit(failed ? 1 : 0);
+                yield break;
+            }
 
             var lobby = GameObject.Find("Seaview Resort - Floor 1");
             Vector3 hotel = lobby.transform.position;
@@ -304,6 +322,116 @@ namespace ZombieSurvivor.Editor
                 "third-person restores the upper floor and rooftop props");
             Debug.Log(failed ? "Building layout verification failed" : "Building layout verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyObstacleActions(EncounterSession session, ArenaDistrict district)
+        {
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            var window = district.BuildingWindows.First(item => !item.IsThick && !item.StartsBroken);
+            Vector3 inward = Vector3.ProjectOnPlane(window.InsidePoint - window.OutsidePoint, Vector3.up).normalized;
+            bool GlassBlocks() => Physics.Linecast(window.Target - inward * .22f, window.Target + inward * .22f,
+                cover, QueryTriggerInteraction.Ignore);
+            Check(GlassBlocks(), "intact window blocks the opening");
+            yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            yield return new WaitForSeconds(.12f);
+            Check(player.IsTraversing && !window.IsBroken && GlassBlocks(), "windup keeps glass and collision intact");
+            SavePortrait(Camera.main, "window-windup");
+            yield return new WaitForSeconds(.25f);
+            Check(window.IsBroken && !GlassBlocks(), "strike contact breaks glass and clears its collision");
+            SavePortrait(Camera.main, "window-impact");
+            yield return new WaitForSeconds(.30f);
+            Check(Vector3.Dot(player.transform.position - window.Target, inward) < 0f, "breaking glass leaves the player on the same side");
+
+            var blocker = LandingBlocker(window.InsidePoint);
+            yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            Check(!player.IsTraversing, "a blocked window landing refuses vaulting");
+            Destroy(blocker);
+            yield return null;
+            yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            yield return new WaitForSeconds(.37f);
+            Check(player.IsTraversing && !player.IsGrounded && player.transform.position.y > window.OutsidePoint.y + .27f,
+                "a second use lifts the player over the sill");
+            SavePortrait(Camera.main, "window-vault");
+            yield return new WaitForSeconds(.46f);
+            Check(Vector3.Distance(player.transform.position, window.InsidePoint) < .16f && player.IsGrounded,
+                $"window vault lands inside (actual={player.transform.position})");
+
+            var thick = district.BuildingWindows.First(item => item.IsThick);
+            yield return PressFAt(thick.OutsidePoint + Vector3.up * .025f, Vector3.right);
+            Check(player.IsTraversing, "reinforced glass plays a strike");
+            yield return new WaitForSeconds(.60f);
+            Check(!thick.IsBroken && !player.IsTraversing, "reinforced glass remains intact after contact");
+
+            var barrier = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
+                .First(box => box.name.StartsWith("Movable") && box.size.x > 1.9f && box.size.y < 1.2f);
+            yield return VerifyLowVault(barrier.bounds, Vector3.forward, "barricade", true);
+
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.1f);
+            session.Advance(181f);
+            yield return null;
+            session.AdvanceToNextMap();
+            yield return new WaitForSeconds(.4f);
+            Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket, "reached the market for the counter vault");
+            var stall = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
+                .First(box => box.name == "Harbor market stall" && box.size.x > 4f && box.bounds.size.x > 4f);
+            Bounds clearCounter = stall.bounds;
+            clearCounter.center += stall.transform.right * 1.05f;
+            yield return VerifyLowVault(clearCounter, stall.transform.forward, "market-counter", false);
+
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
+            Physics.SyncTransforms();
+            player.FaceTravel(Vector3.forward);
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            yield return new WaitForSeconds(.22f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            Check(!player.IsTraversing && !player.IsGrounded && player.transform.position.y > 1.55f,
+                "jumping with a clear path still uses the ordinary jump");
+        }
+
+        private IEnumerator VerifyLowVault(Bounds bounds, Vector3 heading, string label, bool verifyBlocked)
+        {
+            float halfDepth = bounds.extents.z;
+            Vector3 start = bounds.center - heading * (halfDepth + .76f);
+            start.y = bounds.min.y + 1.025f;
+            Vector3 destination = bounds.center + heading * (halfDepth + .68f);
+            destination.y = start.y;
+            player.transform.position = start;
+            player.FaceTravel(heading);
+            Physics.SyncTransforms();
+            Camera.main.GetComponent<FollowCamera>().SnapToTarget();
+            yield return null;
+            if (verifyBlocked)
+            {
+                var blocker = LandingBlocker(destination);
+                Physics.SyncTransforms();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+                yield return new WaitForSeconds(.15f);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                Check(!player.IsTraversing && player.IsGrounded, "blocked barricade landing prevents vaulting");
+                Destroy(blocker);
+                yield return null;
+            }
+
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            yield return new WaitForSeconds(.36f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            Check(player.IsTraversing && !player.IsGrounded, $"jump input vaults the {label}");
+            SavePortrait(Camera.main, label + "-vault");
+            yield return new WaitForSeconds(.46f);
+            Check(Vector3.Distance(player.transform.position, destination) < .24f && player.IsGrounded,
+                $"lands on the far side of the {label} (actual={player.transform.position})");
+        }
+
+        private GameObject LandingBlocker(Vector3 position)
+        {
+            var blocker = new GameObject("Vault landing obstruction", typeof(BoxCollider));
+            blocker.layer = LayerMask.NameToLayer("ArenaCover");
+            blocker.transform.position = position;
+            return blocker;
         }
 
         private IEnumerator PressFAt(Vector3 point, Vector3 faceDirection)

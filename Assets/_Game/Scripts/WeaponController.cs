@@ -225,7 +225,7 @@ namespace ZombieSurvivor
         private void Update()
         {
             if (!Session.IsRunning || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
-            if (Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder)
+            if (Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder || Session.Player.IsUsingObstacle)
             {
                 CancelClubSwing();
                 target = null;
@@ -342,7 +342,8 @@ namespace ZombieSurvivor
             bool melee = model == WeaponSettings.WeaponModel.Club || fists;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists || player.IsClimbingLadder;
+            bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
+                || player.IsClimbingLadder || player.IsUsingObstacle;
             bool firstPerson = !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
@@ -562,6 +563,11 @@ namespace ZombieSurvivor
                     finalRight = ladderRight;
                     finalLeft = ladderLeft;
                 }
+                else if (player.TryGetObstacleHands(out Vector3 obstacleRight, out Vector3 obstacleLeft))
+                {
+                    finalRight = obstacleRight;
+                    finalLeft = obstacleLeft;
+                }
                 else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft))
                 {
                     finalRight = cinRight;
@@ -583,7 +589,7 @@ namespace ZombieSurvivor
                     }
                 }
                 player.UpdatePhoneVisual(phone);
-                player.Arms.Pose(finalRight, finalLeft, player.HitReaction * (1f - tuck), !firstPerson,
+                player.Arms.Pose(finalRight, finalLeft, player.HitReaction * (1f - tuck), !firstPerson || player.IsUsingObstacle,
                     torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity);
             }
         }

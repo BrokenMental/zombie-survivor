@@ -110,7 +110,7 @@ namespace ZombieSurvivor
             if (target == null) return;
             if (player == null) target.TryGetComponent(out player);
             if (player == null || !player.enabled || Time.deltaTime <= 0) { lookTouch = -1; return; }
-            bool facingLocked = player.IsHiding || player.IsClimbingLadder;
+            bool facingLocked = player.IsHiding || player.IsClimbingLadder || player.IsUsingObstacle;
             if (UsesFacing && wasFacingLocked && !facingLocked)
                 player.FaceTravel(Heading);
             wasFacingLocked = facingLocked;
@@ -194,7 +194,7 @@ namespace ZombieSurvivor
             if (Time.deltaTime > 0)
             {
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
-                if (UsesFacing && player != null && !player.IsHiding && !player.IsClimbingLadder)
+                if (UsesFacing && player != null && !player.IsHiding && !player.IsClimbingLadder && !player.IsUsingObstacle)
                 {
                     Vector3 facing = player.TravelFacing;
                     float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
@@ -217,13 +217,26 @@ namespace ZombieSurvivor
             {
                 float drop = player != null
                     ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f
-                        + player.ShrubHideBlend * .74f + player.RollTuck * .50f
+                        + player.ShrubHideBlend * .74f + player.RollTuck * .50f + player.VaultTuck * .30f
                     : 0f;
                 Vector3 standEye = target.position + Vector3.up * (.54f - drop);
                 Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;
                 Vector3 eye = player != null && player.LieBlend > 0f
                     ? Vector3.Lerp(standEye, lieEye, player.LieBlend) : standEye;
                 transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
+                return;
+            }
+            if (player != null && player.IsUsingObstacle)
+            {
+                // Keep the camera boom inside the same opening as the player during a vault.
+                Vector3 forward = player.TravelFacing;
+                Vector3 side = Vector3.Cross(Vector3.up, forward);
+                Vector3 pivot = target.position + Vector3.up * (player.IsVaultingObstacle ? .04f : .43f);
+                float shoulder = player.IsVaultingObstacle ? .24f : .60f;
+                Vector3 cameraPosition = ArenaCover.CameraPosition(pivot,
+                    pivot - forward * 2.08f + side * shoulder + Vector3.up * .34f);
+                Vector3 subject = pivot + forward * .34f;
+                transform.SetPositionAndRotation(cameraPosition, Quaternion.LookRotation(subject - cameraPosition));
                 return;
             }
             float low = player == null ? 0f : Mathf.Max(Mathf.Max(player.CrouchBlend, player.WallCoverBlend), Mathf.Max(player.ShrubHideBlend, player.RollTuck));

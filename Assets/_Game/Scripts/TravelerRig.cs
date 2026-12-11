@@ -338,15 +338,29 @@ namespace ZombieSurvivor
 
         internal Mesh Climb(Vector3 leftAnkle, Vector3 rightAnkle, float contactWeight)
         {
+            Vector3 left = Vector3.Lerp(RestAnkle + feet[0].RestOffset, leftAnkle, contactWeight);
+            Vector3 right = Vector3.Lerp(RestAnkle + feet[1].RestOffset, rightAnkle, contactWeight);
+            return PoseFeet("Traveler (ladder climb)", left, right, -8f * contactWeight);
+        }
+
+        internal Mesh Vault(float tuck, float lead)
+        {
+            Vector3 left = RestAnkle + feet[0].RestOffset + new Vector3(-.08f, .48f, Mathf.Lerp(.03f, .32f, lead)) * tuck;
+            Vector3 right = RestAnkle + feet[1].RestOffset + new Vector3(.05f, .51f, Mathf.Lerp(.39f, .11f, lead)) * tuck;
+            return PoseFeet("Traveler (vault)", left, right, 22f * tuck);
+        }
+
+        private Mesh PoseFeet(string pose, Vector3 left, Vector3 right, float anklePitch)
+        {
             posingPhone = false;
-            Mesh.name = "Traveler (ladder climb)";
+            Mesh.name = pose;
             needsStandingTorso = true;
             int torsoEnd = ArenaModels.StandingLeg(0).start;
             Array.Copy(restVertices, vertices, torsoEnd);
             Array.Copy(restNormals, normals, torsoEnd);
-            Quaternion boot = Quaternion.Euler(-8f * contactWeight, 0f, 0f);
-            SkinLeg(0, Vector3.zero, Vector3.Lerp(RestAnkle + feet[0].RestOffset, leftAnkle, contactWeight), boot);
-            SkinLeg(1, Vector3.zero, Vector3.Lerp(RestAnkle + feet[1].RestOffset, rightAnkle, contactWeight), boot);
+            Quaternion boot = Quaternion.Euler(anklePitch, 0f, 0f);
+            SkinLeg(0, Vector3.zero, left, boot);
+            SkinLeg(1, Vector3.zero, right, boot);
             UploadPose();
             return Mesh;
         }

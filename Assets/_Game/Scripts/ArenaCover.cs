@@ -27,6 +27,55 @@ namespace ZombieSurvivor
             return distance < .001f || !CastBody(from, movement / distance, distance, out _);
         }
 
+        internal static bool CanVault(Vector3 from, Vector3 to)
+        {
+            const float radius = .34f;
+            Vector3 bottom = Vector3.down * .09f;
+            Vector3 top = Vector3.up * .08f;
+            if (Physics.CheckCapsule(to + bottom, to + top, radius, Mask, QueryTriggerInteraction.Ignore)) return false;
+            Vector3 offset = to - from;
+            float distance = offset.magnitude;
+            return distance < .001f || !Physics.CapsuleCast(from + bottom, from + top, radius,
+                offset / distance, distance, Mask, QueryTriggerInteraction.Ignore);
+        }
+
+        internal static bool TryFindLowObstacle(Vector3 position, Vector3 heading, out Vector3 near,
+            out Vector3 far, out Vector3 hold)
+        {
+            near = far = hold = default;
+            Vector3 foot = position - Vector3.up;
+            if (!Physics.Raycast(foot + Vector3.up * .42f, heading, out var front, 1.15f, Mask,
+                QueryTriggerInteraction.Ignore) || front.collider is not BoxCollider
+                || Vector3.Dot(front.normal, -heading) < .78f) return false;
+
+            var down = new Ray(front.point + heading * .12f + Vector3.up * .81f, Vector3.down);
+            if (!front.collider.Raycast(down, out var surface, .84f) || surface.normal.y < .85f
+                || surface.point.y - foot.y < .45f || surface.point.y - foot.y > 1.18f) return false;
+            var back = new Ray(front.point + heading * 1.42f, -heading);
+            if (!front.collider.Raycast(back, out var rear, 1.36f)) return false;
+
+            near = front.point - heading * .64f;
+            far = rear.point + heading * .68f;
+            near.y = far.y = surface.point.y + .47f;
+            hold = surface.point + Vector3.up * .035f;
+            return true;
+        }
+
+        internal static bool TryVaultLanding(Vector3 candidate, Collider ground, out Vector3 landing)
+        {
+            landing = default;
+            const float range = .95f;
+            var ray = new Ray(candidate - Vector3.up * .60f, Vector3.down);
+            bool onCover = Physics.Raycast(ray, out var coverHit, range, Mask, QueryTriggerInteraction.Ignore);
+            RaycastHit groundHit = default;
+            bool onGround = ground != null && ground.Raycast(ray, out groundHit, range);
+            if (!onCover && !onGround) return false;
+            RaycastHit support = onCover && (!onGround || coverHit.distance < groundHit.distance) ? coverHit : groundHit;
+            if (support.normal.y < .75f) return false;
+            landing = support.point + Vector3.up * 1.025f;
+            return !Occupies(landing);
+        }
+
         public static float StopDistance(Vector3 origin, Vector3 direction, float distance) =>
             Physics.Raycast(origin, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
                 ? hit.distance : float.PositiveInfinity;
