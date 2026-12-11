@@ -19,6 +19,7 @@ namespace ZombieSurvivor.Editor
         private const string PendingDistricts = "ZombieSurvivor.VerifyDistrictsAudit";
         private const string PendingObstacles = "ZombieSurvivor.VerifyObstacleAudit";
         private const string PendingArrival = "ZombieSurvivor.VerifyArrivalAudit";
+        private const string PendingFacesAndLighting = "ZombieSurvivor.VerifyFacesAndLighting";
 
         static VerifyBuildingLayout()
         {
@@ -32,7 +33,8 @@ namespace ZombieSurvivor.Editor
                 bool districts = SessionState.GetBool(PendingDistricts, false);
                 bool obstacles = SessionState.GetBool(PendingObstacles, false);
                 bool arrival = SessionState.GetBool(PendingArrival, false);
-                if (!layout && !street && !phone && !motion && !districts && !obstacles && !arrival) return;
+                bool facesAndLighting = SessionState.GetBool(PendingFacesAndLighting, false);
+                if (!layout && !street && !phone && !motion && !districts && !obstacles && !arrival && !facesAndLighting) return;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
@@ -40,6 +42,7 @@ namespace ZombieSurvivor.Editor
                 SessionState.EraseBool(PendingDistricts);
                 SessionState.EraseBool(PendingObstacles);
                 SessionState.EraseBool(PendingArrival);
+                SessionState.EraseBool(PendingFacesAndLighting);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
@@ -58,6 +61,7 @@ namespace ZombieSurvivor.Editor
                     var probe = new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
                     probe.ObstaclesOnly = obstacles;
                     probe.ArrivalOnly = arrival;
+                    probe.FacesAndLightingOnly = facesAndLighting;
                 }
             };
         }
@@ -110,12 +114,20 @@ namespace ZombieSurvivor.Editor
             SessionState.SetBool(PendingArrival, true);
             EditorApplication.EnterPlaymode();
         }
+
+        public static void RunFacesAndLighting()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingFacesAndLighting, true);
+            EditorApplication.EnterPlaymode();
+        }
     }
 
     public sealed class BuildingLayoutProbe : MonoBehaviour
     {
         internal bool ObstaclesOnly { get; set; }
         internal bool ArrivalOnly { get; set; }
+        internal bool FacesAndLightingOnly { get; set; }
         private bool failed;
         private int cover;
         private Keyboard keyboard;
@@ -149,6 +161,13 @@ namespace ZombieSurvivor.Editor
             Check(player.IsResting, "opening starts on the hotel bed");
             session.SkipIntro();
             yield return new WaitForSeconds(1f);
+            if (FacesAndLightingOnly)
+            {
+                yield return VerifyFacesAndLighting(session);
+                Debug.Log(failed ? "Faces and lighting verification failed" : "Faces and lighting verification passed");
+                EditorApplication.Exit(failed ? 1 : 0);
+                yield break;
+            }
             if (ArrivalOnly)
             {
                 yield return VerifyArrival(session);
@@ -344,6 +363,103 @@ namespace ZombieSurvivor.Editor
                 "third-person restores the upper floor and rooftop props");
             Debug.Log(failed ? "Building layout verification failed" : "Building layout verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyFacesAndLighting(EncounterSession session)
+        {
+            var camera = Camera.main;
+            var follow = camera.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            var bodyRenderer = player.BodyVisual.GetComponent<Renderer>();
+            var proximity = GameObject.Find("Night proximity light").GetComponent<Light>();
+            var room = session.CurrentBuilding;
+            Check(room != null, "starting room is classified as indoors");
+            if (room == null) yield break;
+            var ceiling = FindObjectsByType<Light>(FindObjectsSortMode.None).FirstOrDefault(light => light.name == "Fixed room light"
+                && (light.transform.position - room.CeilingCenter).sqrMagnitude < .001f);
+            Check(ceiling != null && ceiling.enabled && !proximity.enabled
+                && bodyRenderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off,
+                "the powered room has a fixed light and no player-following light or player cast shadow");
+            if (ceiling == null) yield break;
+            Vector3 lampPosition = ceiling.transform.position;
+            Vector3 start = player.transform.position;
+            Vector3 moved = start + Vector3.right * 1.35f;
+            var paintCamera = new Pose(start + new Vector3(1.75f, .78f, -.55f),
+                Quaternion.LookRotation(new Vector3(-1f, -.66f, .14f)));
+            var renderers = player.GetComponentsInChildren<Renderer>(true);
+            bool[] enabled = renderers.Select(renderer => renderer.enabled).ToArray();
+            foreach (Renderer renderer in renderers) renderer.enabled = false;
+            Color32[] lit = SampleRoom(camera, paintCamera);
+            player.transform.position = moved;
+            player.FaceTravel(Vector3.back);
+            yield return new WaitForSeconds(.25f);
+            Check(ReferenceEquals(session.CurrentBuilding, room) && ceiling.transform.position == lampPosition
+                && !proximity.enabled, "the ceiling light stays at the same world position as the player moves and turns");
+            Check(PixelDifference(lit, SampleRoom(camera, paintCamera)) < 1.5f, "lit-room shading is stable under player movement");
+
+            var toggle = typeof(ArenaDistrict.BuildingLight).GetMethod("Toggle",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            toggle.Invoke(room, null);
+            typeof(EncounterSession).GetProperty(nameof(EncounterSession.Elapsed)).SetValue(session, 151f);
+            yield return new WaitForSeconds(.25f);
+            Color32[] dark = SampleRoom(camera, paintCamera);
+            player.transform.position = start;
+            player.FaceTravel(Vector3.right);
+            yield return new WaitForSeconds(.25f);
+            Check(!ceiling.enabled && !proximity.enabled && PixelDifference(dark, SampleRoom(camera, paintCamera)) < 1.5f,
+                "an unlit room at night keeps fixed shading as the player moves and turns");
+            Check(PixelDifference(lit, dark) > 5f, "room lights and night still change the room's visibility");
+            for (int i = 0; i < renderers.Length; i++) renderers[i].enabled = enabled[i];
+            typeof(EncounterSession).GetProperty(nameof(EncounterSession.Elapsed)).SetValue(session, 0f);
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
+            yield return null;
+            yield return null;
+            Check(session.CurrentBuilding == null && bodyRenderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.On,
+                "leaving the room restores the player shadow outdoors");
+
+            foreach (var (setting, label) in new[] { (session.Settings, "walker"), (session.FastSettings, "runner") })
+            {
+                var enemy = Instantiate(session.EnemyPrefab);
+                enemy.Spawn(session, setting, player.transform.position + new Vector3(label == "runner" ? 2f : -2f, 0f, 3f));
+                enemy.transform.rotation = Quaternion.identity;
+                enemy.GetComponent<Renderer>().forceRenderingOff = false;
+                Mesh mesh = enemy.GetComponent<MeshFilter>().sharedMesh;
+                Check(mesh != null && mesh.vertexCount > 500 && mesh.normals.Length == mesh.vertexCount,
+                    $"the {label} head and body use a complete mesh and smooth normals");
+                Vector3 head = enemy.transform.position + Vector3.up * .51f + Vector3.forward * .15f;
+                Vector3 eye = head + new Vector3(.28f, .03f, .90f);
+                camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(head - eye));
+                SavePortrait(camera, label + "-face");
+            }
+        }
+
+        private static Color32[] SampleRoom(Camera camera, Pose pose)
+        {
+            var original = new Pose(camera.transform.position, camera.transform.rotation);
+            var originalTarget = camera.targetTexture;
+            var previous = RenderTexture.active;
+            var target = RenderTexture.GetTemporary(96, 128, 24);
+            var image = new Texture2D(96, 128, TextureFormat.RGB24, false);
+            camera.targetTexture = target;
+            camera.transform.SetPositionAndRotation(pose.position, pose.rotation);
+            camera.Render();
+            RenderTexture.active = target;
+            image.ReadPixels(new Rect(0, 0, 96, 128), 0, 0);
+            Color32[] pixels = image.GetPixels32();
+            camera.transform.SetPositionAndRotation(original.position, original.rotation);
+            camera.targetTexture = originalTarget;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+            Destroy(image);
+            return pixels;
+        }
+
+        private static float PixelDifference(Color32[] first, Color32[] second)
+        {
+            float delta = 0f;
+            for (int i = 0; i < first.Length; i++)
+                delta += Mathf.Abs(first[i].r - second[i].r) + Mathf.Abs(first[i].g - second[i].g) + Mathf.Abs(first[i].b - second[i].b);
+            return delta / (first.Length * 3f);
         }
 
         private IEnumerator VerifyArrival(EncounterSession session)
