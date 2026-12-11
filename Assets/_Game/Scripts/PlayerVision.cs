@@ -12,7 +12,7 @@ namespace ZombieSurvivor
         public const float SightRadius = 58f;
         public const float FieldOfView = 120f;
         private const float DayConeOffset = .36f;
-        private const float NearNightRadius = 8.5f;
+        private const float NearNightRadius = 11.5f;
         private const float FlashlightLensOffset = .10f;
         private const float FlashlightRadius = 18f;
         private const float FlashlightFieldOfView = 50f;
@@ -26,6 +26,7 @@ namespace ZombieSurvivor
         private static readonly int SightLighting = Shader.PropertyToID("_SurvivorSightLighting");
         private static readonly int NearSight = Shader.PropertyToID("_SurvivorNearSight");
         private static readonly int DarkHaze = Shader.PropertyToID("_SurvivorDarkHaze");
+        private static readonly int WeatherHaze = Shader.PropertyToID("_SurvivorWeatherHaze");
         private static readonly int BuildingLightId = Shader.PropertyToID("_SurvivorBuildingLight");
         private static readonly int BuildingBoundsId = Shader.PropertyToID("_SurvivorBuildingBounds");
         private static readonly int BuildingHeightId = Shader.PropertyToID("_SurvivorBuildingHeight");
@@ -51,6 +52,13 @@ namespace ZombieSurvivor
 
         private Vector3 Eye => session.Player.transform.position + Vector3.up * .50f;
         private float NightBlend => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(SunsetStart, NightStart, session.Elapsed));
+        private float WeatherHazeAmount => session.CurrentTheme switch
+        {
+            ArenaDistrict.Theme.HarborMarket => .42f,
+            ArenaDistrict.Theme.BotanicalGarden => .72f,
+            _ => 0f
+        };
+        private float NearbySightRadius => NearNightRadius - WeatherHazeAmount * 2.5f;
 
         public bool HasFlashlight { get; private set; }
         public bool IsNight => session.Elapsed >= NightStart;
@@ -219,11 +227,12 @@ namespace ZombieSurvivor
                 roomOffset.y = 0f;
                 return roomOffset.sqrMagnitude < 3.0f * 3.0f;
             }
-            bool darkWithoutLamp = !HasFlashlight && NightBlend > .2f;
+            bool darkWithoutLamp = !FlashlightOn && NightBlend > .2f;
             if (!darkWithoutLamp) return true;
             Vector3 offset = point - session.Player.transform.position;
             offset.y = 0f;
-            return offset.sqrMagnitude < NearNightRadius * NearNightRadius;
+            float radius = NearbySightRadius;
+            return offset.sqrMagnitude < radius * radius;
         }
 
         internal bool BeamAlerts(Vector3 position, Vector3 forward)
@@ -247,7 +256,8 @@ namespace ZombieSurvivor
 
         private void GetSightLimits(float night, out float radius, out float halfAngle)
         {
-            radius = Mathf.Lerp(SightRadius, FlashlightOn ? BeamRadius : 0f, night);
+            float weather = WeatherHazeAmount;
+            radius = Mathf.Lerp(SightRadius - 22f * weather, FlashlightOn ? BeamRadius - 2f * weather : 0f, night);
             halfAngle = Mathf.Lerp(FieldOfView, BeamFieldOfView, night) * .5f;
         }
 
@@ -321,7 +331,8 @@ namespace ZombieSurvivor
                 return dist < limit && !ArenaCover.Blocks(rayOrigin, point);
             }
             if (night < .05f)
-                return !ArenaCover.Blocks(rayOrigin, point);
+                return (WeatherHazeAmount <= 0f || (point - coneApex).sqrMagnitude < sqrRadius)
+                    && !ArenaCover.Blocks(rayOrigin, point);
             Vector3 delta = point - coneApex;
             float sqrDistance = delta.sqrMagnitude;
             float forward = Vector3.Dot(facing, delta);
@@ -332,7 +343,7 @@ namespace ZombieSurvivor
             float nearDistance = near.magnitude;
             float backDot = nearDistance > .001f ? Vector3.Dot(near / nearDistance, facing) : 1f;
             float backFactor = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, -.85f, backDot));
-            float nearRadius = NearNightRadius * Mathf.Lerp(1f, .85f, backFactor);
+            float nearRadius = NearbySightRadius * Mathf.Lerp(1f, .92f, backFactor);
             return nearDistance < nearRadius && !ArenaCover.Blocks(rayOrigin, point);
         }
 
@@ -403,9 +414,11 @@ namespace ZombieSurvivor
             Vector3 rescue = session.RescuePoint;
             float elevated = playerPosition.y >= 4.5f ? 1f : 0f;
             Shader.SetGlobalVector(BeaconId, new Vector4(rescue.x, rescue.z, session.PowerOn ? 1f : 0f, elevated));
-            float noLampDarkness = HasFlashlight ? 0f : night;
-            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearNightRadius, 0f));
+            float noLampDarkness = FlashlightOn ? 0f : night;
+            Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearbySightRadius, 0f));
             Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, 0f, night, 0f));
+            Shader.SetGlobalVector(WeatherHaze, new Vector4(WeatherHazeAmount,
+                session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 1f : 0f, 0f, 0f));
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 
@@ -426,7 +439,7 @@ namespace ZombieSurvivor
             float morning = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, MorningEnd, elapsed));
             float descent = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(MorningEnd, NightStart, elapsed));
             float elevation = Mathf.Lerp(42f, 62f, morning) * (1f - descent);
-            elevation -= 8f * night;
+            elevation = Mathf.Lerp(elevation, 30f, night);
             float azimuth = Mathf.Lerp(-75f, 75f, Mathf.InverseLerp(0f, NightStart, elapsed));
             Quaternion rotation = Quaternion.Euler(elevation, azimuth, 0f);
             Vector3 direction = rotation * Vector3.back;
@@ -436,22 +449,26 @@ namespace ZombieSurvivor
             if (session.Sun != null)
             {
                 session.Sun.transform.rotation = rotation;
-                session.Sun.color = Color.Lerp(Color.Lerp(MorningLight, Daylight, morning), SunsetLight, warmth * morning);
-                session.Sun.intensity = (intro ? .72f : Mathf.Lerp(1.25f, 1.45f, morning)) * (1f - night);
-                session.Sun.shadowStrength = (intro ? .14f : Mathf.Lerp(.30f, .40f, morning)) * (1f - night);
-                session.Sun.enabled = night < 1f;
+                var sunColor = Color.Lerp(Color.Lerp(MorningLight, Daylight, morning), SunsetLight, warmth * morning);
+                sunColor = Color.Lerp(sunColor, new Color(.68f, .78f, 1f), WeatherHazeAmount * .50f);
+                session.Sun.color = Color.Lerp(sunColor, new Color(.78f, .86f, 1f), night);
+                float daylightIntensity = intro ? .72f : Mathf.Lerp(1.25f, 1.45f, morning);
+                session.Sun.intensity = Mathf.Lerp(daylightIntensity * (1f - WeatherHazeAmount * .34f), .36f, night);
+                session.Sun.shadowStrength = Mathf.Lerp(intro ? .14f : Mathf.Lerp(.30f, .40f, morning), .12f, night)
+                    * (1f - WeatherHazeAmount * .45f);
+                session.Sun.enabled = true;
             }
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = Color.Lerp(new Color(.56f, .60f, .67f), new Color(.08f, .10f, .16f), night);
+            RenderSettings.ambientLight = Color.Lerp(new Color(.56f, .60f, .67f), new Color(.28f, .34f, .44f), night);
 
             session.UpdateRoomLamps(night);
             bool indoors = session.CurrentBuilding != null;
             session.Player.SetIndoorShadows(indoors);
             float localLight = session.PowerOn ? Mathf.Max(night, .85f) : night;
             nearbyLight.enabled = !indoors && localLight > 0f;
-            nearbyLight.range = NearNightRadius + (session.PowerOn ? 6f : 1.5f);
-            nearbyLight.intensity = (session.PowerOn ? 1.45f : 1.05f) * localLight;
-            if (nearbyLight.enabled) nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .35f;
+            nearbyLight.range = NearbySightRadius + (session.PowerOn ? 5f : 3f);
+            nearbyLight.intensity = (session.PowerOn ? 1.75f : 1.55f) * localLight;
+            if (nearbyLight.enabled) nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .85f;
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;
             if (!flashlight.enabled) return;

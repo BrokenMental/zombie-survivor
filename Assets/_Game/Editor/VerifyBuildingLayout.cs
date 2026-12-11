@@ -1448,12 +1448,35 @@ namespace ZombieSurvivor.Editor
             session.StartNewEscape();
             yield return null;
             session.SkipIntro();
-            yield return new WaitForSeconds(.4f);
+            yield return new WaitForSeconds(1f);
+
+            CheckSupplies();
+            CheckTowerSwitches();
+            var parkFlashlight = GameObject.Find("Park flashlight").transform;
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.position = parkFlashlight.position + new Vector3(0f, .48f, .91f);
+            player.FaceTravel(Vector3.back);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.G));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Check(session.Vision.HasFlashlight && !parkFlashlight.gameObject.activeSelf,
+                $"the park flashlight is collectible through normal input (player={player.transform.position}, target={parkFlashlight.position})");
+            session.Restart();
+            yield return null;
+            Check(!session.Vision.HasFlashlight && parkFlashlight.gameObject.activeSelf,
+                "restart restores the park flashlight");
 
             // Step outside the hotel so survival time can advance and clear Map 1.
             player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             Physics.SyncTransforms();
             yield return new WaitForSeconds(.1f);
+            session.Advance(121f);
+            yield return CaptureStreetSight(session, follow, 0f, false, "clear-night-street");
 
             // 1. Advance to Harbor Market (Map 2).
             session.Advance(181f);
@@ -1461,6 +1484,8 @@ namespace ZombieSurvivor.Editor
             session.AdvanceToNextMap();
             yield return new WaitForSeconds(.4f);
             Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket, "advanced to Harbor Market");
+            CheckSupplies();
+            yield return CaptureStreetSight(session, follow, .42f, false, "overcast-market-street");
             Check(GameObject.Find("Harbor market arch") != null, "Harbor Market landmark arch exists");
             Check(GameObject.Find("Harbor plaza paving") != null, "Harbor Market plaza paving exists");
             Check(GameObject.Find("Harbor crosswalk 1") != null && GameObject.Find("Harbor crosswalk 4") != null,
@@ -1490,6 +1515,10 @@ namespace ZombieSurvivor.Editor
             session.AdvanceToNextMap();
             yield return new WaitForSeconds(.4f);
             Check(session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden, "advanced to Botanical Garden");
+            CheckSupplies();
+            yield return CaptureStreetSight(session, follow, .72f, true, "rain-garden-street");
+            session.Advance(121f);
+            yield return CaptureStreetSight(session, follow, .72f, true, "rain-night-street");
             Check(GameObject.Find("Greenhouse garden walkway") != null, "Botanical Garden greenhouse walkway exists");
             Check(GameObject.Find("Rescue pier arch") != null, "Botanical Garden rescue pier arch exists");
             Check(GameObject.Find("Rescue approach paving") != null, "Botanical Garden rescue approach paving exists");
@@ -1514,6 +1543,50 @@ namespace ZombieSurvivor.Editor
 
             Debug.Log(failed ? "Districts audit verification failed" : "Districts audit verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator CaptureStreetSight(EncounterSession session, FollowCamera follow,
+            float cloud, bool rain, string name)
+        {
+            var player = session.Player;
+            follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+            player.transform.SetPositionAndRotation(new Vector3(17.2f, 1.025f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            player.FaceTravel(Vector3.right);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            Vector4 weather = Shader.GetGlobalVector("_SurvivorWeatherHaze");
+            Check(Mathf.Approximately(weather.x, cloud) && (weather.y > .5f) == rain, $"{name} applies its outdoor weather");
+            Check(!session.Vision.HasFlashlight && session.Vision.CanSee(player.transform.position + Vector3.right * 7f)
+                && Shader.GetGlobalVector("_SurvivorNearSight").z > 9.5f && session.Sun.intensity > .25f,
+                $"{name} keeps the nearby street visible without a flashlight");
+            if (session.Vision.IsNight)
+                Check(!session.Vision.CanSee(player.transform.position + Vector3.right * 24f),
+                    $"{name} retains a meaningful distance limit");
+            SavePortrait(follow.GetComponent<Camera>(), name);
+        }
+
+        private void CheckSupplies()
+        {
+            var benches = FindObjectsByType<MeshFilter>().Where(filter => filter.name == "Park bench").ToArray();
+            Check(benches.Count(bench => bench.transform.Find("Park flashlight") != null) >= 2,
+                "multiple parks offer a spare flashlight");
+            Check(benches.Count(bench => bench.transform.GetComponentsInChildren<MeshFilter>()
+                    .Any(filter => filter.name.StartsWith("Loot - "))) >= 4,
+                "loose supplies are distributed across parks");
+        }
+
+        private void CheckTowerSwitches()
+        {
+            var switches = FindObjectsByType<MeshFilter>().Where(filter => filter.name.StartsWith("Light switch - Building")
+                && filter.transform.parent.name.StartsWith("Tower")).ToArray();
+            Check(switches.Length > 0 && switches.All(filter =>
+            {
+                Transform control = filter.transform;
+                return Physics.Raycast(control.position + control.forward * .15f, -control.forward,
+                        out var hit, .26f, cover, QueryTriggerInteraction.Ignore)
+                    && hit.collider.transform == control.parent;
+            }), "tower light switches are backed by solid walls rather than window glass");
         }
 
         private IEnumerator Walk(Key key, float seconds)

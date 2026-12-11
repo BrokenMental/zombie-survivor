@@ -80,7 +80,7 @@ namespace ZombieSurvivor
         private BuildingDoor startingRoomDoor;
         private Mesh equipmentButtonMesh;
         private Mesh equipmentRoofButtonMesh;
-        private PickableItem flashlightPickup;
+        private readonly List<PickableItem> flashlightPickups = new();
         private PickableItem clubPickup;
         internal IReadOnlyList<PickableItem> Pickables => pickables;
         private readonly List<RestSpot> restSpots = new(2);
@@ -1248,12 +1248,14 @@ namespace ZombieSurvivor
                 AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     decoyMesh, InventoryItem.Decoy);
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)), suite);
-                PlaceHotelLoot(suite, desk.transform.TransformPoint(new Vector3(.35f, .96f, -.13f)), InventoryItem.RoomKey);
-                PlaceHotelLoot(suite, desk.transform.TransformPoint(new Vector3(.07f, .96f, .05f)), InventoryItem.Brochure);
-                PlaceHotelLoot(suite, suiteOrigin + new Vector3(-4.04f, 0f, 7.05f), InventoryItem.Bag);
-                PlaceHotelLoot(suite, suiteOrigin + new Vector3(-4.26f, 0f, 4.85f), InventoryItem.Cloth);
+                PlaceLooseSupply(suite, desk.transform.TransformPoint(new Vector3(.35f, .96f, -.13f)), InventoryItem.RoomKey);
+                PlaceLooseSupply(suite, desk.transform.TransformPoint(new Vector3(.07f, .96f, .05f)), InventoryItem.Brochure);
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.04f, 0f, 7.05f), InventoryItem.Bag);
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.26f, 0f, 4.85f), InventoryItem.Cloth);
                 Transform lobby = hotelFloors[0];
-                PlaceHotelLoot(lobby, lobby.position + new Vector3(-2.90f, .37f, 2.15f), InventoryItem.Bag);
+                PlaceLooseSupply(lobby, lobby.position + new Vector3(-2.90f, .37f, 2.15f), InventoryItem.Bag);
+                PlaceFlashlight(lobby.position + new Vector3(-3.96f, 1.15f, -2.24f), lobby, "Lobby flashlight");
+                PlaceLooseSupply(lobby, lobby.position + new Vector3(-4.47f, 1.11f, -2.30f), InventoryItem.Medkit);
 
                 var bedObject = Place(suite, bed, suiteOrigin + new Vector3(-5.65f, 0f, 6.20f),
                     new Vector3(2.1f, .8f, 3.25f), material: suiteMaterials);
@@ -1380,10 +1382,20 @@ namespace ZombieSurvivor
             buildingLights.Add(startingRoomLight);
         }
 
-        private void PlaceHotelLoot(Transform parent, Vector3 position, InventoryItem item)
+        private void PlaceLooseSupply(Transform parent, Vector3 position, InventoryItem item)
         {
-            Mesh mesh = ArenaModels.HotelLoot(item);
-            districtMeshes.Add(mesh);
+            Mesh mesh = item switch
+            {
+                InventoryItem.Battery => batteryMesh,
+                InventoryItem.Medkit => medkitMesh,
+                InventoryItem.Decoy => decoyMesh,
+                _ => null
+            };
+            if (mesh == null)
+            {
+                mesh = ArenaModels.HotelLoot(item);
+                districtMeshes.Add(mesh);
+            }
             string name = SurvivorInventory.Name(item);
             var visual = Place(parent, mesh, position, name: $"Loot - {name}").GetComponent<MeshFilter>();
             var pickable = new PickableItem(name, visual.transform, mesh.bounds.center, visual,
@@ -1442,19 +1454,25 @@ namespace ZombieSurvivor
             pickables.Add(clubPickup);
         }
 
-        private void PlaceFlashlight(Vector3 position, Transform parent = null)
+        private void PlaceFlashlight(Vector3 position, Transform parent = null, string name = "Loot - Flashlight")
         {
-            var item = Place(parent != null ? parent : districtRoot, ArenaModels.Flashlight, position, name: "Loot - Flashlight");
+            var item = Place(parent != null ? parent : districtRoot, ArenaModels.Flashlight, position, name: name);
             item.transform.rotation = Quaternion.Euler(0f, 35f, 0f);
-            flashlightPickup = new PickableItem("손전등", item.transform, Vector3.zero,
-                item.GetComponent<MeshFilter>(), session => session.Vision.TryAcquireFlashlight());
-            pickables.Add(flashlightPickup);
+            var pickup = new PickableItem("손전등", item.transform, Vector3.zero,
+                item.GetComponent<MeshFilter>(), session =>
+                {
+                    if (!session.Vision.TryAcquireFlashlight()) return false;
+                    foreach (var alternate in flashlightPickups) alternate.SetState(true, false);
+                    return true;
+                });
+            flashlightPickups.Add(pickup);
+            pickables.Add(pickup);
         }
 
         internal void ResetWeaponContainers()
         {
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
-            flashlightPickup?.Reset(true);
+            foreach (var flashlight in flashlightPickups) flashlight.Reset(true);
             clubPickup?.Reset(true);
             foreach (var item in looseSupplies) item.Reset(true);
             foreach (var light in buildingLights) light.Reset(true);
@@ -1549,6 +1567,7 @@ namespace ZombieSurvivor
             weaponContainers.Clear();
             pickables.Clear();
             looseSupplies.Clear();
+            flashlightPickups.Clear();
             startingRoomDoor = null;
             restSpots.Clear();
             shrubSpots.Clear();
@@ -1610,7 +1629,7 @@ namespace ZombieSurvivor
                     if ((row + column == BlocksPerSide - 1 && row > 0 && row < BlocksPerSide - 1)
                         || (theme == Theme.BotanicalGarden && row == column && row % 2 == 0))
                     {
-                        BuildPark(center);
+                        BuildPark(center, row);
                         continue;
                     }
 
@@ -2144,8 +2163,11 @@ namespace ZombieSurvivor
                 PlaceGlazing(storey.transform, panes);
                 floors.Add(storey.transform);
                 if (floor == occupiedFloors) break;
+                float switchX = floor == 0 ? ArenaModels.ShopDoorWidth * .5f + .19f : 0f;
+                var wallSwitch = new Pose(origin + new Vector3(switchX, 1.24f,
+                    -footprint.y * .5f + ArenaModels.BuildingWallThickness + .01f), Quaternion.identity);
                 PlaceBuildingSwitch(origin, new Vector3(footprint.x, height, footprint.y), block, false,
-                    storey.transform, startsLit: true);
+                    storey.transform, startsLit: true, fixedSwitch: wallSwitch);
                 PlaceStoreyStairs(storey.transform, steps, stairLeft, stairRight, floor, height,
                     leadsToRoof: floor == occupiedFloors - 1);
             }
@@ -2481,11 +2503,10 @@ namespace ZombieSurvivor
             float innerX = size.x * .5f - wallInset;
             float innerZ = size.z * .5f - wallInset;
             float doorOffset = Mathf.Min(innerX - .45f, 1.95f);
-            var candidates = new List<Pose>(8)
+            var candidates = new List<Pose>(7)
             {
                 new Pose(position + new Vector3(-innerX, switchHeight, -size.z * .24f), Quaternion.LookRotation(Vector3.right)),
                 new Pose(position + new Vector3(innerX, switchHeight, -size.z * .24f), Quaternion.LookRotation(Vector3.left)),
-                new Pose(position + new Vector3(innerX, switchHeight, 0f), Quaternion.LookRotation(Vector3.left)),
                 new Pose(position + new Vector3(-doorOffset, switchHeight, -innerZ), Quaternion.LookRotation(Vector3.forward)),
                 new Pose(position + new Vector3(doorOffset, switchHeight, -innerZ), Quaternion.LookRotation(Vector3.forward)),
                 new Pose(position + new Vector3(-doorOffset, switchHeight, innerZ), Quaternion.LookRotation(Vector3.back))
@@ -2527,7 +2548,7 @@ namespace ZombieSurvivor
             visibleStoreys = floor;
         }
 
-        private void BuildPark(Vector3 center)
+        private void BuildPark(Vector3 center, int row)
         {
             mapParks.Add(new Bounds(center, new Vector3(16f, 1f, 16f)));
             Place(districtRoot, tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f));
@@ -2539,6 +2560,15 @@ namespace ZombieSurvivor
             var back = parkBench.AddComponent<BoxCollider>();
             back.center = new Vector3(0, .69f, -.25f);
             back.size = new Vector3(1.85f, .39f, .15f);
+            InventoryItem parkSupply = (row % 3) switch
+            {
+                0 => InventoryItem.Decoy,
+                1 => InventoryItem.Medkit,
+                _ => InventoryItem.Battery
+            };
+            PlaceLooseSupply(parkBench.transform, center + new Vector3(.40f, .51f, .10f), parkSupply);
+            if ((row & 1) == 0)
+                PlaceFlashlight(center + new Vector3(-.42f, .55f, .10f), parkBench.transform, "Park flashlight");
             if (activeTheme != Theme.BotanicalGarden)
                 Place(districtRoot, parasol, center + new Vector3(0, 0, -2.3f), new Vector3(.48f, 2.1f, .48f));
             BuildShrubShelter(center + new Vector3(-3.8f, 0, 6.1f), Vector3.forward);

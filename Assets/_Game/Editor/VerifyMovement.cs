@@ -1483,7 +1483,8 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Vector3 origin = player.transform.position;
             Vector3 distant = origin + Vector3.forward * 22f;
-            Vector3 outsideBeam = origin + Quaternion.Euler(0, 35f, 0) * Vector3.forward * 7f;
+            Vector3 outsideBeamDirection = Quaternion.Euler(0, 35f, 0) * Vector3.forward;
+            Vector3 outsideBeam = origin + outsideBeamDirection * 7f;
             var flashlight = session.transform.Find("Flashlight").GetComponent<Light>();
             Quaternion sunrise = session.Sun.transform.rotation;
             var font = Resources.Load<Font>("NanumGothic-Regular");
@@ -1520,11 +1521,12 @@ namespace ZombieSurvivor.Editor
             session.Advance(16);
             yield return null;
             yield return Press(Key.L);
-            Check(session.Vision.TimeOfDay == "밤" && !session.Sun.enabled && !flashlight.enabled && !session.Vision.CanToggleFlashlight
+            Check(session.Vision.TimeOfDay == "밤" && session.Sun.enabled && session.Sun.intensity < .4f
+                && !flashlight.enabled && !session.Vision.CanToggleFlashlight
                 && session.Vision.CanSee(origin + Vector3.back) && session.Vision.CanSee(origin + Vector3.right)
                 && session.Vision.CanSee(origin + Vector3.forward * 2.5f) && session.Vision.CanSee(origin + Vector3.back * 2.5f)
-                && !session.Vision.CanSee(origin + Vector3.back * 9f)
-                && !session.Vision.CanSee(origin + Vector3.forward * 9f), "night without a flashlight keeps immediate surroundings clear while hiding distant threats");
+                && !session.Vision.CanSee(origin + Vector3.back * 14f)
+                && !session.Vision.CanSee(origin + Vector3.forward * 14f), "night without a flashlight keeps immediate surroundings clear while hiding distant threats");
 
             var pickup = GameObject.Find("Loot - Flashlight");
             var desk = GameObject.Find("House desk").transform;
@@ -1546,7 +1548,7 @@ namespace ZombieSurvivor.Editor
             Check(flashlight.enabled && night.x == 18f && night.y == 1f && Shader.GetGlobalVector("_SurvivorDarkHaze").x == 0f,
                 "L switches on the flashlight and enables the full beam at night without pre-lamp haze");
             Check(session.Vision.CanSee(origin + Vector3.forward * 8f) && !session.Vision.CanSee(distant)
-                && !session.Vision.CanSee(outsideBeam), "night visibility follows both the beam width and range");
+                && !session.Vision.CanSee(origin + outsideBeamDirection * 13f), "night visibility follows both the beam width and range");
             float mediumIntensity = flashlight.intensity;
             yield return Press(Key.J);
             yield return null;
@@ -1584,7 +1586,7 @@ namespace ZombieSurvivor.Editor
             origin = player.transform.position;
             Check(Vector3.Dot(flashlight.transform.forward, Vector3.right) > .98f
                 && session.Vision.CanSee(origin + Vector3.right * 8f)
-                && !session.Vision.CanSee(origin + Vector3.forward * 8f), "flashlight and visibility follow the player's turn");
+                && !session.Vision.CanSee(origin + Vector3.forward * 13f), "flashlight and distant visibility follow the player's turn");
             var blocker = new GameObject("Flashlight test wall", typeof(BoxCollider));
             blocker.layer = LayerMask.NameToLayer("ArenaCover");
             blocker.transform.position = origin + Vector3.right * 4f + Vector3.up * .55f;
@@ -1624,8 +1626,8 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = screenPoint });
             yield return null;
             InputSystem.RemoveDevice(touch);
-            Check(!flashlight.enabled && !session.Vision.CanSee(origin + Vector3.right * 8f),
-                "tapping the flashlight button restores short night visibility");
+            Check(!flashlight.enabled && !session.Vision.CanSee(origin + Vector3.right * 14f),
+                "tapping the flashlight button restores nearby night visibility");
             Check(!NoticesBeam(listenerPosition, Vector3.left), "a switched-off flashlight emits no alert");
             if (listener != null)
             {
