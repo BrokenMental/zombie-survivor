@@ -1691,7 +1691,7 @@ namespace ZombieSurvivor
                 hudHp = currentHp;
                 hudMaxHp = maxHp;
                 hudTime = elapsedSec;
-                hudHealthText = $"체력 {currentHp} / {maxHp}";
+                hudHealthText = $"체력 {currentHp}/{maxHp}";
                 hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
                 string weather = CurrentTheme switch
                 {
@@ -1965,24 +1965,24 @@ namespace ZombieSurvivor
             const float labelHeight = 16f;
             float center = panel.center.y;
             float textTop = center - labelHeight * .5f;
-            GUI.Label(new Rect(panel.x + 5, textTop, 66, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
-            var healthBar = new Rect(panel.x + 67, center - 2.5f, 39, 5);
+            GUI.Label(new Rect(panel.x + 5, textTop, 54, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
+            var healthBar = new Rect(panel.x + 60, center - 2f, 22, 4);
             healthBar.position += Audio.HeartbeatShake;
             PrototypeGUI.Fill(healthBar, HealthTrack);
             healthBar.width *= (float)currentHp / maxHp;
             PrototypeGUI.Fill(healthBar, HealthFill);
-            GUI.Label(new Rect(panel.x + 122, textTop, 43, labelHeight), "스태미나", PrototypeGUI.HudDetail);
-            var staminaBar = new Rect(panel.x + 168, center - 2.5f, 43, 5);
+            GUI.Label(new Rect(panel.x + 92, textTop, 38, labelHeight), "스태미나", PrototypeGUI.HudDetail);
+            var staminaBar = new Rect(panel.x + 132, center - 2f, 29, 4);
             PrototypeGUI.Fill(staminaBar, HealthTrack);
             staminaBar.width *= Player.Stamina / PlayerController.MaxStamina;
             PrototypeGUI.Fill(staminaBar, Player.StaminaExhausted ? HealthFill : StaminaFill);
 
             Color divider = new Color(.66f, .83f, .87f, .30f);
-            PrototypeGUI.Fill(new Rect(panel.x + 116, center - 8, 1, 16), divider);
-            PrototypeGUI.Fill(new Rect(panel.x + 221, center - 8, 1, 16), divider);
+            PrototypeGUI.Fill(new Rect(panel.x + 87, center - 8, 1, 16), divider);
+            PrototypeGUI.Fill(new Rect(panel.x + 165, center - 8, 1, 16), divider);
 
-            GUI.Label(new Rect(panel.x + 226, textTop, 86, labelHeight), hudWeatherText, PrototypeGUI.HudDetail);
-            GUI.Label(new Rect(panel.xMax - 39, textTop, 35, labelHeight), hudTimeText, PrototypeGUI.HudDetail);
+            GUI.Label(new Rect(panel.x + 170, textTop, 66, labelHeight), hudWeatherText, PrototypeGUI.HudDetail);
+            GUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.HudDetail);
             DrawSkyTimeline();
         }
 

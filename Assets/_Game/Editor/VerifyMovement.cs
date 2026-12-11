@@ -663,9 +663,15 @@ namespace ZombieSurvivor.Editor
         {
             Rect panel = PrototypeGUI.StatusPanel;
             Rect track = PrototypeGUI.SkyTimeline;
-            Check(panel.height == 34f && panel.xMin < track.xMin && track.xMax < panel.xMax
-                && PrototypeGUI.MiniMap.yMin >= panel.yMax && PrototypeGUI.SettingsButton.yMin >= panel.yMax,
-                "status stays on a single row above the map and settings controls");
+            Rect clock = PrototypeGUI.StatusClock;
+            Rect items = PrototypeGUI.InventoryButton;
+            Rect settings = PrototypeGUI.SettingsButton;
+            Check(panel.height == 34f && panel.xMin < track.xMin && track.xMax < clock.xMin
+                && clock.xMax < items.xMin && items.xMax < settings.xMin && settings.xMax == panel.xMax
+                && items.yMin == panel.yMin && settings.yMin == panel.yMin
+                && items.yMax == panel.yMax && settings.yMax == panel.yMax
+                && PrototypeGUI.MiniMap.yMin >= panel.yMax,
+                "status, clock, inventory and settings share a single row above the map");
             float morning = PrototypeGUI.SkyMarkerX(0f);
             float dusk = PrototypeGUI.SkyMarkerX(90f);
             float night = PrototypeGUI.SkyMarkerX(180f);

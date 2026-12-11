@@ -45,15 +45,16 @@ namespace ZombieSurvivor
         private static Rect BottomInteraction(int fromRight) =>
             new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
-        public static Rect SettingsButton => new Rect(Width - 86, StatusPanel.yMax + 6f, 70, 33);
-        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 84f, SettingsButton.y, 76f, 33f);
+        public static Rect SettingsButton => new Rect(StatusPanel.xMax - 48f, StatusPanel.y, 48f, StatusPanel.height);
+        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 52f, StatusPanel.y, 48f, StatusPanel.height);
         public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
         public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect DecoyButton => new Rect(Width - 200f, RollButton.yMin - 46f, 84f, 38f);
         public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
-        public static Rect SkyTimeline => Rect.MinMaxRect(StatusPanel.x + 315f, StatusPanel.y,
-            StatusPanel.xMax - 44f, StatusPanel.yMax);
+        public static Rect StatusClock => new Rect(InventoryButton.xMin - 36f, StatusPanel.y, 32f, StatusPanel.height);
+        public static Rect SkyTimeline => Rect.MinMaxRect(StatusPanel.x + 237f, StatusPanel.y,
+            StatusClock.xMin - 5f, StatusPanel.yMax);
         public static float SkyMarkerX(float elapsed)
         {
             Rect timeline = SkyTimeline;
