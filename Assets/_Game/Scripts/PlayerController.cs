@@ -130,6 +130,8 @@ namespace ZombieSurvivor
         private MeshRenderer faceRenderer;
         private Material faceMaterial;
         private Material travelerMaterial;
+        private (Renderer renderer, UnityEngine.Rendering.ShadowCastingMode mode)[] shadowCasters;
+        private bool indoorShadows;
         public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder || IsUsingObstacle;
         internal bool IsUsingObstacle => strikeWindow != null || IsVaultingObstacle;
         internal bool IsVaultingObstacle => vaultElapsed >= 0f;
@@ -1194,6 +1196,19 @@ namespace ZombieSurvivor
         {
             arena = session;
             groundBounds = session.GroundBounds;
+            var renderers = GetComponentsInChildren<Renderer>(true);
+            shadowCasters = new (Renderer, UnityEngine.Rendering.ShadowCastingMode)[renderers.Length];
+            for (int i = 0; i < renderers.Length; i++)
+                shadowCasters[i] = (renderers[i], renderers[i].shadowCastingMode);
+        }
+
+        internal void SetIndoorShadows(bool indoors)
+        {
+            if (indoorShadows == indoors || shadowCasters == null) return;
+            indoorShadows = indoors;
+            foreach (var (renderer, mode) in shadowCasters)
+                if (renderer != null)
+                    renderer.shadowCastingMode = indoors ? UnityEngine.Rendering.ShadowCastingMode.Off : mode;
         }
 
         private void Update()

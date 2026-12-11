@@ -394,6 +394,7 @@ namespace ZombieSurvivor
             private readonly Pose[] candidates;
             private readonly bool startsLit;
             private readonly bool stackedStorey;
+            private readonly Light ceilingLamp;
             private bool switchOn;
 
             internal BuildingLight(Bounds interior, Vector3 ceilingCenter, bool isStartingHouse,
@@ -409,7 +410,22 @@ namespace ZombieSurvivor
                 this.startsLit = startsLit;
                 this.stackedStorey = stackedStorey;
                 this.district = district;
+                var lamp = new GameObject("Fixed room light", typeof(Light));
+                lamp.transform.SetParent(switchTransform.parent, false);
+                lamp.transform.position = ceilingCenter;
+                ceilingLamp = lamp.GetComponent<Light>();
+                ceilingLamp.type = LightType.Point;
+                ceilingLamp.color = new Color(1f, .94f, .82f);
+                ceilingLamp.range = Mathf.Clamp(Mathf.Min(interior.size.x, interior.size.z) * .64f, 3.8f, 8.5f);
+                ceilingLamp.shadows = LightShadows.None;
                 Reset(true);
+            }
+
+            internal void UpdateLamp(float night)
+            {
+                bool on = IsOn;
+                if (ceilingLamp.enabled != on) ceilingLamp.enabled = on;
+                if (on) ceilingLamp.intensity = Mathf.Lerp(2.4f, 3.8f, night);
             }
 
             internal bool ContainsPlanar(Vector3 point)
@@ -430,11 +446,17 @@ namespace ZombieSurvivor
             internal void Reset(bool randomize)
             {
                 switchOn = startsLit;
+                UpdateLamp(0f);
                 if (candidates == null || candidates.Length == 0 || SwitchTransform == null) return;
                 int index = randomize ? Random.Range(0, candidates.Length) : 0;
                 var pose = candidates[index];
                 SwitchTransform.SetPositionAndRotation(pose.position, pose.rotation);
             }
+        }
+
+        internal void UpdateRoomLamps(float night)
+        {
+            foreach (var room in buildingLights) room.UpdateLamp(night);
         }
 
         public enum VerticalAccessKind { Stairs, Escalator, Ladder, Elevator }

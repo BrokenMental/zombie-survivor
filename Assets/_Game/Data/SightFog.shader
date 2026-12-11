@@ -16,6 +16,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorDarkHaze; // No-lamp darkness haze, opening exterior darkness, night blend
             float4 _SurvivorBuildingLight; // x: dark interior, y: lit interior, z: flashlight on, w: hotel intro
             float4 _SurvivorBuildingBounds; // Current building center and extents on XZ
+            float4 _SurvivorBuildingHeight; // Current storey's floor and ceiling world heights
             float4 _SurvivorBeacon; // Rescue beacon XZ, power active, player elevated
             float4 _SurvivorStartingHouse; // Starting house center and extents on XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
@@ -62,11 +63,17 @@ Shader "ZombieSurvivor/SightFog"
             {
                 if (_SurvivorBuildingBounds.z <= .01) return 0;
                 float2 delta = abs(position.xz - _SurvivorBuildingBounds.xy) - _SurvivorBuildingBounds.zw;
-                return 1 - smoothstep(-.12, .12, max(delta.x, delta.y));
+                float spread = max(delta.x, delta.y);
+                float height = max(_SurvivorBuildingHeight.x - position.y, position.y - _SurvivorBuildingHeight.y);
+                return (1 - smoothstep(-.12, .12, spread)) * (1 - smoothstep(.025, .14, height));
             }
 
             float SightShade(float3 position, float night)
             {
+                float inRoom = InCurrentBuilding(position);
+                float roomShade = lerp(lerp(.05, .14, night), lerp(.22, .60, night), _SurvivorBuildingLight.x);
+                roomShade = lerp(roomShade, min(roomShade, .11), _SurvivorBuildingLight.w);
+                if (inRoom >= .999) return roomShade;
                 float2 delta = position.xz - _SurvivorSightLighting.zw;
                 float distance = length(delta);
                 float radius = _SurvivorSightLighting.x;
@@ -74,9 +81,8 @@ Shader "ZombieSurvivor/SightFog"
                 float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
                 float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
                 float radiusShade = radius > .01 ? smoothstep(max(0, radius - lerp(5, 3, night)), radius, distance) : 1;
-                float inRoom = InCurrentBuilding(position);
                 // The sight rays stop at cover or at their range limit. Neither should darken sunlit streets.
-                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta)) * saturate(night + inRoom);
+                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta)) * night;
                 float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
                 float2 playerDelta = position.xz - _SurvivorNearSight.xy;
@@ -84,8 +90,7 @@ Shader "ZombieSurvivor/SightFog"
                 float nearRadius = _SurvivorNearSight.z * lerp(1.0, .85, BlindSpotFactor(playerDelta, nearDistance));
                 float nearLight = nearRadius > .01 ? lerp(.96, .88, night) * (1 - smoothstep(nearRadius * .58, nearRadius, nearDistance)) : 0;
                 float shade = max(wallShade, min(max(radiusShade, coneShade), 1 - nearLight));
-                // Keep the unlit-room effect inside the room and fade in the outdoor cone at dusk.
-                float darkCone = saturate(night + inRoom * _SurvivorBuildingLight.x);
+                float darkCone = night;
                 shade = lerp(wallShade, shade, darkCone);
                 float2 beyondArena = abs(position.xz - _SurvivorArenaEdges.xy) - _SurvivorArenaEdges.zw;
                 float backdrop = smoothstep(-.3, 1.2, max(beyondArena.x, beyondArena.y));
@@ -94,31 +99,18 @@ Shader "ZombieSurvivor/SightFog"
                 shade = lerp(shade, max(coneShade * darkCone, haze), backdrop * (1 - night));
                 float hazeWeight, mistAlpha, farMist;
                 EvaluateDarkHaze(position, night, hazeWeight, mistAlpha, farMist);
-                // Remove the sharp fan cut whenever the player does not have a flashlight (both inside the starting house and outdoors).
+                // Remove the sharp outdoor fan cut whenever the player does not have a flashlight.
                 float noLamp = _SurvivorDarkHaze.x;
-                float indoorBackShadow = noLamp * (1 - hazeWeight) * .18 * BlindSpotFactor(playerDelta, nearDistance) * smoothstep(2.4, 5.5, nearDistance);
+                float backShadow = noLamp * (1 - hazeWeight) * .18 * BlindSpotFactor(playerDelta, nearDistance) * smoothstep(2.4, 5.5, nearDistance);
                 shade = lerp(shade, wallShade, noLamp);
-                shade = max(shade, max(hazeWeight * mistAlpha, indoorBackShadow));
-
-                if (inRoom > .001)
-                {
-                    // Keep daylight silhouettes visible through sight shading, even in unlit rooms.
-                    shade = lerp(shade, wallShade, inRoom * _SurvivorBuildingLight.y);
-                    float darkRoom = lerp(.22, .96, smoothstep(1.5, 4.4, nearDistance));
-                    float beamCut = max(radiusShade, coneShade);
-                    darkRoom *= lerp(1.0, beamCut, _SurvivorBuildingLight.z);
-                    shade = max(shade, inRoom * _SurvivorBuildingLight.x * darkRoom);
-                    float daylightLimit = lerp(.24, .48, _SurvivorBuildingLight.x);
-                    daylightLimit = lerp(daylightLimit, .12, _SurvivorBuildingLight.w);
-                    shade = lerp(shade, min(shade, daylightLimit), inRoom * (1 - night));
-                }
+                shade = max(shade, max(hazeWeight * mistAlpha, backShadow));
                 if (_SurvivorBeacon.z > .5 && position.y > 1.5)
                 {
                     float beaconDist = length(position.xz - _SurvivorBeacon.xy);
                     float beaconGlow = (1 - smoothstep(1.2, 4.5, beaconDist)) * lerp(.55, 1.0, _SurvivorBeacon.w);
                     shade *= (1 - beaconGlow);
                 }
-                return shade;
+                return lerp(shade, roomShade, inRoom);
             }
         ENDHLSL
 
@@ -159,8 +151,9 @@ Shader "ZombieSurvivor/SightFog"
                 half3 nearMistColor = lerp(half3(.11, .135, .17), half3(.065, .08, .11), night);
                 half3 farMistColor = lerp(half3(.17, .20, .24), half3(.095, .115, .15), night);
                 half3 mistColor = lerp(nearMistColor, farMistColor, farMist);
-                fog = lerp(fog, mistColor, hazeWeight);
-                fog = lerp(fog, half3(.006, .009, .016), InCurrentBuilding(position) * _SurvivorBuildingLight.x);
+                float inRoom = InCurrentBuilding(position);
+                fog = lerp(fog, mistColor, hazeWeight * (1 - inRoom));
+                fog = lerp(fog, half3(.006, .009, .016), inRoom * _SurvivorBuildingLight.x);
                 return half4(fog, SightShade(position, night));
             }
             ENDHLSL
