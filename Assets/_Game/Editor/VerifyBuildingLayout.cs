@@ -528,8 +528,15 @@ namespace ZombieSurvivor.Editor
             var arms = victim.transform.Find("Traveler arms").GetComponent<MeshFilter>();
             Vector3[] before = arms.sharedMesh.vertices;
             yield return new WaitForSeconds(1.8f);
+            Vector3[] running = arms.sharedMesh.vertices;
+            int half = running.Length / 2;
             Check(Vector3.Distance(biter.transform.position, start) > 4f
-                && !before.SequenceEqual(arms.sharedMesh.vertices), "the actors run into view and the survivor swings both arms");
+                && !arms.GetComponent<MeshRenderer>().forceRenderingOff
+                && !before.Take(half).SequenceEqual(running.Take(half))
+                && !before.Skip(half).SequenceEqual(running.Skip(half))
+                && running.Take(half).Max(vertex => vertex.x) > .29f
+                && running.Skip(half).Min(vertex => vertex.x) < -.29f,
+                "the fleeing survivor renders both swinging arms outside the torso");
             Check(victim.transform.Find("Survivor face").localRotation != Quaternion.identity,
                 "the survivor's face follows the running torso");
             SavePortrait(camera, "arrival-run");

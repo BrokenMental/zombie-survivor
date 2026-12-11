@@ -2163,9 +2163,9 @@ namespace ZombieSurvivor
                 var rig = vignetteVictimRig;
                 vignetteVictimMesh.sharedMesh = rig.Advance(victim, victimTravel, vignetteVictim.transform.eulerAngles.y, true, false, dt);
                 PoseVignetteFace(rig.RunTorso);
-                float stride = Mathf.Sin(rig.Phase * Mathf.PI * 2f) * .23f;
-                vignetteVictimArms.Pose(new Vector3(.21f, -.08f + stride * .34f, .27f + stride),
-                    new Vector3(-.21f, -.08f - stride * .34f, .27f - stride), 0f, true,
+                float stride = Mathf.Sin(rig.Phase * Mathf.PI * 2f) * .28f;
+                vignetteVictimArms.Pose(new Vector3(.27f, -.12f + stride * .42f, .16f + stride),
+                    new Vector3(-.27f, -.12f - stride * .42f, .16f - stride), 0f, true,
                     torsoOffset: rig.RunTorso.position, torsoTurn: rig.RunTorso.rotation);
 
                 Vector3 toVictim = Vector3.ProjectOnPlane(victim - vignetteZombie.transform.position, Vector3.up);
