@@ -878,17 +878,35 @@ namespace ZombieSurvivor
             }
         }
 
-        internal static Mesh Staircase(float height)
+        internal const float ExteriorStairLandingLength = 2.0f;
+
+        internal static Mesh Staircase(float height, float run, float roofSide)
         {
             var model = new ModelBuilder();
-            int steps = Mathf.Max(8, Mathf.RoundToInt(height * 2.5f));
-            float run = Mathf.Min(5.2f, height * .68f);
+            int steps = Mathf.CeilToInt(height / .19f);
             float stepH = height / steps;
             float stepD = run / steps;
             for (int i = 0; i < steps; i++)
-                model.Box(0f, (i + .5f) * stepH, (i + .5f) * stepD, 1.36f, stepH, stepD + .04f, Paint.Silver, .012f);
+                model.Box(0f, (i + .5f) * stepH - .09f, (i + .5f) * stepD,
+                    1.64f, stepH + .18f, stepD + .018f, Paint.Silver, .007f);
             for (int side = -1; side <= 1; side += 2)
-                model.Limb(new Vector3(side * .68f, .88f, 0f), new Vector3(side * .68f, height + .88f, run), .045f, Paint.Boots);
+            {
+                float x = side * .80f;
+                if (side != roofSide)
+                    model.Limb(new Vector3(x, .22f, 0f), new Vector3(x, height + .22f, run), .16f, Paint.Steel);
+                model.Limb(new Vector3(x, .86f, 0f), new Vector3(x, height + .86f, run), .065f, Paint.Boots);
+                int posts = Mathf.CeilToInt(run / .78f);
+                for (int i = 0; i <= posts; i++)
+                {
+                    float t = i / (float)posts;
+                    model.Box(x, height * t + .42f, run * t, .075f, .88f, .075f, Paint.Steel);
+                }
+            }
+            float landingZ = run + ExteriorStairLandingLength * .5f;
+            model.Box(roofSide * .36f, height - .11f, landingZ, 2.36f, .22f, ExteriorStairLandingLength, Paint.Silver);
+            model.Box(-roofSide * .79f, height + .49f, landingZ, .085f, .98f, ExteriorStairLandingLength, Paint.Steel);
+            model.Box(roofSide * .10f, height + .49f, run + ExteriorStairLandingLength - .05f,
+                1.86f, .98f, .10f, Paint.Steel);
             return model.Build("Staircase");
         }
 
@@ -911,15 +929,37 @@ namespace ZombieSurvivor
 
         internal static int LadderIntervals(float height) => Mathf.Max(6, Mathf.RoundToInt(height * 2.6f));
 
-        internal static Mesh Ladder(float height)
+        internal static Vector2 BrokenLadderGap(float height)
+        {
+            int intervals = LadderIntervals(height);
+            float spacing = height / intervals;
+            return new Vector2(intervals / 2 - 2, intervals / 2 + 2) * spacing;
+        }
+
+        internal static Mesh Ladder(float height, Vector2 gap)
         {
             var model = new ModelBuilder();
+            float top = height + .87f;
             for (int side = -1; side <= 1; side += 2)
-                model.Box(side * .26f, (height + .87f) * .5f, 0f, .06f, height + .87f, .06f, Paint.Steel, .01f);
+            {
+                if (gap == Vector2.zero) Rail(side, 0f, top);
+                else
+                {
+                    Rail(side, 0f, gap.x + .035f);
+                    Rail(side, gap.y - .035f, top);
+                }
+            }
             int rungs = LadderIntervals(height);
             for (int i = 1; i <= rungs + 1; i++)
-                model.Box(0f, i * (height / rungs), 0f, .52f, .045f, .045f, Paint.Amber, .008f);
+            {
+                float y = i * (height / rungs);
+                if (y > gap.x + .01f && y < gap.y - .01f) continue;
+                model.Box(0f, y, 0f, .52f, .045f, .045f, Paint.Amber, .008f);
+            }
             return model.Build("Ladder");
+
+            void Rail(int side, float bottom, float end) =>
+                model.Box(side * .26f, (bottom + end) * .5f, 0f, .06f, end - bottom, .06f, Paint.Steel, .01f);
         }
 
         internal static Mesh ElevatorShaft(float height)
@@ -1341,7 +1381,8 @@ namespace ZombieSurvivor
                 Paint.Bandage, .004f, new Vector3(22f, 0f, 0f));
         }
 
-        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide, out Mesh damagedSections)
+        internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide,
+            out Mesh damagedSections, float? exteriorStairLanding = null)
         {
             var model = new ModelBuilder();
             var damage = new ModelBuilder();
@@ -1396,8 +1437,22 @@ namespace ZombieSurvivor
                     float missingDepth = side == damagedWing ? notchDepth : 0f;
                     model.Box(-damagedWing * missingWidth * .5f, h + .32f, side * (d * .5f - .08f),
                         w - missingWidth, .64f, .14f, trim, .02f);
-                    model.Box(side * (w * .5f - .08f), h + .32f, -damagedSide * missingDepth * .5f,
-                        .14f, .64f, d - missingDepth, trim, .02f);
+                    float sideX = side * (w * .5f - .08f);
+                    float start = -d * .5f + (damagedSide < 0 ? missingDepth : 0f);
+                    float end = d * .5f - (damagedSide > 0 ? missingDepth : 0f);
+                    if (side == 1 && exteriorStairLanding.HasValue)
+                    {
+                        float halfLanding = ExteriorStairLandingLength * .5f;
+                        SideParapet(start, exteriorStairLanding.Value - halfLanding);
+                        SideParapet(exteriorStairLanding.Value + halfLanding, end);
+                    }
+                    else SideParapet(start, end);
+
+                    void SideParapet(float from, float to)
+                    {
+                        if (to > from)
+                            model.Box(sideX, h + .32f, (from + to) * .5f, .14f, .64f, to - from, trim, .02f);
+                    }
                 }
             }
 

@@ -266,9 +266,19 @@ namespace ZombieSurvivor.Editor
             foreach (var stair in towerStairs.Reverse())
                 yield return Traverse(stair.TopPoint, stair.BottomPoint);
 
-            var ladder = district.VerticalAccesses.FirstOrDefault(access => access.Kind == ArenaDistrict.VerticalAccessKind.Ladder);
+            var ladders = district.VerticalAccesses.Where(access => access.Kind == ArenaDistrict.VerticalAccessKind.Ladder).ToArray();
+            Check(ladders.All(access => district.BuildingWindows.All(window =>
+                Mathf.Abs(window.Target.x - access.BottomPoint.x) >= 1f
+                || Mathf.Abs(window.Target.z - access.BottomPoint.z) >= 1f)), "ladder paths stay clear of building windows");
+            var ladder = ladders.FirstOrDefault(access => !access.IsBrokenLadder);
             Check(ladder != null, "the district has an exterior ladder to verify");
             if (ladder != null) yield return VerifyLadder(ladder);
+            var brokenLadder = ladders.FirstOrDefault(access => access.IsBrokenLadder);
+            Check(brokenLadder != null, "the district has a broken ladder to verify");
+            if (brokenLadder != null) yield return VerifyBrokenLadder(brokenLadder);
+            var exteriorStairs = district.VerticalAccesses.FirstOrDefault(access => access.IsExteriorStair);
+            Check(exteriorStairs != null, "the district has walkable exterior stairs");
+            if (exteriorStairs != null) yield return VerifyExteriorStairs(exteriorStairs);
 
             follow.SetMode(FollowCamera.CameraMode.Overview, false);
             var office = GameObject.Find("Tower 1 - Floor 2");
@@ -345,11 +355,25 @@ namespace ZombieSurvivor.Editor
             yield return null;
 
             yield return PressFAt(ladder.BottomPoint, towardRoof);
-            Check(player.IsTraversing, "using the exterior ladder starts ascent");
+            Check(player.IsTraversing, "using the exterior ladder grips it");
+            yield return new WaitForSeconds(.5f);
+            Check(Vector3.Distance(player.transform.position, ladder.BottomPoint) < .04f, "a held ladder stays still without input");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(1f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Vector3 paused = player.transform.position;
+            yield return new WaitForSeconds(.5f);
+            Check(paused.y > ladder.BottomPoint.y + 1f && Vector3.Distance(paused, player.transform.position) < .04f,
+                "up input climbs and releasing it stops midway");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S));
+            yield return new WaitForSeconds(.5f);
+            Check(player.IsTraversing && player.transform.position.y < paused.y - .5f, "down input reverses direction midway");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             bool stayedOutside = true;
             bool crossedRoof = false;
             bool captured = false;
-            float deadline = Time.time + ladder.Duration + 1f;
+            float deadline = Time.time + 9f;
             while (player.IsTraversing && Time.time < deadline)
             {
                 Vector3 position = player.transform.position;
@@ -363,14 +387,17 @@ namespace ZombieSurvivor.Editor
                 }
                 yield return null;
             }
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
             Check(stayedOutside && crossedRoof, "ascent stays outside until above the parapet");
             Check(Vector3.Distance(player.transform.position, ladder.TopPoint) < .15f && player.IsGrounded,
                 $"ladder ascent lands on the roof (actual={player.transform.position})");
 
             yield return PressFAt(ladder.TopPoint, -towardRoof);
-            Check(player.IsTraversing, "using the exterior ladder from the roof starts descent");
+            Check(player.IsTraversing, "using the exterior ladder from the roof grips it");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S));
             stayedOutside = true;
-            deadline = Time.time + ladder.Duration + 1f;
+            deadline = Time.time + 9f;
             while (player.IsTraversing && Time.time < deadline)
             {
                 Vector3 position = player.transform.position;
@@ -378,8 +405,74 @@ namespace ZombieSurvivor.Editor
                     stayedOutside = false;
                 yield return null;
             }
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
             Check(stayedOutside && Vector3.Distance(player.transform.position, ladder.BottomPoint) < .15f && player.IsGrounded,
                 $"ladder descent follows the outside wall to the ground (actual={player.transform.position})");
+        }
+
+        private IEnumerator VerifyBrokenLadder(ArenaDistrict.VerticalAccess ladder)
+        {
+            Vector3 inward = Vector3.ProjectOnPlane(ladder.TopPoint - ladder.BottomPoint, Vector3.up).normalized;
+            yield return PressFAt(ladder.BottomPoint, inward);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(4.1f);
+            Vector3 lowerStop = player.transform.position;
+            yield return new WaitForSeconds(.5f);
+            Check(player.IsTraversing && lowerStop.y > ladder.BottomPoint.y + .8f
+                && lowerStop.y < ladder.TopPoint.y - 1f && Vector3.Distance(lowerStop, player.transform.position) < .04f,
+                "holding up stops below a broken ladder section");
+            SavePortrait(Camera.main, "broken-exterior-ladder");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            yield return new WaitForSeconds(.14f);
+            Vector3 jumping = player.transform.position;
+            Check(!player.IsTraversing && !player.IsGrounded && jumping.y > lowerStop.y + .25f
+                && Vector3.Dot(jumping - lowerStop, -inward) > .30f, "jumping detaches upward and away from the ladder");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(1.4f);
+
+            yield return PressFAt(ladder.TopPoint, -inward);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.S));
+            yield return new WaitForSeconds(5f);
+            Vector3 upperStop = player.transform.position;
+            yield return new WaitForSeconds(.5f);
+            Check(player.IsTraversing && upperStop.y > lowerStop.y + 1f && upperStop.y < ladder.TopPoint.y - .5f
+                && Vector3.Distance(upperStop, player.transform.position) < .04f, "holding down stops above the same gap");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(1.6f);
+        }
+
+        private IEnumerator VerifyExteriorStairs(ArenaDistrict.VerticalAccess stairs)
+        {
+            Vector3 roofCorner = new Vector3(stairs.BottomPoint.x, stairs.TopPoint.y, stairs.TopPoint.z);
+            player.transform.position = stairs.BottomPoint;
+            Physics.SyncTransforms();
+            yield return WalkToward(roofCorner, 5f);
+            Check(!player.IsTraversing && Mathf.Abs(player.transform.position.y - roofCorner.y) < .25f,
+                $"exterior stairs reach their landing with movement only (actual={player.transform.position})");
+            SavePortrait(Camera.main, "exterior-stair-landing");
+            yield return WalkToward(stairs.TopPoint, 2f);
+            Check(Vector3.Distance(player.transform.position, stairs.TopPoint) < .45f && player.IsGrounded,
+                "the exterior landing connects to the roof");
+            yield return WalkToward(roofCorner, 2f);
+            yield return WalkToward(stairs.BottomPoint, 5f);
+            Check(Vector3.Distance(player.transform.position, stairs.BottomPoint) < .45f && player.IsGrounded,
+                $"the exterior stairs can be walked down (actual={player.transform.position})");
+        }
+
+        private IEnumerator WalkToward(Vector3 target, float seconds)
+        {
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            player.FaceTravel(Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up));
+            follow.SnapToTarget();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            float deadline = Time.time + seconds;
+            while (Time.time < deadline && Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude > .17f)
+                yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
         }
 
         private bool Clear(Vector3 start, Vector3 direction, float distance) =>

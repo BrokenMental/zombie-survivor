@@ -94,6 +94,8 @@ namespace ZombieSurvivor
         private bool traversalArc;
         private bool traversalIsElevator;
         private ArenaDistrict.VerticalAccess climbingLadder;
+        private Vector3[] ladderRoute;
+        private float ladderDistance, ladderMinimum, ladderMaximum, ladderLength;
         internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
         private const float PhoneDrawStart = 1.15f;
         private const float PhoneLiftStart = 1.65f;
@@ -120,8 +122,8 @@ namespace ZombieSurvivor
         private MeshRenderer faceRenderer;
         private Material faceMaterial;
         private Material travelerMaterial;
-        public bool IsTraversing => traversalDuration > 0f;
-        internal bool IsClimbingLadder => IsTraversing && climbingLadder != null;
+        public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder;
+        internal bool IsClimbingLadder => climbingLadder != null;
         private float LadderContactWeight
         {
             get
@@ -309,6 +311,7 @@ namespace ZombieSurvivor
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalRoute = null;
             climbingLadder = null;
+            ladderRoute = null;
             traversalArc = traversalIsElevator = false;
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
@@ -347,7 +350,14 @@ namespace ZombieSurvivor
 
         public void RequestJump()
         {
-            if (IsClimbingLadder) return;
+            if (IsClimbingLadder)
+            {
+                Vector3 away = -climbingLadder.LadderFacing;
+                ReleaseLadder(false);
+                recoilRemaining = away * .82f;
+                verticalSpeed = JumpSpeed * .72f;
+                return;
+            }
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0)
@@ -561,17 +571,86 @@ namespace ZombieSurvivor
         {
             if (IsTraversing || !IsGrounded || IsRolling || IsHiding) return false;
             Vector3 start = transform.position;
-            Vector3[] route = ladder.LadderRoute(start);
-            Vector3 from = start;
-            foreach (Vector3 point in route)
+            Vector3[] route = ladder.LadderRoute();
+            bool fromBottom = ladder.IsAtBottom(start);
+            Vector3 entry = fromBottom ? route[0] : route[3];
+            if (!ArenaCover.CanTraverse(start, entry)) return false;
+            float vertical = route[1].y - route[0].y;
+            float length = vertical + Vector3.Distance(route[1], route[2]) + route[2].y - route[3].y;
+            Vector2 gap = ladder.LadderGap;
+            float minimum = !fromBottom && gap != Vector2.zero ? gap.y - .17f : 0f;
+            float maximum = fromBottom && gap != Vector2.zero ? gap.x - 1.29f : length;
+            Vector3 outsideEnd = route[0] + Vector3.up * (fromBottom ? Mathf.Min(maximum, vertical) : minimum);
+            if (fromBottom)
             {
-                if (!ArenaCover.CanTraverse(from, point)) return false;
-                from = point;
+                if (!ArenaCover.CanTraverse(entry, outsideEnd)) return false;
+                if (gap == Vector2.zero && (!ArenaCover.CanTraverse(route[1], route[2])
+                    || !ArenaCover.CanTraverse(route[2], route[3]))) return false;
             }
-            StartTraversal(start, from, ladder.Duration, route: route);
+            else if (!ArenaCover.CanTraverse(entry, route[2]) || !ArenaCover.CanTraverse(route[2], route[1])
+                || !ArenaCover.CanTraverse(route[1], outsideEnd)) return false;
+
             climbingLadder = ladder;
+            ladderRoute = route;
+            ladderLength = length;
+            ladderMinimum = minimum;
+            ladderMaximum = maximum;
+            ladderDistance = fromBottom ? 0f : length;
+            transform.position = entry;
+            verticalSpeed = 0f;
+            recoilRemaining = Vector3.zero;
+            IsGrounded = false;
+            IsCrouching = IsSprinting = false;
+            jumpRequested = rollRequested = false;
+            CrouchBlend = ArmSwing = 0f;
+            gaitTravel = Vector3.zero;
             FaceTravel(ladder.LadderFacing);
+            if (followCamera != null && followCamera.UsesFacing) followCamera.SnapToTarget();
             return true;
+        }
+
+        private void MoveOnLadder(float input, float dt)
+        {
+            if (Mathf.Abs(input) < .12f) return;
+            float elevation = ladderRoute[1].y - ladderRoute[0].y;
+            float acrossEnd = elevation + Vector3.Distance(ladderRoute[1], ladderRoute[2]);
+            float next = Mathf.Clamp(ladderDistance + input * 1.65f * dt, ladderMinimum, ladderMaximum);
+            if (Mathf.Approximately(next, ladderDistance)) return;
+
+            // Check the bend as a separate move so a long frame does not cut through the parapet.
+            if (next > ladderDistance)
+            {
+                if (!MoveToCorner(elevation) || !MoveToCorner(acrossEnd)) return;
+            }
+            else if (!MoveToCorner(acrossEnd) || !MoveToCorner(elevation)) return;
+            if (!MoveTo(next)) return;
+            if (ladderDistance <= 0f || ladderDistance >= ladderLength) ReleaseLadder(true);
+
+            bool MoveToCorner(float corner)
+            {
+                if (next > ladderDistance ? ladderDistance < corner && next > corner : ladderDistance > corner && next < corner)
+                    return MoveTo(corner);
+                return true;
+            }
+
+            bool MoveTo(float distance)
+            {
+                Vector3 position = distance <= elevation ? ladderRoute[0] + Vector3.up * distance
+                    : distance <= acrossEnd ? Vector3.Lerp(ladderRoute[1], ladderRoute[2], (distance - elevation) / (acrossEnd - elevation))
+                    : ladderRoute[2] - Vector3.up * (distance - acrossEnd);
+                if (!ArenaCover.CanTraverse(transform.position, position)) return false;
+                transform.position = position;
+                ladderDistance = distance;
+                return true;
+            }
+        }
+
+        private void ReleaseLadder(bool grounded)
+        {
+            climbingLadder = null;
+            ladderRoute = null;
+            IsGrounded = grounded;
+            verticalSpeed = 0f;
         }
 
         internal bool TryGetLadderHands(out Vector3 right, out Vector3 left)
@@ -603,6 +682,9 @@ namespace ZombieSurvivor
             float rung = Mathf.Floor(step);
             float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.58f, .96f, step - rung));
             float y = ladderBase + Mathf.Clamp((rung + lift) * spacing, spacing, height + spacing);
+            Vector2 gap = climbingLadder.LadderGap;
+            if (gap != Vector2.zero)
+                y = ladderMinimum > 0f ? Mathf.Max(y, ladderBase + gap.y) : Mathf.Min(y, ladderBase + gap.x);
             Vector3 contact = new Vector3(bottom.x, y, bottom.z) + facing * (.54f - toeClearance)
                 + Vector3.Cross(Vector3.up, facing) * side + Vector3.up * (toeClearance * .55f);
             return BodyVisual.InverseTransformPoint(contact);
@@ -1062,6 +1144,11 @@ namespace ZombieSurvivor
                 }
                 return;
             }
+            if (IsClimbingLadder)
+            {
+                MoveOnLadder(input.y, dt);
+                return;
+            }
             if (traversalDuration > 0f)
             {
                 if (traversalDelay > 0f)
@@ -1075,25 +1162,13 @@ namespace ZombieSurvivor
                 Vector3 pos = TraversalPosition(t);
                 if (traversalArc) pos.y += Mathf.Sin(t * Mathf.PI) * .52f;
                 Vector3 travelDirection = Vector3.ProjectOnPlane(pos - prevPos, Vector3.up);
-                if (IsClimbingLadder)
-                {
-                    if (!ArenaCover.CanTraverse(prevPos, pos))
-                    {
-                        traversalDuration = traversalElapsed = 0f;
-                        traversalRoute = null;
-                        climbingLadder = null;
-                        IsGrounded = false;
-                        return;
-                    }
-                    FaceTravel(climbingLadder.LadderFacing);
-                }
-                else if (travelDirection.sqrMagnitude > .00001f) FaceTravel(travelDirection);
+                if (travelDirection.sqrMagnitude > .00001f) FaceTravel(travelDirection);
                 transform.position = pos;
-                IsGrounded = (!traversalArc && !IsClimbingLadder) || t >= 1f;
+                IsGrounded = !traversalArc || t >= 1f;
                 if (!traversalArc && !traversalIsElevator)
                 {
                     useStandingRig = true;
-                    gaitTravel = IsClimbingLadder ? Vector3.zero : travelDirection;
+                    gaitTravel = travelDirection;
                     if (travelerRig != null)
                         ArmSwing = Mathf.Sin(travelerRig.Phase * Mathf.PI * 2f) * .45f;
                 }

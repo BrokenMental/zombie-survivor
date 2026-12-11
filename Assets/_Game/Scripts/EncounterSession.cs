@@ -568,7 +568,7 @@ namespace ZombieSurvivor
             }
             foreach (var access in district.VerticalAccesses)
             {
-                if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs && access.LowerStorey > 0) continue;
+                if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs) continue;
                 bool hasButton = access.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
                 Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
@@ -770,7 +770,7 @@ namespace ZombieSurvivor
             }
             foreach (var access in district.VerticalAccesses)
             {
-                if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs && access.LowerStorey > 0) continue;
+                if (access.Kind == ArenaDistrict.VerticalAccessKind.Stairs) continue;
                 bool hasButton = access.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
                 Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;

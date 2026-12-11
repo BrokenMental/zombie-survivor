@@ -25,7 +25,7 @@ namespace ZombieSurvivor
         private float yawVelocity;
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
-        private bool wasHiding;
+        private bool wasFacingLocked;
         private bool cinematicActive;
         private Vector3 cinematicPosition;
         private Vector3 cinematicLookAt;
@@ -70,7 +70,7 @@ namespace ZombieSurvivor
             yaw = target.eulerAngles.y + (Mode == CameraMode.Overview ? OverviewYawOffset : 0);
             yawVelocity = 0;
             lookTouch = -1;
-            wasHiding = false;
+            wasFacingLocked = false;
             velocity = Vector3.zero;
             focus = target.position;
             UpdateBodyVisibility();
@@ -110,9 +110,10 @@ namespace ZombieSurvivor
             if (target == null) return;
             if (player == null) target.TryGetComponent(out player);
             if (player == null || !player.enabled || Time.deltaTime <= 0) { lookTouch = -1; return; }
-            if (UsesFacing && wasHiding && !player.IsHiding)
+            bool facingLocked = player.IsHiding || player.IsClimbingLadder;
+            if (UsesFacing && wasFacingLocked && !facingLocked)
                 player.FaceTravel(Heading);
-            wasHiding = player.IsHiding;
+            wasFacingLocked = facingLocked;
 
             Vector2 look = ReadLookTouch();
             var keyboard = Keyboard.current;
@@ -125,7 +126,7 @@ namespace ZombieSurvivor
             if (mouse != null && mouse.rightButton.isPressed) look += mouse.delta.ReadValue() * .22f;
             if (look.x != 0)
             {
-                if (UsesFacing && !player.IsHiding)
+                if (UsesFacing && !facingLocked)
                     player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
                 else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
@@ -193,7 +194,7 @@ namespace ZombieSurvivor
             if (Time.deltaTime > 0)
             {
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
-                if (UsesFacing && player != null && !player.IsHiding)
+                if (UsesFacing && player != null && !player.IsHiding && !player.IsClimbingLadder)
                 {
                     Vector3 facing = player.TravelFacing;
                     float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;

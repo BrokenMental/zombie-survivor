@@ -445,15 +445,18 @@ namespace ZombieSurvivor
             public Vector3 BottomPoint { get; }
             public Vector3 TopPoint { get; }
             public float Duration { get; }
+            public bool IsBrokenLadder => Kind == VerticalAccessKind.Ladder && LadderGap != Vector2.zero;
+            public bool IsExteriorStair => Kind == VerticalAccessKind.Stairs && LowerStorey == 0;
             internal int LowerStorey { get; }
             private readonly bool leadsToRoof;
             private readonly Vector3 bottomControl;
             private readonly Vector3 topControl;
             private readonly Vector3 ladderOutward;
+            internal Vector2 LadderGap { get; }
 
             internal VerticalAccess(VerticalAccessKind kind, Vector3 bottomPoint, Vector3 topPoint, int lowerStorey = 0,
                 bool leadsToRoof = false, Vector3 bottomControl = default, Vector3 topControl = default,
-                Vector3 ladderOutward = default)
+                Vector3 ladderOutward = default, Vector2 ladderGap = default)
             {
                 Kind = kind;
                 BottomPoint = bottomPoint;
@@ -463,11 +466,11 @@ namespace ZombieSurvivor
                 this.bottomControl = bottomControl;
                 this.topControl = topControl;
                 this.ladderOutward = ladderOutward;
+                LadderGap = ladderGap;
                 Duration = lowerStorey > 0 ? 2.25f : kind switch
                 {
                     VerticalAccessKind.Stairs => 1.15f,
                     VerticalAccessKind.Escalator => 1.35f,
-                    VerticalAccessKind.Ladder => (topPoint.y - bottomPoint.y) / 1.65f + 1.2f,
                     _ => 1.55f
                 };
             }
@@ -482,14 +485,12 @@ namespace ZombieSurvivor
 
             internal Vector3 LadderFacing => -ladderOutward;
 
-            internal Vector3[] LadderRoute(Vector3 position)
+            internal Vector3[] LadderRoute()
             {
                 // Feet clear the .64 m parapet before crossing the roof edge.
                 Vector3 aboveRoof = TopPoint + Vector3.up * .75f;
                 Vector3 outsideTop = new Vector3(BottomPoint.x, aboveRoof.y, BottomPoint.z);
-                return IsAtBottom(position)
-                    ? new[] { BottomPoint, outsideTop, aboveRoof, TopPoint }
-                    : new[] { TopPoint, aboveRoof, outsideTop, BottomPoint };
+                return new[] { BottomPoint, outsideTop, aboveRoof, TopPoint };
             }
 
             internal Vector3[] StoreyRoute(Vector3 position)
@@ -1913,14 +1914,16 @@ namespace ZombieSurvivor
             else
             {
                 buildingCover.Clear();
-                var mesh = ArenaModels.Building(size, block, buildingCover, damagedSide, out var fracture);
+                float? stairLanding = block % 4 == 0 ? -damagedSide * (size.z * .5f - 1.7f) : null;
+                var mesh = ArenaModels.Building(size, block, buildingCover, damagedSide, out var fracture, stairLanding);
                 districtMeshes.Add(mesh);
                 var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
                 AddBoxCover(building, buildingCover);
                 if (fracture != null)
                     PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
                 PlaceBuildingSwitch(position, size, block, false);
-                PlaceVerticalAccess(position, size, block, damagedSide);
+                if (stairLanding.HasValue) PlaceExteriorStairs(position, size, block, stairLanding.Value);
+                else PlaceVerticalAccess(position, size, block, damagedSide);
             }
             PlaceBuildingWindows(position, size, block);
             PlaceBuildingDoors(position, size, block, jammedSide);
@@ -2198,11 +2201,12 @@ namespace ZombieSurvivor
             float wallX = size.x * .5f;
             float run = Mathf.Min(5.2f, size.y * .68f);
             float baseZ = -run * .5f;
+            Vector2 ladderGap = kind == VerticalAccessKind.Ladder && block % 8 == 6
+                ? ArenaModels.BrokenLadderGap(size.y) : Vector2.zero;
             Mesh accessMesh = kind switch
             {
-                VerticalAccessKind.Stairs => ArenaModels.Staircase(size.y),
                 VerticalAccessKind.Escalator => ArenaModels.Escalator(size.y),
-                VerticalAccessKind.Ladder => ArenaModels.Ladder(size.y),
+                VerticalAccessKind.Ladder => ArenaModels.Ladder(size.y, ladderGap),
                 _ => ArenaModels.ElevatorShaft(size.y)
             };
             districtMeshes.Add(accessMesh);
@@ -2213,8 +2217,8 @@ namespace ZombieSurvivor
             Quaternion rotation = Quaternion.identity;
             if (kind == VerticalAccessKind.Ladder)
             {
-                // Leave the center of the facade clear for rooftop bridges and avoid the broken corner.
-                float ladderZ = -damagedSide * Mathf.Min(4f, size.z * .32f);
+                // Use the solid wall beyond the last window, away from the damaged end and bridge.
+                float ladderZ = -damagedSide * (size.z * .5f - 1.4f);
                 anchor = position + new Vector3(sideSign * (wallX + .18f), 0f, ladderZ);
                 rotation = Quaternion.LookRotation(Vector3.right * sideSign);
                 bottomPoint = position + new Vector3(sideSign * (wallX + .72f), 1.025f, ladderZ);
@@ -2237,7 +2241,8 @@ namespace ZombieSurvivor
             obj.transform.rotation = rotation;
             if (kind != VerticalAccessKind.Elevator)
             {
-                verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint, ladderOutward: Vector3.right * sideSign));
+                verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint,
+                    ladderOutward: Vector3.right * sideSign, ladderGap: ladderGap));
                 return;
             }
             Vector3 front = Vector3.right * sideSign;
@@ -2247,6 +2252,25 @@ namespace ZombieSurvivor
                 Vector3.back, "Elevator roof button", onPost: true);
             verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint,
                 bottomControl: bottomControl, topControl: topControl));
+        }
+
+        private void PlaceExteriorStairs(Vector3 position, Vector3 size, int block, float landingZ)
+        {
+            float direction = Mathf.Sign(landingZ);
+            float run = size.y * 1.42f;
+            float baseZ = landingZ - direction * (run + ArenaModels.ExteriorStairLandingLength * .5f);
+            float wallX = size.x * .5f;
+            Vector3 origin = position + new Vector3(wallX + 1f, 0f, baseZ);
+            Mesh mesh = ArenaModels.Staircase(size.y, run, -direction);
+            districtMeshes.Add(mesh);
+            var stairs = Place(districtRoot, mesh, origin, name: $"Exterior stairs - Building {block + 1}");
+            stairs.transform.rotation = Quaternion.Euler(0f, direction > 0f ? 0f : 180f, 0f);
+            stairs.layer = coverLayer;
+            stairs.AddComponent<MeshCollider>().sharedMesh = mesh;
+
+            var bottom = origin + new Vector3(0f, 1.025f, -direction * .85f);
+            var top = position + new Vector3(wallX - 1.1f, size.y + 1.025f, landingZ);
+            verticalAccesses.Add(new VerticalAccess(VerticalAccessKind.Stairs, bottom, top));
         }
 
         private void PlaceBuildingWindows(Vector3 position, Vector3 size, int block)
