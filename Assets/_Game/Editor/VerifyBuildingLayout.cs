@@ -517,17 +517,44 @@ namespace ZombieSurvivor.Editor
             Check(found, "a solid corner hides a clear arrival route on the seaside map");
             if (!found) yield break;
 
-            session.Advance(58.1f);
+            session.Advance(59.9f);
+            Check(!session.IsBiteVignettePlaying, "the first encounter waits until one minute");
+            session.Advance(.2f);
             var biter = session.Enemies.FirstOrDefault(enemy => enemy.gameObject.activeSelf);
             var victim = GameObject.Find("Vignette survivor");
             Check(session.IsBiteVignettePlaying && biter != null && victim != null && session.ActiveCount == 0,
                 "the arrival moves a concealed actor before registering it in combat");
             if (biter == null || victim == null) yield break;
+            float approachDistance = Vector3.ProjectOnPlane(start - player.transform.position, Vector3.up).magnitude;
+            Check(approachDistance >= 13.99f, $"the zombie starts across the street ({approachDistance:F1} m away)");
             Check(Vector3.Distance(biter.transform.position, start) < .08f && Physics.Linecast(camera.transform.position,
                 biter.transform.position + Vector3.up * .65f, cover), "the first biter starts behind cover");
             var arms = victim.transform.Find("Traveler arms").GetComponent<MeshFilter>();
             Vector3[] before = arms.sharedMesh.vertices;
-            yield return new WaitForSeconds(1.8f);
+            Vector3 widePosition = camera.transform.position;
+            float widest = 0f;
+            float narrowest = camera.fieldOfView;
+            int visibleFrames = 0;
+            bool savedWide = false;
+            for (float deadline = Time.time + 2.04f; Time.time < deadline;)
+            {
+                yield return null;
+                if (Physics.Linecast(camera.transform.position, biter.transform.position + Vector3.up * .55f, cover)) continue;
+                widest = Mathf.Max(widest, camera.fieldOfView);
+                narrowest = Mathf.Min(narrowest, camera.fieldOfView);
+                visibleFrames++;
+                Vector3 screen = camera.WorldToViewportPoint(biter.transform.position);
+                if (!savedWide && screen.z > 0f && Mathf.Abs(screen.x - .5f) < .24f
+                    && screen.y > .1f && screen.y < .9f && camera.fieldOfView > 38f)
+                {
+                    SavePortrait(camera, "arrival-wide");
+                    savedWide = true;
+                }
+            }
+            Vector3 framing = camera.WorldToViewportPoint((victim.transform.position + biter.transform.position) * .5f);
+            Check(visibleFrames > 0 && savedWide && Vector3.Distance(camera.transform.position, widePosition) < .4f
+                && widest - narrowest > 8f && framing.z > 0f && Mathf.Abs(framing.x - .5f) < .15f,
+                $"the camera zooms in from the same viewpoint as the actors emerge ({widest:F1} to {narrowest:F1} degrees)");
             Vector3[] running = arms.sharedMesh.vertices;
             int half = running.Length / 2;
             Check(Vector3.Distance(biter.transform.position, start) > 4f
@@ -540,7 +567,7 @@ namespace ZombieSurvivor.Editor
             Check(victim.transform.Find("Survivor face").localRotation != Quaternion.identity,
                 "the survivor's face follows the running torso");
             SavePortrait(camera, "arrival-run");
-            yield return new WaitForSeconds(1.4f);
+            yield return new WaitForSeconds(1.16f);
             Check(arms.gameObject.activeInHierarchy, "the same arm mesh remains during the grab");
             SavePortrait(camera, "arrival-grab");
             yield return new WaitForSeconds(1.10f);
@@ -548,6 +575,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.50f);
             Check(arms.gameObject.activeInHierarchy && Mathf.Abs(Vector3.Dot(victim.transform.up, Vector3.up)) < .2f,
                 "the fallen survivor retains both arms");
+            SavePortrait(camera, "arrival-roar");
 
             Vector3 handoff = biter.transform.position;
             Quaternion rotation = biter.transform.rotation;

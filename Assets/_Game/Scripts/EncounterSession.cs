@@ -124,9 +124,10 @@ namespace ZombieSurvivor
         private float nextGrabAllowedAt;
         private float lastStruggleTapAt = float.NegativeInfinity;
         private Vector3 grabFacing = Vector3.forward;
-        private const float FirstMapBiteEventAt = 58f;
+        private const float FirstMapBiteEventAt = 60f;
         private const float BiteEventSearchUntil = 67f;
         private const float BiteRunTime = 2.2f;
+        private const float BiteSpawnMinDistance = 14f;
         private bool leftStartingHotel;
         private bool biteVignetteTriggered;
         private bool biteVignetteActive;
@@ -134,6 +135,8 @@ namespace ZombieSurvivor
         private float biteVignetteElapsed;
         private float nextBiteRouteSearch;
         private bool biteActorsRevealed;
+        private float biteRevealTime;
+        private Vector3 biteRevealViewpoint;
         private int biteVignetteStage;
         private Vector3 biteVignetteDir;
         private GameObject vignetteVictim;
@@ -2136,7 +2139,7 @@ namespace ZombieSurvivor
             Vector3 eye = playerPosition + Vector3.up * .5f;
             Vector3 facing = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up).normalized;
             if (facing == Vector3.zero) facing = Player.TravelFacing;
-            for (int distance = 7; distance <= 16; distance += 3)
+            for (int distance = 25; distance >= 13; distance -= 3)
             {
                 for (int angle = 0; angle < 12; angle++)
                 {
@@ -2151,10 +2154,15 @@ namespace ZombieSurvivor
                         // Prefer a crossing route; also consider diagonals around street corners.
                         Vector3 along = Quaternion.AngleAxis(90f + lane * 45f, Vector3.up) * radial;
                         if (!TryActorFloor(end - along * 11.2f, false, out Vector3 biter)
+                            || Vector3.ProjectOnPlane(biter - playerPosition, Vector3.up).sqrMagnitude
+                                < BiteSpawnMinDistance * BiteSpawnMinDistance
                             || !ArenaCover.OccludesActor(viewer, biter, ArenaCover.BodyRadius)
                             || !TryActorFloor(biter + along * 2.4f, false, out Vector3 victim)
                             || !ArenaCover.OccludesActor(viewer, victim, ArenaCover.BodyRadius)
                             || !ArenaCover.CanTraverse(biter, victim) || !ArenaCover.CanTraverse(victim, end)) continue;
+                        Vector3 reveal = Vector3.Lerp(biter, end, .70f);
+                        if (ArenaCover.OccludesActor(viewer, reveal, ArenaCover.BodyRadius)
+                            || ArenaCover.OccludesActor(viewer, reveal + along, ArenaCover.BodyRadius)) continue;
                         victimStart = victim;
                         biterStart = biter;
                         direction = along;
@@ -2177,7 +2185,7 @@ namespace ZombieSurvivor
             vignetteVictimMesh = vignetteVictim.GetComponent<MeshFilter>();
             vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
             vignetteVictim.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            vignetteVictimArms = new TravelerArms(vignetteVictim.transform, mat);
+            vignetteVictimArms = new TravelerArms(vignetteVictim.transform, mat, cinematicHands: true);
             vignetteVictimRig = new TravelerRig(vignetteVictim.transform);
             var face = ArenaModels.AddTravelerFace(vignetteVictim.transform, mat, ArenaModels.TravelerFaceSurprised, "Survivor face");
             vignetteVictimFace = face.sharedMaterial;
@@ -2193,6 +2201,7 @@ namespace ZombieSurvivor
             biteVignetteTriggered = true;
             biteVignetteActive = true;
             biteActorsRevealed = false;
+            biteRevealViewpoint = ArenaCamera.transform.position;
             biteVignetteElapsed = 0f;
             biteVignetteStage = 0;
             dialogueLine = null;
@@ -2228,13 +2237,22 @@ namespace ZombieSurvivor
                 vignetteZombie.transform.rotation = Quaternion.LookRotation(zDir);
                 vignetteZombie.SetCinematicPose(ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, zombieTravel.magnitude, ref vignetteZombiePhase));
 
-                if (!biteActorsRevealed && !ArenaCover.OccludesActor(ArenaCamera.transform.position,
-                    victim, ArenaCover.BodyRadius))
+                Vector3 biter = vignetteZombie.transform.position;
+                bool victimVisible = biteActorsRevealed || !ArenaCover.OccludesActor(biteRevealViewpoint, victim, ArenaCover.BodyRadius);
+                if (!biteActorsRevealed && victimVisible && !ArenaCover.OccludesActor(biteRevealViewpoint, biter, ArenaCover.BodyRadius))
                 {
                     biteActorsRevealed = true;
+                    biteRevealTime = biteVignetteElapsed;
                     TraceEnemyArrival("vignette actors entering view", vignetteZombie);
                 }
-                if (biteActorsRevealed) FrameVignetteFromPlayer((victim + vignetteZombie.transform.position) * .5f, 4.8f, 1.45f);
+                if (victimVisible)
+                {
+                    Vector3 aim = (biteActorsRevealed ? (victim + biter) * .5f : victim) + Vector3.up * .18f;
+                    float zoom = biteActorsRevealed
+                        ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .72f, biteVignetteElapsed - biteRevealTime))
+                        : 0f;
+                    followCamera?.SetCinematicShot(biteRevealViewpoint, aim, fieldOfView: Mathf.Lerp(48f, 18f, zoom));
+                }
                 return;
             }
             if (biteVignetteElapsed < 4.4f)
@@ -2262,7 +2280,7 @@ namespace ZombieSurvivor
                         new Vector3(-.18f, .11f, .38f + .06f * biteCycle), 0f, true);
                 }
                 else CollapseVignetteVictim(Mathf.InverseLerp(3.86f, 4.4f, biteVignetteElapsed));
-                FrameVignetteFromPlayer(vPos, 3.1f, .95f);
+                FrameVignetteFromPlayer((vPos + vignetteZombie.transform.position) * .5f, 3.65f, .95f);
                 return;
             }
             if (biteVignetteElapsed < 6.4f)

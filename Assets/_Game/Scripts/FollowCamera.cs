@@ -29,6 +29,7 @@ namespace ZombieSurvivor
         private bool cinematicActive;
         private Vector3 cinematicPosition;
         private Vector3 cinematicLookAt;
+        private float cinematicFieldOfView;
         private Vector2 lastLookPosition;
         public CameraMode Mode { get; private set; }
         public bool UsesFacing => Mode == CameraMode.FollowFacing || Mode == CameraMode.FirstPerson;
@@ -77,11 +78,12 @@ namespace ZombieSurvivor
             PlaceCamera();
         }
 
-        internal void SetCinematicShot(Vector3 position, Vector3 lookAt, bool snap = false)
+        internal void SetCinematicShot(Vector3 position, Vector3 lookAt, bool snap = false, float fieldOfView = 48f)
         {
             cinematicActive = true;
             cinematicPosition = position;
             cinematicLookAt = lookAt;
+            cinematicFieldOfView = fieldOfView;
             if (snap)
                 transform.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
         }
@@ -175,14 +177,14 @@ namespace ZombieSurvivor
         {
             if (cinematicActive)
             {
+                float blend = 1f - Mathf.Exp(-7.5f * Time.unscaledDeltaTime);
                 var view = GetComponent<Camera>();
                 if (view != null)
                 {
                     view.orthographic = false;
-                    view.fieldOfView = 48f;
+                    view.fieldOfView = Mathf.Lerp(view.fieldOfView, cinematicFieldOfView, blend);
                 }
                 if (bodyRenderer != null) bodyRenderer.forceRenderingOff = false;
-                float blend = 1f - Mathf.Exp(-7.5f * Time.unscaledDeltaTime);
                 Vector3 desiredPos = cinematicPosition;
                 Quaternion desiredRot = Quaternion.LookRotation(cinematicLookAt - cinematicPosition);
                 transform.SetPositionAndRotation(
