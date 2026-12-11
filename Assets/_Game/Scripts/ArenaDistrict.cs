@@ -1291,8 +1291,7 @@ namespace ZombieSurvivor
                 tvRenderer = screenQuad.GetComponent<Renderer>();
                 if (tvScreenMaterial == null)
                 {
-                    Shader unlit = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture");
-                    tvScreenMaterial = new Material(unlit);
+                    tvScreenMaterial = new Material(Resources.Load<Material>("HotelTelevision"));
                     tvReporterOpen = CreateTvTexture(true, true);
                     tvReporterClosed = CreateTvTexture(true, false);
                     tvScreenOff = CreateTvTexture(false, false);
@@ -2790,6 +2789,10 @@ namespace ZombieSurvivor
         {
             if (suiteMaterials != null) Destroy(suiteMaterials);
             if (greenhouseGlassMaterial != null) Destroy(greenhouseGlassMaterial);
+            if (tvScreenMaterial != null) Destroy(tvScreenMaterial);
+            if (tvReporterOpen != null) Destroy(tvReporterOpen);
+            if (tvReporterClosed != null) Destroy(tvReporterClosed);
+            if (tvScreenOff != null) Destroy(tvScreenOff);
             foreach (var mesh in ownedMeshes) Destroy(mesh);
             foreach (var mesh in districtMeshes) Destroy(mesh);
         }
