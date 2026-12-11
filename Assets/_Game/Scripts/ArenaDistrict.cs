@@ -50,7 +50,7 @@ namespace ZombieSurvivor
         private Mesh chestBase, chestLid, streetChestBase, streetChestLid, binBase, binLid;
         private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick, brokenWindowGlass;
-        private Mesh shopDoorMesh, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
+        private Mesh shopDoorMesh, shopDoorSurround, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
         private Mesh crateMesh, cabinetMesh, barrierMesh;
         private readonly Mesh[] brokenProps = new Mesh[3];
         private Material particleMaterial;
@@ -1503,6 +1503,7 @@ namespace ZombieSurvivor
             windowGlassThick = Keep(ArenaModels.WindowGlass(true));
             brokenWindowGlass = Keep(ArenaModels.BrokenWindowGlass());
             shopDoorMesh = Keep(ArenaModels.BuildingDoor(ArenaModels.ShopDoorWidth));
+            shopDoorSurround = Keep(ArenaModels.ShopDoorSurround());
             generatorMesh = Keep(ArenaModels.Generator());
             beaconMesh = Keep(ArenaModels.RescueBeacon());
             batteryMesh = Keep(ArenaModels.BatteryPack());
@@ -2309,6 +2310,8 @@ namespace ZombieSurvivor
                 var frameObj = Place(districtRoot, isThick ? windowFrameThick : windowFrameNormal, center,
                     name: $"Window frame - Building {block + 1}");
                 frameObj.transform.rotation = rot;
+                frameObj.layer = coverLayer;
+                frameObj.AddComponent<MeshCollider>().sharedMesh = isThick ? windowFrameThick : windowFrameNormal;
                 var glassObj = Place(districtRoot, isThick ? windowGlassThick : windowGlassNormal, center,
                     new Vector3(ArenaModels.BuildingWindowWidth, ArenaModels.BuildingWindowHeight, isThick ? .14f : .08f),
                     name: $"Window glass - Building {block + 1}");
@@ -2332,6 +2335,11 @@ namespace ZombieSurvivor
             float facadeOffset = (size.z - ArenaModels.BuildingWallThickness) * .5f;
             for (int side = -1; side <= 1; side += 2)
             {
+                Vector3 surroundPosition = position + Vector3.forward * (side * facadeOffset);
+                var surround = Place(districtRoot, shopDoorSurround, surroundPosition,
+                    name: $"Door surround - Building {block + 1}");
+                surround.layer = coverLayer;
+                surround.AddComponent<MeshCollider>().sharedMesh = shopDoorSurround;
                 Vector3 hingePos = position + new Vector3(-doorWidth * .5f, 0f, side * facadeOffset);
                 var doorObj = Place(districtRoot, shopDoorMesh, hingePos, name: $"Door - Building {block + 1}");
                 doorObj.layer = coverLayer;

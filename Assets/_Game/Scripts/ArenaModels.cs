@@ -1051,14 +1051,26 @@ namespace ZombieSurvivor
         internal static Mesh WindowFrame(bool thick)
         {
             var model = new ModelBuilder();
-            Paint frame = thick ? Paint.Boots : Paint.Ivory;
+            Paint frame = thick ? Paint.Steel : Paint.Ivory;
             float bar = thick ? .14f : .08f;
             float halfWidth = BuildingWindowWidth * .5f;
             float halfHeight = BuildingWindowHeight * .5f;
-            model.Box(0f, halfHeight, 0f, BuildingWindowWidth + bar, bar, .44f, frame, .012f);
-            model.Box(0f, -halfHeight, 0f, BuildingWindowWidth + bar, bar, .44f, frame, .012f);
-            model.Box(-halfWidth, 0f, 0f, bar, BuildingWindowHeight, .44f, frame, .012f);
-            model.Box(halfWidth, 0f, 0f, bar, BuildingWindowHeight, .44f, frame, .012f);
+            float midWall = -BuildingWallThickness * .5f;
+            float frameDepth = BuildingWallThickness + .10f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.Box(0f, side * (halfHeight + bar * .5f), midWall, BuildingWindowWidth + 2f * bar,
+                    bar, frameDepth, frame, .014f);
+                model.Box(side * (halfWidth + bar * .5f), 0f, midWall, bar, BuildingWindowHeight,
+                    frameDepth, frame, .014f);
+                float sillDepth = side > 0 ? .030f : -BuildingWallThickness - .030f;
+                model.Box(0f, side * (halfHeight + .022f), .022f, BuildingWindowWidth + .05f,
+                    .036f, .075f, Paint.Boots, .008f);
+                model.Box(side * (halfWidth + .022f), 0f, .022f, .036f, BuildingWindowHeight,
+                    .075f, Paint.Boots, .008f);
+                model.Box(0f, -halfHeight - .065f, sillDepth, BuildingWindowWidth + 2f * bar + .12f,
+                    .095f, .116f, Paint.Silver, .023f);
+            }
             if (thick)
             {
                 model.Box(-BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
@@ -1078,15 +1090,35 @@ namespace ZombieSurvivor
         internal static Mesh BrokenWindowGlass()
         {
             var model = new ModelBuilder();
-            float side = BuildingWindowWidth * .5f;
-            float sill = -BuildingWindowHeight * .5f;
-            model.BrokenSlab(new Vector3(-side + .10f, sill + .11f, 0f), new Vector3(.29f, .37f, .022f),
-                new Vector3(0f, 3f, 14f), Paint.Cyan, 18);
-            model.BrokenSlab(new Vector3(side - .10f, sill + .08f, 0f), new Vector3(.22f, .26f, .022f),
-                new Vector3(0f, -7f, -21f), Paint.Cyan, 42);
-            model.BrokenSlab(new Vector3(side - .12f, -sill - .10f, 0f), new Vector3(.22f, .32f, .022f),
-                new Vector3(0f, -9f, 18f), Paint.Cyan, 76);
+            float halfWidth = BuildingWindowWidth * .5f;
+            float halfHeight = BuildingWindowHeight * .5f;
+            model.GlassEdge(new Vector2(-halfWidth, -halfHeight), Vector2.right, Vector2.up,
+                (0f, .23f), (.12f, .35f), (.22f, .11f), (.30f, .18f), (.40f, .012f),
+                (.57f, .044f), (.75f, .013f), (.89f, .11f), (1.06f, .072f), (1.25f, .21f));
+            model.GlassEdge(new Vector2(halfWidth, halfHeight), Vector2.left, Vector2.down,
+                (0f, .31f), (.14f, .22f), (.24f, .27f), (.29f, .12f), (.43f, .17f), (.53f, .012f));
+            model.GlassEdge(new Vector2(-halfWidth, halfHeight), Vector2.down, Vector2.right,
+                (0f, .22f), (.11f, .09f), (.22f, .14f), (.36f, .012f));
             return model.Build("Jagged glass in frame");
+        }
+
+        internal static Mesh ShopDoorSurround()
+        {
+            var model = new ModelBuilder();
+            const float jambWidth = .17f;
+            const float jambDepth = BuildingWallThickness + .14f;
+            const float height = BuildingDoorHeight;
+            const float width = ShopDoorWidth;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * (width + jambWidth) * .5f;
+                model.RoundedBox(x, height * .5f, 0f, jambWidth, height, jambDepth, Paint.Steel, .030f);
+                model.RoundedBox(x + side * .05f, .13f, 0f, jambWidth + .10f, .26f, jambDepth + .04f, Paint.Boots, .025f);
+                model.RoundedBox(x, height * .5f, .25f, .065f, height - .14f, .028f, Paint.Silver, .009f);
+                model.RoundedBox(x, height * .5f, -.25f, .065f, height - .14f, .028f, Paint.Silver, .009f);
+            }
+            model.RoundedBox(0f, height + .09f, 0f, width + 2f * jambWidth, .18f, jambDepth, Paint.Steel, .034f);
+            return model.Build("Street shop door surround");
         }
 
         internal static Mesh BuildingDoor(float width)
@@ -4059,36 +4091,73 @@ namespace ZombieSurvivor
 
             public void BrokenWall(Vector3 baseCenter, float width, float height, float depth, float yaw, Paint paint, int seed)
             {
-                const int spans = 6;
+                const int spans = 12;
                 var random = new System.Random(seed);
                 Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
                 Vector3 Point(float x, float y, float z) => baseCenter + rotation * new Vector3(x, y, z);
                 float halfDepth = depth * .5f;
-                float left = -width * .5f;
-                float leftHeight = height * .90f;
-                Face(Paint.Silver, Point(left, 0f, -halfDepth), Point(left, 0f, halfDepth),
-                    Point(left, leftHeight, halfDepth), Point(left, leftHeight, -halfDepth));
+                float[] edgeHeights = { .90f, .75f, .34f, .26f, .63f, .71f, .38f, .24f, .55f, .72f, .51f, .25f, .66f };
+                var left = Section(0);
+                Face(Paint.Steel, left);
                 for (int span = 1; span <= spans; span++)
                 {
-                    float right = width * (span / (float)spans - .5f);
-                    float jitter = (float)random.NextDouble() * .25f;
-                    float rightHeight = height * ((span & 1) == 0 ? .61f + jitter : .16f + jitter);
-                    var frontLeft = Point(left, 0f, halfDepth);
-                    var frontRight = Point(right, 0f, halfDepth);
-                    var frontTopLeft = Point(left, leftHeight, halfDepth);
-                    var frontTopRight = Point(right, rightHeight, halfDepth);
-                    var backLeft = Point(left, 0f, -halfDepth);
-                    var backRight = Point(right, 0f, -halfDepth);
-                    var backTopLeft = Point(left, leftHeight, -halfDepth);
-                    var backTopRight = Point(right, rightHeight, -halfDepth);
-                    Face(paint, frontLeft, frontRight, frontTopRight, frontTopLeft);
-                    Face(paint, backRight, backLeft, backTopLeft, backTopRight);
-                    Face(Paint.Silver, backTopLeft, frontTopLeft, frontTopRight, backTopRight);
-                    Face(paint, backLeft, backRight, frontRight, frontLeft);
-                    if (span == spans)
-                        Face(Paint.Silver, frontRight, backRight, backTopRight, frontTopRight);
+                    var right = Section(span);
+                    for (int edge = 0; edge < right.Length; edge++)
+                    {
+                        int next = (edge + 1) % right.Length;
+                        Paint surface = edge == 0 || edge >= 5 ? paint
+                            : edge == 3 || (span + edge) % 5 == 0 ? Paint.Steel : Paint.Silver;
+                        Face(surface, left[edge], right[edge], right[next], left[next]);
+                    }
+                    if (span == 3 || span == 8)
+                    {
+                        Vector3 root = Vector3.Lerp(right[2], right[3], .4f) - Vector3.up * .10f;
+                        Vector3 bend = root + rotation * new Vector3(.09f, .24f, .11f);
+                        Limb(root, bend, .038f, Paint.Rust);
+                        Limb(bend, bend + rotation * new Vector3(.15f, -.046f, .13f), .032f, Paint.Boots);
+                    }
                     left = right;
-                    leftHeight = rightHeight;
+                }
+                System.Array.Reverse(left);
+                Face(Paint.Steel, left);
+
+                Vector3[] Section(int span)
+                {
+                    float x = width * (span / (float)spans - .5f);
+                    if (span > 0 && span < spans) x += width / spans * ((float)random.NextDouble() - .5f) * .48f;
+                    float top = height * (edgeHeights[span] + (float)random.NextDouble() * .09f);
+                    float chip = Mathf.Min(height * .10f, depth * .45f);
+                    return new Vector3[]
+                    {
+                        Point(x, 0f, halfDepth), Point(x, top - chip * .35f, halfDepth),
+                        Point(x, top, halfDepth * .51f), Point(x, top - chip, -halfDepth * .08f),
+                        Point(x, top + chip * .28f, -halfDepth * .70f),
+                        Point(x, top - chip * .48f, -halfDepth), Point(x, 0f, -halfDepth)
+                    };
+                }
+            }
+
+            public void GlassEdge(Vector2 origin, Vector2 along, Vector2 inward, params (float offset, float reach)[] profile)
+            {
+                const float halfThickness = .013f;
+                bool reverse = along.x * inward.y < along.y * inward.x;
+                Vector3 Point(Vector2 point) => new(point.x, point.y, halfThickness);
+                Vector3 depth = Vector3.back * (2f * halfThickness);
+                for (int i = 1; i < profile.Length; i++)
+                {
+                    Vector2 a = origin + along * profile[i - 1].offset;
+                    Vector2 b = origin + along * profile[i].offset;
+                    Vector3 rootA = Point(a), rootB = Point(b);
+                    Vector3 edgeA = Point(a + inward * profile[i - 1].reach);
+                    Vector3 edgeB = Point(b + inward * profile[i].reach);
+                    if (reverse)
+                    {
+                        (rootA, rootB) = (rootB, rootA);
+                        (edgeA, edgeB) = (edgeB, edgeA);
+                    }
+                    Face(i % 3 == 0 ? Paint.Steel : Paint.Cyan, rootA, rootB, edgeB, edgeA);
+                    Face(Paint.Cyan, rootB + depth, rootA + depth, edgeA + depth, edgeB + depth);
+                    Face(Paint.Ivory, edgeA, edgeB, edgeB + depth, edgeA + depth);
                 }
             }
 

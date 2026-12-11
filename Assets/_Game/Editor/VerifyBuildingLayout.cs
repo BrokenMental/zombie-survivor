@@ -589,11 +589,20 @@ namespace ZombieSurvivor.Editor
         {
             var follow = Camera.main.GetComponent<FollowCamera>();
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            yield return VerifyFacadeDetails(district);
             var window = district.BuildingWindows.First(item => !item.IsThick && !item.StartsBroken);
             Vector3 inward = Vector3.ProjectOnPlane(window.InsidePoint - window.OutsidePoint, Vector3.up).normalized;
             bool GlassBlocks() => Physics.Linecast(window.Target - inward * .22f, window.Target + inward * .22f,
                 cover, QueryTriggerInteraction.Ignore);
             Check(GlassBlocks(), "intact window blocks the opening");
+            var frame = FindObjectsByType<MeshCollider>()
+                .First(collider => collider.name.StartsWith("Window frame - Building")
+                    && Vector3.Distance(collider.transform.position, window.Target) < .02f);
+            Bounds frameMesh = frame.sharedMesh.bounds;
+            Vector3 sill = frame.transform.TransformPoint(new Vector3(0f, frameMesh.min.y + .055f, 0f));
+            Check(frame.sharedMesh == frame.GetComponent<MeshFilter>().sharedMesh
+                && frame.Raycast(new Ray(sill - inward * .7f, inward), out _, 1.4f),
+                "the projecting sill uses the visible frame for collision");
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
             yield return new WaitForSeconds(.12f);
             Check(player.IsTraversing && !window.IsBroken && GlassBlocks(), "windup keeps glass and collision intact");
@@ -601,6 +610,8 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.25f);
             Check(window.IsBroken && !GlassBlocks(), "strike contact breaks glass and clears its collision");
             SavePortrait(Camera.main, "window-impact");
+            CaptureFacade(window.Target, -inward * 2.3f + Vector3.Cross(Vector3.up, inward) * .58f
+                + Vector3.up * .45f, "window-fragments");
             yield return new WaitForSeconds(.30f);
             Check(Vector3.Dot(player.transform.position - window.Target, inward) < 0f, "breaking glass leaves the player on the same side");
 
@@ -651,6 +662,48 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Check(!player.IsTraversing && !player.IsGrounded && player.transform.position.y > 1.55f,
                 "jumping with a clear path still uses the ordinary jump");
+        }
+
+        private IEnumerator VerifyFacadeDetails(ArenaDistrict district)
+        {
+            var jammed = district.BuildingDoors.First(door => door.IsJammed);
+            var alternate = district.BuildingDoors.Where(door => !door.IsJammed
+                    && Mathf.Abs(door.Target.x - jammed.Target.x) < .02f)
+                .OrderBy(door => Mathf.Abs(door.Target.z - jammed.Target.z)).First();
+            Vector3 inward = Vector3.ProjectOnPlane(alternate.Target - jammed.Target, Vector3.up).normalized;
+            yield return PressFAt(jammed.Target - inward * 1.35f, inward);
+            Check(jammed.IsClosed && jammed.Prompt == "잔해에 막힌 문"
+                && !Clear(jammed.Target - inward * 1.35f, inward, 1.8f), "rubble still blocks the jammed entrance");
+            CaptureFacade(jammed.Target, -inward * 3.4f + Vector3.right * 1.15f + Vector3.up);
+
+            Vector3 entry = alternate.Target + inward * 1.5f;
+            Vector3 exit = alternate.Target - inward * 1.65f;
+            Check(!alternate.IsClosed && Clear(entry, -inward, 2.4f), "the opposite doorway has a clear opening");
+            yield return Traverse(entry, exit);
+            Check(Vector3.Dot(player.transform.position - alternate.Target, -inward) > .75f,
+                $"the opposite entrance admits the player (entry={entry}, exit={exit}, actual={player.transform.position})");
+            CaptureFacade(alternate.Target, inward * 3.3f + Vector3.right * 1.25f + Vector3.up, "shop-open");
+
+            var ruin = FindObjectsByType<MeshCollider>()
+                .First(collider => collider.name.StartsWith("Collapsed building"));
+            Bounds bounds = ruin.sharedMesh.bounds;
+            Vector3 start = ruin.transform.TransformPoint(new Vector3(0f, .52f, bounds.min.z - .6f));
+            Vector3 forward = ruin.transform.forward;
+            Check(ruin.sharedMesh == ruin.GetComponent<MeshFilter>().sharedMesh
+                && ruin.Raycast(new Ray(start, forward), out _, bounds.size.z)
+                && !ruin.Raycast(new Ray(start + Vector3.up * bounds.max.y, forward), out _, bounds.size.z),
+                "broken masonry collides through the standing wall and leaves open air above");
+            Vector3 focus = ruin.transform.TransformPoint(new Vector3(0f, 1.7f, bounds.min.z + .9f));
+            CaptureFacade(focus, new Vector3(2.9f, 2.8f, -6f), "fractured-wall");
+        }
+
+        private static void CaptureFacade(Vector3 focus, Vector3 offset, string label = "shop-blocked")
+        {
+            var camera = Camera.main;
+            var start = new Pose(camera.transform.position, camera.transform.rotation);
+            camera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset));
+            SavePortrait(camera, label);
+            camera.transform.SetPositionAndRotation(start.position, start.rotation);
         }
 
         private IEnumerator VerifyLowVault(Bounds bounds, Vector3 heading, string label, bool verifyBlocked)
