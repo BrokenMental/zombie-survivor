@@ -26,7 +26,7 @@ namespace ZombieSurvivor
 
         internal MeshFilter Filter { get; }
 
-        internal TravelerArms(Transform body, Material material)
+        internal TravelerArms(Transform body, Material material, bool cinematicHands = false)
         {
             var armObject = new GameObject("Traveler arms", typeof(MeshFilter), typeof(MeshRenderer));
             armObject.transform.SetParent(body, false);
@@ -37,16 +37,19 @@ namespace ZombieSurvivor
             mesh = new Mesh { name = "Traveler arms" };
             mesh.MarkDynamic();
 
-            var hand = ArenaModels.TravelerHand();
+            var hand = cinematicHands ? ArenaModels.SurvivorHand() : ArenaModels.TravelerHand();
             handVertices = hand.vertices;
             handNormals = hand.normals;
             int[] handIndices = hand.triangles;
             Vector2[] handPalette = hand.uv;
             UnityEngine.Object.Destroy(hand);
-            var grip = ArenaModels.TravelerPhoneGrip();
-            gripVertices = grip.vertices;
-            gripNormals = grip.normals;
-            UnityEngine.Object.Destroy(grip);
+            if (!cinematicHands)
+            {
+                var grip = ArenaModels.TravelerPhoneGrip();
+                gripVertices = grip.vertices;
+                gripNormals = grip.normals;
+                UnityEngine.Object.Destroy(grip);
+            }
             var palette = new System.Collections.Generic.List<Vector2>();
             var indices = new System.Collections.Generic.List<int>();
             for (int arm = 0; arm < 2; arm++)
@@ -155,7 +158,7 @@ namespace ZombieSurvivor
             {
                 positions[start] = handCenter + handAngle * Vector3.Scale(handVertices[i], handMirror);
                 normals[start] = handAngle * Vector3.Scale(handNormals[i], handMirror);
-                if (phoneGrip <= 0f) continue;
+                if (phoneGrip <= 0f || gripVertices == null) continue;
                 positions[start] = Vector3.Lerp(positions[start], wrist + gripRotation * gripVertices[i], phoneGrip);
                 normals[start] = Vector3.Slerp(normals[start], gripRotation * gripNormals[i], phoneGrip);
             }
