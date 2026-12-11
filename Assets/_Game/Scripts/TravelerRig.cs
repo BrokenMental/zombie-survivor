@@ -336,6 +336,21 @@ namespace ZombieSurvivor
             return Mesh;
         }
 
+        internal Mesh Climb(Vector3 leftAnkle, Vector3 rightAnkle, float contactWeight)
+        {
+            posingPhone = false;
+            Mesh.name = "Traveler (ladder climb)";
+            needsStandingTorso = true;
+            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            Array.Copy(restVertices, vertices, torsoEnd);
+            Array.Copy(restNormals, normals, torsoEnd);
+            Quaternion boot = Quaternion.Euler(-8f * contactWeight, 0f, 0f);
+            SkinLeg(0, Vector3.zero, Vector3.Lerp(RestAnkle + feet[0].RestOffset, leftAnkle, contactWeight), boot);
+            SkinLeg(1, Vector3.zero, Vector3.Lerp(RestAnkle + feet[1].RestOffset, rightAnkle, contactWeight), boot);
+            UploadPose();
+            return Mesh;
+        }
+
         private void UploadPose()
         {
             Mesh.SetVertices(vertices, 0, vertices.Length, MeshUpdateFlags.DontRecalculateBounds);

@@ -266,6 +266,10 @@ namespace ZombieSurvivor.Editor
             foreach (var stair in towerStairs.Reverse())
                 yield return Traverse(stair.TopPoint, stair.BottomPoint);
 
+            var ladder = district.VerticalAccesses.FirstOrDefault(access => access.Kind == ArenaDistrict.VerticalAccessKind.Ladder);
+            Check(ladder != null, "the district has an exterior ladder to verify");
+            if (ladder != null) yield return VerifyLadder(ladder);
+
             follow.SetMode(FollowCamera.CameraMode.Overview, false);
             var office = GameObject.Find("Tower 1 - Floor 2");
             var lounge = GameObject.Find("Tower 1 - Floor 3");
@@ -327,6 +331,55 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(Mathf.Abs(player.transform.position.y - exit.y) < .35f && player.IsGrounded,
                 $"walking stairs reaches the landing height at {exit} (actual={player.transform.position})");
+        }
+
+        private IEnumerator VerifyLadder(ArenaDistrict.VerticalAccess ladder)
+        {
+            Vector3 towardRoof = Vector3.ProjectOnPlane(ladder.TopPoint - ladder.BottomPoint, Vector3.up).normalized;
+            var blocker = new GameObject("Ladder landing obstruction", typeof(BoxCollider));
+            blocker.layer = LayerMask.NameToLayer("ArenaCover");
+            blocker.transform.position = ladder.TopPoint;
+            yield return PressFAt(ladder.BottomPoint, towardRoof);
+            Check(!player.IsTraversing, "a blocked roof prevents starting the climb");
+            Destroy(blocker);
+            yield return null;
+
+            yield return PressFAt(ladder.BottomPoint, towardRoof);
+            Check(player.IsTraversing, "using the exterior ladder starts ascent");
+            bool stayedOutside = true;
+            bool crossedRoof = false;
+            bool captured = false;
+            float deadline = Time.time + ladder.Duration + 1f;
+            while (player.IsTraversing && Time.time < deadline)
+            {
+                Vector3 position = player.transform.position;
+                float inward = Vector3.Dot(position - ladder.BottomPoint, towardRoof);
+                if (inward > .12f && position.y < ladder.TopPoint.y - .05f) stayedOutside = false;
+                if (inward > .85f && position.y > ladder.TopPoint.y + .55f) crossedRoof = true;
+                if (!captured && position.y > Mathf.Lerp(ladder.BottomPoint.y, ladder.TopPoint.y, .5f))
+                {
+                    SavePortrait(Camera.main, "exterior-ladder");
+                    captured = true;
+                }
+                yield return null;
+            }
+            Check(stayedOutside && crossedRoof, "ascent stays outside until above the parapet");
+            Check(Vector3.Distance(player.transform.position, ladder.TopPoint) < .15f && player.IsGrounded,
+                $"ladder ascent lands on the roof (actual={player.transform.position})");
+
+            yield return PressFAt(ladder.TopPoint, -towardRoof);
+            Check(player.IsTraversing, "using the exterior ladder from the roof starts descent");
+            stayedOutside = true;
+            deadline = Time.time + ladder.Duration + 1f;
+            while (player.IsTraversing && Time.time < deadline)
+            {
+                Vector3 position = player.transform.position;
+                if (Vector3.Dot(position - ladder.BottomPoint, towardRoof) > .12f && position.y < ladder.TopPoint.y - .05f)
+                    stayedOutside = false;
+                yield return null;
+            }
+            Check(stayedOutside && Vector3.Distance(player.transform.position, ladder.BottomPoint) < .15f && player.IsGrounded,
+                $"ladder descent follows the outside wall to the ground (actual={player.transform.position})");
         }
 
         private bool Clear(Vector3 start, Vector3 direction, float distance) =>

@@ -93,6 +93,7 @@ namespace ZombieSurvivor
         private float traversalDelay;
         private bool traversalArc;
         private bool traversalIsElevator;
+        private ArenaDistrict.VerticalAccess climbingLadder;
         internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
         private const float PhoneDrawStart = 1.15f;
         private const float PhoneLiftStart = 1.65f;
@@ -120,6 +121,16 @@ namespace ZombieSurvivor
         private Material faceMaterial;
         private Material travelerMaterial;
         public bool IsTraversing => traversalDuration > 0f;
+        internal bool IsClimbingLadder => IsTraversing && climbingLadder != null;
+        private float LadderContactWeight
+        {
+            get
+            {
+                float edgeDistance = Mathf.Abs(Vector3.Dot(transform.position - climbingLadder.BottomPoint,
+                    climbingLadder.LadderFacing));
+                return 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.08f, .60f, edgeDistance));
+            }
+        }
         public bool IsRidingElevator => traversalDuration > 0f && traversalIsElevator;
         public bool IsElevatorWaiting => traversalDuration > 0f && traversalIsElevator && traversalDelay > 0f;
         public bool IsResting => furniture.HasValue;
@@ -297,6 +308,7 @@ namespace ZombieSurvivor
             recoilRemaining = Vector3.zero;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
             traversalRoute = null;
+            climbingLadder = null;
             traversalArc = traversalIsElevator = false;
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
@@ -314,7 +326,7 @@ namespace ZombieSurvivor
 
         public void ToggleCrouch()
         {
-            if (!isActiveAndEnabled || !IsGrounded || rollRemaining > 0f) return;
+            if (!isActiveAndEnabled || !IsGrounded || rollRemaining > 0f || IsClimbingLadder) return;
             if (IsResting) { TryStandUp(); return; }
             if (IsHiding) { ExitHide(); return; }
             if (IsCrouching) { IsCrouching = false; return; }
@@ -323,6 +335,7 @@ namespace ZombieSurvivor
 
         public void RequestRoll()
         {
+            if (IsClimbingLadder) return;
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
@@ -334,6 +347,7 @@ namespace ZombieSurvivor
 
         public void RequestJump()
         {
+            if (IsClimbingLadder) return;
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0)
@@ -532,6 +546,7 @@ namespace ZombieSurvivor
             traversalDelay = isElevator ? .70f : 0f;
             traversalArc = arcVault;
             traversalIsElevator = isElevator;
+            climbingLadder = null;
             verticalSpeed = 0f;
             IsGrounded = true;
             IsCrouching = false;
@@ -540,6 +555,57 @@ namespace ZombieSurvivor
             recoilRemaining = Vector3.zero;
             Vector3 flat = Vector3.ProjectOnPlane(end - start, Vector3.up);
             if (flat.sqrMagnitude > .01f) FaceTravel(flat);
+        }
+
+        internal bool TryStartLadder(ArenaDistrict.VerticalAccess ladder)
+        {
+            if (IsTraversing || !IsGrounded || IsRolling || IsHiding) return false;
+            Vector3 start = transform.position;
+            Vector3[] route = ladder.LadderRoute(start);
+            Vector3 from = start;
+            foreach (Vector3 point in route)
+            {
+                if (!ArenaCover.CanTraverse(from, point)) return false;
+                from = point;
+            }
+            StartTraversal(start, from, ladder.Duration, route: route);
+            climbingLadder = ladder;
+            FaceTravel(ladder.LadderFacing);
+            return true;
+        }
+
+        internal bool TryGetLadderHands(out Vector3 right, out Vector3 left)
+        {
+            right = left = default;
+            if (!IsClimbingLadder || BodyVisual == null) return false;
+            float contact = LadderContactWeight;
+            right = Hand(.18f, .25f);
+            left = Hand(-.18f, -.25f);
+            return true;
+
+            Vector3 Hand(float side, float phase)
+            {
+                Vector3 shoulder = new Vector3(side, .20f, 0f);
+                Vector3 grip = LadderContact(side, .28f, phase, 0f);
+                grip = shoulder + Vector3.ClampMagnitude(grip - shoulder, .61f);
+                return Vector3.Lerp(new Vector3(side, -.23f, .20f), grip, contact);
+            }
+        }
+
+        private Vector3 LadderContact(float side, float heightOffset, float phase, float toeClearance)
+        {
+            Vector3 bottom = climbingLadder.BottomPoint;
+            Vector3 facing = climbingLadder.LadderFacing;
+            float height = climbingLadder.TopPoint.y - bottom.y;
+            float spacing = height / ArenaModels.LadderIntervals(height);
+            float ladderBase = bottom.y - 1.025f;
+            float step = (transform.position.y + heightOffset - ladderBase) / spacing + phase;
+            float rung = Mathf.Floor(step);
+            float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.58f, .96f, step - rung));
+            float y = ladderBase + Mathf.Clamp((rung + lift) * spacing, spacing, height + spacing);
+            Vector3 contact = new Vector3(bottom.x, y, bottom.z) + facing * (.54f - toeClearance)
+                + Vector3.Cross(Vector3.up, facing) * side + Vector3.up * (toeClearance * .55f);
+            return BodyVisual.InverseTransformPoint(contact);
         }
 
         internal void TriggerElevatorFall()
@@ -1009,13 +1075,25 @@ namespace ZombieSurvivor
                 Vector3 pos = TraversalPosition(t);
                 if (traversalArc) pos.y += Mathf.Sin(t * Mathf.PI) * .52f;
                 Vector3 travelDirection = Vector3.ProjectOnPlane(pos - prevPos, Vector3.up);
-                if (travelDirection.sqrMagnitude > .00001f) FaceTravel(travelDirection);
+                if (IsClimbingLadder)
+                {
+                    if (!ArenaCover.CanTraverse(prevPos, pos))
+                    {
+                        traversalDuration = traversalElapsed = 0f;
+                        traversalRoute = null;
+                        climbingLadder = null;
+                        IsGrounded = false;
+                        return;
+                    }
+                    FaceTravel(climbingLadder.LadderFacing);
+                }
+                else if (travelDirection.sqrMagnitude > .00001f) FaceTravel(travelDirection);
                 transform.position = pos;
-                IsGrounded = !traversalArc || t >= 1f;
+                IsGrounded = (!traversalArc && !IsClimbingLadder) || t >= 1f;
                 if (!traversalArc && !traversalIsElevator)
                 {
                     useStandingRig = true;
-                    gaitTravel = travelDirection;
+                    gaitTravel = IsClimbingLadder ? Vector3.zero : travelDirection;
                     if (travelerRig != null)
                         ArmSwing = Mathf.Sin(travelerRig.Phase * Mathf.PI * 2f) * .45f;
                 }
@@ -1024,6 +1102,7 @@ namespace ZombieSurvivor
                     transform.position = traversalEnd;
                     traversalDuration = traversalElapsed = 0f;
                     traversalRoute = null;
+                    climbingLadder = null;
                     traversalArc = traversalIsElevator = false;
                     IsGrounded = true;
                     ArmSwing = 0f;
@@ -1188,6 +1267,16 @@ namespace ZombieSurvivor
                 return;
             }
             RollTuck = 0f;
+
+            if (IsClimbingLadder && travelerRig != null)
+            {
+                visualYaw = yaw;
+                BodyVisual.localRotation = Quaternion.identity;
+                bodyModel.sharedMesh = travelerRig.Climb(LadderContact(-.10f, -.78f, .25f, .15f),
+                    LadderContact(.10f, -.78f, -.25f, .15f), LadderContactWeight);
+                SyncFaceOverlay();
+                return;
+            }
 
             float weight = 1f - Mathf.Exp(-13f * Time.deltaTime);
             visualYaw = Mathf.LerpAngle(visualYaw, yaw, weight);

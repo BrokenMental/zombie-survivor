@@ -828,7 +828,7 @@ namespace ZombieSurvivor
 
         private void Interact()
         {
-            if (!IsRunning || lastInteractionFrame == Time.frameCount) return;
+            if (!IsRunning || Player.IsTraversing || lastInteractionFrame == Time.frameCount) return;
             lastInteractionFrame = Time.frameCount;
             if (Player.IsResting)
             {
@@ -857,6 +857,12 @@ namespace ZombieSurvivor
             }
             else if (interaction.vertical != null)
             {
+                if (interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Ladder)
+                {
+                    if (!Player.TryStartLadder(interaction.vertical))
+                        ShowInteractionTooltip("사다리 이동 경로가 막혀 있습니다.");
+                    return;
+                }
                 bool isElevator = interaction.vertical.Kind == ArenaDistrict.VerticalAccessKind.Elevator;
                 Vector3 start = Player.transform.position;
                 if (isElevator)
@@ -1474,7 +1480,8 @@ namespace ZombieSurvivor
                 }
             }
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteTriggered
-                && Elapsed >= FirstMapBiteEventAt && !IsPlayerGrabbed && Player != null && Player.transform.position.y < 3.5f)
+                && Elapsed >= FirstMapBiteEventAt && !IsPlayerGrabbed && Player != null && !Player.IsClimbingLadder
+                && Player.transform.position.y < 3.5f)
             {
                 TryStartBiteVignette();
                 return;

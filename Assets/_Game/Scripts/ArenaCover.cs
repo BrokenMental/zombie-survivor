@@ -19,6 +19,14 @@ namespace ZombieSurvivor
         public static bool Occupies(Vector3 point) =>
             Physics.CheckCapsule(point + Feet, point + Shoulders, BodyRadius, Mask, QueryTriggerInteraction.Ignore);
 
+        internal static bool CanTraverse(Vector3 from, Vector3 to)
+        {
+            if (Occupies(to)) return false;
+            Vector3 movement = to - from;
+            float distance = movement.magnitude;
+            return distance < .001f || !CastBody(from, movement / distance, distance, out _);
+        }
+
         public static float StopDistance(Vector3 origin, Vector3 direction, float distance) =>
             Physics.Raycast(origin, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
                 ? hit.distance : float.PositiveInfinity;

@@ -909,13 +909,15 @@ namespace ZombieSurvivor
             return model.Build("Escalator");
         }
 
+        internal static int LadderIntervals(float height) => Mathf.Max(6, Mathf.RoundToInt(height * 2.6f));
+
         internal static Mesh Ladder(float height)
         {
             var model = new ModelBuilder();
             for (int side = -1; side <= 1; side += 2)
-                model.Box(side * .26f, height * .5f, 0f, .06f, height, .06f, Paint.Steel, .01f);
-            int rungs = Mathf.Max(6, Mathf.RoundToInt(height * 2.6f));
-            for (int i = 1; i < rungs; i++)
+                model.Box(side * .26f, (height + .87f) * .5f, 0f, .06f, height + .87f, .06f, Paint.Steel, .01f);
+            int rungs = LadderIntervals(height);
+            for (int i = 1; i <= rungs + 1; i++)
                 model.Box(0f, i * (height / rungs), 0f, .52f, .045f, .045f, Paint.Amber, .008f);
             return model.Build("Ladder");
         }

@@ -225,7 +225,7 @@ namespace ZombieSurvivor
         private void Update()
         {
             if (!Session.IsRunning || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
-            if (Session.Player.IsResting || Session.Player.IsHiding)
+            if (Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder)
             {
                 CancelClubSwing();
                 target = null;
@@ -342,7 +342,7 @@ namespace ZombieSurvivor
             bool melee = model == WeaponSettings.WeaponModel.Club || fists;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists;
+            bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists || player.IsClimbingLadder;
             bool firstPerson = !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
@@ -556,6 +556,11 @@ namespace ZombieSurvivor
                     float sway = Mathf.Sin(Time.time * 26f) * .04f;
                     finalRight = new Vector3(.18f + sway, .10f + push * .04f, .36f + push * .16f);
                     finalLeft = new Vector3(-.18f + sway, .10f + push * .04f, .36f + push * .16f);
+                }
+                else if (player.TryGetLadderHands(out Vector3 ladderRight, out Vector3 ladderLeft))
+                {
+                    finalRight = ladderRight;
+                    finalLeft = ladderLeft;
                 }
                 else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft))
                 {

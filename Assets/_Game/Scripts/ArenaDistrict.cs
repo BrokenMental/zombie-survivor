@@ -449,9 +449,11 @@ namespace ZombieSurvivor
             private readonly bool leadsToRoof;
             private readonly Vector3 bottomControl;
             private readonly Vector3 topControl;
+            private readonly Vector3 ladderOutward;
 
             internal VerticalAccess(VerticalAccessKind kind, Vector3 bottomPoint, Vector3 topPoint, int lowerStorey = 0,
-                bool leadsToRoof = false, Vector3 bottomControl = default, Vector3 topControl = default)
+                bool leadsToRoof = false, Vector3 bottomControl = default, Vector3 topControl = default,
+                Vector3 ladderOutward = default)
             {
                 Kind = kind;
                 BottomPoint = bottomPoint;
@@ -460,11 +462,12 @@ namespace ZombieSurvivor
                 this.leadsToRoof = leadsToRoof;
                 this.bottomControl = bottomControl;
                 this.topControl = topControl;
+                this.ladderOutward = ladderOutward;
                 Duration = lowerStorey > 0 ? 2.25f : kind switch
                 {
                     VerticalAccessKind.Stairs => 1.15f,
                     VerticalAccessKind.Escalator => 1.35f,
-                    VerticalAccessKind.Ladder => 1.45f,
+                    VerticalAccessKind.Ladder => (topPoint.y - bottomPoint.y) / 1.65f + 1.2f,
                     _ => 1.55f
                 };
             }
@@ -476,6 +479,18 @@ namespace ZombieSurvivor
             public Vector3 ExitPoint(Vector3 playerPosition) => IsAtBottom(playerPosition) ? TopPoint : BottomPoint;
             public Vector3 ControlTarget(Vector3 position) => Kind == VerticalAccessKind.Elevator
                 ? (IsAtBottom(position) ? bottomControl : topControl) : EntryPoint(position);
+
+            internal Vector3 LadderFacing => -ladderOutward;
+
+            internal Vector3[] LadderRoute(Vector3 position)
+            {
+                // Feet clear the .64 m parapet before crossing the roof edge.
+                Vector3 aboveRoof = TopPoint + Vector3.up * .75f;
+                Vector3 outsideTop = new Vector3(BottomPoint.x, aboveRoof.y, BottomPoint.z);
+                return IsAtBottom(position)
+                    ? new[] { BottomPoint, outsideTop, aboveRoof, TopPoint }
+                    : new[] { TopPoint, aboveRoof, outsideTop, BottomPoint };
+            }
 
             internal Vector3[] StoreyRoute(Vector3 position)
             {
@@ -1905,7 +1920,7 @@ namespace ZombieSurvivor
                 if (fracture != null)
                     PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
                 PlaceBuildingSwitch(position, size, block, false);
-                PlaceVerticalAccess(position, size, block);
+                PlaceVerticalAccess(position, size, block, damagedSide);
             }
             PlaceBuildingWindows(position, size, block);
             PlaceBuildingDoors(position, size, block, jammedSide);
@@ -2176,7 +2191,7 @@ namespace ZombieSurvivor
             }
         }
 
-        private void PlaceVerticalAccess(Vector3 position, Vector3 size, int block)
+        private void PlaceVerticalAccess(Vector3 position, Vector3 size, int block, int damagedSide)
         {
             var kind = (VerticalAccessKind)(block % 4);
             float sideSign = (block & 1) == 0 ? 1f : -1f;
@@ -2198,10 +2213,12 @@ namespace ZombieSurvivor
             Quaternion rotation = Quaternion.identity;
             if (kind == VerticalAccessKind.Ladder)
             {
-                anchor = position + new Vector3(sideSign * (wallX + .06f), 0f, 0f);
+                // Leave the center of the facade clear for rooftop bridges and avoid the broken corner.
+                float ladderZ = -damagedSide * Mathf.Min(4f, size.z * .32f);
+                anchor = position + new Vector3(sideSign * (wallX + .18f), 0f, ladderZ);
                 rotation = Quaternion.LookRotation(Vector3.right * sideSign);
-                bottomPoint = position + new Vector3(sideSign * (wallX + .95f), 1f, 0f);
-                topPoint = position + new Vector3(sideSign * (wallX - 1.1f), size.y + 1f, 0f);
+                bottomPoint = position + new Vector3(sideSign * (wallX + .72f), 1.025f, ladderZ);
+                topPoint = position + new Vector3(sideSign * (wallX - 1.1f), size.y + 1.025f, ladderZ);
             }
             else if (kind == VerticalAccessKind.Elevator)
             {
@@ -2220,7 +2237,7 @@ namespace ZombieSurvivor
             obj.transform.rotation = rotation;
             if (kind != VerticalAccessKind.Elevator)
             {
-                verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint));
+                verticalAccesses.Add(new VerticalAccess(kind, bottomPoint, topPoint, ladderOutward: Vector3.right * sideSign));
                 return;
             }
             Vector3 front = Vector3.right * sideSign;
