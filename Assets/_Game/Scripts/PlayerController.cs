@@ -221,22 +221,9 @@ namespace ZombieSurvivor
                     phoneRenderer.enabled = false;
                     phoneVisual = phoneObj.transform;
 
-                    var faceObj = new GameObject("Traveler Face", typeof(MeshFilter), typeof(MeshRenderer));
-                    faceObj.transform.SetParent(BodyVisual, false);
-                    faceObj.GetComponent<MeshFilter>().sharedMesh = ArenaModels.TravelerFaceShell;
-                    faceRenderer = faceObj.GetComponent<MeshRenderer>();
-                    faceMaterial = new Material(body.sharedMaterial);
-                    faceMaterial.mainTexture = ArenaModels.TravelerFaceNormal;
-                    if (faceMaterial.HasProperty("_BaseMap"))
-                        faceMaterial.SetTexture("_BaseMap", ArenaModels.TravelerFaceNormal);
-                    if (faceMaterial.HasProperty("_Smoothness"))
-                        faceMaterial.SetFloat("_Smoothness", 0f);
-                    if (faceMaterial.HasProperty("_SpecularHighlights"))
-                        faceMaterial.SetFloat("_SpecularHighlights", 0f);
-                    faceMaterial.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
-                    faceRenderer.sharedMaterial = faceMaterial;
-                    faceRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                    faceOverlay = faceObj.transform;
+                    faceRenderer = ArenaModels.AddTravelerFace(BodyVisual, body.sharedMaterial, ArenaModels.TravelerFaceNormal, "Traveler Face");
+                    faceMaterial = faceRenderer.sharedMaterial;
+                    faceOverlay = faceRenderer.transform;
                 }
                 if (humanoidPrefab != null)
                 {

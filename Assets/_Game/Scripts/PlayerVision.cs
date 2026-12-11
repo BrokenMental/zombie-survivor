@@ -200,13 +200,20 @@ namespace ZombieSurvivor
             }
         }
 
-        public bool CanSee(Vector3 point)
+        public bool CanSee(Vector3 point) => CanSee(point, includeHead: false);
+
+        internal bool CanSeeSpawn(Vector3 point) => CanSee(point, includeHead: true);
+
+        private bool CanSee(Vector3 point, bool includeHead)
         {
             float night = NightBlend;
             Vector3 facing = Facing;
             GetSightLimits(night, out float radius, out float halfAngle);
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
-            return CanSeeFrom(rayOrigin, coneApex, facing, point, radius * radius, CosDegrees(halfAngle), night);
+            float rangeSquared = radius * radius;
+            float coneCos = CosDegrees(halfAngle);
+            return CanSeeFrom(rayOrigin, coneApex, facing, point, rangeSquared, coneCos, night)
+                || (includeHead && CanSeeFrom(rayOrigin, coneApex, facing, point + Vector3.up * .70f, rangeSquared, coneCos, night));
         }
 
         internal bool CanShowEnemyMarker(Vector3 point)

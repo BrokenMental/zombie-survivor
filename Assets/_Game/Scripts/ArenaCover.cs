@@ -16,6 +16,35 @@ namespace ZombieSurvivor
         public static bool Blocks(Vector3 from, Vector3 to) =>
             Physics.Linecast(from, to, Mask, QueryTriggerInteraction.Ignore);
 
+        internal static bool OccludesActor(Vector3 from, Vector3 point, float radius)
+        {
+            Vector3 across = Vector3.Cross(Vector3.up, point - from).normalized * radius;
+            return Hidden(point + Vector3.up * .76f) && Hidden(point - Vector3.up * .82f)
+                && Hidden(point + across + Vector3.up * .42f) && Hidden(point - across + Vector3.up * .42f)
+                && Hidden(point + across - Vector3.up * .34f) && Hidden(point - across - Vector3.up * .34f)
+                && Hidden(point);
+
+            bool Hidden(Vector3 sample)
+            {
+                if (!Physics.Linecast(from, sample, out var hit, Mask, QueryTriggerInteraction.Ignore)) return false;
+                if (hit.collider.TryGetComponent(out Renderer cover) && (!cover.enabled || cover.forceRenderingOff)) return false;
+                // Thin panes and rails cannot safely hide the silhouette.
+                if (hit.collider is BoxCollider box)
+                {
+                    Vector3 size = Vector3.Scale(box.size, box.transform.lossyScale);
+                    if (Mathf.Min(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z)) < .15f) return false;
+                }
+                return true;
+            }
+        }
+
+        internal static float IndoorFloorNear(Vector3 street)
+        {
+            var ray = new Ray(street + Vector3.up * .23f, Vector3.down);
+            return Physics.Raycast(ray, out var hit, .27f, Mask, QueryTriggerInteraction.Ignore) && hit.normal.y > .8f
+                ? Mathf.Max(street.y, hit.point.y) : street.y;
+        }
+
         public static bool Occupies(Vector3 point) =>
             Physics.CheckCapsule(point + Feet, point + Shoulders, BodyRadius, Mask, QueryTriggerInteraction.Ignore);
 

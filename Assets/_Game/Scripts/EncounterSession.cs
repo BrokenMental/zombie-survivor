@@ -123,17 +123,27 @@ namespace ZombieSurvivor
         private float lastStruggleTapAt = float.NegativeInfinity;
         private Vector3 grabFacing = Vector3.forward;
         private const float FirstMapBiteEventAt = 58f;
+        private const float BiteEventSearchUntil = 67f;
+        private const float BiteRunTime = 2.2f;
         private bool leftStartingHotel;
         private bool biteVignetteTriggered;
         private bool biteVignetteActive;
         private bool biteVignetteCompleted;
         private float biteVignetteElapsed;
+        private float nextBiteRouteSearch;
+        private bool biteActorsRevealed;
         private int biteVignetteStage;
         private Vector3 biteVignetteDir;
         private GameObject vignetteVictim;
         private MeshFilter vignetteVictimMesh;
-        private GameObject vignetteZombie;
-        private MeshFilter vignetteZombieMesh;
+        private TravelerArms vignetteVictimArms;
+        private TravelerRig vignetteVictimRig;
+        private Material vignetteVictimFace;
+        private Transform vignetteVictimFaceTransform;
+        private bool vignetteVictimFalling;
+        private Vector3 vignetteFallStart;
+        private Quaternion vignetteFallRotation;
+        private EnemyController vignetteZombie;
         private float vignetteZombiePhase;
         private int introStep;
         private float introStepElapsed;
@@ -297,6 +307,7 @@ namespace ZombieSurvivor
                 PlayerHealth.Damaged -= OnPlayerDamaged;
             }
             playerHit?.Dispose();
+            CleanupBiteVignette(destroyVictim: true);
             explorationMap?.Dispose();
             weaponSwitchDisplay.Dispose();
         }
@@ -406,6 +417,7 @@ namespace ZombieSurvivor
             CleanupBiteVignette(destroyVictim: true);
             biteVignetteTriggered = false;
             biteVignetteCompleted = false;
+            nextBiteRouteSearch = FirstMapBiteEventAt;
             leftStartingHotel = false;
             nextGrabAllowedAt = 0f;
             introStep = 0;
@@ -1493,12 +1505,19 @@ namespace ZombieSurvivor
                     ShowDialogue("주인공", "배터리가 다 닳아서 손전등이 꺼졌어!", 2.8f);
                 }
             }
-            if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteTriggered
-                && Elapsed >= FirstMapBiteEventAt && !IsPlayerGrabbed && Player != null && !Player.IsTraversing
-                && Player.transform.position.y < 3.5f)
+            if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteTriggered && Elapsed >= FirstMapBiteEventAt)
             {
-                TryStartBiteVignette();
-                return;
+                if (Elapsed >= BiteEventSearchUntil)
+                {
+                    biteVignetteTriggered = biteVignetteCompleted = true;
+                    if (Debug.isDebugBuild) Debug.Log("ZS_ARRIVAL vignette skipped: no concealed route");
+                }
+                else if (Elapsed >= nextBiteRouteSearch && Player != null && !IsPlayerGrabbed && !Player.IsTraversing
+                    && Player.transform.position.y < 3.5f)
+                {
+                    nextBiteRouteSearch = Elapsed + .8f;
+                    if (TryStartBiteVignette()) return;
+                }
             }
             // On the first map, do not spawn regular zombies until the survivor-bitten cinematic has finished.
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteCompleted)
@@ -1536,34 +1555,54 @@ namespace ZombieSurvivor
                 var shelter = shelters[(start + attempt) % shelters.Count];
                 Vector2 offset = Random.insideUnitCircle * (shelter.Indoors ? 1.7f : 1f);
                 Vector3 point = shelter.Center + new Vector3(offset.x, 0, offset.y);
+                Vector3 horizontal = Vector3.ProjectOnPlane(point - playerPosition, Vector3.up);
+                if (attempt < shelters.Count && horizontal.sqrMagnitude > 43f * 43f) continue;
+                if (!TryActorFloor(point, shelter.Indoors, out point)) continue;
                 float distance = (point - playerPosition).sqrMagnitude;
                 if (distance < minimumDistance || (attempt < shelters.Count && distance > 43f * 43f)) continue;
-                if (point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
-                    || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) continue;
-                var ray = new Ray(new Vector3(point.x, GroundBounds.max.y + 2, point.z), Vector3.down);
-                if (!Ground.Raycast(ray, out var groundHit, GroundBounds.size.y + 4)) continue;
-                point = groundHit.point + Vector3.up;
-                if (Vision.CanSee(point) || ArenaCover.Occupies(point)) continue;
-                var bounds = new Bounds(point, new Vector3(1.5f, 2.5f, 1.5f));
-                Vector3 cameraPosition = ArenaCamera.transform.position;
+                if (Vision.CanSeeSpawn(point) || ArenaCover.Occupies(point)) continue;
+                // The extra margin holds back spawns at the screen edge during small camera movements.
+                var bounds = new Bounds(point, new Vector3(1.8f, 2.65f, 1.8f));
                 if (GeometryUtility.TestPlanesAABB(spawnPlanes, bounds)
-                    && (!ArenaCover.Blocks(cameraPosition, point) || !ArenaCover.Blocks(cameraPosition, point + Vector3.up * .62f))) continue;
+                    && !ArenaCover.OccludesActor(ArenaCamera.transform.position, point, definition.BodyRadius)) continue;
                 if (HasNeighborAtSpawn(point, definition.BodyRadius))
                     continue;
-                EnemyController available = null;
-                for (int i = 0; i < enemies.Count; i++)
-                    if (!enemies[i].gameObject.activeSelf) { available = enemies[i]; break; }
-                if (available == null)
-                {
-                    available = Instantiate(EnemyPrefab, transform);
-                    enemies.Add(available);
-                }
+                EnemyController available = RentEnemy();
                 available.Spawn(this, definition, point);
                 available.HideIn(shelter);
                 spawnCount++;
+                TraceEnemyArrival("wave spawn", available);
                 return true;
             }
             return false;
+        }
+
+        private EnemyController RentEnemy()
+        {
+            for (int i = 0; i < enemies.Count; i++)
+                if (!enemies[i].gameObject.activeSelf) return enemies[i];
+            var enemy = Instantiate(EnemyPrefab, transform);
+            enemies.Add(enemy);
+            return enemy;
+        }
+
+        private bool TryActorFloor(Vector3 point, bool indoor, out Vector3 root)
+        {
+            root = default;
+            if (Ground == null || point.x < GroundBounds.min.x + 1 || point.x > GroundBounds.max.x - 1
+                || point.z < GroundBounds.min.z + 1 || point.z > GroundBounds.max.z - 1) return false;
+            var ray = new Ray(new Vector3(point.x, GroundBounds.max.y + 2f, point.z), Vector3.down);
+            if (!Ground.Raycast(ray, out var hit, GroundBounds.size.y + 4f) || hit.normal.y < .72f) return false;
+            root = hit.point;
+            if (indoor) root.y = ArenaCover.IndoorFloorNear(hit.point);
+            root.y += 1.025f;
+            return true;
+        }
+
+        internal void TraceEnemyArrival(string activity, EnemyController enemy)
+        {
+            if (Debug.isDebugBuild)
+                Debug.Log($"ZS_ARRIVAL {activity} id={enemy.GetEntityId()} kind={enemy.Definition.kind} at={enemy.transform.position:F2}");
         }
 
         private bool HasNeighborAtSpawn(Vector3 point, float radius)
@@ -2035,58 +2074,76 @@ namespace ZombieSurvivor
             PrototypeGUI.Control(animatedBtn, "뿌리치기! (연타)", true, shortcut: "F / " + PrototypeGUI.SpaceKeyLabel);
         }
 
-        private void TryStartBiteVignette()
+        private bool TryFindBiteRoute(out Vector3 victimStart, out Vector3 biterStart, out Vector3 direction)
         {
-            biteVignetteTriggered = true;
-            if (Player == null || Player.BodyVisual == null)
+            victimStart = biterStart = direction = default;
+            Vector3 playerPosition = Player.transform.position;
+            Vector3 viewer = ArenaCamera.transform.position;
+            Vector3 eye = playerPosition + Vector3.up * .5f;
+            Vector3 facing = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up).normalized;
+            if (facing == Vector3.zero) facing = Player.TravelFacing;
+            for (int distance = 7; distance <= 16; distance += 3)
             {
-                biteVignetteCompleted = true;
-                return;
+                for (int angle = 0; angle < 12; angle++)
+                {
+                    int alternating = (angle + 1) / 2 * (angle % 2 == 0 ? -1 : 1);
+                    Vector3 radial = Quaternion.AngleAxis(alternating * 30f, Vector3.up) * facing;
+                    if (!TryActorFloor(playerPosition + radial * distance, false, out Vector3 end)
+                        || ArenaCover.Blocks(eye, end + Vector3.up * .4f)) continue;
+                    Vector3 screen = ArenaCamera.WorldToViewportPoint(end + Vector3.up * .2f);
+                    if (screen.z <= 0f || screen.x < .12f || screen.x > .88f || screen.y < .12f || screen.y > .88f) continue;
+                    for (int lane = 0; lane < 8; lane++)
+                    {
+                        // Prefer a crossing route; also consider diagonals around street corners.
+                        Vector3 along = Quaternion.AngleAxis(90f + lane * 45f, Vector3.up) * radial;
+                        if (!TryActorFloor(end - along * 11.2f, false, out Vector3 biter)
+                            || !ArenaCover.OccludesActor(viewer, biter, ArenaCover.BodyRadius)
+                            || !TryActorFloor(biter + along * 2.4f, false, out Vector3 victim)
+                            || !ArenaCover.OccludesActor(viewer, victim, ArenaCover.BodyRadius)
+                            || !ArenaCover.CanTraverse(biter, victim) || !ArenaCover.CanTraverse(victim, end)) continue;
+                        victimStart = victim;
+                        biterStart = biter;
+                        direction = along;
+                        return true;
+                    }
+                }
             }
-            var bodyRenderer = Player.BodyVisual.GetComponent<MeshRenderer>();
-            if (bodyRenderer == null)
-            {
-                biteVignetteCompleted = true;
-                return;
-            }
-            Vector3 forward = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.forward;
-            Vector3 right = Vector3.Cross(Vector3.up, forward).normalized;
-            Vector3 basePos = Player.transform.position;
-            Vector3 spawnCenter = basePos + forward * 10.0f - right * 4.2f;
-            spawnCenter.y = GroundBounds.max.y + 1f;
-            if (ArenaCover.Occupies(spawnCenter) || !GroundBounds.Contains(new Vector3(spawnCenter.x, GroundBounds.center.y, spawnCenter.z)))
-            {
-                spawnCenter = basePos + forward * 8.0f;
-                spawnCenter.y = GroundBounds.max.y + 1f;
-            }
-            biteVignetteDir = right.sqrMagnitude > .01f ? right : Vector3.right;
+            return false;
+        }
+
+        private bool TryStartBiteVignette()
+        {
+            if (EnemyPrefab == null || Player.BodyVisual == null || !Player.BodyVisual.TryGetComponent(out MeshRenderer bodyRenderer)
+                || !TryFindBiteRoute(out Vector3 victimStart, out Vector3 biterStart, out biteVignetteDir)) return false;
             Material mat = bodyRenderer.sharedMaterial;
 
             vignetteVictim = new GameObject("Vignette survivor", typeof(MeshFilter), typeof(MeshRenderer));
             vignetteVictim.transform.SetParent(transform, false);
-            vignetteVictim.transform.SetPositionAndRotation(spawnCenter, Quaternion.LookRotation(biteVignetteDir));
+            vignetteVictim.transform.SetPositionAndRotation(victimStart, Quaternion.LookRotation(biteVignetteDir));
             vignetteVictimMesh = vignetteVictim.GetComponent<MeshFilter>();
             vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
             vignetteVictim.GetComponent<MeshRenderer>().sharedMaterial = mat;
+            vignetteVictimArms = new TravelerArms(vignetteVictim.transform, mat);
+            vignetteVictimRig = new TravelerRig(vignetteVictim.transform);
+            var face = ArenaModels.AddTravelerFace(vignetteVictim.transform, mat, ArenaModels.TravelerFaceSurprised, "Survivor face");
+            vignetteVictimFace = face.sharedMaterial;
+            vignetteVictimFaceTransform = face.transform;
 
-            vignetteZombie = new GameObject("Vignette biter", typeof(MeshFilter), typeof(MeshRenderer));
-            vignetteZombie.transform.SetParent(transform, false);
-            vignetteZombie.transform.SetPositionAndRotation(spawnCenter - biteVignetteDir * 2.4f, Quaternion.LookRotation(biteVignetteDir));
-            vignetteZombieMesh = vignetteZombie.GetComponent<MeshFilter>();
+            vignetteZombie = RentEnemy();
+            vignetteZombie.Spawn(this, FastSettings != null ? FastSettings : Settings, biterStart, cinematic: true);
+            vignetteZombie.transform.rotation = Quaternion.LookRotation(biteVignetteDir);
             vignetteZombiePhase = 0f;
-            vignetteZombieMesh.sharedMesh = ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, .2f, ref vignetteZombiePhase);
-            vignetteZombie.GetComponent<MeshRenderer>().sharedMaterial = mat;
-
-            Vector3 lookAtEvent = Vector3.ProjectOnPlane(spawnCenter - basePos, Vector3.up);
-            if (lookAtEvent.sqrMagnitude > .01f) Player.FaceTravel(lookAtEvent);
             Player.SetSurprisedExpression(false);
             Player.SetPhonePose(PlayerController.PhonePoseMode.None);
 
+            biteVignetteTriggered = true;
             biteVignetteActive = true;
+            biteActorsRevealed = false;
             biteVignetteElapsed = 0f;
             biteVignetteStage = 0;
             dialogueLine = null;
-            Audio?.PlayImpact(spawnCenter, melee: false);
+            TraceEnemyArrival("vignette concealed entry", vignetteZombie);
+            return true;
         }
 
         private void UpdateBiteVignette(float dt)
@@ -2097,26 +2154,33 @@ namespace ZombieSurvivor
                 return;
             }
             biteVignetteElapsed += dt;
-            if (biteVignetteElapsed < 2.2f)
+            if (biteVignetteElapsed < BiteRunTime)
             {
                 // Beat 1: Fleeing civilian sprints across the street with a fast zombie chasing.
-                Vector3 nextVictim = ArenaCover.Move(vignetteVictim.transform.position, biteVignetteDir * (4.0f * dt), GroundBounds, this);
-                vignetteVictim.transform.position = nextVictim;
-                float bob = Mathf.Abs(Mathf.Sin(biteVignetteElapsed * 14f)) * .12f;
-                vignetteVictim.transform.rotation = Quaternion.LookRotation(biteVignetteDir) * Quaternion.Euler(14f, 0f, Mathf.Sin(biteVignetteElapsed * 14f) * 6f);
-                vignetteVictimMesh.sharedMesh = bob > .06f ? ArenaModels.SurvivorAir : ArenaModels.Survivor;
+                Vector3 victimTravel = MoveVignetteActor(vignetteVictim.transform, biteVignetteDir * (4f * dt));
+                Vector3 victim = vignetteVictim.transform.position;
+                var rig = vignetteVictimRig;
+                vignetteVictimMesh.sharedMesh = rig.Advance(victim, victimTravel, vignetteVictim.transform.eulerAngles.y, true, false, dt);
+                PoseVignetteFace(rig.RunTorso);
+                float stride = Mathf.Sin(rig.Phase * Mathf.PI * 2f) * .23f;
+                vignetteVictimArms.Pose(new Vector3(.21f, -.08f + stride * .34f, .27f + stride),
+                    new Vector3(-.21f, -.08f - stride * .34f, .27f - stride), 0f, true,
+                    torsoOffset: rig.RunTorso.position, torsoTurn: rig.RunTorso.rotation);
 
-                Vector3 toVictim = Vector3.ProjectOnPlane(nextVictim - vignetteZombie.transform.position, Vector3.up);
+                Vector3 toVictim = Vector3.ProjectOnPlane(victim - vignetteZombie.transform.position, Vector3.up);
                 Vector3 zDir = toVictim.sqrMagnitude > .01f ? toVictim.normalized : biteVignetteDir;
-                float zStep = 5.15f * dt;
-                vignetteZombie.transform.position = ArenaCover.Move(vignetteZombie.transform.position, zDir * zStep, GroundBounds, this);
+                float step = Mathf.Min(5.2f * dt, Mathf.Max(0f, toVictim.magnitude - .66f));
+                Vector3 zombieTravel = MoveVignetteActor(vignetteZombie.transform, zDir * step);
                 vignetteZombie.transform.rotation = Quaternion.LookRotation(zDir);
-                vignetteZombieMesh.sharedMesh = ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, zStep, ref vignetteZombiePhase);
+                vignetteZombie.SetCinematicPose(ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, zombieTravel.magnitude, ref vignetteZombiePhase));
 
-                Vector3 mid = (nextVictim + vignetteZombie.transform.position) * .5f;
-                Vector3 toPlayer = Vector3.ProjectOnPlane(Player.transform.position - mid, Vector3.up);
-                Vector3 camSide = toPlayer.sqrMagnitude > .01f ? toPlayer.normalized : Vector3.back;
-                followCamera?.SetCinematicShot(mid + camSide * 4.8f + Vector3.up * 1.45f, mid + Vector3.up * .35f);
+                if (!biteActorsRevealed && !ArenaCover.OccludesActor(ArenaCamera.transform.position,
+                    victim, ArenaCover.BodyRadius))
+                {
+                    biteActorsRevealed = true;
+                    TraceEnemyArrival("vignette actors entering view", vignetteZombie);
+                }
+                if (biteActorsRevealed) FrameVignetteFromPlayer((victim + vignetteZombie.transform.position) * .5f, 4.8f, 1.45f);
                 return;
             }
             if (biteVignetteElapsed < 4.4f)
@@ -2129,16 +2193,22 @@ namespace ZombieSurvivor
                 }
                 Vector3 vPos = vignetteVictim.transform.position;
                 Vector3 zPos = vPos - biteVignetteDir * .65f;
-                vignetteZombie.transform.SetPositionAndRotation(zPos, Quaternion.LookRotation(biteVignetteDir));
-                float biteCycle = Mathf.Repeat((biteVignetteElapsed - 2.2f) * 1.7f, 1f);
-                vignetteZombieMesh.sharedMesh = ArenaModels.ZombieGrabPose(EnemySettings.EnemyKind.Runner, biteCycle);
+                Vector3 approach = Vector3.ProjectOnPlane(zPos - vignetteZombie.transform.position, Vector3.up);
+                MoveVignetteActor(vignetteZombie.transform, Vector3.ClampMagnitude(approach, 2.8f * dt));
+                vignetteZombie.transform.rotation = Quaternion.LookRotation(biteVignetteDir);
+                float biteCycle = Mathf.Repeat((biteVignetteElapsed - BiteRunTime) * 1.7f, 1f);
+                vignetteZombie.SetCinematicPose(ArenaModels.ZombieGrabPose(EnemySettings.EnemyKind.Runner, biteCycle));
                 float shake = Mathf.Sin(biteVignetteElapsed * 30f) * 10f;
-                vignetteVictim.transform.rotation = Quaternion.LookRotation(-biteVignetteDir) * Quaternion.Euler(-12f, shake, shake * .5f);
-                vignetteVictimMesh.sharedMesh = ArenaModels.SurvivorHitPose(Mathf.Repeat(biteVignetteElapsed, ArenaModels.HitDuration));
-
-                Vector3 toPlayer = Vector3.ProjectOnPlane(Player.transform.position - vPos, Vector3.up);
-                Vector3 camSide = toPlayer.sqrMagnitude > .01f ? toPlayer.normalized : Vector3.back;
-                followCamera?.SetCinematicShot(vPos + camSide * 3.1f + Vector3.up * .95f, vPos + Vector3.up * .25f);
+                if (biteVignetteElapsed < 3.86f)
+                {
+                    vignetteVictim.transform.rotation = Quaternion.LookRotation(-biteVignetteDir) * Quaternion.Euler(-12f, shake, shake * .5f);
+                    vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+                    PoseVignetteFace(Pose.identity);
+                    vignetteVictimArms.Pose(new Vector3(.16f, .20f + .06f * biteCycle, .47f),
+                        new Vector3(-.18f, .11f, .38f + .06f * biteCycle), 0f, true);
+                }
+                else CollapseVignetteVictim(Mathf.InverseLerp(3.86f, 4.4f, biteVignetteElapsed));
+                FrameVignetteFromPlayer(vPos, 3.1f, .95f);
                 return;
             }
             if (biteVignetteElapsed < 6.4f)
@@ -2147,11 +2217,7 @@ namespace ZombieSurvivor
                 if (biteVignetteStage < 2)
                 {
                     biteVignetteStage = 2;
-                    Vector3 vPos = vignetteVictim.transform.position;
-                    vignetteVictim.transform.SetPositionAndRotation(
-                        new Vector3(vPos.x, GroundBounds.max.y + .18f, vPos.z),
-                        Quaternion.LookRotation(biteVignetteDir) * Quaternion.Euler(88f, 0f, 12f));
-                    vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+                    CollapseVignetteVictim(1f);
                     Audio?.PlayImpact(vignetteZombie.transform.position, melee: false);
                 }
                 Vector3 zPos = vignetteZombie.transform.position;
@@ -2159,7 +2225,7 @@ namespace ZombieSurvivor
                 Vector3 zForward = towardPlayer.sqrMagnitude > .01f ? towardPlayer.normalized : Vector3.back;
                 vignetteZombie.transform.rotation = Quaternion.LookRotation(zForward);
                 float roarPhase = Mathf.Clamp01((biteVignetteElapsed - 4.4f) / 1.4f);
-                vignetteZombieMesh.sharedMesh = ArenaModels.ZombieAttackPose(EnemySettings.EnemyKind.Runner, .28f + roarPhase * .22f);
+                vignetteZombie.SetCinematicPose(ArenaModels.ZombieAttackPose(EnemySettings.EnemyKind.Runner, .28f + roarPhase * .22f));
                 Vector3 zHead = zPos + Vector3.up * .48f;
                 followCamera?.SetCinematicShot(zHead + zForward * 1.45f + Vector3.up * .06f, zHead);
                 return;
@@ -2230,17 +2296,10 @@ namespace ZombieSurvivor
         private void FinishBiteVignette()
         {
             if (!biteVignetteActive) return;
-            Vector3 biterPos = vignetteZombie != null ? vignetteZombie.transform.position : Vector3.zero;
-            bool hadBiter = vignetteZombie != null;
             if (vignetteVictim != null && biteVignetteStage < 2)
-            {
-                Vector3 vPos = vignetteVictim.transform.position;
-                vignetteVictim.transform.SetPositionAndRotation(
-                    new Vector3(vPos.x, GroundBounds.max.y + .18f, vPos.z),
-                    Quaternion.LookRotation(biteVignetteDir) * Quaternion.Euler(88f, 0f, 12f));
-                vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
-            }
-            // Keep the fallen civilian on the street; remove only the temporary zombie actor and spawn a real active zombie there.
+                CollapseVignetteVictim(1f);
+            EnemyController biter = vignetteZombie;
+            vignetteZombie = null;
             CleanupBiteVignette(destroyVictim: false);
             biteVignetteCompleted = true;
             followCamera?.ClearCinematicShot();
@@ -2249,25 +2308,57 @@ namespace ZombieSurvivor
                 Player.SetSurprisedExpression(false);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
             }
-            if (hadBiter && IsRunning && EnemyPrefab != null)
+            if (biter != null && IsRunning && Player != null)
             {
-                EnemySettings def = FastSettings != null ? FastSettings : Settings;
-                EnemyController realBiter = null;
-                for (int i = 0; i < enemies.Count; i++)
-                    if (!enemies[i].gameObject.activeSelf) { realBiter = enemies[i]; break; }
-                if (realBiter == null)
-                {
-                    realBiter = Instantiate(EnemyPrefab, transform);
-                    enemies.Add(realBiter);
-                }
-                biterPos.y = GroundBounds.max.y + 1f;
-                realBiter.Spawn(this, def, biterPos);
-                Vector3 toPlayer = Vector3.ProjectOnPlane(Player.transform.position - biterPos, Vector3.up);
-                if (toPlayer.sqrMagnitude > .01f) realBiter.transform.rotation = Quaternion.LookRotation(toPlayer);
-                realBiter.Hear(Player.transform.position, 60f);
                 spawnCount++;
+                biter.ContinueVignetteChase(Player.transform.position, vignetteZombiePhase);
+                TraceEnemyArrival("vignette handoff", biter);
             }
+            else if (biter != null) biter.gameObject.SetActive(false);
             nextSpawn = 1.2f;
+        }
+
+        private Vector3 MoveVignetteActor(Transform actor, Vector3 displacement)
+        {
+            Vector3 from = actor.position;
+            Vector3 to = ArenaCover.Move(from, displacement, GroundBounds, null);
+            FollowStreet(from, ref to);
+            actor.position = to;
+            return Vector3.ProjectOnPlane(to - from, Vector3.up);
+        }
+
+        private void FrameVignetteFromPlayer(Vector3 position, float distance, float height)
+        {
+            Vector3 towardPlayer = Vector3.ProjectOnPlane(Player.transform.position - position, Vector3.up).normalized;
+            if (towardPlayer == Vector3.zero) towardPlayer = Vector3.back;
+            Vector3 aim = position + Vector3.up * .34f;
+            Vector3 ideal = position + towardPlayer * distance + Vector3.up * height;
+            followCamera?.SetCinematicShot(ArenaCover.CameraPosition(aim, ideal), aim);
+        }
+
+        private void CollapseVignetteVictim(float progress)
+        {
+            if (!vignetteVictimFalling)
+            {
+                vignetteVictimFalling = true;
+                vignetteFallStart = vignetteVictim.transform.position;
+                vignetteFallRotation = vignetteVictim.transform.rotation;
+            }
+            Vector3 groundPose = vignetteFallStart + Vector3.down * .84f;
+            Quaternion lying = Quaternion.LookRotation(biteVignetteDir) * Quaternion.Euler(88f, 0f, 12f);
+            float t = Mathf.SmoothStep(0f, 1f, progress);
+            vignetteVictim.transform.SetPositionAndRotation(Vector3.Lerp(vignetteFallStart, groundPose, t),
+                Quaternion.Slerp(vignetteFallRotation, lying, t));
+            vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+            PoseVignetteFace(Pose.identity);
+            vignetteVictimArms.Pose(Vector3.Lerp(new Vector3(.16f, .20f, .47f), new Vector3(.41f, -.22f, .07f), t),
+                Vector3.Lerp(new Vector3(-.18f, .11f, .38f), new Vector3(-.35f, -.08f, .10f), t), 0f, true);
+        }
+
+        private void PoseVignetteFace(Pose torso)
+        {
+            Vector3 hip = Vector3.down * .36f;
+            vignetteVictimFaceTransform.SetLocalPositionAndRotation(hip + torso.position - torso.rotation * hip, torso.rotation);
         }
 
         private void CleanupBiteVignette(bool destroyVictim)
@@ -2275,8 +2366,22 @@ namespace ZombieSurvivor
             biteVignetteActive = false;
             biteVignetteElapsed = 0f;
             biteVignetteStage = 0;
-            if (destroyVictim && vignetteVictim != null) { Destroy(vignetteVictim); vignetteVictim = null; vignetteVictimMesh = null; }
-            if (vignetteZombie != null) { Destroy(vignetteZombie); vignetteZombie = null; vignetteZombieMesh = null; }
+            if (destroyVictim)
+            {
+                if (vignetteVictim != null) Destroy(vignetteVictim);
+                vignetteVictim = null;
+                vignetteVictimMesh = null;
+                vignetteVictimArms?.Dispose();
+                vignetteVictimArms = null;
+                vignetteVictimRig?.Dispose();
+                vignetteVictimRig = null;
+                if (vignetteVictimFace != null) Destroy(vignetteVictimFace);
+                vignetteVictimFace = null;
+                vignetteVictimFaceTransform = null;
+                vignetteVictimFalling = false;
+            }
+            if (vignetteZombie != null) vignetteZombie.gameObject.SetActive(false);
+            vignetteZombie = null;
         }
 
         private bool WaitingForPhoneAnswer => introStep == 3 && Player != null && !Player.HasAnsweredPhone;

@@ -17,6 +17,9 @@ namespace ZombieSurvivor
         private Renderer modelRenderer;
         private Renderer weaponRenderer;
         private bool alive;
+        private bool cinematicControl;
+        private bool revealedSinceSpawn;
+        private float renderUntil;
         private const float SightInterval = .16f;
         private const float HitLookDuration = .65f;
         private const float MinimumInvestigationTime = 11f;
@@ -88,11 +91,19 @@ namespace ZombieSurvivor
 
         public void Spawn(EncounterSession owner, EnemySettings data, Vector3 position)
         {
+            Spawn(owner, data, position, cinematic: false);
+        }
+
+        internal void Spawn(EncounterSession owner, EnemySettings data, Vector3 position, bool cinematic)
+        {
             session = owner;
             settings = data;
             transform.position = position;
             Health.ResetHealth(data.health, 0);
             alive = true;
+            cinematicControl = cinematic;
+            revealedSinceSpawn = false;
+            renderUntil = 0f;
             IsChasing = false;
             seesPlayer = false;
             investigatingLight = false;
@@ -129,16 +140,46 @@ namespace ZombieSurvivor
             HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler
                 || (data.kind == EnemySettings.EnemyKind.Walker && (owner.SpawnedCount % 4 == 0));
             UpdateWeaponVisual();
-            SetPlayerVisibility(owner.Vision == null || owner.Vision.CanSee(position));
+            SetPlayerVisibility(cinematic || owner.Vision == null || owner.Vision.CanSee(position));
             gameObject.SetActive(true);
-            owner.RegisterActiveEnemy(this);
+            if (!cinematic) owner.RegisterActiveEnemy(this);
         }
 
         internal void SetPlayerVisibility(bool visible)
         {
             VisibleToPlayer = visible;
-            modelRenderer.forceRenderingOff = !visible;
-            if (weaponRenderer != null) weaponRenderer.forceRenderingOff = !visible || !HasWeapon;
+            if (visible)
+            {
+                renderUntil = Time.time + .20f;
+                if (!cinematicControl && !revealedSinceSpawn)
+                {
+                    revealedSinceSpawn = true;
+                    session.TraceEnemyArrival("visibility reveal", this);
+                }
+            }
+            bool render = visible || Time.time < renderUntil;
+            modelRenderer.forceRenderingOff = !render;
+            if (weaponRenderer != null) weaponRenderer.forceRenderingOff = !render || !HasWeapon;
+        }
+
+        internal void SetCinematicPose(Mesh mesh)
+        {
+            if (cinematicControl && useCharacterModel && model.sharedMesh != mesh) model.sharedMesh = mesh;
+        }
+
+        internal void ContinueVignetteChase(Vector3 playerPosition, float phase)
+        {
+            if (!cinematicControl) return;
+            cinematicControl = false;
+            revealedSinceSpawn = true;
+            renderUntil = Time.time + .25f;
+            walkPhase = phase;
+            IsChasing = true;
+            lastSeenPlayer = playerPosition;
+            chaseUntil = Time.time + settings.chaseMemory;
+            wanderHeading = transform.forward;
+            nextSight = Time.time;
+            session.RegisterActiveEnemy(this);
         }
 
         private void UpdateWeaponVisual()
@@ -192,7 +233,7 @@ namespace ZombieSurvivor
 
         private void Update()
         {
-            if (!alive || session == null || !session.IsRunning) return;
+            if (!alive || cinematicControl || session == null || !session.IsRunning) return;
             if (IsGrabbingPlayer)
             {
                 SetGrabPose(session.GrabBitePhase);

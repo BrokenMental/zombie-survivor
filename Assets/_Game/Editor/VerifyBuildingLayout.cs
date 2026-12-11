@@ -18,6 +18,7 @@ namespace ZombieSurvivor.Editor
         private const string PendingMotion = "ZombieSurvivor.VerifyMotionAudit";
         private const string PendingDistricts = "ZombieSurvivor.VerifyDistrictsAudit";
         private const string PendingObstacles = "ZombieSurvivor.VerifyObstacleAudit";
+        private const string PendingArrival = "ZombieSurvivor.VerifyArrivalAudit";
 
         static VerifyBuildingLayout()
         {
@@ -30,13 +31,15 @@ namespace ZombieSurvivor.Editor
                 bool motion = SessionState.GetBool(PendingMotion, false);
                 bool districts = SessionState.GetBool(PendingDistricts, false);
                 bool obstacles = SessionState.GetBool(PendingObstacles, false);
-                if (!layout && !street && !phone && !motion && !districts && !obstacles) return;
+                bool arrival = SessionState.GetBool(PendingArrival, false);
+                if (!layout && !street && !phone && !motion && !districts && !obstacles && !arrival) return;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
                 SessionState.EraseBool(PendingMotion);
                 SessionState.EraseBool(PendingDistricts);
                 SessionState.EraseBool(PendingObstacles);
+                SessionState.EraseBool(PendingArrival);
                 double deadline = EditorApplication.timeSinceStartup + 90;
                 EditorApplication.update += () =>
                 {
@@ -51,7 +54,11 @@ namespace ZombieSurvivor.Editor
                 else if (street)
                     new GameObject("Resort street verification").AddComponent<ResortStreetProbe>();
                 else
-                    new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>().ObstaclesOnly = obstacles;
+                {
+                    var probe = new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
+                    probe.ObstaclesOnly = obstacles;
+                    probe.ArrivalOnly = arrival;
+                }
             };
         }
 
@@ -96,11 +103,19 @@ namespace ZombieSurvivor.Editor
             SessionState.SetBool(PendingObstacles, true);
             EditorApplication.EnterPlaymode();
         }
+
+        public static void RunArrivalAudit()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingArrival, true);
+            EditorApplication.EnterPlaymode();
+        }
     }
 
     public sealed class BuildingLayoutProbe : MonoBehaviour
     {
         internal bool ObstaclesOnly { get; set; }
+        internal bool ArrivalOnly { get; set; }
         private bool failed;
         private int cover;
         private Keyboard keyboard;
@@ -134,6 +149,13 @@ namespace ZombieSurvivor.Editor
             Check(player.IsResting, "opening starts on the hotel bed");
             session.SkipIntro();
             yield return new WaitForSeconds(1f);
+            if (ArrivalOnly)
+            {
+                yield return VerifyArrival(session);
+                Debug.Log(failed ? "Arrival verification failed" : "Arrival verification passed");
+                EditorApplication.Exit(failed ? 1 : 0);
+                yield break;
+            }
             if (ObstaclesOnly)
             {
                 yield return VerifyObstacleActions(session, district);
@@ -322,6 +344,105 @@ namespace ZombieSurvivor.Editor
                 "third-person restores the upper floor and rooftop props");
             Debug.Log(failed ? "Building layout verification failed" : "Building layout verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyArrival(EncounterSession session)
+        {
+            const System.Reflection.BindingFlags privateMethods = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var route = typeof(EncounterSession).GetMethod("TryFindBiteRoute", privateMethods);
+            var finish = typeof(EncounterSession).GetMethod("FinishBiteVignette", privateMethods);
+            var camera = Camera.main;
+            var follow = camera.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            bool found = false;
+            Vector3 start = default;
+            foreach (Vector3 intersection in new[] { new Vector3(17.2f, 1.025f, 0f),
+                new Vector3(0f, 1.025f, 17.2f), new Vector3(-17.2f, 1.025f, 0f), new Vector3(0f, 1.025f, -17.2f) })
+            {
+                for (int angle = 0; angle < 8; angle++)
+                {
+                    player.transform.position = intersection;
+                    player.FaceTravel(Quaternion.AngleAxis(angle * 45f, Vector3.up) * Vector3.forward);
+                    Physics.SyncTransforms();
+                    follow.SnapToTarget();
+                    object[] result = { Vector3.zero, Vector3.zero, Vector3.zero };
+                    if (!(bool)route.Invoke(session, result)) continue;
+                    start = (Vector3)result[1];
+                    found = true;
+                    break;
+                }
+                if (found) break;
+            }
+            Check(found, "a solid corner hides a clear arrival route on the seaside map");
+            if (!found) yield break;
+
+            session.Advance(58.1f);
+            var biter = session.Enemies.FirstOrDefault(enemy => enemy.gameObject.activeSelf);
+            var victim = GameObject.Find("Vignette survivor");
+            Check(session.IsBiteVignettePlaying && biter != null && victim != null && session.ActiveCount == 0,
+                "the arrival moves a concealed actor before registering it in combat");
+            if (biter == null || victim == null) yield break;
+            Check(Vector3.Distance(biter.transform.position, start) < .08f && Physics.Linecast(camera.transform.position,
+                biter.transform.position + Vector3.up * .65f, cover), "the first biter starts behind cover");
+            var arms = victim.transform.Find("Traveler arms").GetComponent<MeshFilter>();
+            Vector3[] before = arms.sharedMesh.vertices;
+            yield return new WaitForSeconds(1.8f);
+            Check(Vector3.Distance(biter.transform.position, start) > 4f
+                && !before.SequenceEqual(arms.sharedMesh.vertices), "the actors run into view and the survivor swings both arms");
+            Check(victim.transform.Find("Survivor face").localRotation != Quaternion.identity,
+                "the survivor's face follows the running torso");
+            SavePortrait(camera, "arrival-run");
+            yield return new WaitForSeconds(1.4f);
+            Check(arms.gameObject.activeInHierarchy, "the same arm mesh remains during the grab");
+            SavePortrait(camera, "arrival-grab");
+            yield return new WaitForSeconds(1.10f);
+            SavePortrait(camera, "arrival-fall");
+            yield return new WaitForSeconds(.50f);
+            Check(arms.gameObject.activeInHierarchy && Mathf.Abs(Vector3.Dot(victim.transform.up, Vector3.up)) < .2f,
+                "the fallen survivor retains both arms");
+
+            Vector3 handoff = biter.transform.position;
+            Quaternion rotation = biter.transform.rotation;
+            Mesh pose = biter.GetComponent<MeshFilter>().sharedMesh;
+            finish.Invoke(session, null);
+            Check(!session.IsBiteVignettePlaying && session.ActiveCount == 1 && session.SpawnedCount == 1
+                && session.Enemies.Count(enemy => enemy.gameObject.activeSelf) == 1 && biter.IsChasing
+                && biter.transform.position == handoff && biter.transform.rotation == rotation
+                && biter.GetComponent<MeshFilter>().sharedMesh == pose,
+                "the original biter enters combat in the same position, facing and pose");
+
+            foreach (FollowCamera.CameraMode mode in System.Enum.GetValues(typeof(FollowCamera.CameraMode)))
+            {
+                follow.SetMode(mode, false);
+                player.FaceTravel(Quaternion.AngleAxis(90f, Vector3.up) * player.TravelFacing);
+                follow.SnapToTarget();
+                var prior = session.Enemies.Where(enemy => enemy.gameObject.activeSelf).ToArray();
+                bool spawned = false;
+                for (int attempt = 0; attempt < 4 && !spawned; attempt++) spawned = session.TrySpawn();
+                Check(spawned, $"normal waves find supported concealed positions in {mode}");
+                if (!spawned) continue;
+                var enemy = session.Enemies.First(candidate => candidate.gameObject.activeSelf && !prior.Contains(candidate));
+                Vector3 point = enemy.transform.position;
+                Check(session.Ground.Raycast(new Ray(point + Vector3.up, Vector3.down), out var floor, 2.35f)
+                    && point.y - floor.point.y >= .99f, $"spawned enemies stand on the arena floor in {mode}");
+                var volume = new Bounds(point, new Vector3(1.8f, 2.65f, 1.8f));
+                if (!GeometryUtility.TestPlanesAABB(GeometryUtility.CalculateFrustumPlanes(camera), volume)) continue;
+                Check(Physics.Linecast(camera.transform.position, point + Vector3.up * .7f, cover)
+                    && Physics.Linecast(camera.transform.position, point - Vector3.up * .8f, cover),
+                    $"an on-screen wave spawn is hidden from head to feet in {mode}");
+            }
+
+            session.Restart();
+            yield return null;
+            Check(!biter.gameObject.activeSelf && GameObject.Find("Vignette survivor") == null,
+                "restart clears the encounter actors and the pooled biter");
+            session.SkipIntro();
+            player.transform.position = new Vector3(17.2f, 8f, 0f);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            session.Advance(68f);
+            Check(!session.IsBiteVignettePlaying && (session.ActiveCount > 0 || session.TrySpawn()),
+                "missing the safe ground-level encounter does not hold back the ordinary wave");
         }
 
         private IEnumerator VerifyObstacleActions(EncounterSession session, ArenaDistrict district)

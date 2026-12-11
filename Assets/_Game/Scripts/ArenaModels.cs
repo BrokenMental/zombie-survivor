@@ -80,6 +80,22 @@ namespace ZombieSurvivor
         internal static Texture2D TravelerFaceSurprised => travelerFaceSurprised != null ? travelerFaceSurprised : travelerFaceSurprised = CreateTravelerFaceTexture(FaceExpression.Surprised);
         internal static Texture2D TravelerFaceSleeping => travelerFaceSleeping != null ? travelerFaceSleeping : travelerFaceSleeping = CreateTravelerFaceTexture(FaceExpression.Sleeping);
         internal static Texture2D TravelerFaceYawning => travelerFaceYawning != null ? travelerFaceYawning : travelerFaceYawning = CreateTravelerFaceTexture(FaceExpression.Yawning);
+
+        internal static MeshRenderer AddTravelerFace(Transform body, Material source, Texture2D expression, string name)
+        {
+            var face = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+            face.transform.SetParent(body, false);
+            face.GetComponent<MeshFilter>().sharedMesh = TravelerFaceShell;
+            var renderer = face.GetComponent<MeshRenderer>();
+            var material = new Material(source) { mainTexture = expression };
+            if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", expression);
+            if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0f);
+            if (material.HasProperty("_SpecularHighlights")) material.SetFloat("_SpecularHighlights", 0f);
+            material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            renderer.sharedMaterial = material;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return renderer;
+        }
         internal static (int start, int boot, int end) StandingLeg(int side) => standingLegs[side];
         public static Mesh SurvivorAir => survivorAir != null ? survivorAir : survivorAir = CreateSurvivor(.72f, -.88f);
         public static Mesh SurvivorSeated => survivorSeated != null ? survivorSeated : survivorSeated = CreateSurvivor(sitBlend: 1f);
