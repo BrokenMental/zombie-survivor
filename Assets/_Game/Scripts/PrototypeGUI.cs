@@ -23,13 +23,13 @@ namespace ZombieSurvivor
         internal const string ControlKeyLabel = "컨트롤";
         internal const string ShiftKeyLabel = "시프트";
         internal const string SpaceKeyLabel = "스페이스바";
-        internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .46f);
+        internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .36f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
-        private static readonly Color Surface = new Color(.043f, .070f, .105f, .77f);
-        private static readonly Color ControlSurface = new Color(.064f, .108f, .150f, .27f);
-        private static readonly Color ActiveSurface = new Color(.060f, .183f, .200f, .39f);
-        private static readonly Color Border = new Color(.36f, .47f, .55f, .56f);
-        private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .74f);
+        private static readonly Color Surface = new Color(.043f, .070f, .105f, .62f);
+        private static readonly Color ControlSurface = new Color(.064f, .108f, .150f, .22f);
+        private static readonly Color ActiveSurface = new Color(.060f, .183f, .200f, .31f);
+        private static readonly Color Border = new Color(.36f, .47f, .55f, .44f);
+        private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .58f);
         private static readonly Color TextColor = new Color(.94f, .97f, 1f);
         private static Rect Safe => Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
@@ -45,16 +45,23 @@ namespace ZombieSurvivor
         private static Rect BottomInteraction(int fromRight) =>
             new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
         private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
-        public static Rect SettingsButton => new Rect(Width - 86, 16, 70, 33);
-        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 84f, 16f, 76f, 33f);
+        public static Rect SettingsButton => new Rect(Width - 86, StatusPanel.yMax + 6f, 70, 33);
+        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 84f, SettingsButton.y, 76f, 33f);
         public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
         public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect DecoyButton => new Rect(Width - 200f, RollButton.yMin - 46f, 84f, 38f);
-        internal static Rect StatusPanel => new Rect(16, 16, 172, 55);
+        public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
+        public static Rect SkyTimeline => Rect.MinMaxRect(StatusPanel.x + 315f, StatusPanel.y,
+            StatusPanel.xMax - 44f, StatusPanel.yMax);
+        public static float SkyMarkerX(float elapsed)
+        {
+            Rect timeline = SkyTimeline;
+            return Mathf.Lerp(timeline.xMin, timeline.xMax - 35f, elapsed / EncounterSession.SurvivalDuration);
+        }
         internal static bool CompactMiniMap => Height < 460f;
-        internal static float MiniMapSize => CompactMiniMap ? 108f : 160f;
-        public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 4f, MiniMapSize + 8f, MiniMapSize + 8f);
+        public static float MiniMapSize => CompactMiniMap ? 94f : 128f;
+        public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 6f, MiniMapSize + 8f, MiniMapSize + 8f);
         public static Rect MapCloseButton => new Rect(Width * .5f - 82, (Height + FullMapSize) * .5f + 7, 164, 32);
         public static float FullMapSize => Mathf.Min(Width - 24f, Height - 96f);
         public PrototypeGUI(bool apply = true)

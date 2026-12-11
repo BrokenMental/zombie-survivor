@@ -105,6 +105,12 @@ namespace ZombieSurvivor
             _ => "밤"
         };
 
+        public static float TimeIconPhase(float elapsed) =>
+            IconTransition(elapsed, MorningEnd) + IconTransition(elapsed, SunsetStart) + IconTransition(elapsed, NightStart);
+
+        private static float IconTransition(float elapsed, float boundary) =>
+            Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(boundary - 4f, boundary + 4f, elapsed));
+
         internal bool TryAcquireFlashlight()
         {
             if (HasFlashlight) return false;

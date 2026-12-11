@@ -87,7 +87,7 @@ namespace ZombieSurvivor
             }
             Color previousColor = GUI.color;
             Color mapTint = previousColor;
-            mapTint.a *= full ? .83f : .84f;
+            mapTint.a *= full ? .78f : .63f;
             GUI.color = mapTint;
             GUI.DrawTextureWithTexCoords(rect, texture, view, true);
             GUI.color = previousColor;

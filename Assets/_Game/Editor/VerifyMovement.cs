@@ -13,6 +13,7 @@ namespace ZombieSurvivor.Editor
     public static class VerifyMovement
     {
         private const string Pending = "ZombieSurvivor.VerifyMovement";
+        private const string PendingHud = "ZombieSurvivor.VerifyMovement.Hud";
         static VerifyMovement()
         {
             EditorApplication.playModeStateChanged += state =>
@@ -22,7 +23,10 @@ namespace ZombieSurvivor.Editor
                     SessionState.SetBool(Pending, false);
                     double deadline = EditorApplication.timeSinceStartup + 90;
                     EditorApplication.update += () => { if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2); };
-                    new GameObject("Movement verification").AddComponent<MovementProbe>();
+                    bool hudOnly = SessionState.GetBool(PendingHud, false);
+                    SessionState.EraseBool(PendingHud);
+                    if (hudOnly) AudioListener.pause = true;
+                    new GameObject("Movement verification").AddComponent<MovementProbe>().HudOnly = hudOnly;
                 }
             };
         }
@@ -33,10 +37,17 @@ namespace ZombieSurvivor.Editor
             SessionState.SetBool(Pending, true);
             EditorApplication.EnterPlaymode();
         }
+
+        public static void RunHudAudit()
+        {
+            SessionState.SetBool(PendingHud, true);
+            Run();
+        }
     }
 
     public sealed class MovementProbe : MonoBehaviour
     {
+        internal bool HudOnly { get; set; }
         private bool failed;
         private Keyboard keyboard;
         private void OnEnable() => Application.logMessageReceived += ObserveLog;
@@ -70,6 +81,17 @@ namespace ZombieSurvivor.Editor
             yield return null;
             var session = FindAnyObjectByType<EncounterSession>();
             if (session == null) { EditorApplication.Exit(1); yield break; }
+            if (HudOnly)
+            {
+                camera.ResetAspect();
+                RestartInStreet(session, equipPistol: false);
+                yield return null;
+                VerifyHudTimeline();
+                yield return VerifyMapControls(session, player);
+                Debug.Log(failed ? "HUD verification failed" : "HUD verification passed");
+                EditorApplication.Exit(failed ? 1 : 0);
+                yield break;
+            }
             var weaponRange = session.transform.Find("Weapon Range").GetComponent<MeshRenderer>();
             var zombieSight = session.transform.Find("Zombie Sight").GetComponent<MeshRenderer>();
             var overlay = session.GetComponent<BattleRangeOverlay>();
@@ -637,6 +659,26 @@ namespace ZombieSurvivor.Editor
             foreach (var weapon in weapons.ExtraWeapons) weapons.TryAcquire(weapon);
         }
 
+        private void VerifyHudTimeline()
+        {
+            Rect panel = PrototypeGUI.StatusPanel;
+            Rect track = PrototypeGUI.SkyTimeline;
+            Check(panel.height == 34f && panel.xMin < track.xMin && track.xMax < panel.xMax
+                && PrototypeGUI.MiniMap.yMin >= panel.yMax && PrototypeGUI.SettingsButton.yMin >= panel.yMax,
+                "status stays on a single row above the map and settings controls");
+            float morning = PrototypeGUI.SkyMarkerX(0f);
+            float dusk = PrototypeGUI.SkyMarkerX(90f);
+            float night = PrototypeGUI.SkyMarkerX(180f);
+            Check(morning == track.xMin && morning < dusk && dusk < night && night + 35f <= track.xMax
+                && PrototypeGUI.SkyMarkerX(240f) == night, "sky icons move right and stay inside the track after three minutes");
+            Check(PlayerVision.TimeIconPhase(0f) == 0f && PlayerVision.TimeIconPhase(30f) == .5f
+                && PlayerVision.TimeIconPhase(60f) == 1f && PlayerVision.TimeIconPhase(90f) == 1.5f
+                && PlayerVision.TimeIconPhase(120f) == 2.5f && PlayerVision.TimeIconPhase(180f) == 3f,
+                "the sun and moon icons blend at each time-of-day boundary");
+            var atlas = Resources.Load<Texture2D>("HudSkyIcons");
+            Check(atlas != null && atlas.width == atlas.height * 6, "all six icons are available in the HUD atlas");
+        }
+
         private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
         {
             Rect jump = PrototypeGUI.JumpButton;
@@ -653,18 +695,21 @@ namespace ZombieSurvivor.Editor
                 "open and pickup sit beside weapon switching at the safe bottom edge");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
+                && PrototypeGUI.MiniMapSize <= 128f
                 && PrototypeGUI.MapCloseButton.yMax <= PrototypeGUI.Height,
-                "the enlarged minimap clears Jump and the map close control stays inside the safe area");
+                "the smaller minimap clears Jump and the map close control stays inside the safe area");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));
             yield return null;
             yield return null;
             Check(session.MapOpen && !session.IsRunning && Time.timeScale == 0, "M opens the map and pauses combat");
             float elapsed = session.Elapsed;
+            float skyMarker = PrototypeGUI.SkyMarkerX(elapsed);
             Vector3 position = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.Space));
             yield return new WaitForSecondsRealtime(.1f);
-            Check(session.Elapsed == elapsed && player.transform.position == position && session.Weapons.ActiveSlot == 0,
-                "the expanded map freezes time, movement and weapon input");
+            Check(session.Elapsed == elapsed && PrototypeGUI.SkyMarkerX(session.Elapsed) == skyMarker
+                && player.transform.position == position && session.Weapons.ActiveSlot == 0,
+                "the expanded map freezes time, the sky timeline, movement and weapon input");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
             yield return null;

@@ -94,7 +94,8 @@ namespace ZombieSurvivor
         private int hudHp = -1;
         private int hudMaxHp = -1;
         private int hudTime = -1;
-        private string hudStatsText = string.Empty;
+        private Texture2D hudSkyIcons;
+        private string hudWeatherText = string.Empty;
         private string hudHealthText = string.Empty;
         private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
@@ -1692,7 +1693,13 @@ namespace ZombieSurvivor
                 hudTime = elapsedSec;
                 hudHealthText = $"체력 {currentHp} / {maxHp}";
                 hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
-                hudStatsText = Vision.TimeOfDay;
+                string weather = CurrentTheme switch
+                {
+                    ArenaDistrict.Theme.HarborMarket => "흐림",
+                    ArenaDistrict.Theme.BotanicalGarden => "약한 비",
+                    _ => "맑음"
+                };
+                hudWeatherText = $"{Vision.TimeOfDay} · {weather}";
             }
             DrawStatus(currentHp, maxHp);
             if (IsRunning && IntroPlaying)
@@ -1718,7 +1725,7 @@ namespace ZombieSurvivor
                     if (location != null)
                     {
                         float left = width - 173f;
-                        float top = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 101f : 54f;
+                        float top = PrototypeGUI.SettingsButton.yMax + (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 53f : 6f);
                         PrototypeGUI.Panel(new Rect(left, top, 165f, 39f), false);
                         GUI.Label(new Rect(left + 7f, top + 3f, 154f, 35f), location, PrototypeGUI.Caption);
                     }
@@ -1945,7 +1952,7 @@ namespace ZombieSurvivor
         {
             Rect mini = PrototypeGUI.MiniMap;
             float size = PrototypeGUI.MiniMapSize;
-            PrototypeGUI.Panel(mini);
+            PrototypeGUI.ControlFrame(mini, false);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false, district, PowerOn, RescuePoint);
             PrototypeGUI.Control(new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15), "지도 M", compact: true);
@@ -1954,20 +1961,66 @@ namespace ZombieSurvivor
         private void DrawStatus(int currentHp, int maxHp)
         {
             Rect panel = PrototypeGUI.StatusPanel;
-            PrototypeGUI.Panel(panel, true);
-            GUI.Label(new Rect(panel.x + 8, panel.y + 4, 72, 16), hudHealthText, PrototypeGUI.HudDetail);
-            var healthBar = new Rect(panel.x + 83, panel.y + 10, panel.width - 91, 5);
+            PrototypeGUI.ControlFrame(panel, true);
+            const float labelHeight = 16f;
+            float center = panel.center.y;
+            float textTop = center - labelHeight * .5f;
+            GUI.Label(new Rect(panel.x + 5, textTop, 66, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
+            var healthBar = new Rect(panel.x + 67, center - 2.5f, 39, 5);
             healthBar.position += Audio.HeartbeatShake;
             PrototypeGUI.Fill(healthBar, HealthTrack);
             healthBar.width *= (float)currentHp / maxHp;
             PrototypeGUI.Fill(healthBar, HealthFill);
-            GUI.Label(new Rect(panel.x + 8, panel.y + 22, 33, 13), hudStatsText, PrototypeGUI.HudDetail);
-            GUI.Label(new Rect(panel.x + 43, panel.y + 22, 34, 13), hudTimeText, PrototypeGUI.HudDetail);
-            GUI.Label(new Rect(panel.x + 8, panel.y + 37, 72, 13), "스태미나", PrototypeGUI.HudDetail);
-            var staminaBar = new Rect(panel.x + 83, panel.y + 42, panel.width - 91, 4);
+            GUI.Label(new Rect(panel.x + 122, textTop, 43, labelHeight), "스태미나", PrototypeGUI.HudDetail);
+            var staminaBar = new Rect(panel.x + 168, center - 2.5f, 43, 5);
             PrototypeGUI.Fill(staminaBar, HealthTrack);
             staminaBar.width *= Player.Stamina / PlayerController.MaxStamina;
             PrototypeGUI.Fill(staminaBar, Player.StaminaExhausted ? HealthFill : StaminaFill);
+
+            Color divider = new Color(.66f, .83f, .87f, .30f);
+            PrototypeGUI.Fill(new Rect(panel.x + 116, center - 8, 1, 16), divider);
+            PrototypeGUI.Fill(new Rect(panel.x + 221, center - 8, 1, 16), divider);
+
+            GUI.Label(new Rect(panel.x + 226, textTop, 86, labelHeight), hudWeatherText, PrototypeGUI.HudDetail);
+            GUI.Label(new Rect(panel.xMax - 39, textTop, 35, labelHeight), hudTimeText, PrototypeGUI.HudDetail);
+            DrawSkyTimeline();
+        }
+
+        private void DrawSkyTimeline()
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (hudSkyIcons == null) hudSkyIcons = Resources.Load<Texture2D>("HudSkyIcons");
+            if (hudSkyIcons == null) return;
+
+            const float iconSize = 23f;
+            Rect timeline = PrototypeGUI.SkyTimeline;
+            float center = timeline.center.y;
+            float position = PrototypeGUI.SkyMarkerX(Elapsed);
+            PrototypeGUI.Fill(new Rect(timeline.x, center + 7f, timeline.width, 1f), new Color(.66f, .83f, .87f, .27f));
+            PrototypeGUI.Fill(new Rect(timeline.x, center + 7f, position + iconSize * .5f - timeline.x, 1f),
+                new Color(.41f, .90f, .81f, .71f));
+
+            float phase = PlayerVision.TimeIconPhase(Elapsed);
+            int first = Mathf.FloorToInt(phase);
+            float blend = phase - first;
+            var icon = new Rect(position, center - 15f, iconSize, iconSize);
+            Color previous = GUI.color;
+            DrawSkyIcon(icon, first, new Color(1f, 1f, 1f, 1f - blend));
+            if (blend > 0f) DrawSkyIcon(icon, first + 1, new Color(1f, 1f, 1f, blend));
+            if (CurrentTheme != ArenaDistrict.Theme.SeasidePromenade)
+            {
+                int weatherIcon = CurrentTheme == ArenaDistrict.Theme.HarborMarket ? 4 : 5;
+                var badge = new Rect(icon.xMax - 3f, center - 7f, 14, 14);
+                DrawSkyIcon(badge, weatherIcon, Color.Lerp(Color.white, new Color(.68f, .81f, 1f), Mathf.Clamp01(phase - 2f)));
+            }
+            GUI.color = previous;
+        }
+
+        private void DrawSkyIcon(Rect rect, int index, Color tint)
+        {
+            const float tile = 1f / 6f;
+            GUI.color = tint;
+            GUI.DrawTextureWithTexCoords(rect, hudSkyIcons, new Rect(index * tile, 0f, tile, 1f), true);
         }
 
         private void DrawOpening(float width, float height)
@@ -2643,9 +2696,10 @@ namespace ZombieSurvivor
                 shownRescueReady = ready;
                 rescueHudText = $"구조 부두 · {direction} {distance}미터\n{(ready ? "표시된 구역으로 이동하세요" : "3분 뒤 구조 가능")}";
             }
-            float left = PrototypeGUI.MiniMap.xMax + 8f;
-            PrototypeGUI.Panel(new Rect(left, 56, 184, 43), ready);
-            GUI.Label(new Rect(left + 8f, 58, 168, 38), rescueHudText, PrototypeGUI.Caption);
+            float left = PrototypeGUI.Width - 200f;
+            float top = PrototypeGUI.SettingsButton.yMax + 6f;
+            PrototypeGUI.Panel(new Rect(left, top, 184, 43), ready);
+            GUI.Label(new Rect(left + 8f, top + 2f, 168, 38), rescueHudText, PrototypeGUI.Caption);
         }
 
         private Rect SettingsPanel(float width, float height)
