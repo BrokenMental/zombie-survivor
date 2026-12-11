@@ -1003,8 +1003,45 @@ namespace ZombieSurvivor.Editor
             yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "street-alley-sightline");
 
+            VerifyWreckCover(follow.GetComponent<Camera>());
             Debug.Log(failed ? "Resort street verification failed" : "Resort street verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private void VerifyWreckCover(Camera camera)
+        {
+            var wrecks = FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)
+                .Where(collider => collider.name.StartsWith("Wrecked car ", System.StringComparison.Ordinal))
+                .GroupBy(collider => collider.sharedMesh.name).ToArray();
+            Check(wrecks.Length == 3, $"street includes all three wreck variants (found {wrecks.Length})");
+            foreach (var variant in wrecks)
+            {
+                var wreck = variant.OrderBy(collider => collider.name).First();
+                Mesh visible = wreck.GetComponent<MeshFilter>().sharedMesh;
+                Check(visible == wreck.sharedMesh && (cover & (1 << wreck.gameObject.layer)) != 0,
+                    $"{variant.Key} uses the visible mesh for cover");
+                Bounds bounds = visible.bounds;
+                Check(Mathf.Abs(bounds.min.y) < .001f, $"{variant.Key} rests on the road");
+                Vector3 across = wreck.transform.right;
+                Vector3 center = wreck.transform.TransformPoint(new Vector3(bounds.center.x, .55f, bounds.center.z));
+                Vector3 start = center + across * (bounds.extents.x + 1f);
+                float span = (bounds.extents.x + 1f) * 2f;
+                var ray = new Ray(start, -across);
+                Check(wreck.Raycast(ray, out _, span) && wreck.Raycast(new Ray(start - across * span, across), out _, span),
+                    $"{variant.Key} stops a line of fire across the body from both sides");
+                Vector3 foot = start - Vector3.up * .52f;
+                Check(Physics.CapsuleCast(foot + Vector3.up * .48f, foot + Vector3.up * 1.41f, .48f,
+                        -across, out var hit, span * .5f, cover, QueryTriggerInteraction.Ignore) && hit.collider == wreck,
+                    $"{variant.Key} stops the player-sized capsule at the visible body");
+                Check(!wreck.Raycast(new Ray(start + Vector3.up * bounds.max.y, -across), out _, span),
+                    $"{variant.Key} leaves the shot above the silhouette clear");
+
+                Vector3 focus = wreck.transform.TransformPoint(bounds.center);
+                float side = variant.Key == "Overturned car" ? -1f : 1f;
+                Vector3 eye = focus + wreck.transform.TransformDirection(new Vector3(side * 4.8f, 2f, 4.4f));
+                camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye));
+                SavePortrait(camera, variant.Key.ToLowerInvariant().Replace(' ', '-'));
+            }
         }
 
         private IEnumerator Walk(Key key, float seconds)

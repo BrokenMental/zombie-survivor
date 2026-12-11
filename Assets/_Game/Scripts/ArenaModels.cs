@@ -1877,36 +1877,35 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             Paint body = variant % 3 == 0 ? Paint.Rust : variant % 3 == 1 ? Paint.Navy : Paint.Amber;
             bool van = variant == 1;
-            bool overturned = variant % 3 == 2;
-            model.RoundedBox(0f, .48f, -.13f, 1.82f, .54f, 3.56f, body, .30f);
-            model.RoundedBox(0f, van ? 1.13f : .97f, -.42f, 1.55f, van ? .93f : .53f,
-                van ? 2.66f : 1.92f, body, .23f);
-            model.BrokenSlab(new Vector3(-.14f, .76f, 1.43f), new Vector3(1.80f, 1.32f, .12f),
-                new Vector3(72f, -12f, 11f), body, 57 + variant);
-            model.BrokenSlab(new Vector3(.29f, 1.03f, .54f), new Vector3(.70f, .41f, .05f),
-                new Vector3(-28f, 3f, -11f), Paint.Cyan, 73 + variant);
-            model.Box(-.12f, .35f, 1.84f, 1.42f, .15f, .22f, Paint.Steel, .04f, new Vector3(0f, -14f, 9f));
-            model.Box(0f, .36f, -1.96f, 1.69f, .17f, .18f, Paint.Boots, .04f);
-            for (int sx = -1; sx <= 1; sx += 2)
+            bool overturned = variant == 2;
+            model.WreckBody(body, van);
+            model.WreckCabin(body, van, overturned);
+            model.RoundedBox(0f, .35f, 0f, .96f, .27f, 3.34f, Paint.Boots, .08f);
+
+            model.RoundedBox(-.12f, .45f, 1.84f, 1.30f, .14f, .24f, Paint.Steel, .06f);
+            model.RoundedBox(0f, .42f, -1.93f, 1.57f, .14f, .20f, Paint.Boots, .06f);
+            model.RoundedBox(-.16f, .56f, 1.88f, .75f, .17f, .07f, Paint.Ink, .026f);
+            for (int side = -1; side <= 1; side += 2)
             {
-                model.Box(sx * .777f, van ? 1.29f : 1.04f, -.12f, .035f, van ? .32f : .24f, 1.44f, Paint.Ink, .016f);
-                model.RoundedBox(sx * .62f, .56f, -1.90f, .36f, .12f, .10f, Paint.Rust, .042f);
-                for (int sz = -1; sz <= 1; sz += 2)
-                {
-                    if (overturned && sx == 1 && sz == 1) continue;
-                    model.RoundedBox(sx * .86f, .32f, sz * 1.24f, .24f, .62f, .62f, Paint.Boots, .10f);
-                    model.RoundedBox(sx * .98f, .32f, sz * 1.24f, .025f, .27f, .27f, Paint.Silver, .012f);
-                }
+                model.RoundedBox(side * .64f, .60f, -1.93f, .29f, .14f, .09f, Paint.Rust, .045f);
+                model.RoundedBox(side * .65f, .71f, side < 0 ? 1.86f : 1.76f, .36f, .13f, .11f,
+                    side < 0 ? Paint.Ivory : Paint.Ink, .05f);
+                model.RoundedBox(side * .88f, .76f, -.21f, .045f, .052f, .17f, Paint.Steel, .020f);
+                model.RoundedBox(side * .88f, .76f, -.95f, .045f, .052f, .17f, Paint.Steel, .020f);
+                model.WreckWheel(side, -1.25f, missing: false);
+                model.WreckWheel(side, 1.25f, missing: overturned && side > 0);
             }
+
             if (overturned)
             {
-                model.Box(0f, .21f, -.12f, 1.12f, .12f, 2.95f, Paint.Boots, .04f);
+                model.RoundedBox(.22f, .19f, -.40f, .24f, .15f, .68f, Paint.Steel, .06f);
+                model.Limb(new Vector3(.22f, .19f, -1.80f), new Vector3(.22f, .19f, .95f), .085f, Paint.Steel);
                 model.RotateFrom(0, new Vector3(0f, .65f, 0f), Quaternion.Euler(4f, 0f, 148f));
             }
             else
-                model.RotateFrom(0, new Vector3(0f, .45f, 0f), Quaternion.Euler(variant % 2 == 0 ? 7f : -6f, 0f, variant % 2 == 0 ? 11f : -9f));
+                model.RotateFrom(0, new Vector3(0f, .45f, 0f), Quaternion.Euler(van ? -6f : 7f, 0f, van ? -9f : 11f));
             model.SettleOnGround();
-            return model.Build("Wrecked car");
+            return model.Build(van ? "Wrecked van" : overturned ? "Overturned car" : "Wrecked sedan");
         }
 
         internal static Mesh CollapsedBuilding(Vector3 size, int block)
@@ -4135,6 +4134,172 @@ namespace ZombieSurvivor
                     BrokenSlab(center + new Vector3(x, depth * .46f, z), new Vector3(width, width * .77f, depth),
                         new Vector3(68f + (float)random.NextDouble() * 22f, yaw, 0f),
                         piece % 3 == 0 ? wall : Paint.Steel, seed + piece * 13);
+                }
+            }
+
+            public void WreckBody(Paint paint, bool van)
+            {
+                Vector3[] previous = null;
+                Section(-1.96f, .72f, .34f, van ? .84f : .71f, 0f);
+                Section(-1.83f, .84f, .28f, .82f, 0f);
+                Arch(-1.25f);
+                Section(-.33f, .88f, .28f, .85f, -.055f);
+                Section(.36f, .88f, .28f, .86f, 0f);
+                Arch(1.25f);
+                Section(1.69f, .84f, .29f, .81f, -.095f, van ? .09f : .14f);
+                Section(1.91f, .75f, .35f, .71f, -.11f);
+                Face(paint, previous);
+
+                void Arch(float axle)
+                {
+                    const float radius = .37f;
+                    const int steps = 16;
+                    for (int step = 0; step <= steps; step++)
+                    {
+                        float angle = step * Mathf.PI / steps;
+                        float z = axle - radius * Mathf.Cos(angle);
+                        float sill = .33f + radius * Mathf.Sin(angle);
+                        Section(z, .91f, sill, .85f, 0f);
+                    }
+                }
+
+                void Section(float z, float width, float sill, float belt, float dent, float crown = .025f)
+                {
+                    var section = new Vector3[]
+                    {
+                        new(-width + .08f, sill, z), new(width - .08f, sill, z),
+                        new(width + dent, sill + .045f, z), new(width + dent, belt - .048f, z),
+                        new(width + dent - .082f, belt + dent * .18f, z), new(0f, belt + crown, z),
+                        new(-width + .082f, belt, z), new(-width, belt - .048f, z), new(-width, sill + .045f, z)
+                    };
+                    if (previous == null)
+                    {
+                        var back = (Vector3[])section.Clone();
+                        System.Array.Reverse(back);
+                        Face(paint, back);
+                    }
+                    else
+                    {
+                        for (int edge = 0; edge < section.Length; edge++)
+                        {
+                            int next = (edge + 1) % section.Length;
+                            Face(edge == 0 ? Paint.Boots : paint, previous[edge], previous[next], section[next], section[edge]);
+                        }
+                    }
+                    previous = section;
+                }
+            }
+
+            public void WreckCabin(Paint paint, bool van, bool overturned)
+            {
+                float front = van ? 1.15f : .91f;
+                float rear = van ? -1.77f : -1.53f;
+                float roofFront = van ? .73f : .37f;
+                float roofRear = van ? -1.63f : -1.02f;
+                float roofHeight = van ? 1.56f : 1.28f;
+                float roofHalfWidth = van ? .70f : .62f;
+                Vector3 lowLeftFront = new(-.80f, .837f, front);
+                Vector3 lowRightFront = new(.80f, .837f, front);
+                Vector3 lowLeftBack = new(-.80f, .82f, rear);
+                Vector3 lowRightBack = new(.80f, .82f, rear);
+                Vector3 topLeftFront = new(-roofHalfWidth, roofHeight, roofFront);
+                Vector3 topRightFront = new(roofHalfWidth, roofHeight - .06f, roofFront - .10f);
+                Vector3 topLeftBack = new(-roofHalfWidth, roofHeight, roofRear);
+                Vector3 topRightBack = new(roofHalfWidth, roofHeight - .018f, roofRear);
+
+                Face(paint, topLeftFront, topLeftBack, topRightBack, topRightFront);
+                Vector3 roofCrown = Vector3.up * .055f;
+                Vector3 roofCenter = (topLeftFront + topRightFront + topRightBack + topLeftBack) * .25f;
+                Vector3 Crown(Vector3 corner) => Vector3.Lerp(corner, roofCenter, .12f) + roofCrown;
+                Face(paint, topLeftFront, topRightFront, Crown(topRightFront), Crown(topLeftFront));
+                Face(paint, topRightFront, topRightBack, Crown(topRightBack), Crown(topRightFront));
+                Face(paint, topRightBack, topLeftBack, Crown(topLeftBack), Crown(topRightBack));
+                Face(paint, topLeftBack, topLeftFront, Crown(topLeftFront), Crown(topLeftBack));
+                Face(paint, Crown(topLeftFront), Crown(topRightFront), Crown(topRightBack), Crown(topLeftBack));
+
+                Pane(lowRightFront, lowLeftFront, topLeftFront, topRightFront, broken: true);
+                Pane(lowLeftBack, lowRightBack, topRightBack, topLeftBack, broken: overturned);
+                Side(lowLeftFront, lowLeftBack, topLeftBack, topLeftFront, broken: overturned);
+                Side(lowRightBack, lowRightFront, topRightFront, topRightBack, broken: true);
+                RoundedBox(-.35f, .93f, roofFront - .28f, .40f, .25f, .28f, Paint.Boots, .065f);
+                RoundedBox(.36f, .93f, roofFront - .28f, .40f, .25f, .28f, Paint.Boots, .065f);
+
+                void Side(Vector3 a, Vector3 b, Vector3 c, Vector3 d, bool broken)
+                {
+                    Vector3 sill = Vector3.Lerp(a, b, .53f);
+                    Vector3 roof = Vector3.Lerp(d, c, .53f);
+                    Pane(a, sill, roof, d, broken);
+                    Pane(sill, b, c, roof, broken: false);
+                }
+
+                void Pane(Vector3 a, Vector3 b, Vector3 c, Vector3 d, bool broken)
+                {
+                    Vector3 center = (a + b + c + d) * .25f;
+                    Vector3 innerA = Vector3.Lerp(a, center, .16f);
+                    Vector3 innerB = Vector3.Lerp(b, center, .16f);
+                    Vector3 innerC = Vector3.Lerp(c, center, .16f);
+                    Vector3 innerD = Vector3.Lerp(d, center, .16f);
+                    Panel(paint, a, b, innerB, innerA);
+                    Panel(paint, b, c, innerC, innerB);
+                    Panel(paint, c, d, innerD, innerC);
+                    Panel(paint, d, a, innerA, innerD);
+                    if (!broken)
+                    {
+                        Vector3 left = Vector3.Lerp(innerA, innerD, .79f);
+                        Vector3 right = Vector3.Lerp(innerB, innerC, .66f);
+                        Panel(Paint.Navy, innerA, innerB, right, left);
+                        Panel(Paint.Steel, left, right, innerC, innerD);
+                        return;
+                    }
+
+                    Vector3 split = Vector3.Lerp(innerA, innerB, .51f);
+                    Vector3 tip = Vector3.Lerp(innerA, innerD, .62f);
+                    Panel(Paint.Steel, innerA, split, Vector3.Lerp(split, tip, .54f), tip);
+                    Panel(Paint.Cyan, innerC, innerD, Vector3.Lerp(innerD, innerA, .32f));
+                    Panel(Paint.Navy, innerB, innerC, Vector3.Lerp(innerB, center, .31f));
+                }
+
+                void Panel(Paint color, params Vector3[] corners)
+                {
+                    Face(color, corners);
+                    System.Array.Reverse(corners);
+                    Face(color, corners);
+                }
+            }
+
+            public void WreckWheel(int side, float z, bool missing)
+            {
+                const int segments = 24;
+                var profile = missing
+                    ? new (float x, float radius)[] { (.52f, .13f), (.80f, .13f), (.84f, .10f) }
+                    : new (float x, float radius)[] { (.68f, .26f), (.72f, .30f), (.89f, .31f),
+                        (.96f, .28f), (.98f, .23f), (.98f, .16f), (.95f, .12f), (.97f, .068f) };
+                Vector3 Point(int ring, int segment)
+                {
+                    float angle = segment * (2f * Mathf.PI / segments);
+                    var (x, radius) = profile[ring];
+                    return new Vector3(side * x, .33f + Mathf.Sin(angle) * radius, z + Mathf.Cos(angle) * radius);
+                }
+
+                for (int edge = 0; edge < segments; edge++)
+                {
+                    for (int ring = 0; ring < profile.Length - 1; ring++)
+                    {
+                        Paint color = missing ? Paint.Rust : ring < 4 ? Paint.Ink
+                            : ring == 4 || ring == 6 ? Paint.Silver : Paint.Steel;
+                        WheelFace(color, Point(ring, edge), Point(ring, edge + 1),
+                            Point(ring + 1, edge + 1), Point(ring + 1, edge));
+                    }
+
+                    int last = profile.Length - 1;
+                    WheelFace(Paint.Steel, Point(last, edge), Point(last, edge + 1), new Vector3(side * profile[last].x, .33f, z));
+                    WheelFace(Paint.Boots, Point(0, edge + 1), Point(0, edge), new Vector3(side * profile[0].x, .33f, z));
+                }
+
+                void WheelFace(Paint paint, params Vector3[] corners)
+                {
+                    if (side > 0) System.Array.Reverse(corners);
+                    Face(paint, corners);
                 }
             }
 
