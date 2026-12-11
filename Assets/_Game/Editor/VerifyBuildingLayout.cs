@@ -35,6 +35,7 @@ namespace ZombieSurvivor.Editor
                 bool arrival = SessionState.GetBool(PendingArrival, false);
                 bool facesAndLighting = SessionState.GetBool(PendingFacesAndLighting, false);
                 if (!layout && !street && !phone && !motion && !districts && !obstacles && !arrival && !facesAndLighting) return;
+                AudioListener.pause = true;
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
@@ -1306,8 +1307,10 @@ namespace ZombieSurvivor.Editor
             SavePortrait(cam, "motion-1-walk");
 
             // Sprint forward
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.55f);
+            if (!player.IsSprinting || player.RollCooldownRemaining > 0f)
+                Debug.LogError("Motion audit: holding Shift while moving should sprint without rolling.");
             SavePortrait(cam, "motion-2-sprint");
 
             // Strafe right
@@ -1322,11 +1325,14 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.18f);
             SavePortrait(cam, "motion-4-jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return new WaitForSeconds(.55f);
+            float landingDeadline = Time.time + 1.2f;
+            while (!player.IsGrounded && Time.time < landingDeadline) yield return null;
 
             // Shoulder roll mid-tuck
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return new WaitForSeconds(.22f);
+            if (player.IsSprinting || player.RollCooldownRemaining <= 0f)
+                Debug.LogError("Motion audit: Ctrl should start a roll without starting a sprint.");
             SavePortrait(cam, "motion-5-roll");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.65f);

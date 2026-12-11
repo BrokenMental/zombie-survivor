@@ -161,7 +161,7 @@ namespace ZombieSurvivor
         private const float OpeningPanelWidth = 416f;
         private const string OpeningStory = "지진 직후 해안 리조트 5층 객실에서 깨어났습니다. 1층 로비로 내려가 대사관 구조 지점까지 탈출하세요.";
         private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 아이템 I · 손전등 L · 지도 M\n앉기 C · 점프 X · 구르기 "
-            + PrototypeGUI.ShiftKeyLabel + " · 달리기 " + PrototypeGUI.ControlKeyLabel
+            + PrototypeGUI.ControlKeyLabel + " · 달리기 " + PrototypeGUI.ShiftKeyLabel
             + "\n무기 교체 " + PrototypeGUI.SpaceKeyLabel + " · 설정 " + PrototypeGUI.EscapeKeyLabel;
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
@@ -1738,14 +1738,14 @@ namespace ZombieSurvivor
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, compact: true, shortcut: "C");
                 PrototypeGUI.Control(PrototypeGUI.JumpButton, "점프", compact: true, shortcut: "X");
-                PrototypeGUI.Control(PrototypeGUI.SprintButton, "달리기", compact: true, shortcut: PrototypeGUI.ControlKeyLabel);
+                PrototypeGUI.Control(PrototypeGUI.SprintButton, "달리기", compact: true, shortcut: PrototypeGUI.ShiftKeyLabel);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
                     hudRollText = rollTenths > 0 ? $"구르기 {rollTenths * .1f:F1}초" : "구르기";
                 }
-                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true, shortcut: PrototypeGUI.ShiftKeyLabel);
+                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true, shortcut: PrototypeGUI.ControlKeyLabel);
                 if (Vision.CanToggleFlashlight || (Vision.HasFlashlight && Vision.IsNight))
                 {
                     int pct = Mathf.CeilToInt(Vision.Battery);

@@ -1385,7 +1385,7 @@ namespace ZombieSurvivor.Editor
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(walk > 2.3f && walk < 2.9f && !player.IsSprinting, "ordinary keyboard movement walks calmly at 2.6 units per second");
             Check(contacts >= 3 && contacts <= 4, $"calm forward walking plants three to four steps per second (observed {contacts})");
-            InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.22f);
             start = player.transform.position;
             started = Time.time;
@@ -1402,13 +1402,13 @@ namespace ZombieSurvivor.Editor
                 rightTurn = Mathf.Max(rightTurn, twist);
             }
             float run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Check(run > 6f && run < 7f && player.IsSprinting, "holding Ctrl runs at six and a half units per second");
+            Check(run > 6f && run < 7f && player.IsSprinting, "holding Shift runs at six and a half units per second");
             Check(contacts >= 3 && contacts <= 4, $"running uses longer strides at its existing movement speed (observed {contacts} contacts)");
             Check(leftTurn < -12f && rightTurn > 12f && player.Stamina < PlayerController.MaxStamina,
                 "running consumes stamina and turns the chest in both directions");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W));
             yield return null;
-            Check(!player.IsSprinting, "releasing Ctrl resumes walking");
+            Check(!player.IsSprinting, "releasing Shift resumes walking");
             InputSystem.RemoveDevice(runKeyboard);
 
             yield return VerifySprintStamina(session, player);
@@ -1452,7 +1452,7 @@ namespace ZombieSurvivor.Editor
             var sprint = InputSystem.AddDevice<Keyboard>();
             Check(player.Stamina == PlayerController.MaxStamina, "a restart restores full stamina");
             typeof(PlayerController).GetProperty("Stamina").GetSetMethod(true).Invoke(player, new object[] { 4f });
-            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.39f);
             Check(!player.IsSprinting && player.Stamina == 0f, "exhaustion forces a held run input to walk");
             session.OpenSettings();
@@ -1462,13 +1462,13 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(sprint, new KeyboardState());
             yield return new WaitForSeconds(1f);
             Check(player.Stamina > 0f && player.Stamina < 25f, "stamina starts recovering after a short delay");
-            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.18f);
             Check(!player.IsSprinting, "partially recovering from exhaustion keeps the player walking");
             InputSystem.QueueStateEvent(sprint, new KeyboardState());
             yield return new WaitForSeconds(1.2f);
             Check(player.Stamina >= 25f, "stamina reaches the sprint recovery threshold");
-            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.15f);
             Check(player.IsSprinting, "running resumes after sufficient recovery");
             InputSystem.RemoveDevice(sprint);
@@ -2230,7 +2230,7 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.z > .9f && player.transform.position.z < 1.4f
                 && Vector3.Distance(player.transform.position, obstacle.transform.position) >= .96f,
                 "walking is stopped by the zombie body before the actors overlap");
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return new WaitForSeconds(.36f);
             Check(player.transform.position.z < 1.4f && Vector3.Distance(player.transform.position, obstacle.transform.position) >= .96f,
                 "rolling cannot cross the zombie body");
@@ -2307,7 +2307,7 @@ namespace ZombieSurvivor.Editor
         {
             RestartInStreet(session);
             player.transform.SetPositionAndRotation(new Vector3(-6, 1, 2), Quaternion.identity);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return new WaitForSeconds(.44f);
             Check(player.transform.position.z > 4f && player.transform.position.z < 4.6f,
                 "roll stops at the supply crate without tunneling");
@@ -2382,11 +2382,11 @@ namespace ZombieSurvivor.Editor
         {
             Vector3 start = player.transform.position;
             Vector3 screenUp = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return null;
             yield return null;
             Check(player.RollCooldownRemaining > 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) > 0,
-                "Shift starts an animated roll");
+                "Ctrl starts an animated roll");
 
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
             yield return null;
@@ -2415,7 +2415,7 @@ namespace ZombieSurvivor.Editor
             Check(Vector3.Angle(player.BodyVisual.up, Vector3.up) < 1f, "roll ends upright within the breathing motion");
 
             start = player.transform.position;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return null;
             yield return null;
             Check(Vector3.Distance(player.transform.position, start) < .01f, "roll cooldown blocks repeats");
@@ -2427,7 +2427,7 @@ namespace ZombieSurvivor.Editor
             var view = camera.GetComponent<FollowCamera>();
             var previousMode = view.Mode;
             view.SetMode(FollowCamera.CameraMode.FirstPerson, false);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftShift));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return new WaitForSeconds(.17f);
             Check(camera.transform.position.y < player.transform.position.y + .43f
                 && Mathf.Abs(camera.transform.right.y) < .01f, "first-person roll lowers the camera without spinning it");

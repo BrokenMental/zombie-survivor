@@ -1264,7 +1264,7 @@ namespace ZombieSurvivor
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 direction = Vector3.ClampMagnitude(input.x * right + input.y * forward, 1f);
             var keyboard = Keyboard.current;
-            if (keyboard != null && (keyboard.leftShiftKey.wasPressedThisFrame || keyboard.rightShiftKey.wasPressedThisFrame))
+            if (keyboard != null && (keyboard.leftCtrlKey.wasPressedThisFrame || keyboard.rightCtrlKey.wasPressedThisFrame))
                 RequestRoll();
             if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
@@ -1399,7 +1399,7 @@ namespace ZombieSurvivor
             }
             else transform.forward = TravelFacing;
 
-            bool sprintKeyHeld = keyboard != null && (keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+            bool sprintKeyHeld = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
             if (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld) IsCrouching = false;
             CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,
                 dt / CrouchTransitionDuration);
