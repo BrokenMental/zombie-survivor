@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -311,7 +312,6 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(player.transform.position.z > hotel.z + hotelSize.z * .5f && session.Elapsed > 0f,
                 "walking through the lobby exit starts survival time");
-
             var tower = GameObject.Find("Tower 1 - Floor 1");
             Vector3 towerOrigin = tower.transform.position;
             Vector3 towerSize = tower.GetComponent<BoxCollider>().size;
@@ -494,11 +494,22 @@ namespace ZombieSurvivor.Editor
                 camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(head - eye));
                 SavePortrait(camera, label + "-face");
 
-                setPose.Invoke(enemy, new object[] { .12f, -1f });
-                CheckMesh(filter.sharedMesh, "walk");
-                Check(filter.sharedMesh != idle, $"the {label} uses a separate walk pose");
-                setPose.Invoke(enemy, new object[] { 0f, .5f });
-                CheckMesh(filter.sharedMesh, "attack");
+                var poses = new HashSet<Mesh>();
+                for (int frame = 0; frame < 16; frame++)
+                {
+                    setPose.Invoke(enemy, new object[] { .09f, -1f });
+                    poses.Add(filter.sharedMesh);
+                }
+                Check(poses.Count >= 6 && !poses.Contains(idle), $"the {label} advances through its gait");
+                foreach (var pose in poses) CheckMesh(pose, "walk");
+                poses.Clear();
+                for (int frame = 0; frame <= 10; frame++)
+                {
+                    setPose.Invoke(enemy, new object[] { 0f, frame * .05f });
+                    poses.Add(filter.sharedMesh);
+                }
+                Check(poses.Count >= 3, $"the {label} winds up before contact");
+                foreach (var pose in poses) CheckMesh(pose, "attack");
                 SavePortrait(camera, label + "-attack");
                 setGrabPose.Invoke(enemy, new object[] { .5f });
                 CheckMesh(filter.sharedMesh, "grab");
@@ -1415,18 +1426,21 @@ namespace ZombieSurvivor.Editor
             session.SkipIntro();
             yield return new WaitForSeconds(1.0f);
 
-            // Check desk chair sitting in Room 501 (approach from behind the chair, facing toward the chair/desk)
+            // Approach the seat from the side so the backrest does not block interaction.
             var chair = GameObject.Find("House chair");
             if (chair != null)
             {
-                Vector3 stand = chair.transform.position - chair.transform.forward * .68f + Vector3.up * 1.025f;
-                player.transform.SetPositionAndRotation(stand, Quaternion.LookRotation(chair.transform.forward));
+                Vector3 stand = chair.transform.TransformPoint(new Vector3(1.05f, 1.035f, -.55f));
+                Vector3 towardChair = Vector3.ProjectOnPlane(chair.transform.position - stand, Vector3.up).normalized;
+                player.transform.SetPositionAndRotation(stand, Quaternion.LookRotation(towardChair));
+                player.FaceTravel(towardChair);
                 Physics.SyncTransforms();
                 yield return null;
                 yield return Press(Key.F);
                 yield return new WaitForSeconds(.7f);
                 follow.SnapToTarget();
                 yield return null;
+                if (!player.IsResting || player.IsRestTransitioning) Debug.LogError("Chair capture requires a seated player");
                 SavePortrait(cam, "motion-9-chair");
                 yield return Press(Key.W);
                 yield return new WaitForSeconds(.6f);
@@ -1513,8 +1527,52 @@ namespace ZombieSurvivor.Editor
                 SavePortrait(cam, "motion-12-hit");
             }
 
+            yield return VerifyMovingAttacks(session, follow);
             Debug.Log(failed ? "Motion audit verification failed" : "Motion audit verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyMovingAttacks(EncounterSession session, FollowCamera follow)
+        {
+            var weapons = session.Weapons;
+            var player = session.Player;
+            // Third person uses the traveler's rig. The separate Weapon Hands mesh is first-person only.
+            const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var arms = typeof(PlayerController).GetProperty("Arms", members).GetValue(player);
+            var rightHand = arms.GetType().GetField("previousRight", members);
+            var leftHand = arms.GetType().GetField("previousLeft", members);
+            var modelFor = typeof(WeaponController).GetMethod("ModelFor", members);
+            var grip = typeof(PlayerController).Assembly.GetType("ZombieSurvivor.ArenaModels")
+                .GetMethod("WeaponGrip", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var gun = weapons.GunVisual.GetComponentInChildren<MeshFilter>().transform;
+            foreach (var item in new[] { weapons.Pistol, weapons.Shotgun }.Concat(weapons.ExtraWeapons))
+            {
+                session.Restart();
+                player.transform.SetPositionAndRotation(Vector3.up, Quaternion.identity);
+                player.FaceTravel(Vector3.forward);
+                follow.SnapToTarget();
+                if (!weapons.TryAcquire(item) || !session.TrySpawn())
+                {
+                    Debug.LogError($"Cannot set up the moving attack for {item.name}");
+                    continue;
+                }
+                weapons.SwitchWeapon();
+                var enemy = session.Enemies.First(actor => actor.gameObject.activeSelf);
+                enemy.enabled = false;
+                enemy.transform.position = new Vector3(0f, 1f, 6f);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
+                yield return new WaitForSeconds(.09f);
+                var model = modelFor.Invoke(weapons, new object[] { item });
+                Vector3 Wrist(bool support) => player.BodyVisual.TransformPoint((Vector3)(support ? leftHand : rightHand).GetValue(arms));
+                Vector3 Socket(bool support) => gun.TransformPoint((Vector3)grip.Invoke(null, new object[] { model, support }));
+                if (weapons.ActiveWeapon != item || weapons.ShotsFired == 0 || player.transform.position.x < .05f
+                    || Vector3.Distance(Wrist(true), Socket(true)) > .02f || Vector3.Distance(Wrist(false), Socket(false)) > .02f)
+                    Debug.LogError($"Moving attack or supporting hand missing for {item.name}");
+                SavePortrait(Camera.main, $"motion-fire-{item.name}");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                enemy.enabled = true;
+                yield return null;
+            }
         }
 
         private IEnumerator Press(Key key)

@@ -1693,8 +1693,11 @@ namespace ZombieSurvivor
                 (.068f, .064f, .082f, -.051f), (.105f, .060f, .065f, -.062f));
             model.Profile(center, Paint.Steel, .62f,
                 (-.065f, .073f, .135f, .003f), (-.059f, .083f, .147f, .003f), (-.049f, .080f, .143f, .003f));
-            model.Box(center.x, center.y + .062f, center.z + .037f, .067f, .009f, .040f,
-                Paint.Bandage, .004f, new Vector3(22f, 0f, 0f));
+            for (int lace = 0; lace < 3; lace++)
+                model.Box(center.x, center.y + .049f + lace * .011f, center.z + .082f - lace * .023f,
+                    .074f, .009f, .011f, Paint.Bandage, .003f, new Vector3(26f, 0f, 0f));
+            model.RoundedBox(center.x, center.y + .069f, center.z - .134f,
+                .037f, .076f, .018f, Paint.Rust, .008f);
         }
 
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide,
@@ -1813,6 +1816,14 @@ namespace ZombieSurvivor
                             windowWidth - .12f, .047f, .023f, Paint.Ivory, .008f);
                         model.Box(x, windowY, windowZ + side * .085f, .05f, BuildingWindowHeight - .14f, .026f, Paint.Ivory, .009f);
                         model.Box(x, windowY - BuildingWindowHeight * .5f, windowZ + side * .092f, windowWidth + .10f, .075f, .22f, Paint.Silver, .025f);
+                        if (floor == 0 && !fractured)
+                        {
+                            float top = windowY + BuildingWindowHeight * .5f + .19f;
+                            model.Box(x, top, windowZ + side * .26f, windowWidth + .24f, .084f, .58f,
+                                canopy, .027f, new Vector3(side * 12f, 0f, 0f));
+                            model.Box(x, top - .108f, windowZ + side * .526f, windowWidth + .24f,
+                                .115f, .038f, trim, .012f);
+                        }
                     }
                     model.Box(x, .45f, facade - side * .22f, wing, .81f, .075f, trim, .035f);
                     model.Box(x, 2.11f, facade - side * .229f, windowWidth * .76f, .49f, .09f, Paint.Boots, .033f);
@@ -1962,10 +1973,14 @@ namespace ZombieSurvivor
             {
                 float x = -2.44f + crate * .72f;
                 model.Box(x, 1.17f, -.58f, .58f, .17f, .50f, Paint.OchreSkin, .028f);
+                for (int side = -1; side <= 1; side += 2)
+                    model.Box(x, 1.222f, -.58f + side * .248f, .59f, .078f, .028f, Paint.Rust, .009f);
                 cover.Add(new Bounds(new Vector3(x, 1.22f, -.58f), new Vector3(.58f, .26f, .50f)));
                 for (int fruit = 0; fruit < 4; fruit++)
-                    model.RoundedBox(x - .17f + (fruit & 1) * .23f, 1.28f, -.71f + fruit / 2 * .21f,
-                        .20f, .16f, .20f, variant == 0 ? Paint.Amber : Paint.GreenSkin, .075f);
+                    model.Profile(new Vector3(x - .12f + (fruit & 1) * .24f, 1.28f, -.69f + fruit / 2 * .22f),
+                        variant == 0 ? Paint.Amber : Paint.GreenSkin, 1f, 10,
+                        (-.052f, .064f, .064f, 0f), (.008f, .1f, .1f, 0f),
+                        (.055f, .078f, .078f, 0f), (.082f, .029f, .029f, 0f));
             }
             model.Box(2.38f, .19f, .55f, .78f, .36f, .61f, Paint.Rust, .04f, new Vector3(12f, -26f, 7f));
             return model.Build("Harbor market stall");
@@ -2011,7 +2026,8 @@ namespace ZombieSurvivor
         internal static Mesh PromenadeParasol()
         {
             var model = new ModelBuilder();
-            model.Box(0, 1.04f, 0, .105f, 2.08f, .105f, Paint.Silver, .028f);
+            model.RoundedBox(0, 1.21f, 0, .105f, 2.42f, .105f, Paint.Silver, .051f);
+            model.RoundedBox(0, 2.42f, 0, .13f, .09f, .13f, Paint.Rust, .063f);
             model.Box(0, .1f, 0, .49f, .20f, .49f, Paint.Steel, .085f);
             model.ParasolCanopy();
             return model.Build("Beach parasol");
@@ -4022,6 +4038,12 @@ namespace ZombieSurvivor
                     Paint color = i % 2 == 0 ? Paint.Ivory : Paint.Rust;
                     Face(color, left, peak, right);
                     Face(color, right, peak - Vector3.up * .04f, left);
+                    Vector3 hem = (left + right) * .5f - Vector3.up * .14f;
+                    Vector3 aEnd = left - Vector3.up * .062f, bEnd = right - Vector3.up * .062f;
+                    Face(color, left, right, bEnd, hem, aEnd);
+                    Face(color, right, left, aEnd, hem, bEnd);
+                    if ((i & 1) == 0)
+                        Limb(Vector3.up * 1.78f, Vector3.Lerp(peak - Vector3.up * .04f, left, .65f), .032f, Paint.Steel);
                 }
             }
 
@@ -4505,6 +4527,13 @@ namespace ZombieSurvivor
 
             public void WreckWheel(int side, float z, bool missing)
             {
+                if (!missing)
+                    for (int lug = 0; lug < 5; lug++)
+                    {
+                        float angle = lug * Mathf.PI * .4f;
+                        Box(side * .972f, .33f + .09f * Mathf.Sin(angle), z + .09f * Mathf.Cos(angle),
+                            .029f, .033f, .033f, Paint.Boots, .008f);
+                    }
                 const int segments = 24;
                 var profile = missing
                     ? new (float x, float radius)[] { (.52f, .13f), (.80f, .13f), (.84f, .10f) }

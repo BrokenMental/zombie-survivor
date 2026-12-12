@@ -139,7 +139,8 @@ namespace ZombieSurvivor
                 // Keep horizontal stride inside real thigh+shin reach so the boot never stretches and knees flex naturally.
                 float maxStride = Mathf.Lerp(Mathf.Lerp(.21f, .265f, runBlend), Mathf.Lerp(.14f, .19f, runBlend), lateral);
                 float swingLift = Mathf.Lerp(Mathf.Lerp(.135f, .245f, runBlend), Mathf.Lerp(.095f, .165f, runBlend), lateral);
-                float pushLift = Mathf.Lerp(.028f, .052f, runBlend);
+                float toeAngle = Mathf.Lerp(22f, 36f, runBlend);
+                float heelAngle = Mathf.Lerp(-12f, -16f, runBlend);
                 for (int i = 0; i < feet.Length; i++)
                 {
                     var foot = feet[i];
@@ -155,9 +156,7 @@ namespace ZombieSurvivor
                         float liftCurve = Mathf.Sin(Mathf.Pow(t, .82f) * Mathf.PI);
                         foot.Position = Vector3.Lerp(backFoot, frontFoot, weight);
                         foot.Position.y = baseFoot.y + liftCurve * swingLift;
-                        float toeOffPitch = Mathf.Lerp(26f, 52f, runBlend);
-                        float strikePitch = Mathf.Lerp(-14f, -20f, runBlend);
-                        foot.Pitch = liftCurve * Mathf.Lerp(toeOffPitch, strikePitch, t);
+                        foot.Pitch = Mathf.SmoothStep(toeAngle, heelAngle, t);
                         foot.Yaw = Mathf.LerpAngle(foot.Yaw, yaw, Mathf.Min(1f, dt * 16f));
                         foot.Swinging = true;
                     }
@@ -165,14 +164,22 @@ namespace ZombieSurvivor
                     {
                         if (foot.Swinging) FootPlanted = true;
                         float s = phase / stance;
-                        foot.Position = Vector3.Lerp(frontFoot, backFoot, s);
+                        // Cancel root travel during flat contact; keep heel strike and
+                        // toe-off inside the leg's available reach.
+                        float offset = Mathf.Clamp((.46f - s) * cycle * stance, -maxStride, maxStride);
+                        foot.Position = baseFoot + travelDirection * offset;
                         float heelSettle = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .22f, s));
                         float toePush = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.70f, 1f, s));
-                        foot.Position.y = baseFoot.y + toePush * pushLift;
-                        foot.Pitch = heelSettle * Mathf.Lerp(-12f, -16f, runBlend) + toePush * Mathf.Lerp(22f, 36f, runBlend);
+                        foot.Pitch = heelSettle * heelAngle + toePush * toeAngle;
                         foot.Yaw = yaw;
                         foot.Swinging = false;
                     }
+                    // Rotate about the contacting sole edge instead of burying the toe
+                    // as the heel rises. Dimensions follow AddTravelerBoot and RestAnkle.
+                    float angle = Mathf.Abs(foot.Pitch) * Mathf.Deg2Rad;
+                    float soleReach = foot.Pitch > 0f ? .204f : .08f;
+                    float clearance = soleReach * Mathf.Sin(angle) - .096f * (1f - Mathf.Cos(angle));
+                    foot.Position.y = Mathf.Max(foot.Position.y, baseFoot.y + clearance);
                 }
                 Mesh.name = Mathf.Abs(planar.x) > Mathf.Abs(planar.z) ? "Traveler (sidestep)"
                     : planar.z < 0f ? "Traveler (backstep)" : sprinting ? "Traveler (run)" : "Traveler (walk)";
