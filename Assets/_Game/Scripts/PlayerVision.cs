@@ -220,8 +220,9 @@ namespace ZombieSurvivor
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
             float rangeSquared = radius * radius;
             float coneCos = CosDegrees(halfAngle);
-            return CanSeeFrom(rayOrigin, coneApex, facing, point, rangeSquared, coneCos, night)
-                || (includeHead && CanSeeFrom(rayOrigin, coneApex, facing, point + Vector3.up * .70f, rangeSquared, coneCos, night));
+            var room = session.CurrentBuilding;
+            return CanSeeFrom(rayOrigin, coneApex, facing, point, rangeSquared, coneCos, night, room)
+                || (includeHead && CanSeeFrom(rayOrigin, coneApex, facing, point + Vector3.up * .70f, rangeSquared, coneCos, night, room));
         }
 
         internal bool CanShowEnemyMarker(Vector3 point)
@@ -320,11 +321,18 @@ namespace ZombieSurvivor
         }
 
         private bool CanSeeFrom(Vector3 rayOrigin, Vector3 coneApex, Vector3 facing, Vector3 point,
-            float sqrRadius, float coneCos, float night)
+            float sqrRadius, float coneCos, float night, ArenaDistrict.BuildingLight playerRoom)
         {
             point.y = rayOrigin.y;
+            // With no beam at full night only a shared lit room can extend near sight.
+            // Reject distant outdoor targets before scanning the building list.
+            if (sqrRadius == 0f && playerRoom == null)
+            {
+                Vector3 offset = point - session.Player.transform.position;
+                if (offset.x * offset.x + offset.z * offset.z >= NearNightRadius * NearNightRadius)
+                    return false;
+            }
             var targetRoom = session.BuildingAt(point);
-            var playerRoom = session.CurrentBuilding;
             if (targetRoom != null && targetRoom.IsOn && playerRoom == targetRoom)
                 return !ArenaCover.Blocks(rayOrigin, point);
             if (targetRoom != null && !targetRoom.IsOn && !FlashlightOn)
@@ -434,7 +442,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < active.Count; i++)
             {
                 var enemy = active[i];
-                enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, enemy.transform.position, sqrRadius, coneCos, night));
+                enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, enemy.transform.position, sqrRadius, coneCos, night, currentRoom));
             }
         }
 
