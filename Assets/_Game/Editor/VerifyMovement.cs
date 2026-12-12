@@ -797,9 +797,9 @@ namespace ZombieSurvivor.Editor
 
             var desk = GameObject.Find("House desk").GetComponent<MeshFilter>();
             var drawer = desk.transform.Find("House desk drawer");
-            player.transform.position = desk.transform.position + desk.transform.forward * .95f
-                + desk.transform.right * .72f + Vector3.up * 1.035f;
-            player.FaceTravel(-desk.transform.forward);
+            // Approach along the drawer face, clear of both the desktop and the chair.
+            player.transform.position = desk.transform.TransformPoint(new Vector3(1.35f, 1.035f, .47f));
+            player.FaceTravel(-desk.transform.right);
             Physics.SyncTransforms();
             AimAt(desk);
             yield return PressOpen();
@@ -998,7 +998,8 @@ namespace ZombieSurvivor.Editor
                 && Vector3.Dot(player.BodyVisual.up, Vector3.up) > .99f, "F gets up on the safe side of the bed");
 
             var chair = GameObject.Find("House chair").transform;
-            Vector3 chairApproach = chair.TransformPoint(new Vector3(0f, 1.035f, -.92f));
+            // A straight approach from behind puts the backrest between the eye and seat.
+            Vector3 chairApproach = chair.TransformPoint(new Vector3(1.05f, 1.035f, -.55f));
             player.transform.position = chairApproach;
             player.FaceTravel(Vector3.ProjectOnPlane(chair.position - chairApproach, Vector3.up).normalized);
             Physics.SyncTransforms();
@@ -1019,8 +1020,11 @@ namespace ZombieSurvivor.Editor
             Check(!player.IsResting && body.sharedMesh.name != "Traveler (seated)" && player.transform.position.y >= chairApproach.y - .01f,
                 "movement smoothly gets the player out of the chair");
             player.transform.position = chairApproach;
+            player.FaceTravel(Vector3.ProjectOnPlane(chair.position - chairApproach, Vector3.up).normalized);
+            Physics.SyncTransforms();
             yield return Tap();
             yield return new WaitForSeconds(.44f);
+            Check(player.IsResting && !player.IsRestTransitioning, "the player is seated before taking damage");
             session.PlayerHealth.TakeDamage(1);
             yield return new WaitForSeconds(.38f);
             Check(!player.IsResting && body.sharedMesh.name != "Traveler (seated)" && Vector3.Distance(player.transform.position, chairApproach) < .05f,
@@ -1144,13 +1148,24 @@ namespace ZombieSurvivor.Editor
                 "the torso lowers and rises continuously while the sleeves follow the same pose");
         }
 
+        private bool EquipForCheck(WeaponController weapons, WeaponSettings expected)
+        {
+            for (int i = 0; i < weapons.SlotCount; i++)
+            {
+                if (weapons.ActiveWeapon == expected) return true;
+                weapons.SwitchWeapon();
+            }
+            Check(false, $"could not equip {expected.name} within one slot cycle");
+            return false;
+        }
+
         private IEnumerator VerifyKnockbackAndRecoil(EncounterSession session, PlayerController player)
         {
             RestartInStreet(session, equipPistol: false);
             session.enabled = false;
             var weapons = session.Weapons;
             weapons.TryAcquire(weapons.Club);
-            while (weapons.ActiveWeapon != weapons.Club) weapons.SwitchWeapon();
+            if (!EquipForCheck(weapons, weapons.Club)) { session.enabled = true; yield break; }
             Check(session.TrySpawn(), "spawn target for melee knockback");
             var enemy = session.Enemies[0];
             enemy.enabled = false;
@@ -1167,14 +1182,14 @@ namespace ZombieSurvivor.Editor
             Check(enemy.Health.Current < startHp && !enemy.Health.IsDead && enemy.transform.position.z > hitZ + .20f
                 && Vector3.Distance(player.transform.position, startPlayer) < .05f,
                 "melee hit pushes the surviving zombie backward without pushing the player back");
-            weapons.SwitchWeapon(); // Pistol
+            if (!EquipForCheck(weapons, weapons.Pistol)) { session.enabled = true; yield break; }
             enemy.enabled = false;
             enemy.Spawn(session, session.Settings, startPlayer + Vector3.forward * 6f);
             float deadline = Time.time + .6f;
             while (weapons.ShotsFired == 0 && Time.time < deadline) yield return null;
             yield return new WaitForSeconds(.14f);
             float pistolPush = startPlayer.z - player.transform.position.z;
-            Check(pistolPush > .06f && pistolPush < .25f, "firing the pistol pushes the player slightly backward");
+            Check(weapons.ShotsFired > 0 && pistolPush > .06f && pistolPush < .25f, "firing the pistol pushes the player slightly backward");
 
             player.transform.position = startPlayer;
             weapons.SwitchWeapon(); // Shotgun
@@ -1183,7 +1198,7 @@ namespace ZombieSurvivor.Editor
             while (weapons.ShotsFired == beforeShotgun && Time.time < deadline) yield return null;
             yield return new WaitForSeconds(.18f);
             float shotgunPush = startPlayer.z - player.transform.position.z;
-            Check(shotgunPush > pistolPush * 1.8f, "firing the shotgun produces stronger player recoil pushback than the pistol");
+            Check(weapons.ShotsFired > beforeShotgun && shotgunPush > pistolPush * 1.8f, "firing the shotgun produces stronger player recoil pushback than the pistol");
 
             enemy.enabled = true;
             session.enabled = true;
@@ -1207,13 +1222,14 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(player.transform.InverseTransformPoint(barrel.transform.position).z > .2f && barrel.transform.forward.y < -.2f,
                 "the idle shotgun is held in a low-ready pose in third person");
-            while (weapons.ActiveWeapon != weapons.Club) weapons.SwitchWeapon();
+            weapons.TryAcquire(weapons.Club);
+            if (!EquipForCheck(weapons, weapons.Club)) { session.enabled = true; yield break; }
             follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
             yield return null;
             Check(!gun.forceRenderingOff && hands.enabled
                 && hands.GetComponent<MeshFilter>().sharedMesh.name == "One-handed weapon grip", "the club is carried in one hand");
 
-            while (weapons.ActiveWeapon != weapons.Pistol) weapons.SwitchWeapon();
+            if (!EquipForCheck(weapons, weapons.Pistol)) { session.enabled = true; yield break; }
             yield return null;
             Check(gun.forceRenderingOff && !hands.enabled, "the holstered pistol leaves the first-person hands free");
             Check(session.TrySpawn(), "spawn target for draw and holster");
