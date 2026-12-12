@@ -55,6 +55,8 @@
 
 ## 상세 작업 기록
 
+[푸시와 자동 배포 지침 정비](todo_logs/todo_log_2026-12-13.md#push-deployment-guidance)
+
 [2026-12-12](todo_logs/todo_log_2026-12-12.md)
 
 [2026-12-11](todo_logs/todo_log_2026-12-11.md)
