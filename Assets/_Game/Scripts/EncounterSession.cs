@@ -58,6 +58,22 @@ namespace ZombieSurvivor
         internal Bounds StartingHouseInterior => district.StartingHouseInterior;
         public ArenaDistrict.BuildingLight CurrentBuilding => district != null && Player != null ? district.BuildingAt(Player.transform.position) : null;
         internal ArenaDistrict.BuildingLight BuildingAt(Vector3 point) => district != null ? district.BuildingAt(point) : null;
+        internal Collider ClosedSuitePanel => district != null ? district.ClosedSuitePanel : null;
+
+        internal float DoorwayProximity(Vector3 point)
+        {
+            if (district == null) return 0f;
+            float nearest = 3.6f * 3.6f;
+            var doors = district.BuildingDoors;
+            for (int i = 0; i < doors.Count; i++)
+            {
+                var door = doors[i];
+                Vector3 delta = door.Target - point;
+                if (Mathf.Abs(delta.y) > 1.25f || door.IsJammed) continue;
+                nearest = Mathf.Min(nearest, delta.x * delta.x + delta.z * delta.z);
+            }
+            return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.6f, 1.65f, Mathf.Sqrt(nearest)));
+        }
         internal void UpdateRoomLamps(float night) => district?.UpdateRoomLamps(night);
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);

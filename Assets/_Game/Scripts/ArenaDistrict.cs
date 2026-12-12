@@ -621,6 +621,7 @@ namespace ZombieSurvivor
             private readonly string closePrompt;
             private readonly RoomLock roomLock;
             private bool closeOnExit;
+            internal Collider ClosedPanel => IsClosed && !IsBroken ? blocker : null;
 
             internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation,
                 bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기",
@@ -2156,6 +2157,7 @@ namespace ZombieSurvivor
         }
 
         internal void CloseStartingRoomAfterExit(Vector3 playerPosition) => startingRoomDoor?.CloseAfterExit(playerPosition);
+        internal Collider ClosedSuitePanel => startingRoomDoor?.ClosedPanel;
 
         private Transform PlaceTower(Vector3 position, Vector2 footprint, int block)
         {

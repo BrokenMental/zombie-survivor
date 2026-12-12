@@ -23,6 +23,8 @@ namespace ZombieSurvivor
         private Vector3 velocity;
         private float yaw;
         private float yawVelocity;
+        private float doorwayBlend;
+        private Renderer hiddenPanel;
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
         private bool wasFacingLocked;
@@ -74,6 +76,7 @@ namespace ZombieSurvivor
             wasFacingLocked = false;
             velocity = Vector3.zero;
             focus = target.position;
+            doorwayBlend = 0f;
             UpdateBodyVisibility();
             PlaceCamera();
         }
@@ -177,6 +180,7 @@ namespace ZombieSurvivor
         {
             if (cinematicActive)
             {
+                SetCutaway(null);
                 float blend = 1f - Mathf.Exp(-7.5f * Time.unscaledDeltaTime);
                 var view = GetComponent<Camera>();
                 if (view != null)
@@ -210,6 +214,7 @@ namespace ZombieSurvivor
         {
             if (Mode == CameraMode.Overview)
             {
+                SetCutaway(null);
                 var overview = Quaternion.Euler(OverviewPitch, yaw, 0);
                 transform.SetPositionAndRotation(focus - overview * Vector3.forward * OverviewDistance, overview);
                 return;
@@ -217,6 +222,7 @@ namespace ZombieSurvivor
             var rotation = Quaternion.Euler(pitch, yaw, 0);
             if (Mode == CameraMode.FirstPerson)
             {
+                SetCutaway(null);
                 float drop = player != null
                     ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f
                         + player.ShrubHideBlend * .74f + player.RollTuck * .50f + player.VaultTuck * .30f
@@ -230,6 +236,7 @@ namespace ZombieSurvivor
             }
             if (player != null && player.IsUsingObstacle)
             {
+                SetCutaway(null);
                 // Keep the camera boom inside the same opening as the player during a vault.
                 Vector3 forward = player.TravelFacing;
                 Vector3 side = Vector3.Cross(Vector3.up, forward);
@@ -246,12 +253,35 @@ namespace ZombieSurvivor
                 + Vector3.Cross(Vector3.up, Heading) * .62f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;
             Vector3 anchor = target.position + Vector3.up * .9f;
-            Vector3 position = ArenaCover.CameraPosition(anchor, desired);
+            // A high boom hits the lintel even when the doorway is open. Bring both
+            // ends below the lintel and keep the player's chosen pitch through the crossing.
+            float proximity = Session != null ? Session.DoorwayProximity(target.position) : 0f;
+            doorwayBlend = Mathf.Max(proximity, doorwayBlend - Time.deltaTime * 2.5f);
+            if (doorwayBlend > 0f)
+            {
+                Vector3 pivot = target.position + Vector3.up * (.72f - .25f * low);
+                anchor = Vector3.Lerp(anchor, pivot, doorwayBlend);
+                desired = Vector3.Lerp(desired, pivot - Heading * 1.55f, doorwayBlend);
+            }
+            // Room 501 locks behind the traveler. Cut away only its panel while
+            // looking out into the corridor, retaining the physical door and jambs.
+            Collider panel = doorwayBlend > 0f ? Session?.ClosedSuitePanel : null;
+            Renderer cutaway = null;
+            if (panel != null)
+            {
+                Vector3 center = panel.bounds.center;
+                if (anchor.z < center.z && desired.z > anchor.z && desired.z > center.z - .25f
+                    && Mathf.Abs(anchor.x - center.x) < .75f && Mathf.Abs(anchor.y - center.y) < 1f)
+                    panel.TryGetComponent(out cutaway);
+                if (cutaway == null) panel = null;
+            }
+            SetCutaway(cutaway);
+            Vector3 position = ArenaCover.CameraPosition(anchor, desired, panel, Mathf.Lerp(.25f, .15f, doorwayBlend));
             float clearance = Vector3.ProjectOnPlane(position - target.position, Vector3.up).magnitude;
-            if (clearance < 1.4f)
+            if (clearance < 1.4f && doorwayBlend < 1f)
             {
                 // Keep the traveler in view when the wall behind the shoulder shortens the camera boom.
-                float lift = Mathf.SmoothStep(0f, 1f, 1f - Mathf.InverseLerp(.8f, 1.4f, clearance));
+                float lift = (1f - doorwayBlend) * Mathf.SmoothStep(0f, 1f, 1f - Mathf.InverseLerp(.8f, 1.4f, clearance));
                 Vector3 raised = ArenaCover.CameraPosition(position, position + Vector3.up * 1.65f);
                 position = Vector3.Lerp(position, raised, lift);
                 Vector3 subject = target.position + Vector3.up * (.2f - .38f * low);
@@ -274,8 +304,17 @@ namespace ZombieSurvivor
             if (bodyRenderer != null) bodyRenderer.forceRenderingOff = Mode == CameraMode.FirstPerson;
         }
 
+        private void SetCutaway(Renderer panel)
+        {
+            if (hiddenPanel == panel) return;
+            if (hiddenPanel != null) hiddenPanel.enabled = true;
+            hiddenPanel = panel;
+            if (hiddenPanel != null) hiddenPanel.enabled = false;
+        }
+
         private void OnDisable()
         {
+            SetCutaway(null);
             if (bodyRenderer != null) bodyRenderer.forceRenderingOff = false;
         }
     }

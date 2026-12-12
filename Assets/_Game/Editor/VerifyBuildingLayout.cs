@@ -44,7 +44,7 @@ namespace ZombieSurvivor.Editor
                 SessionState.EraseBool(PendingObstacles);
                 SessionState.EraseBool(PendingArrival);
                 SessionState.EraseBool(PendingFacesAndLighting);
-                double deadline = EditorApplication.timeSinceStartup + 90;
+                double deadline = EditorApplication.timeSinceStartup + (layout ? 150 : 90);
                 EditorApplication.update += () =>
                 {
                     if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2);
@@ -362,8 +362,60 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!lounge.GetComponent<Renderer>().forceRenderingOff && !roofChest.forceRenderingOff,
                 "third-person restores the upper floor and rooftop props");
+            // Start a fresh clock so the 60-second street encounter cannot interrupt the camera audit.
+            session.Restart();
+            var suiteDoor = district.BuildingDoors.OrderBy(d => (d.Target - roomDoorFrom).sqrMagnitude).First();
+            var lobbyExit = hotel + new Vector3(0f, 1.025f, hotelSize.z * .5f);
+            var blocked = district.BuildingDoors.First(d => d.IsJammed);
+            var shopDoor = district.BuildingDoors.Where(d => !d.IsClosed && Mathf.Abs(d.Target.x - blocked.Target.x) < .02f)
+                .OrderBy(d => Mathf.Abs(d.Target.z - blocked.Target.z)).First();
+            yield return VerifyDoorCamera(follow, suiteDoor.Target, "suite", suiteDoor);
+            yield return VerifyDoorCamera(follow, lobbyExit, "lobby");
+            yield return VerifyDoorCamera(follow, shopDoor.Target, "shop");
+
             Debug.Log(failed ? "Building layout verification failed" : "Building layout verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyDoorCamera(FollowCamera follow, Vector3 threshold, string label, ArenaDistrict.BuildingDoor door = null)
+        {
+            // Sample a repeatable crossing, a stop on the sill, and a reversal in each view.
+            foreach (var mode in new[] { FollowCamera.CameraMode.Orbit, FollowCamera.CameraMode.FollowFacing })
+            {
+                if (door != null && door.IsClosed) door.Toggle();
+                Vector3 heading = mode == FollowCamera.CameraMode.Orbit ? Vector3.forward : Vector3.back;
+                follow.SetMode(mode, false);
+                player.transform.SetPositionAndRotation(threshold - heading, Quaternion.LookRotation(heading));
+                player.FaceTravel(heading);
+                follow.SnapToTarget();
+                float pitch = follow.transform.eulerAngles.x;
+                float maxPitchError = 0f, maxHeightStep = 0f, minBehind = float.MaxValue;
+                float previousHeight = follow.transform.position.y - player.transform.position.y;
+                for (int i = 0; i <= 90; i++)
+                {
+                    float distance = i < 20 ? i * .05f - 1f : i < 30 ? 0f : 1f - Mathf.Abs(i - 50) * .05f;
+                    // Do not teleport back through the now-locked suite door.
+                    if (i > 50 && door != null && door.IsClosed) distance = 1f;
+                    player.transform.position = threshold + heading * distance;
+                    yield return null;
+                    Vector3 offset = follow.transform.position - player.transform.position;
+                    maxPitchError = Mathf.Max(maxPitchError, Mathf.Abs(Mathf.DeltaAngle(pitch, follow.transform.eulerAngles.x)));
+                    maxHeightStep = Mathf.Max(maxHeightStep, Mathf.Abs(offset.y - previousHeight));
+                    minBehind = Mathf.Min(minBehind, -Vector3.Dot(offset, heading));
+                    previousHeight = offset.y;
+                    if (i == 25) SavePortrait(Camera.main, $"door-{label}-{mode}");
+                    if (i == 50 && door != null && heading == Vector3.back)
+                    {
+                        Check(door.IsClosed && !Clear(player.transform.position, Vector3.forward, 1.4f),
+                            "the locked suite door still blocks movement while the camera follows the player");
+                        SavePortrait(Camera.main, "door-suite-locked");
+                    }
+                }
+                Debug.Log($"Door camera {label} {mode} pitch={maxPitchError} heightStep={maxHeightStep} behind={minBehind}");
+                Check(maxPitchError < .1f && maxHeightStep < .08f && minBehind > .6f,
+                    $"{label} {mode} steady doorway pitch={maxPitchError} heightStep={maxHeightStep} behind={minBehind}");
+            }
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
         }
 
         private IEnumerator VerifyFacesAndLighting(EncounterSession session)

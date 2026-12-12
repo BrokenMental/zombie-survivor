@@ -139,13 +139,27 @@ namespace ZombieSurvivor
             return found;
         }
 
-        public static Vector3 CameraPosition(Vector3 anchor, Vector3 desired)
+        private static readonly RaycastHit[] CameraHits = new RaycastHit[8];
+
+        public static Vector3 CameraPosition(Vector3 anchor, Vector3 desired, Collider hiddenPanel = null, float radius = .25f)
         {
             Vector3 offset = desired - anchor;
             float distance = offset.magnitude;
             if (distance < .001f) return desired;
             Vector3 direction = offset / distance;
-            return Physics.SphereCast(anchor, .25f, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
+            if (hiddenPanel != null)
+            {
+                int count = Physics.SphereCastNonAlloc(anchor, radius, direction, CameraHits, distance, Mask, QueryTriggerInteraction.Ignore);
+                if (count < CameraHits.Length)
+                {
+                    float limit = distance;
+                    for (int i = 0; i < count; i++)
+                        if (CameraHits[i].collider != hiddenPanel)
+                            limit = Mathf.Min(limit, Mathf.Max(0f, CameraHits[i].distance - .12f));
+                    return anchor + direction * limit;
+                }
+            }
+            return Physics.SphereCast(anchor, radius, direction, out var hit, distance, Mask, QueryTriggerInteraction.Ignore)
                 ? anchor + direction * Mathf.Max(0, hit.distance - .12f) : desired;
         }
 
