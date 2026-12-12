@@ -362,9 +362,20 @@ namespace ZombieSurvivor
                 model.Box(.056f, .014f, -.387f, .017f, .030f, .012f, Paint.Silver, .004f);
                 model.Box(-.061f, .139f, -.351f, .077f, .047f, .015f, Paint.Bandage, .010f);
                 model.Box(-.061f, .14f, -.360f, .038f, .014f, .008f, Paint.Rust, .003f);
-                model.Box(0, .23f, -.233f, .13f, .075f, .04f, Paint.Boots, .012f);
-                model.Box(.15f, -.039f, -.252f, .072f, .19f, .078f, Paint.Cyan, .026f);
-                model.Box(.15f, .067f, -.252f, .053f, .031f, .063f, Paint.Steel, .009f);
+                // Keep the carry loop and compression straps on the same torso pose as the pack.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    model.Limb(new Vector3(side * .064f, .225f, -.233f),
+                        new Vector3(side * .043f, .282f, -.233f), .021f, Paint.Boots);
+                    model.RoundedBox(side * .095f, .115f, -.340f, .027f, .152f, .018f, Paint.Boots, .006f);
+                    model.RoundedBox(side * .095f, .094f, -.351f, .039f, .032f, .013f, Paint.Steel, .005f);
+                }
+                model.RoundedBox(0, .282f, -.233f, .102f, .022f, .024f, Paint.Boots, .011f);
+                model.Profile(new Vector3(.158f, 0, -.252f), Paint.Cyan, 1f, 12,
+                    (-.134f, .031f, .031f, 0f), (-.12f, .04f, .04f, 0f),
+                    (.028f, .04f, .04f, 0f), (.052f, .023f, .023f, 0f));
+                model.RoundedBox(.158f, .067f, -.252f, .053f, .031f, .053f, Paint.Steel, .026f);
+                model.RoundedBox(.158f, -.088f, -.252f, .093f, .109f, .093f, Paint.Navy, .045f);
             }
             model.Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, 40, TravelerHead);
             model.ShortHair();
@@ -1165,8 +1176,13 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             // The left jamb is the door's pivot.
             model.Box(width * .5f, BuildingDoorHeight * .5f, 0f, width - .035f, BuildingDoorHeight - .04f, .10f, Paint.Rust, .02f);
-            model.Box(width * .5f, 1.54f, 0f, width - .32f, .62f, .12f, Paint.Navy, .012f);
-            model.Box(width - .18f, 1.02f, 0f, .12f, .06f, .19f, Paint.Amber, .01f);
+            model.Box(width * .5f, 1.54f, 0f, width - .27f, .67f, .116f, Paint.Boots, .012f);
+            model.Box(width * .5f, 1.54f, 0f, width - .32f, .62f, .124f, Paint.Navy, .012f);
+            model.RoundedBox(width * .5f, .177f, 0f, width - .12f, .23f, .114f, Paint.Steel, .014f);
+            model.RoundedBox(width - .15f, .98f, 0f, .086f, .198f, .128f, Paint.Boots, .016f);
+            model.RoundedBox(width - .15f, 1.02f, 0f, .048f, .048f, .174f, Paint.Amber, .02f);
+            for (int side = -1; side <= 1; side += 2)
+                model.RoundedBox(width - .214f, 1.02f, side * .083f, .17f, .036f, .024f, Paint.Amber, .012f);
             return model.Build("Building door");
         }
 
@@ -1179,7 +1195,12 @@ namespace ZombieSurvivor
             model.Box(bar * .5f + .01f, height * .5f, 0f, bar, height - .04f, .09f, Paint.Denim, .01f);
             model.Box(width - bar * .5f - .01f, height * .5f, 0f, bar, height - .04f, .09f, Paint.Denim, .01f);
             model.Box(width * .5f, 1.04f, 0f, width - .14f, .07f, .10f, Paint.Steel, .01f);
-            model.Box(width - .16f, 1.04f, 0f, .045f, .34f, .18f, Paint.Amber, .01f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.RoundedBox(width - .16f, 1.04f, side * .076f, .036f, .42f, .036f, Paint.Amber, .018f);
+                model.RoundedBox(width * .5f, 1.04f, side * .052f, width - .40f, .024f, .01f, Paint.Ivory, .004f);
+                model.RoundedBox(width - .16f, 1.04f + side * .16f, 0f, .039f, .039f, .16f, Paint.Steel, .018f);
+            }
             return model.Build("Lobby glass door frame");
         }
 
@@ -1215,9 +1236,15 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             model.Box(0f, .46f, 0f, 1.56f, .92f, .96f, Paint.Amber, .04f);
             model.Box(0f, .98f, 0f, 1.44f, .12f, .86f, Paint.Boots, .02f);
-            model.Box(-.52f, .52f, .49f, .36f, .42f, .06f, Paint.Steel, .01f);
+            model.RoundedBox(-.52f, .52f, .49f, .36f, .42f, .06f, Paint.Boots, .025f);
+            for (int slat = -2; slat <= 2; slat++)
+                model.Box(-.52f, .52f + slat * .066f, .525f, .302f, .029f, .049f,
+                    Paint.Steel, .009f, new Vector3(22f, 0f, 0f));
+            model.RoundedBox(0f, .105f, 0f, 1.59f, .15f, .99f, Paint.Steel, .06f);
             model.Box(.46f, .56f, .49f, .38f, .32f, .06f, Paint.Cyan, .01f);
-            model.Box(.62f, 1.18f, -.25f, .12f, .36f, .12f, Paint.Boots, .015f);
+            model.RoundedBox(.62f, 1.18f, -.25f, .12f, .36f, .12f, Paint.Boots, .059f);
+            model.RoundedBox(.62f, 1.065f, -.25f, .194f, .062f, .194f, Paint.Steel, .096f);
+            model.RoundedBox(.62f, 1.36f, -.25f, .16f, .037f, .16f, Paint.Steel, .079f);
             return model.Build("Power generator");
         }
 
@@ -1410,7 +1437,23 @@ namespace ZombieSurvivor
                         (.225f, .087f, .082f, .055f), (.246f, .074f, .071f, .060f));
             }
             if (brute)
+            {
                 model.Box(0, .012f, .238f, .43f, armored ? .39f : .244f, .075f, armored ? Paint.Navy : Paint.Steel, .037f);
+                for (int side = -1; side <= 1; side += 2)
+                    model.Limb(new Vector3(side * .143f, armored ? .17f : .096f, .265f),
+                        new Vector3(side * .215f, .249f, .111f), .055f, Paint.Boots);
+                if (armored)
+                    for (int row = 0; row < 3; row++)
+                        model.Box(0f, -.092f + .077f * row, .277f, .35f - row * .026f, .055f, .027f, Paint.Steel, .01f);
+            }
+            else if (kind == EnemySettings.EnemyKind.Walker)
+            {
+                model.Trim(.022f, Paint.DeepGreen, new Vector3(.014f, -.20f, .15f),
+                    new Vector3(-.008f, -.03f, .175f), new Vector3(.004f, .10f, .172f),
+                    new Vector3(-.023f, .19f, .141f));
+                model.Box(.095f, .055f, .151f, .10f, .092f, .024f, Paint.DeepGreen, .008f, new Vector3(0f, 18f, -9f));
+                model.Box(.098f, .087f, .164f, .102f, .021f, .018f, Paint.Bandage, .005f, new Vector3(0f, 18f, -9f));
+            }
             else if (!roundedTorso)
                 model.Box(.091f, -.14f, .173f, .086f, .21f, .035f, Paint.Boots, .014f, new Vector3(0f, 0f, -21f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
@@ -1764,7 +1807,10 @@ namespace ZombieSurvivor
                     {
                         float windowY = floor * BuildingStoryHeight + BuildingWindowCenter;
                         model.Box(x, windowY, windowZ, windowWidth, BuildingWindowHeight, .10f, trim, .035f);
-                        model.Box(x, windowY, windowZ + side * .057f, windowWidth - .14f, BuildingWindowHeight - .14f, .043f, Paint.Steel, .026f);
+                        Paint glass = (block + floor + (column > 0 ? 1 : 0)) % 3 == 0 ? Paint.Navy : Paint.Steel;
+                        model.Box(x, windowY, windowZ + side * .057f, windowWidth - .14f, BuildingWindowHeight - .14f, .043f, glass, .016f);
+                        model.Box(x, windowY + BuildingWindowHeight * .23f, windowZ + side * .08f,
+                            windowWidth - .12f, .047f, .023f, Paint.Ivory, .008f);
                         model.Box(x, windowY, windowZ + side * .085f, .05f, BuildingWindowHeight - .14f, .026f, Paint.Ivory, .009f);
                         model.Box(x, windowY - BuildingWindowHeight * .5f, windowZ + side * .092f, windowWidth + .10f, .075f, .22f, Paint.Silver, .025f);
                     }
@@ -1782,6 +1828,9 @@ namespace ZombieSurvivor
                         float z = pane * d * .25f;
                         model.Box(x, y, z, .065f, BuildingWindowHeight, BuildingWindowWidth, trim, .025f);
                         model.Box(x + side * .046f, y, z, .042f, BuildingWindowHeight - .14f, BuildingWindowWidth - .14f, Paint.Steel, .029f);
+                        model.Box(x + side * .068f, y, z, .032f, BuildingWindowHeight - .12f, .058f, Paint.Ivory, .009f);
+                        model.Box(x + side * .077f, y - BuildingWindowHeight * .5f, z,
+                            .19f, .075f, BuildingWindowWidth + .10f, Paint.Silver, .022f);
                     }
                 }
                 if (damagedFacade)
@@ -1858,8 +1907,17 @@ namespace ZombieSurvivor
                 model.Box(0, .44f, -.22f + slat * .14f, 1.85f, .09f, .115f, Paint.Rust, .019f);
             for (int slat = 0; slat < 3; slat++)
                 model.Box(0, .59f + slat * .11f, -.25f, 1.85f, .083f, .085f, Paint.Peach, .016f);
-            model.Box(-.67f, .22f, 0, .12f, .44f, .45f, Paint.Steel, .03f);
-            model.Box(.67f, .22f, 0, .12f, .44f, .45f, Paint.Steel, .03f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * .67f;
+                model.RoundedBox(x, .041f, 0, .145f, .082f, .48f, Paint.Boots, .045f);
+                model.Limb(new Vector3(x, .058f, -.174f), new Vector3(x, .415f, -.098f), .084f, Paint.Steel);
+                model.Limb(new Vector3(x, .058f, .174f), new Vector3(x, .415f, .098f), .084f, Paint.Steel);
+                model.RoundedBox(x, .376f, -.01f, .105f, .062f, .53f, Paint.Steel, .025f);
+                model.RoundedBox(x, .607f, -.296f, .078f, .47f, .055f, Paint.Steel, .02f);
+                model.RoundedBox(x, .542f, .14f, .053f, .18f, .053f, Paint.Steel, .025f);
+                model.RoundedBox(x, .642f, -.018f, .087f, .056f, .469f, Paint.Steel, .041f);
+            }
             return model.Build("Park bench");
         }
 
@@ -1867,6 +1925,12 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, 1.28f, 0, .19f, 2.56f, .19f, Paint.Steel, .08f);
+            model.Profile(Vector3.zero, Paint.Boots, 1f, 12, (0f, .148f, .148f, 0f),
+                (.08f, .148f, .148f, 0f), (.13f, .126f, .126f, 0f),
+                (.38f, .115f, .115f, 0f), (.425f, .093f, .093f, 0f));
+            model.RoundedBox(0, .356f, 0, .243f, .045f, .243f, Paint.Amber, .12f);
+            model.Limb(new Vector3(0, 2.21f, 0), new Vector3(0, 2.55f, .34f), .057f, Paint.Boots);
+            model.RoundedBox(0, 2.55f, .17f, .38f, .046f, .62f, Paint.Boots, .084f);
             model.RoundedBox(0, 2.64f, .17f, .36f, .20f, .59f, Paint.Ivory, .09f);
             model.RoundedBox(0, 2.755f, .17f, .42f, .09f, .66f, Paint.Steel, .11f);
             return model.Build("Street lamp");
@@ -1999,9 +2063,23 @@ namespace ZombieSurvivor
             model.RoundedBox(-.12f, .45f, 1.84f, 1.30f, .14f, .24f, Paint.Steel, .06f);
             model.RoundedBox(0f, .42f, -1.93f, 1.57f, .14f, .20f, Paint.Boots, .06f);
             model.RoundedBox(-.16f, .56f, 1.88f, .75f, .17f, .07f, Paint.Ink, .026f);
+            for (int row = 0; row < 3; row++)
+                model.Box(-.16f, .514f + .047f * row, 1.919f, .65f - row * .045f, .017f, .022f, Paint.Steel, .004f);
+            model.RoundedBox(0f, .596f, -1.965f, .474f, .152f, .026f, Paint.Boots, .012f);
+            model.RoundedBox(0f, .596f, -1.98f, .407f, .114f, .014f, Paint.Bandage, .006f);
             for (int side = -1; side <= 1; side += 2)
             {
+                // Leave a snapped mount on the damaged side.
+                float mirrorZ = van ? .89f : .64f;
+                model.Limb(new Vector3(side * .766f, .856f, mirrorZ),
+                    new Vector3(side * .912f, .913f, mirrorZ), .046f, Paint.Boots);
+                if (side < 0 || van)
+                {
+                    model.RoundedBox(side * .946f, .945f, mirrorZ, .192f, .121f, .104f, body, .047f);
+                    model.RoundedBox(side * .946f, .945f, mirrorZ - .052f, .151f, .084f, .017f, Paint.Silver, .008f);
+                }
                 model.RoundedBox(side * .64f, .60f, -1.93f, .29f, .14f, .09f, Paint.Rust, .045f);
+                model.RoundedBox(side * .64f, .63f, -1.975f, .215f, .046f, .02f, Paint.Amber, .009f);
                 model.RoundedBox(side * .65f, .71f, side < 0 ? 1.86f : 1.76f, .36f, .13f, .11f,
                     side < 0 ? Paint.Ivory : Paint.Ink, .05f);
                 model.RoundedBox(side * .88f, .76f, -.21f, .045f, .052f, .17f, Paint.Steel, .020f);
@@ -2757,6 +2835,8 @@ namespace ZombieSurvivor
                 float railZ = side * (hz + HotelBalconyDepth - .06f);
                 BoxCover(center, -.10f, deckCenter, deckWidth, .20f, HotelBalconyDepth, stone);
                 BoxCover(center, .20f, railZ, deckWidth, .40f, .12f, Paint.Denim);
+                model.RoundedBox(center, .364f, railZ, deckWidth, .055f, .15f, Paint.Silver, .024f);
+                model.Box(center, -.105f, railZ + side * .06f, deckWidth, .068f, .04f, Paint.Navy, .012f);
                 model.SoftBox(center, 1.05f, railZ, deckWidth, .09f, .15f, Paint.Steel, .037f);
                 cover.Add(new Bounds(new Vector3(center, 1.05f, railZ), new Vector3(deckWidth, .09f, .15f)));
                 for (int post = -3; post <= 3; post++)
