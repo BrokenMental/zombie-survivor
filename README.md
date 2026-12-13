@@ -1,12 +1,16 @@
 # Zombie Survivor
 
-Unity 기반 모바일 좀비 생존 액션 게임. 프로젝트 이름은 가칭이다.
+Unity로 만드는 모바일 좀비 생존 액션 게임입니다. 프로젝트 이름은 가칭입니다.
 
-플레이어는 맨손(주먹)으로 시작해 몰려오는 좀비를 피하며 몽둥이와 총기를 획득한다. 장착한 무기가 가까운 적을 자동으로 공격한다.
+맨손으로 시작해 좀비를 피하며 장비를 모읍니다. 가까운 적은 자동으로 공격합니다.
 
-![해안 산책로 → 항구 시장 → 식물원](docs/readme/flow.svg)
+<p align="center">
+  <a href="docs/readme/hotel.png"><img src="docs/readme/hotel.png" width="185" alt="호텔에서 시작하는 도입부"></a>
+  <a href="docs/readme/harbor.png"><img src="docs/readme/harbor.png" width="185" alt="항구 시장의 생존 장면"></a>
+  <a href="docs/readme/garden.png"><img src="docs/readme/garden.png" width="185" alt="식물원에서 다가오는 좀비"></a>
+</p>
 
-처음 두 구역은 시간이 지나면 통과합니다. 마지막 식물원에서는 3분을 버틴 뒤에도 구조 부두까지 이동해야 합니다.
+호텔에서 시작해 해안 산책로와 항구 시장에서 각각 3분을 버팁니다. 마지막 식물원은 3분 뒤 구조 부두에 도착해야 통과합니다.
 
 ## 개발 환경
 
