@@ -82,3 +82,5 @@
 [2026-11-03](todo_logs/todo_log_2026-11-03.md)
 
 [2026-12-13 공통 지침과 TODO 점검](todo_logs/todo_log_2026-12-13.md#project-guidance-review)
+
+[프로젝트 파일 정리](todo_logs/todo_log_2026-12-14.md#project-files)
