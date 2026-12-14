@@ -1732,7 +1732,7 @@ namespace ZombieSurvivor.Editor
 
             // Sprint forward
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
-            yield return new WaitForSeconds(.55f);
+            yield return AuditTraveler(cam, player, "sprint", 34);
             if (!player.IsSprinting || player.RollCooldownRemaining > 0f)
                 Debug.LogError("Motion audit: holding Shift while moving should sprint without rolling.");
             SavePortrait(cam, "motion-2-sprint");
@@ -1740,7 +1740,7 @@ namespace ZombieSurvivor.Editor
 
             // Strafe right
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
-            yield return new WaitForSeconds(.40f);
+            yield return AuditTraveler(cam, player, "turn", 25);
             SavePortrait(cam, "motion-3-strafe");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.2f);
@@ -1755,12 +1755,12 @@ namespace ZombieSurvivor.Editor
 
             // Shoulder roll mid-tuck
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
-            yield return new WaitForSeconds(.22f);
+            yield return AuditTraveler(cam, player, "roll", 14);
             if (player.IsSprinting || player.RollCooldownRemaining <= 0f)
                 Debug.LogError("Motion audit: Ctrl should start a roll without starting a sprint.");
             SavePortrait(cam, "motion-5-roll");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
-            yield return new WaitForSeconds(.65f);
+            yield return AuditTraveler(cam, player, "rise", 40);
 
             // Crouch
             yield return Press(Key.C);
@@ -1854,6 +1854,83 @@ namespace ZombieSurvivor.Editor
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
+        }
+
+        private static IEnumerator AuditTraveler(Camera camera, PlayerController player, string label, int frames)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var body = player.BodyVisual;
+            var bodyMesh = body.GetComponent<MeshFilter>();
+            var arms = body.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
+            var rig = typeof(PlayerController).GetField("travelerRig", flags).GetValue(player);
+            var feet = (System.Array)rig.GetType().GetField("feet", flags).GetValue(rig);
+            var swinging = feet.GetValue(0).GetType().GetField("Swinging", flags);
+            var legs = ((int start, int boot, int end)[])typeof(PlayerController).Assembly
+                .GetType("ZombieSurvivor.ArenaModels").GetField("standingLegs",
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            var tuck = typeof(PlayerController).GetProperty("RollTuck", flags);
+            var torso = typeof(PlayerController).GetProperty("RunTorso", flags);
+            var face = body.Find("Traveler Face");
+            var rest = (Vector3[])rig.GetType().GetField("restVertices", flags).GetValue(rig);
+            float faceDrift = 0f;
+            var verts = new List<Vector3>();
+            float minArm = 10f, minBoot = 10f, maxSupport = -10f;
+            int hits = 0, contacts = 0;
+            for (int frame = 0; frame < frames; frame++)
+            {
+                yield return null;
+                float roll = (float)tuck.GetValue(player);
+                Pose chest = (Pose)torso.GetValue(player);
+                if (roll > 0f) chest = new Pose(Vector3.down * (.075f * roll), Quaternion.Euler(26f * roll, 0f, 0f));
+                var inverse = Quaternion.Inverse(chest.rotation);
+                Vector3 hip = Vector3.down * .36f;
+                float floor = player.transform.position.y - 1f;
+                var world = body.localToWorldMatrix;
+                arms.GetVertices(verts);
+                bool inside = false;
+                foreach (var v in verts)
+                {
+                    minArm = Mathf.Min(minArm, world.MultiplyPoint3x4(v).y - floor);
+                    // Conservative inner box of the pack, excluding straps and the bottle.
+                    Vector3 p = hip + inverse * (v - hip - chest.position);
+                    inside |= Mathf.Abs(p.x) < .135f && p.y > -.10f && p.y < .16f && p.z < -.14f && p.z > -.295f;
+                }
+                if (inside) hits++;
+                bodyMesh.sharedMesh.GetVertices(verts);
+                Matrix4x4 toFace = face.worldToLocalMatrix * world;
+                for (int j = 0; j < legs[0].start; j++)
+                    if (rest[j].y >= .34f)
+                        faceDrift = Mathf.Max(faceDrift, (toFace.MultiplyPoint3x4(verts[j]) - rest[j]).magnitude);
+                for (int i = 0; i < legs.Length; i++)
+                {
+                    float sole = float.PositiveInfinity;
+                    for (int j = legs[i].boot; j < legs[i].end; j++)
+                        sole = Mathf.Min(sole, world.MultiplyPoint3x4(verts[j]).y - floor);
+                    minBoot = Mathf.Min(minBoot, sole);
+                    if (label == "sprint" && frame > 1 && !(bool)swinging.GetValue(feet.GetValue(i)))
+                    {
+                        contacts++;
+                        maxSupport = Mathf.Max(maxSupport, sole);
+                    }
+                }
+                if (frame % 4 != 2 || (label == "rise" && frame > 14)) continue;
+                var previous = new Pose(camera.transform.position, camera.transform.rotation);
+                bool turn = label == "turn";
+                Vector3 focus = turn ? body.TransformPoint(Vector3.up * .45f)
+                    : player.transform.position - Vector3.up * (label == "sprint" ? .22f : .44f);
+                Vector3 offset = turn ? new Vector3(.46f, .04f, .78f)
+                    : label == "sprint" ? new Vector3(1.85f, .05f, -.8f)
+                    : label == "rise" ? new Vector3(-1.85f, .15f, .72f) : new Vector3(1.85f, .15f, .72f);
+                camera.transform.position = focus + offset;
+                camera.transform.LookAt(focus);
+                SavePortrait(camera, $"detail-{label}-{frame}");
+                camera.transform.SetPositionAndRotation(previous.position, previous.rotation);
+            }
+            string support = contacts > 0 ? $" maxSupport={maxSupport:F4}" : "";
+            Debug.Log($"Traveler audit {label} minArm={minArm:F4} minBoot={minBoot:F4} pack={hits} faceDrift={faceDrift:F5} contacts={contacts}{support}");
+            if (hits != 0 || faceDrift > .002f || minArm < -.005f || minBoot < -.0005f
+                || (label == "sprint" && (contacts == 0 || maxSupport > .01f)))
+                Debug.LogError($"Motion audit: inspect pack, face and ground contact during {label}.");
         }
 
         private static void CaptureTraveler(Camera camera, PlayerController player, string suffix = "")

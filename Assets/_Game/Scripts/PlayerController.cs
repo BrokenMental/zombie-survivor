@@ -1500,7 +1500,9 @@ namespace ZombieSurvivor
                     idleBlend = Mathf.MoveTowards(idleBlend, breathingTarget, dt * 4f);
                     float breath = Mathf.Sin(Time.time * (2f * Mathf.PI / 3.6f)) * idleBlend;
                     stanceRotation = Quaternion.Euler(moveLean + breath * .8f, 0f, sway);
-                    BodyVisual.localPosition = Vector3.up * (breath * .008f);
+                    // Keep the bottom of the breathing cycle within the 4 mm sole gap,
+                    // allowing for the heel dipping as the torso rocks back.
+                    BodyVisual.localPosition = Vector3.up * (breath * .005f + idleBlend * .0022f);
                 }
             }
         }
@@ -1642,6 +1644,12 @@ namespace ZombieSurvivor
             Quaternion head = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                 && bodyModel.sharedMesh == travelerRig.Mesh ? PhoneHeadRotation : Quaternion.identity;
             Vector3 headOffset = TravelerRig.PhoneHeadPivot - head * TravelerRig.PhoneHeadPivot;
+            if (RollTuck > 0f)
+            {
+                Pose folded = TravelerRig.RollHead(RollTuck);
+                head = folded.rotation;
+                headOffset = folded.position;
+            }
             faceOverlay.SetLocalPositionAndRotation(hip + offset + rot * (headOffset - hip), rot * head);
         }
 

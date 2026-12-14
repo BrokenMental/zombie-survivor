@@ -517,6 +517,7 @@ namespace ZombieSurvivor
                 {
                     torsoPitch = TravelerRig.RollTorsoPitch * tuck;
                     torsoOffset = Vector3.down * (.075f * tuck);
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(.22f, -.055f, .32f), tuck);
                     freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.14f, .02f, .25f), tuck);
                 }
                 float rightGrip = (model == WeaponSettings.WeaponModel.Club || firearmLowReady) ? 1f : fists ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
