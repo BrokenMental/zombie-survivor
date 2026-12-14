@@ -186,7 +186,7 @@ namespace ZombieSurvivor
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
         private string rescueHudText;
-        private bool shownRescueReady;
+        private int shownRescueSeconds = -1;
         private float nextSpawn;
         private float nextGeneratorNoise;
         private float nextHoldPush;
@@ -2718,22 +2718,37 @@ namespace ZombieSurvivor
             Vector3 offset = RescuePoint - Player.transform.position;
             Vector3 flatOffset = Vector3.ProjectOnPlane(offset, Vector3.up);
             int distance = Mathf.CeilToInt(flatOffset.magnitude);
-            bool ready = Elapsed >= SurvivalDuration;
+            int seconds = Mathf.Max(0, Mathf.CeilToInt(SurvivalDuration - Elapsed));
+            bool atDock = IsAtRescuePoint(offset);
             Vector3 forward = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up);
             float angle = Vector3.SignedAngle(forward, flatOffset, Vector3.up);
-            string direction = IsAtRescuePoint(offset) ? "현재 위치" : Mathf.Abs(angle) < 35f ? "앞"
+            string direction = atDock ? "현재 위치" : Mathf.Abs(angle) < 35f ? "앞"
                 : Mathf.Abs(angle) > 145f ? "뒤" : angle > 0f ? "오른쪽" : "왼쪽";
-            if (distance != shownRescueDistance || direction != shownRescueDirection || ready != shownRescueReady)
+            if (distance != shownRescueDistance || direction != shownRescueDirection || seconds != shownRescueSeconds)
             {
                 shownRescueDistance = distance;
                 shownRescueDirection = direction;
-                shownRescueReady = ready;
-                rescueHudText = $"구조 부두 · {direction} {distance}미터\n{(ready ? "표시된 구역으로 이동하세요" : "3분 뒤 구조 가능")}";
+                shownRescueSeconds = seconds;
+                string target = atDock ? "구조 부두 도착" : $"구조 부두 · {direction} {distance}m";
+                string status = seconds > 0 ? $"구조까지 {seconds / 60:00}:{seconds % 60:00}" : "구조 구역으로 이동하세요";
+                rescueHudText = $"{target}\n{status}";
             }
             float left = PrototypeGUI.Width - 200f;
             float top = PrototypeGUI.SettingsButton.yMax + 6f;
-            PrototypeGUI.Panel(new Rect(left, top, 184, 43), ready);
-            GUI.Label(new Rect(left + 8f, top + 2f, 168, 38), rescueHudText, PrototypeGUI.Caption);
+            PrototypeGUI.Panel(new Rect(left, top, 184, 43), seconds == 0);
+            GUI.Label(new Rect(left + 35f, top + 2f, 147, 38), rescueHudText, PrototypeGUI.Caption);
+            if (Event.current.type != EventType.Repaint || atDock) return;
+
+            // Map camera-relative forward to screen up, including targets behind the camera.
+            var center = new Vector2(left + 18f, top + 21f);
+            float radians = angle * Mathf.Deg2Rad;
+            var axis = new Vector2(Mathf.Sin(radians), -Mathf.Cos(radians));
+            var wing = new Vector2(-axis.y, axis.x) * 6f;
+            Vector2 tip = center + axis * 11f;
+            Vector2 basePoint = tip - axis * 8f;
+            PrototypeGUI.Segment(center - axis * 10f, tip, PrototypeGUI.Accent, 3f);
+            PrototypeGUI.Segment(tip, basePoint + wing, PrototypeGUI.Accent, 3f);
+            PrototypeGUI.Segment(tip, basePoint - wing, PrototypeGUI.Accent, 3f);
         }
 
         private Rect SettingsPanel(float width, float height)
