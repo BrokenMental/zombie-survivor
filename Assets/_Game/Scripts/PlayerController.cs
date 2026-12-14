@@ -116,7 +116,10 @@ namespace ZombieSurvivor
         private static readonly Pose PhoneInView = new(new Vector3(.115f, .225f, .317f),
             Quaternion.LookRotation(new Vector3(-.25f, .67f, -.70f), new Vector3(0f, .72f, .69f)));
         internal bool HasAnsweredPhone => phonePoseMode == PhonePoseMode.DrawAndAnswer && Time.time - phonePoseStarted >= PhoneAnswerTime;
-        internal enum CinematicArmMode { None, YawnAndStretch }
+        internal enum CinematicArmMode { None, YawnAndStretch, TvReach }
+        private Vector3 tvRightStart, tvLeftStart, tvWrist;
+        private float tvYawnStart;
+        internal const float TvPressTime = .40f;
         private ArenaModels.FaceExpression faceExpression = ArenaModels.FaceExpression.Normal;
         private PhonePoseMode phonePoseMode;
         private float phonePoseStarted = float.NegativeInfinity;
@@ -888,15 +891,41 @@ namespace ZombieSurvivor
             cinematicArmStarted = Time.time;
         }
 
+        internal void ReachForIntroTv(Vector3 target)
+        {
+            if (!TryGetCinematicArmPose(out tvRightStart, out tvLeftStart, out tvYawnStart))
+            {
+                // Advancing before standing up still uses the normal bed exit.
+                TriggerReach(target);
+                return;
+            }
+            Vector3 shoulder = new(.192f, .208f, 0f);
+            tvWrist = shoulder + Vector3.ClampMagnitude(BodyVisual.InverseTransformPoint(target) - shoulder, .59f);
+            SetCinematicArmMode(CinematicArmMode.TvReach);
+        }
+
         internal bool TryGetCinematicArmPose(out Vector3 rightHandLocal, out Vector3 leftHandLocal, out float yawn)
         {
             yawn = 0f;
+            float age = Mathf.Max(0f, Time.time - cinematicArmStarted);
+            if (cinematicArmMode == CinematicArmMode.TvReach && age < .84f)
+            {
+                float press = Mathf.SmoothStep(0f, 1f, age / TvPressTime);
+                float release = Mathf.SmoothStep(0f, 1f, (age - .44f) / .4f);
+                float lower = Mathf.SmoothStep(0f, 1f, age / .58f);
+                float raised = Mathf.InverseLerp(-.14f, .68f, tvLeftStart.y);
+                yawn = tvYawnStart * (1f - press);
+                Vector3 reach = Arc(tvRightStart, tvWrist, new Vector3(.048f, 0f, .065f), press);
+                rightHandLocal = Arc(reach, new Vector3(.28f, -.36f, .055f), new Vector3(.05f, 0f, .08f), release);
+                leftHandLocal = Arc(tvLeftStart, new Vector3(-.28f, -.36f, .055f),
+                    new Vector3(-.26f, 0f, .20f) * raised, lower);
+                return true;
+            }
             if (cinematicArmMode != CinematicArmMode.YawnAndStretch)
             {
                 rightHandLocal = leftHandLocal = default;
                 return false;
             }
-            float age = Mathf.Max(0f, Time.time - cinematicArmStarted);
             float lift = Mathf.SmoothStep(0f, 1f, age / .48f);
             float up = Mathf.SmoothStep(0f, 1f, (age - 1.25f) / .65f);
             float down = Mathf.SmoothStep(0f, 1f, (age - 2.55f) / .65f);

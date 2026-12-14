@@ -2565,20 +2565,17 @@ namespace ZombieSurvivor
                 // Turn the TV ON after stretching and watch the breaking news broadcast.
                 if (Player.IsResting) Player.TryStandUp();
                 Player.FaceTravel(Vector3.back);
-                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
-                Player.TriggerReach(district.TvButtonTarget);
-                district.SetTvOn(true);
-                Audio.PlaySwitchClick(district.TvButtonTarget);
+                Player.ReachForIntroTv(district.TvButtonTarget);
             }
             else if (introStep == 2)
             {
+                if (district.TvIsOn) Audio.PlaySwitchClick(district.TvButtonTarget);
                 district.SetTvOn(false);
-                Audio.PlaySwitchClick(district.TvButtonTarget);
                 if (Player.IsResting) Player.TryStandUp();
                 Player.FaceTravel(Vector3.back);
-                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
+                // Let the arm finish lowering if the news was advanced early.
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Surprised);
             }
@@ -2606,6 +2603,12 @@ namespace ZombieSurvivor
         private void UpdateIntroBeat()
         {
             if (district == null || Player == null) return;
+            if (introStep == 1 && introStepElapsed >= PlayerController.TvPressTime
+                && introStepElapsed - Time.deltaTime < PlayerController.TvPressTime)
+            {
+                district.SetTvOn(true);
+                Audio.PlaySwitchClick(district.TvButtonTarget);
+            }
             if (introStep == 0)
             {
                 if (!introWakeTriggered && introStepElapsed >= .55f)
@@ -2644,9 +2647,9 @@ namespace ZombieSurvivor
                 Vector3 tv = district.TvScreenCenter;
                 Vector3 p = Player.transform.position;
                 float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1.55f, introStepElapsed));
-                Vector3 nearPlayer = p + new Vector3(1.45f, .86f, -1.75f);
+                Vector3 nearPlayer = p + new Vector3(1.55f, .96f, -2.05f);
                 followCamera.SetCinematicShot(Vector3.Lerp(nearPlayer, tv + new Vector3(0f, .10f, 2.35f), pan),
-                    Vector3.Lerp(p + Vector3.up * .25f, tv, pan));
+                    Vector3.Lerp(p + Vector3.up * .26f, tv, pan), fieldOfView: Mathf.Lerp(55f, 48f, pan));
             }
             else if (introStep == 2)
             {

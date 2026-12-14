@@ -1431,6 +1431,11 @@ namespace ZombieSurvivor.Editor
             var session = FindAnyObjectByType<EncounterSession>();
             var player = session.Player;
             var cam = Camera.main;
+            foreach (float age in new[] { .75f, 2f })
+            {
+                session.StartNewEscape();
+                yield return InspectEarlyAdvance(player, cam, age);
+            }
             session.StartNewEscape();
             yield return InspectStretch(player, cam);
 
@@ -1474,6 +1479,63 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
+        private IEnumerator InspectEarlyAdvance(PlayerController player, Camera camera, float age)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var started = typeof(PlayerController).GetField("cinematicArmStarted", flags);
+            float timeout = Time.time + 5f;
+            var mode = typeof(PlayerController).GetField("cinematicArmMode", flags);
+            while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
+            while (Time.time - (float)started.GetValue(player) < age && Time.time < timeout) yield return null;
+            Check(Time.time < timeout, "the early advance starts during the wake-up");
+            var arms = typeof(PlayerController).GetProperty("Arms", flags).GetValue(player);
+            var right = arms.GetType().GetField("previousRight", flags);
+            var left = arms.GetType().GetField("previousLeft", flags);
+            Vector3 r = (Vector3)right.GetValue(arms), l = (Vector3)left.GetValue(arms);
+            float jump = 0f;
+            var district = FindAnyObjectByType<ArenaDistrict>();
+            var tv = typeof(ArenaDistrict).GetProperty("TvIsOn", flags);
+            int turnedOn = -1;
+            var mesh = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
+            var vertices = new List<Vector3>(mesh.vertexCount);
+            int clipped = 0;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+            for (int frame = 0; frame < 60; frame++)
+            {
+                yield return null;
+                if (frame == 1) InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                if (turnedOn < 0 && (bool)tv.GetValue(district)) turnedOn = frame;
+                mesh.GetVertices(vertices);
+                if (InsideJacket(vertices)) clipped++;
+                Vector3 a = (Vector3)right.GetValue(arms), b = (Vector3)left.GetValue(arms);
+                jump = Mathf.Max(jump, Mathf.Max(Vector3.Distance(a, r), Vector3.Distance(b, l)));
+                r = a;
+                l = b;
+                if (frame is 2 or 12 or 25 or 45) SavePortrait(camera, $"tv-{age * 100:F0}-{frame}");
+            }
+            Debug.Log($"TV advance age={age} peakWristStep={jump:F3} switchFrame={turnedOn} clipped={clipped}");
+            Check(clipped == 0, "TV reach clears the jacket");
+            Check(turnedOn is >= 23 and <= 26 && jump < .10f, "early advance reaches the TV without a wrist jump");
+        }
+
+        private static bool InsideJacket(List<Vector3> vertices)
+        {
+            // Exclude the two shoulder rings sewn into the jacket. Test both sleeves
+            // and hands against an inner approximation of the chest and abdomen.
+            for (int i = 0; i < vertices.Count; i++)
+            {
+                if (i % (vertices.Count / 2) < 2 * 18) continue;
+                Vector3 v = vertices[i];
+                if (v.y < -.26f || v.y > .23f) continue;
+                float chest = Mathf.InverseLerp(-.14f, .16f, v.y);
+                float x = v.x / Mathf.Lerp(.145f, .199f, chest);
+                float z = (v.z - .005f) / Mathf.Lerp(.105f, .116f, chest);
+                if (x*x + z*z >= 1f) continue;
+                return true;
+            }
+            return false;
+        }
+
         private IEnumerator InspectStretch(PlayerController player, Camera camera)
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
@@ -1502,20 +1564,7 @@ namespace ZombieSurvivor.Editor
                     cropped++;
                     break;
                 }
-                // Exclude the two shoulder rings sewn into the jacket. Test both sleeves
-                // and hands against an inner approximation of the chest and abdomen.
-                for (int i = 0; i < vertices.Count; i++)
-                {
-                    if (i % (vertices.Count / 2) < 2 * 18) continue;
-                    Vector3 v = vertices[i];
-                    if (v.y < -.26f || v.y > .23f) continue;
-                    float chest = Mathf.InverseLerp(-.14f, .16f, v.y);
-                    float x = v.x / Mathf.Lerp(.145f, .199f, chest);
-                    float z = (v.z - .005f) / Mathf.Lerp(.105f, .116f, chest);
-                    if (x*x + z*z >= 1f) continue;
-                    clipped++;
-                    break;
-                }
+                if (InsideJacket(vertices)) clipped++;
                 if (shots.Count == 0 || Time.time - start < shots.Peek()) continue;
                 string label = $"stretch-{Mathf.RoundToInt(shots.Dequeue() * 100)}";
                 SavePortrait(camera, label);
