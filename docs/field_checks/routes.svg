@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 652" font-family="Malgun Gothic, sans-serif" fill="#153c43" font-size="18">
+<title>식물원 야간 검사에서 사용한 상점과 부두 경유점</title>
+<defs>
+<pattern id="grid" width="60" height="60" patternUnits="userSpaceOnUse"><path d="M60 0H0V60" fill="none" stroke="#cedddc"/></pattern>
+</defs>
+<rect width="980" height="652" fill="#f5f8f7"/>
+<text x="28" y="40" font-size="26" font-weight="bold">식물원 야간 보행 경로</text>
+<text x="947" y="38" text-anchor="end">북쪽 ↑　한 칸 120 m</text>
+<text x="28" y="76">● 출발　<tspan fill="#c46e08">■ 상점 앞</tspan>　<tspan fill="#007e75">◆ 구조 진입</tspan>　┄ 직선거리　━ 자동 입력 경유점</text>
+<g transform="translate(28 100)">
+<rect width="240" height="240" fill="url(#grid)" stroke="#a6bdba"/>
+<polyline points="171.6,102.8 17.010000000000005,235.095" fill="none" stroke="#73848c" stroke-width="2" stroke-dasharray="4 4"/>
+<polyline points="171.6,102.8 175.6,96.8 175.6,94.8 163,64.25999999999999 149.05,74.38 143.05,74.38 127.05,88.38 73.05,140.38 67.05,146.38 61.05,148.38 17,231 17.010000000000005,235.095" fill="none" stroke="#007e75" stroke-linejoin="round" stroke-width="3"/>
+<polyline points="171.6,102.8 175.6,96.8 175.6,94.8 163,64.25999999999999" fill="none" stroke="#c46e08" stroke-width="3"/>
+<circle cx="171.6" cy="102.8" r="5"/>
+<rect x="158.50" y="59.76" width="9" height="9" fill="#c46e08"/>
+<path d="M17.010000000000005 235.095m0 -7l7 7 -7 7 -7 -7z" fill="#007e75"/>
+<text x="264" y="56" font-weight="bold">남쪽 서단</text>
+<text x="264" y="104" font-size="28" fill="#007e75">211.4초</text>
+<text x="264" y="145">보행 548.1 m</text>
+<text x="264" y="177">직선 406.9 m</text>
+</g>
+<g transform="translate(508 100)">
+<rect width="240" height="240" fill="url(#grid)" stroke="#a6bdba"/>
+<polyline points="68.4,102.8 235.025,222.985" fill="none" stroke="#73848c" stroke-width="2" stroke-dasharray="4 4"/>
+<polyline points="68.4,102.8 59.8,98.66 57.73,100.625 133.73,176.625 143.73,188.625 149.73,196.625 231,223 235.025,222.985" fill="none" stroke="#007e75" stroke-linejoin="round" stroke-width="3"/>
+<polyline points="68.4,102.8 59.8,98.66" fill="none" stroke="#c46e08" stroke-width="3"/>
+<circle cx="68.4" cy="102.8" r="5"/>
+<rect x="55.30" y="94.16" width="9" height="9" fill="#c46e08"/>
+<path d="M235.025 222.985m0 -7l7 7 -7 7 -7 -7z" fill="#007e75"/>
+<text x="264" y="56" font-weight="bold">동쪽 남단</text>
+<text x="264" y="104" font-size="28" fill="#007e75">181.4초</text>
+<text x="264" y="145">보행 470.1 m</text>
+<text x="264" y="177">직선 410.9 m</text>
+</g>
+<g transform="translate(28 372)">
+<rect width="240" height="240" fill="url(#grid)" stroke="#a6bdba"/>
+<polyline points="102.8,68.4 223.005,235.185" fill="none" stroke="#73848c" stroke-width="2" stroke-dasharray="4 4"/>
+<polyline points="102.8,68.4 102.8,56.4 94.2,55.34 90.28999999999999,55.349999999999994 86.28999999999999,59.35 92.28999999999999,87.35 98.28999999999999,95.35 98.28999999999999,97.35 96.28999999999999,99.35 124.29,129.35 124.29,131.35 223,231 223.005,235.185" fill="none" stroke="#007e75" stroke-linejoin="round" stroke-width="3"/>
+<polyline points="102.8,68.4 102.8,56.4 94.2,55.34" fill="none" stroke="#c46e08" stroke-width="3"/>
+<circle cx="102.8" cy="68.4" r="5"/>
+<rect x="89.70" y="50.84" width="9" height="9" fill="#c46e08"/>
+<path d="M223.005 235.185m0 -7l7 7 -7 7 -7 -7z" fill="#007e75"/>
+<text x="264" y="56" font-weight="bold">남쪽 동단</text>
+<text x="264" y="104" font-size="28" fill="#007e75">201.4초</text>
+<text x="264" y="145">보행 522.1 m</text>
+<text x="264" y="177">직선 411.2 m</text>
+</g>
+<g transform="translate(508 372)">
+<rect width="240" height="240" fill="url(#grid)" stroke="#a6bdba"/>
+<polyline points="102.8,137.2 235.07,17.03" fill="none" stroke="#73848c" stroke-width="2" stroke-dasharray="4 4"/>
+<polyline points="102.8,137.2 59.8,133.06 75.84,153.065 83.84,163.065 231,17 235.07,17.03" fill="none" stroke="#007e75" stroke-linejoin="round" stroke-width="3"/>
+<polyline points="102.8,137.2 59.8,133.06" fill="none" stroke="#c46e08" stroke-width="3"/>
+<circle cx="102.8" cy="137.2" r="5"/>
+<rect x="55.30" y="128.56" width="9" height="9" fill="#c46e08"/>
+<path d="M235.07 17.03m0 -7l7 7 -7 7 -7 -7z" fill="#007e75"/>
+<text x="264" y="56" font-weight="bold">동쪽 북단</text>
+<text x="264" y="104" font-size="28" fill="#007e75">226.0초</text>
+<text x="264" y="145">보행 586.0 m</text>
+<text x="264" y="177">직선 357.4 m</text>
+</g>
+</svg>

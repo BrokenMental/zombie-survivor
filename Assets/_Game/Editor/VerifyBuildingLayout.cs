@@ -185,6 +185,19 @@ namespace ZombieSurvivor.Editor
                 yield break;
             }
 
+            if (System.Environment.GetEnvironmentVariable("SURVIVOR_STAIR_ORBIT") == "1")
+            {
+                var flights = district.VerticalAccesses.Where(a => a.IsExteriorStair)
+                    .GroupBy(a => Mathf.Sign(a.TopPoint.z - a.BottomPoint.z))
+                    .Select(g => g.OrderByDescending(a => a.BottomPoint.sqrMagnitude).First()).ToArray();
+                Check(flights.Length == 2, "both directions of exterior stairs are tested");
+                foreach (var flight in flights)
+                    yield return VerifyExteriorStairs(flight, true);
+                Debug.Log(failed ? "Stair orbit failed" : "Stair orbit passed");
+                EditorApplication.Exit(failed ? 1 : 0);
+                yield break;
+            }
+
             var lobby = GameObject.Find("Seaview Resort - Floor 1");
             Vector3 hotel = lobby.transform.position;
             Vector3 hotelSize = lobby.GetComponent<BoxCollider>().size;
@@ -1147,36 +1160,60 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(1.6f);
         }
 
-        private IEnumerator VerifyExteriorStairs(ArenaDistrict.VerticalAccess stairs)
+        private IEnumerator VerifyExteriorStairs(ArenaDistrict.VerticalAccess stairs, bool orbit = false)
         {
             Vector3 roofCorner = new Vector3(stairs.BottomPoint.x, stairs.TopPoint.y, stairs.TopPoint.z);
+            string direction = roofCorner.z > stairs.BottomPoint.z ? "north" : "south";
+            string Label(string leg) => orbit ? $"stairs-{direction}-{leg}" : null;
             player.transform.position = stairs.BottomPoint;
             Physics.SyncTransforms();
-            yield return WalkToward(roofCorner, 5f);
+            yield return WalkToward(roofCorner, 5f, Label("up"));
             Check(!player.IsTraversing && Mathf.Abs(player.transform.position.y - roofCorner.y) < .25f,
                 $"exterior stairs reach their landing with movement only (actual={player.transform.position})");
             SavePortrait(Camera.main, "exterior-stair-landing");
             CaptureFacade(roofCorner - Vector3.up, new Vector3(2.3f, 2f, -2.6f * Mathf.Sign(roofCorner.z - stairs.BottomPoint.z)),
                 "exterior-roof-joint");
             CaptureFacade((stairs.BottomPoint + roofCorner) * .5f, new Vector3(10f, 2f, 3f), "exterior-stair-wall");
-            yield return WalkToward(stairs.TopPoint, 2f);
+            yield return WalkToward(stairs.TopPoint, 2f, Label("onto"));
             Check(Vector3.Distance(player.transform.position, stairs.TopPoint) < .45f && player.IsGrounded,
                 "the exterior landing connects to the roof");
-            yield return WalkToward(roofCorner, 2f);
-            yield return WalkToward(stairs.BottomPoint, 5f);
+            yield return WalkToward(roofCorner, 2f, Label("off"));
+            yield return WalkToward(stairs.BottomPoint, 5f, Label("down"));
             Check(Vector3.Distance(player.transform.position, stairs.BottomPoint) < .45f && player.IsGrounded,
                 $"the exterior stairs can be walked down (actual={player.transform.position})");
         }
 
-        private IEnumerator WalkToward(Vector3 target, float seconds)
+        private IEnumerator WalkToward(Vector3 target, float seconds, string orbit = null)
         {
             var follow = Camera.main.GetComponent<FollowCamera>();
             player.FaceTravel(Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up));
+            if (orbit != null) follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             follow.SnapToTarget();
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            var yaw = typeof(FollowCamera).GetField("yaw", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            float initial = (float)yaw.GetValue(follow);
+            float distance = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude;
+            int frames = 0;
             float deadline = Time.time + seconds;
             while (Time.time < deadline && Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude > .17f)
+            {
+                if (orbit != null)
+                {
+                    Vector3 delta = target - player.transform.position;
+                    float remaining = Vector3.ProjectOnPlane(delta, Vector3.up).magnitude;
+                    float angle = initial + 360f * Mathf.Clamp01(1f - remaining / distance);
+                    yaw.SetValue(follow, angle);
+                    float relative = (Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg - angle) * Mathf.Deg2Rad;
+                    var keys = new List<Key>(2);
+                    if (Mathf.Abs(Mathf.Sin(relative)) > .383f) keys.Add(Mathf.Sin(relative) > 0f ? Key.D : Key.A);
+                    if (Mathf.Abs(Mathf.Cos(relative)) > .383f) keys.Add(Mathf.Cos(relative) > 0f ? Key.W : Key.S);
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys.ToArray()));
+                    if (frames % 6 == 0) SavePortrait(Camera.main, $"{orbit}-{frames:D3}");
+                    frames++;
+                }
                 yield return null;
+            }
+            if (orbit != null) Debug.Log($"Orbit {orbit} frames={frames} target={target} actual={player.transform.position}");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
         }
@@ -2120,8 +2157,124 @@ namespace ZombieSurvivor.Editor
             yield return Walk(Key.W, 3.0f);
             Check(Vector3.Dot(landing - player.transform.position, heading) < 4.5f, "walk under the selected pier arch");
 
+            if (System.Environment.GetEnvironmentVariable("SURVIVOR_NIGHT_ROUTES") == "1")
+                yield return NightRoutes(session, follow);
+
             Debug.Log(failed ? "Districts audit verification failed" : "Districts audit verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        // Test actual keyboard travel, with known destinations and no combat. Each restart
+        // selects a real start and its farthest pier. Never move the actor directly on a trip.
+        private IEnumerator NightRoutes(EncounterSession session, FollowCamera follow)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var district = FindAnyObjectByType<ArenaDistrict>();
+            var yaw = typeof(FollowCamera).GetField("yaw", flags);
+            var spawn = typeof(EncounterSession).GetField("nextSpawn", flags);
+            var elapsed = typeof(EncounterSession).GetProperty(nameof(EncounterSession.Elapsed));
+            var player = session.Player;
+            var seen = new HashSet<Vector3>();
+            var shops = FindObjectsByType<MeshFilter>().Where(m => m.sharedMesh != null && m.sharedMesh.name == "Walk-in street shop")
+                .Select(m => m.transform.position).Where(p => Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z)) > 103f).ToArray();
+            var entrances = new List<Vector3>();
+            foreach (var shop in shops)
+                foreach (var door in district.BuildingDoors)
+                    if (!door.IsJammed && Mathf.Abs(door.Target.x - shop.x) < 1f && Mathf.Abs(Mathf.Abs(door.Target.z - shop.z) - 7.5f) < .5f)
+                        entrances.Add(new Vector3(door.Target.x, 1.025f, door.Target.z + Mathf.Sign(door.Target.z - shop.z) * 1.6f));
+            Time.captureFramerate = 5;
+            Random.InitState(1215);
+            for (int attempt = 0; attempt < 64 && seen.Count < 4; attempt++)
+            {
+                session.Restart();
+                Vector3 pier = session.RescuePoint + Vector3.up;
+                if (!seen.Add(pier)) continue;
+                elapsed.SetValue(session, 181f);
+                spawn.SetValue(session, float.PositiveInfinity);
+                follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+                follow.SnapToTarget();
+                yield return null;
+                Vector3 start = player.transform.position;
+                Vector3 shop = entrances.OrderBy(p => (p - start).sqrMagnitude).First();
+                Vector3 approach = pier + (pier.x > session.GroundBounds.max.x - 10 ? Vector3.left : Vector3.forward) * 12f;
+                float began = session.Elapsed, walked = 0f;
+                Debug.Log($"Shop trip {seen.Count} start={start} shop={shop} pier={pier}");
+                foreach (Vector3 goal in new[] { shop, approach, pier })
+                {
+                    var path = FindStreetPath(player.transform.position, goal, session.GroundBounds);
+                    if (path == null) { Debug.LogError($"Shop trip no street path to {goal}"); break; }
+                    Debug.Log($"Shop trip bends {string.Join(" -> ", path)}");
+                    foreach (Vector3 point in path)
+                    {
+                        float limit = session.Elapsed + Vector3.Distance(player.transform.position, point) / 2f + 3f;
+                        while (session.IsRunning && session.Elapsed < limit)
+                        {
+                            Vector3 from = player.transform.position;
+                            Vector3 delta = Vector3.ProjectOnPlane(point - from, Vector3.up);
+                            if (delta.magnitude < .32f) break;
+                            yaw.SetValue(follow, Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg);
+                            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+                            yield return null;
+                            walked += Vector3.ProjectOnPlane(player.transform.position - from, Vector3.up).magnitude;
+                        }
+                        if (!session.IsRunning) break;
+                        if (session.Elapsed >= limit)
+                        {
+                            Debug.LogError($"Shop trip blocked at {player.transform.position} toward {point}");
+                            break;
+                        }
+                    }
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                    yield return null;
+                    string leg = goal == shop ? "shop" : goal == approach ? "approach" : "pier";
+                    Debug.Log($"Shop trip {seen.Count} {leg} at={player.transform.position} time={session.Elapsed - began:F2} distance={walked:F1} night={session.Vision.IsNight} active={session.ActiveCount}");
+                    SavePortrait(Camera.main, $"trip-{seen.Count}-{leg}");
+                    Check(session.Vision.IsNight && !session.Vision.HasFlashlight && session.ActiveCount == 0,
+                        "night navigation runs without flashlight or combat");
+                    if (goal == shop) Check(Vector3.Distance(shop, player.transform.position) < .6f, "reach the shop door");
+                    if (!session.IsRunning) break;
+                }
+                Check(session.State == EncounterSession.SessionState.Won, $"shop trip {seen.Count} reaches rescue");
+            }
+            Check(seen.Count == 4, $"walked to all four piers ({seen.Count})");
+            Time.captureFramerate = 60;
+        }
+
+        // Search a four-metre grid with the same capsule clearance as player movement,
+        // then discard intermediate corners when the whole segment is clear.
+        private static List<Vector3> FindStreetPath(Vector3 start, Vector3 goal, Bounds bounds)
+        {
+            var method = typeof(PlayerController).Assembly.GetType("ZombieSurvivor.ArenaCover")
+                .GetMethod("CanTraverse", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var clear = (System.Func<Vector3, Vector3, bool>)method.CreateDelegate(typeof(System.Func<Vector3, Vector3, bool>));
+            var queue = new Queue<Vector3>();
+            var visited = new HashSet<Vector2Int> { Vector2Int.zero };
+            var parent = new Dictionary<Vector3, Vector3> { [start] = start };
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                Vector3 p = queue.Dequeue();
+                if (clear(p, goal))
+                {
+                    var route = new List<Vector3> { goal };
+                    for (Vector3 q = p; q != start; q = parent[q])
+                        if (!clear(parent[q], route[^1])) route.Add(q);
+                    route.Reverse();
+                    return route;
+                }
+                for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    var cell = new Vector2Int(Mathf.RoundToInt((p.x - start.x) / 4) + x, Mathf.RoundToInt((p.z - start.z) / 4) + z);
+                    Vector3 q = start + new Vector3(cell.x * 4, 0, cell.y * 4);
+                    if (q.x < bounds.min.x + 1 || q.x > bounds.max.x - 1 || q.z < bounds.min.z + 1 || q.z > bounds.max.z - 1
+                        || visited.Contains(cell) || !clear(p, q)) continue;
+                    visited.Add(cell);
+                    parent[q] = p;
+                    queue.Enqueue(q);
+                }
+            }
+            return null;
         }
 
         private IEnumerator CaptureStreetSight(EncounterSession session, FollowCamera follow,
