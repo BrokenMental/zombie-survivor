@@ -578,6 +578,52 @@ namespace ZombieSurvivor.Editor
             }
             foreach (var sample in windups) sample.actor.enabled = false;
             MeasureWindups(windups);
+            foreach (var sample in windups) sample.actor.gameObject.SetActive(false);
+            yield return InspectNightChase(session, settings, follow, camera);
+        }
+
+        private IEnumerator InspectNightChase(EncounterSession session, EnemySettings[] settings, FollowCamera follow, Camera camera)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var yaw = typeof(FollowCamera).GetField("yaw", flags);
+            var pending = typeof(EnemyController).GetField("attackPending", flags);
+            session.Restart();
+            Vector3 start = new(17.2f, 1.025f, 0f);
+            player.transform.position = start;
+            player.FaceTravel(Vector3.forward);
+            follow.SnapToTarget();
+            typeof(EncounterSession).GetProperty(nameof(EncounterSession.Elapsed)).SetValue(session, 151f);
+            var group = new List<EnemyController>();
+            Vector3[] offsets = { new(0f, 0f, 2.1f), new(-.95f, 0f, 3.6f), new(.95f, 0f, 3.6f), new(.2f, 0f, 3.6f) };
+            foreach (var kind in new[] { EnemySettings.EnemyKind.Charger, EnemySettings.EnemyKind.Tracker,
+                EnemySettings.EnemyKind.Ambusher, EnemySettings.EnemyKind.Lunger })
+            {
+                var enemy = Instantiate(session.EnemyPrefab);
+                var offset = offsets[group.Count];
+                enemy.Spawn(session, settings.First(s => s.kind == kind), start + offset);
+                enemy.transform.forward = -offset;
+                group.Add(enemy);
+            }
+            var chased = new HashSet<EnemyController>();
+            int attacks = 0;
+            var attackingFromRear = new HashSet<EnemyController>();
+            for (int frame = 0; frame < 180; frame++)
+            {
+                yaw.SetValue(follow, frame * 2f - 90f);
+                yield return null;
+                foreach (var enemy in group)
+                    if (enemy.IsChasing) chased.Add(enemy);
+                bool attacking = group.Any(enemy => (bool)pending.GetValue(enemy));
+                for (int i = 1; i < group.Count; i++)
+                    if ((bool)pending.GetValue(group[i]) && attackingFromRear.Add(group[i]))
+                        SavePortrait(camera, $"night-rear-{i}");
+                if (attacking) attacks++;
+                if (frame % 15 == 0 || (attacking && attacks == 1))
+                    SavePortrait(camera, $"night-pursuit-{frame:D3}");
+            }
+            Debug.Log($"Night pursuit chasing={chased.Count} windupFrames={attacks} rearAttackers={attackingFromRear.Count}");
+            Check(session.Vision.IsNight && chased.Count == group.Count && attacks > 0,
+                "all four pursue at night and a contact attack winds up during the orbit");
         }
 
         // Isolate geometry cost from pathfinding, spawning and map visibility. Read one pixel
