@@ -456,8 +456,8 @@ namespace ZombieSurvivor
                 Vector3 torsoOffset = Vector3.zero;
                 if (running > 0f)
                 {
-                    Vector3 rightPump = new Vector3(.23f, -.16f + swing * .55f, .19f + swing * .88f);
-                    Vector3 leftPump = new Vector3(-.23f, -.16f - swing * .55f, .19f - swing * .88f);
+                    Vector3 rightPump = new Vector3(.235f - swing * .19f, -.105f + swing * .66f, .17f + swing);
+                    Vector3 leftPump = new Vector3(-.235f - swing * .19f, -.105f - swing * .66f, .17f - swing);
                     freeRight = torsoPivot + runTorso.position + runTorso.rotation * (Vector3.Lerp(freeRight, rightPump, running) - torsoPivot);
                     freeLeft = torsoPivot + runTorso.position + runTorso.rotation * (Vector3.Lerp(freeLeft, leftPump, running) - torsoPivot);
                     torsoOffset = runTorso.position;

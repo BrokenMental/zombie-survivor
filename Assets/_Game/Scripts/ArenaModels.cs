@@ -67,9 +67,9 @@ namespace ZombieSurvivor
         private static (float y, float width, float depth, float forward)[] UndeadProfile(float width, float height, float chin)
         {
             var profile = new (float y, float width, float depth, float forward)[TravelerHead.Length + 3];
-            profile[0] = (.145f, .075f, .078f, -.048f);
-            profile[1] = (.225f, .060f, .063f, -.035f);
-            profile[2] = (.276f, .060f, .059f, -.020f);
+            profile[0] = (.214f, .067f, .061f, -.064f);
+            profile[1] = (.245f, .065f, .059f, -.039f);
+            profile[2] = (.276f, .062f, .059f, -.022f);
             for (int i = 0; i < TravelerHead.Length; i++)
             {
                 var ring = TravelerHead[i];
@@ -258,8 +258,8 @@ namespace ZombieSurvivor
 
             float phase = frame / (float)(AttackFrames - 1);
             float raised = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .375f, phase))
-                * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .75f, phase)));
-            float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.25f, .5f, phase))
+                * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .55f, phase)));
+            float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .5f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f, 1f, phase)));
             var mesh = CreateZombie(kind, raised: raised, reach: reach);
             mesh.name += " (attack)";
@@ -290,9 +290,12 @@ namespace ZombieSurvivor
             int frame = Mathf.Clamp(Mathf.FloorToInt(age / HitDuration * HitFrames), 0, HitFrames - 1);
             if (hitPoses[index, frame] != null) return hitPoses[index, frame];
 
-            float recoil = 1f - Mathf.SmoothStep(0f, 1f, frame / (float)HitFrames);
+            float t = frame / (HitFrames - 1f);
+            float recoil = Mathf.SmoothStep(1f, 0f, t);
+            if (index != ZombieKinds)
+                recoil = Mathf.SmoothStep(1f, 0f, t / .72f) - .16f * Mathf.Sin(Mathf.PI * t);
             Vector3 hip = Vector3.down * .36f;
-            Quaternion tilt = Quaternion.Euler(-20f * recoil, 0f, 9f * recoil);
+            Quaternion tilt = Quaternion.Euler(-20f * recoil, index == ZombieKinds ? 0f : 13f * recoil, 9f * recoil);
             Mesh mesh = Object.Instantiate(idle);
             mesh.name = idle.name + " (hit)";
             Vector3[] points = idle.vertices;
@@ -391,6 +394,10 @@ namespace ZombieSurvivor
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
                 model.RoundedBox(side * .119f, .461f, .024f, .009f, .029f, .009f, Paint.Peach, .004f);
+                model.JacketDetail(Paint.DeepGreen, .003f, (side * .139f, -.055f, .002f),
+                    (side * .091f, -.074f, .009f), (side * .036f, -.081f, .001f));
+                model.JacketDetail(Paint.DeepGreen, .003f, (side * .139f, -.194f, .002f),
+                    (side * .093f, -.177f, .006f), (side * .067f, -.175f, .001f));
                 model.JacketDetail(Paint.DeepGreen, .004f, (side * .083f, -.099f, .011f),
                     (side * .102f, -.064f, .010f), (side * .124f, -.029f, .008f));
                 if (lying) continue;
@@ -1397,8 +1404,9 @@ namespace ZombieSurvivor
                 _ => Paint.Jacket
             };
             if (ambusher || lunger) skin = Paint.Silver;
-            float headZ = fast || ambusher || croucher ? .20f : .10f;
-            float shoulder = brute ? .33f : ambusher ? .19f : .225f;
+            bool brawler = kind == EnemySettings.EnemyKind.Brawler;
+            bool charger = kind == EnemySettings.EnemyKind.Charger;
+            float shoulder = brute ? .33f : brawler || charger ? .27f : ambusher || lunger ? .19f : .225f;
             float torsoHeight = brute ? .69f : .54f;
             float sway = gaitPhase < 0f ? 0f : Mathf.Sin(gaitPhase * Mathf.PI * 2f);
             float stanceTime = fast ? .50f : brute || croucher ? .65f : .61f;
@@ -1456,8 +1464,24 @@ namespace ZombieSurvivor
             }
             else if (!roundedTorso)
                 model.Box(.091f, -.14f, .173f, .086f, .21f, .035f, Paint.Boots, .014f, new Vector3(0f, 0f, -21f));
-            model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
-                Quaternion.Euler(croucher ? 30f : fast || ambusher ? 16f : 8f, 0f, fast ? -5f : 3f));
+            if (charger || kind == EnemySettings.EnemyKind.Tracker)
+                for (int side = -1; side <= 1; side += 2)
+                    model.Trim(charger ? .048f : .026f, charger ? Paint.Bandage : Paint.Steel,
+                        new Vector3(side * shoulder * .72f, .176f, .06f),
+                        new Vector3(side * shoulder * .59f, .094f, .17f),
+                        new Vector3(side * .052f, -.112f, .176f));
+            if (croucher || ambusher || kind == EnemySettings.EnemyKind.Tracker)
+                model.Profile(Vector3.zero, clothing, .92f, 16,
+                    (.075f, .21f, .165f, -.035f), (.18f, .206f, .178f, -.045f),
+                    (.265f, .14f, .14f, -.032f), (.302f, .095f, .097f, -.018f));
+
+            // Keep the sleeves and neck attached to the pitched chest, even in a deep hunch.
+            Vector3 hip = new Vector3(0f, -.34f, 0f);
+            float lean = croucher ? 32f : fast || ambusher ? 19f : brute ? 6f : lunger ? 15f : 10f;
+            Quaternion chest = Quaternion.Euler(lean + sway * sway * (fast ? 3f : 1.5f), 0f,
+                fast ? -4f : lunger ? 10f : 3f);
+            model.RotateFrom(waist, hip, chest);
+            Vector3 ChestPoint(Vector3 point) => hip + chest * (point - hip);
             for (int side = -1; side <= 1; side += 2)
             {
                 float armSwing = side * sway * (fast ? .18f : .13f);
@@ -1475,23 +1499,42 @@ namespace ZombieSurvivor
                     float walkReach = gaitPhase >= 0f ? .09f + Mathf.Abs(sway) * .06f : 0f;
                     elbow = new Vector3(side * (shoulder + .055f + raised * .09f - reach * .04f),
                         -.09f + armSwing * 1.1f + raised * .36f * lead - reach * .06f,
-                        .17f + walkReach + armSwing + raised * .04f + reach * .24f);
+                        .17f + walkReach + armSwing - raised * .105f + reach * .24f);
                     wrist = new Vector3(side * (shoulder + .045f + raised * .11f - reach * .14f * lead),
                         -.19f + armSwing * 1.25f + raised * .52f * lead + reach * .24f,
-                        (side > 0 ? .34f : .27f) + walkReach * 1.4f + armSwing * 1.5f + reach * (lunger ? .62f : .46f));
+                        (side > 0 ? .34f : .27f) + walkReach * 1.4f + armSwing * 1.5f - raised * .16f + reach * (lunger ? .62f : .46f));
                 }
-                Vector3 joint = new Vector3(side * shoulder, brute ? .23f : .155f, .04f);
-                float scale = brute ? 1.48f : 1f;
-                AddUndeadArm(model, joint, elbow, wrist, scale, side, clothing, skin, kind == EnemySettings.EnemyKind.Brawler);
+                Vector3 socket = new Vector3(side * shoulder * .91f, brute ? .18f : .123f, .024f);
+                Vector3 joint = ChestPoint(socket);
+                float scale = brute ? 1.48f : brawler ? 1.29f : fast && !charger ? .87f : 1f;
+                float radius = .093f * scale;
+                model.Profile(joint, armored ? Paint.Navy : clothing, .9f, 12,
+                    (-radius, radius * .6f, radius * .7f, 0f), (0f, radius, radius, 0f),
+                    (radius * .66f, radius * .82f, radius * .83f, 0f), (radius, radius * .35f, radius * .4f, 0f));
+                if (armored)
+                    model.RoundedBox(joint.x, joint.y + .055f, joint.z, .27f, .17f, .32f, Paint.Steel, .06f);
+                if (grab <= .01f)
+                {
+                    elbow += joint - socket;
+                    wrist += joint - socket;
+                }
+                // Limit extension during the strike and let the forearm follow the elbow.
+                elbow = joint + Vector3.ClampMagnitude(elbow - joint, brute ? .38f : .32f);
+                wrist = elbow + Vector3.ClampMagnitude(wrist - elbow, lunger ? .44f : brute ? .39f : .34f);
+                AddUndeadArm(model, joint, elbow, wrist, scale, side, clothing, skin, brawler);
             }
+            Vector3 collar = ChestPoint(new Vector3(0f, brute ? .266f : .232f, .045f));
+            model.Profile(collar, clothing, .9f, 16,
+                (-.106f, .149f, .133f, -.045f), (-.026f, .132f, .12f, -.018f),
+                (.021f, .106f, .105f, .002f), (.041f, .089f, .09f, .009f));
             int neck = model.VertexCount;
-            ModelUndeadFace(model, kind, new Vector3(0f, roundedTorso ? -.045f : brute ? -.037f : -.068f, headZ),
-                skin, reach, grab * bite);
-            model.RotateFrom(neck, new Vector3(0f, .315f, headZ - .03f),
+            Vector3 origin = collar + new Vector3(0f, croucher ? -.313f : -.294f, .023f);
+            ModelUndeadFace(model, kind, origin, skin, reach, grab * bite);
+            model.RotateFrom(neck, collar,
                 Quaternion.Euler(-4f - sway * 6f + grab * (12f + bite * 22f), sway * -8f, 9f + sway * 5.5f));
             model.RotateFrom(waist, new Vector3(0f, -.34f, 0f),
-                Quaternion.Euler(reach * 24f - raised * 14f + grab * (14f + bite * 12f),
-                    sway * -12f - raised * 16f + reach * 12f, sway * 7.5f));
+                Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (14f + bite * 12f),
+                    sway * (fast ? -15f : -10f) - raised * 22f + reach * 15f, sway * (brute ? 4f : 8f)));
             if (croucher) model.LowerProfile(.73f);
             string name = kind switch
             {
@@ -1514,6 +1557,11 @@ namespace ZombieSurvivor
                 (upper.magnitude * .23f, .079f * scale, .073f * scale, 0f),
                 (upper.magnitude * .73f, .060f * scale, .056f * scale, 0f),
                 (upper.magnitude + .026f, .045f * scale, .048f * scale, 0f));
+            float hem = upper.magnitude * .74f;
+            model.Trim(.021f * scale, wrapped || side > 0 ? Paint.Bandage : Paint.Boots,
+                new Vector3(-.048f * scale, hem, .036f * scale),
+                new Vector3(0f, hem + .026f, .057f * scale),
+                new Vector3(.042f * scale, hem - .014f, .044f * scale));
             model.PlaceFrom(first, shoulder, Quaternion.FromToRotation(Vector3.up, upper), 1f);
 
             Vector3 lower = wrist - elbow;
@@ -1552,10 +1600,11 @@ namespace ZombieSurvivor
                 float edge = mouthY + offset * Mathf.Tan(slant * Mathf.Deg2Rad);
                 if (tooth != -2)
                     model.UndeadFacePatch(origin, profile, Paint.Bandage, .006f + offset,
-                        edge + mouthHeight * .43f, .0053f, tooth % 2 == 0 ? .0065f : .0045f, slant, .012f, .001f);
+                        edge + mouthHeight * .46f, .0055f, tooth % 2 == 0 ? .009f : .006f,
+                        slant + tooth * 3f, .012f, .001f, squared: true);
                 if (tooth >= -1 && tooth != 2)
                     model.UndeadFacePatch(origin, profile, Paint.OchreSkin, .006f + offset,
-                        edge - mouthHeight * .57f, .0046f, .0045f, slant, .012f, .001f);
+                        edge - mouthHeight * .57f, .0049f, .0055f, slant, .012f, .001f, squared: true);
             }
         }
 
@@ -1578,6 +1627,11 @@ namespace ZombieSurvivor
             const float eyeY = .562f;
             model.UndeadSkull(origin, skin, profile);
             ModelUndeadHeadwear(model, kind, origin, profile);
+            float scarSide = (int)kind % 2 == 0 ? -1f : 1f;
+            model.UndeadFacePatch(origin, profile, socket, scarSide * .077f, .502f,
+                .032f, .009f, scarSide * 39f, .004f, .001f, ragged: true);
+            model.UndeadFacePatch(origin, profile, Paint.Rust, scarSide * .081f, .502f,
+                .021f, .004f, scarSide * 39f, .006f, .001f, ragged: true);
 
             Vector3 nose = origin + new Vector3(.003f, .524f, .116f);
             model.Profile(nose, skin, .92f, 16,
@@ -1589,21 +1643,21 @@ namespace ZombieSurvivor
                 float eye = eyeY + side * .005f;
                 float tilt = side * style.EyeTilt;
                 float x = side * .049f * style.Width;
-                model.UndeadFacePatch(origin, profile, socket, x, eye - .004f, .034f, .023f, tilt, .0020f, .002f);
+                model.UndeadFacePatch(origin, profile, socket, x, eye - .004f, .034f, .023f, tilt, .005f, .003f);
                 if (blind)
                 {
-                    model.UndeadFacePatch(origin, profile, skin, x, eye, .021f, .008f, tilt, .005f, .003f);
-                    model.UndeadFacePatch(origin, profile, Paint.DeepGreen, x, eye - .002f, .018f, .0024f, tilt, .009f, .001f);
+                    model.UndeadFacePatch(origin, profile, skin, x, eye, .025f, .010f, tilt, .010f, .003f);
+                    model.UndeadFacePatch(origin, profile, Paint.DeepGreen, x, eye - .002f, .021f, .0024f, tilt, .014f, .001f);
                 }
                 else
                 {
-                    model.UndeadFacePatch(origin, profile, Paint.Ink, x, eye, .025f, .014f, tilt, .005f, .003f);
+                    model.UndeadFacePatch(origin, profile, Paint.Ink, x, eye, .025f, .014f, tilt, .009f, .003f);
                     model.UndeadFacePatch(origin, profile, Paint.Bandage, x + side * .003f, eye - .002f,
-                        side < 0 ? .013f : .009f, side < 0 ? .007f : .005f, tilt, .011f, .004f);
+                        side < 0 ? .013f : .009f, side < 0 ? .007f : .005f, tilt, .014f, .004f);
                 }
                 if (!masked)
                 {
-                    model.UndeadFacePatch(origin, profile, skin, x, eye + .020f, .031f, .008f, tilt, .005f, .008f);
+                    model.UndeadFacePatch(origin, profile, skin, x, eye + .020f, .031f, .008f, tilt, .009f, .008f);
                     if (side < 0)
                         model.UndeadFacePatch(origin, profile, skin == Paint.Silver ? Paint.Steel : socket,
                             -.074f, .483f, .008f, .025f, -29f, .0025f, .001f, ragged: true);
@@ -1641,6 +1695,10 @@ namespace ZombieSurvivor
                 _ => (Paint.TravelerHair, .473f, .605f, .009f)
             };
             model.UndeadScalp(origin, profile, paint, back, front, thickness);
+            if (kind == EnemySettings.EnemyKind.Runner)
+                model.Profile(origin, paint, .9f, 12,
+                    (.661f, .075f, .114f, -.012f), (.719f, .055f, .114f, -.057f),
+                    (.743f, .036f, .082f, -.104f), (.753f, .012f, .029f, -.157f));
             if (kind == EnemySettings.EnemyKind.Charger)
                 model.Profile(origin, Paint.OchreSkin, 1f, 32,
                     (.603f, .144f, .167f, .023f), (.614f, .159f, .180f, .023f), (.624f, .147f, .166f, .023f));
@@ -1681,7 +1739,10 @@ namespace ZombieSurvivor
             }
             int boot = model.VertexCount;
             if (traveler) AddTravelerBoot(model, new Vector3(x, -.931f + raise, .065f + forward));
-            else model.Box(x, -.931f + raise, .065f + forward, .17f, .13f, .29f, Paint.Boots, .036f);
+            else model.Profile(new Vector3(x, -.931f + raise, forward), Paint.Boots, .68f, 12,
+                (-.065f, .081f, .14f, .064f), (-.039f, .086f, .148f, .065f),
+                (.015f, .079f, .137f, .061f), (.046f, .071f, .099f, .029f),
+                (.097f, .073f, .081f, 0f));
             return boot;
         }
 
@@ -1693,6 +1754,9 @@ namespace ZombieSurvivor
                 (.068f, .064f, .082f, -.051f), (.105f, .060f, .065f, -.062f));
             model.Profile(center, Paint.Steel, .62f,
                 (-.065f, .073f, .135f, .003f), (-.059f, .083f, .147f, .003f), (-.049f, .080f, .143f, .003f));
+            model.Trim(.009f, Paint.Denim, center + new Vector3(-.069f, .010f, .068f),
+                center + new Vector3(-.038f, .033f, .079f), center + new Vector3(.038f, .033f, .079f),
+                center + new Vector3(.069f, .010f, .068f));
             for (int lace = 0; lace < 3; lace++)
                 model.Box(center.x, center.y + .049f + lace * .011f, center.z + .082f - lace * .023f,
                     .074f, .009f, .011f, Paint.Bandage, .003f, new Vector3(26f, 0f, 0f));
@@ -3882,7 +3946,7 @@ namespace ZombieSurvivor
             }
 
             public void UndeadFacePatch(Vector3 origin, (float y, float width, float depth, float forward)[] profile,
-                Paint paint, float x, float y, float width, float height, float tilt, float offset, float bulge, bool ragged = false)
+                Paint paint, float x, float y, float width, float height, float tilt, float offset, float bulge, bool ragged = false, bool squared = false)
             {
                 const int sides = 16;
                 int first = vertices.Count;
@@ -3894,6 +3958,11 @@ namespace ZombieSurvivor
                     float angle = side * (2f * Mathf.PI / sides);
                     float px = Mathf.Cos(angle) * width;
                     float py = Mathf.Sin(angle) * height;
+                    if (squared)
+                    {
+                        px = Mathf.Clamp(px * 1.26f, -width, width);
+                        py = Mathf.Clamp(py * 1.26f, -height, height);
+                    }
                     if (ragged) py *= 1f + .24f * Mathf.Sin(angle * 3f + .45f) + .13f * Mathf.Cos(angle * 5f);
                     Add(x + px * rotation.x - py * rotation.y, y + px * rotation.y + py * rotation.x, offset);
                     triangles.Add(first);

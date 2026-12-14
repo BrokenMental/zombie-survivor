@@ -478,6 +478,7 @@ namespace ZombieSurvivor.Editor
             const System.Reflection.BindingFlags poseFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var setPose = typeof(EnemyController).GetMethod("SetPose", poseFlags);
             var setGrabPose = typeof(EnemyController).GetMethod("SetGrabPose", poseFlags);
+            var windups = new List<(Renderer actor, Mesh pose, Pose view, string label)>();
             foreach (var setting in settings)
             {
                 string label = setting.kind.ToString().ToLowerInvariant();
@@ -489,7 +490,7 @@ namespace ZombieSurvivor.Editor
                 var filter = enemy.GetComponent<MeshFilter>();
                 Mesh idle = filter.sharedMesh;
                 CheckMesh(idle, "idle");
-                Vector3 head = enemy.transform.position + Vector3.up * (setting.blind ? .10f : .48f) + Vector3.forward * .15f;
+                Vector3 head = enemy.transform.position + Vector3.up * (setting.blind ? .10f : .48f) + Vector3.forward * (setting.blind ? .39f : .20f);
                 Vector3 eye = head + new Vector3(.28f, .03f, .90f);
                 camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(head - eye));
                 SavePortrait(camera, label + "-face");
@@ -510,14 +511,39 @@ namespace ZombieSurvivor.Editor
                 }
                 Check(poses.Count >= 3, $"the {label} winds up before contact");
                 foreach (var pose in poses) CheckMesh(pose, "attack");
+                Mesh strike = filter.sharedMesh;
+                setPose.Invoke(enemy, new object[] { 0f, .375f });
+                Check(strike.bounds.max.z > filter.sharedMesh.bounds.max.z + .10f,
+                    $"the {label} strike extends beyond its windup");
+                Vector3 view = head + new Vector3(1.45f, .08f, 2.4f);
+                var framing = new Pose(view, Quaternion.LookRotation(enemy.transform.position - view));
+                camera.transform.SetPositionAndRotation(framing.position, framing.rotation);
+                windups.Add((renderer, filter.sharedMesh, framing, label));
+                enemy.enabled = false;
+                SavePortrait(camera, label + "-windup");
+                setPose.Invoke(enemy, new object[] { 0f, .5f });
                 SavePortrait(camera, label + "-attack");
                 setGrabPose.Invoke(enemy, new object[] { .5f });
                 CheckMesh(filter.sharedMesh, "grab");
-                foreach (Renderer actorPart in enemy.GetComponentsInChildren<Renderer>()) actorPart.forceRenderingOff = true;
+                // Visibility updates can reset forceRenderingOff while night lighting settles.
+                foreach (Renderer actorPart in enemy.GetComponentsInChildren<Renderer>()) actorPart.enabled = false;
 
                 void CheckMesh(Mesh mesh, string pose) => Check(mesh != null && mesh.vertexCount > 500
                     && mesh.normals.Length == mesh.vertexCount && mesh.subMeshCount == 1,
                     $"the {label} {pose} pose has a complete one-material mesh with normals");
+            }
+
+            typeof(EncounterSession).GetProperty(nameof(EncounterSession.Elapsed)).SetValue(session, 151f);
+            yield return new WaitForSeconds(.25f);
+            Check(session.Vision.IsNight, "the outdoor windup comparison uses night lighting");
+            foreach (var sample in windups)
+            {
+                sample.actor.GetComponent<MeshFilter>().sharedMesh = sample.pose;
+                sample.actor.enabled = true;
+                sample.actor.forceRenderingOff = false;
+                camera.transform.SetPositionAndRotation(sample.view.position, sample.view.rotation);
+                SavePortrait(camera, sample.label + "-night-windup");
+                sample.actor.enabled = false;
             }
         }
 

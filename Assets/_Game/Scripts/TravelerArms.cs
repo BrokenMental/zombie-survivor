@@ -8,7 +8,7 @@ namespace ZombieSurvivor
     {
         private const int Sides = 18;
         private const int CuffStart = 6;
-        private static readonly float[] SleeveRadii = { .068f, .078f, .064f, .057f, .051f, .044f, .044f, .039f };
+        private static readonly float[] SleeveRadii = { .079f, .087f, .065f, .061f, .052f, .044f, .044f, .039f };
         private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
         private readonly MeshRenderer renderer;
@@ -125,7 +125,7 @@ namespace ZombieSurvivor
             Vector3 socket = shoulder + torso * new Vector3(-side * .102f, .014f, .004f);
             Vector3 reach = wrist - shoulder;
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
-            Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .48f, -.36f, -.80f),
+            Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .39f, -.38f, -.86f),
                 new Vector3(.53f, -.75f, .22f), phoneGrip);
             Vector3 bend = Vector3.ProjectOnPlane(pole, axis).normalized;
             if (bend.sqrMagnitude < .01f)

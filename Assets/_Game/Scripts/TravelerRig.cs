@@ -268,7 +268,7 @@ namespace ZombieSurvivor
             // The chest turns against the advancing hip and moves the shoulders with it.
             needsStandingTorso = true;
             RunTorso = new Pose(new Vector3(-.032f * shift, -.023f * Mathf.Cos(stride * 2f) * runBlend, .035f * runBlend),
-                Quaternion.Euler(3f * runBlend, -18f * swing, -6f * shift));
+                Quaternion.Euler((5f + Mathf.Cos(2f * stride)) * runBlend, -15f * swing, -5f * shift));
             Vector3 pivot = Vector3.down * .36f;
             for (int i = 0; i < torsoEnd; i++)
             {
