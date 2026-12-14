@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace ZombieSurvivor
 {
-    internal static class ArenaModels
+    internal static partial class ArenaModels
     {
         private enum Paint
         {
@@ -4272,6 +4272,20 @@ namespace ZombieSurvivor
                 System.Array.Reverse(top);
                 Face(paint, top);
                 Face(paint, bottom);
+            }
+
+            public void Trail(Vector3 a, Vector3 b, Vector3 width)
+            {
+                if (Vector3.Cross(width, b-a).y < 0) width = -width;
+                Face(Paint.OchreSkin, a-width, a+width, b+width, b-width);
+            }
+
+            public void Leaf(Vector3 stem, Vector3 peak, Vector3 tip, Vector3 spread, Paint paint)
+            {
+                Vector3 a = peak + spread - Vector3.up * .2f;
+                Vector3 b = peak - spread - Vector3.up * .2f;
+                Face(paint, stem, a, tip, b);
+                Face(paint, stem, b, tip, a);
             }
 
             public void FloorPatch(float left, float right, float back, float front, float y, Paint paint) =>

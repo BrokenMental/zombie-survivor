@@ -1712,8 +1712,9 @@ namespace ZombieSurvivor.Editor
             Check(GameObject.Find("Greenhouse garden walkway") != null, "Botanical Garden greenhouse walkway exists");
             Check(GameObject.Find("Rescue pier arch") != null, "Botanical Garden rescue pier arch exists");
             Check(GameObject.Find("Rescue approach paving") != null, "Botanical Garden rescue approach paving exists");
-            Check(Clear(new Vector3(101.0f, 1.0f, 0f), Vector3.right, 15.0f),
-                "eastbound rescue corridor through the Rescue Pier arch is unobstructed");
+            Vector3 landing = session.RescuePoint + Vector3.up * 1.025f;
+            Vector3 heading = landing.x > session.GroundBounds.max.x - 10f ? Vector3.right : Vector3.back;
+            Check(Clear(landing - heading * 13, heading, 15), "selected rescue corridor is unobstructed");
 
             follow.SetMode(FollowCamera.CameraMode.Overview, false);
             player.transform.position = new Vector3(17.2f, 1.025f, 17.2f);
@@ -1722,14 +1723,13 @@ namespace ZombieSurvivor.Editor
             SavePortrait(cam, "botanical-greenhouse-lot");
 
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
-            player.transform.SetPositionAndRotation(new Vector3(102.0f, 1.025f, 0f), Quaternion.Euler(0f, 90f, 0f));
+            player.transform.SetPositionAndRotation(landing - heading * 12f, Quaternion.LookRotation(heading));
             Physics.SyncTransforms();
             follow.SnapToTarget();
             yield return null;
             SavePortrait(cam, "botanical-rescue-arch");
             yield return Walk(Key.W, 3.0f);
-            Check(player.transform.position.x > 109.5f,
-                $"walking east passes cleanly under the Rescue Pier arch toward the pier (x={player.transform.position.x:F2})");
+            Check(Vector3.Dot(landing - player.transform.position, heading) < 4.5f, "walk under the selected pier arch");
 
             Debug.Log(failed ? "Districts audit verification failed" : "Districts audit verification passed");
             EditorApplication.Exit(failed ? 1 : 0);

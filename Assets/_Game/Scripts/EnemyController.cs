@@ -198,9 +198,14 @@ namespace ZombieSurvivor
             if (weaponRenderer != null) weaponRenderer.enabled = HasWeapon;
         }
 
+        internal bool CanChangeShelter => alive && inShelter && !cinematicControl && !revealedSinceSpawn
+            && !VisibleToPlayer && !IsChasing && !IsInvestigating && !IsGrabbingPlayer && !attackPending
+            && Health.Current == Health.Maximum && Time.time >= lookTowardHitUntil && Time.time >= lookTowardSoundUntil;
+
         internal void HideIn(ArenaDistrict.Shelter source)
         {
             shelter = source;
+            alignedWithDoor = false;
             inShelter = true;
         }
 

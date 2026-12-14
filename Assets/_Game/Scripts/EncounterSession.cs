@@ -9,7 +9,7 @@ namespace ZombieSurvivor
     {
         public enum SessionState { Ready, Playing, Won, Lost }
         public const float SurvivalDuration = 180;
-        public const float ArenaHalfSize = 120f;
+        public static Vector2 InitialSize => ArenaDistrict.SizeFor(ArenaDistrict.Theme.SeasidePromenade);
         private static readonly Color HealthTrack = new Color(.13f, .18f, .24f, .80f);
         private static readonly Color HealthFill = new Color(.98f, .40f, .43f);
         private static readonly Color StaminaFill = new Color(.93f, .75f, .32f);
@@ -76,7 +76,7 @@ namespace ZombieSurvivor
         }
         internal void UpdateRoomLamps(float night) => district?.UpdateRoomLamps(night);
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
-        public Vector3 RescuePoint => ArenaDistrict.RescuePoint(GroundBounds);
+        public Vector3 RescuePoint => district != null ? district.Destination : GroundBounds.center;
         internal float StreetHeight(Vector3 position) => district != null ? district.StreetHeight(position) : GroundBounds.max.y;
 
         internal void FollowStreet(Vector3 from, ref Vector3 to)
@@ -188,6 +188,8 @@ namespace ZombieSurvivor
         private string rescueHudText;
         private int shownRescueSeconds = -1;
         private float nextSpawn;
+        private float nextShelterChange;
+        private const float NearbyShelterRange = 43f;
         private float nextGeneratorNoise;
         private float nextHoldPush;
         private int spawnCount;
@@ -293,8 +295,15 @@ namespace ZombieSurvivor
                 var arena = GameObject.Find("Arena");
                 if (arena != null) Ground = arena.GetComponent<Collider>();
             }
-            GroundBounds = Ground != null
-                ? Ground.bounds : new Bounds(Vector3.zero, new Vector3(ArenaHalfSize * 2, 0, ArenaHalfSize * 2));
+            RefreshGround();
+        }
+
+        private void RefreshGround()
+        {
+            Bounds next = Ground != null
+                ? Ground.bounds : new Bounds(Vector3.zero, new Vector3(InitialSize.x, 0, InitialSize.y));
+            if (gridHead != null && GroundBounds.Equals(next)) return;
+            GroundBounds = next;
             gridOrigin = GroundBounds.min - new Vector3(4f, 0f, 4f);
             gridWidth = Mathf.CeilToInt((GroundBounds.size.x + 8f) * InvGridCellSize);
             gridDepth = Mathf.CeilToInt((GroundBounds.size.z + 8f) * InvGridCellSize);
@@ -408,6 +417,8 @@ namespace ZombieSurvivor
             {
                 district.SetTheme(CurrentTheme, Weapons);
                 district.ResetWeaponContainers();
+                RefreshGround();
+                district.SelectRoute(play && !playIntro);
             }
             gridCount = 0;
             gridFrame = -1;
@@ -429,6 +440,7 @@ namespace ZombieSurvivor
             if (!keepInventory) inventory.Reset();
             nextGeneratorNoise = 0f;
             nextSpawn = Waves.At(0).spawnInterval;
+            nextShelterChange = 0;
             spawnCount = 0;
             DeferredSpawns = 0;
             Vision.ResetSight();
@@ -1550,14 +1562,26 @@ namespace ZombieSurvivor
             if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
             if (nextSpawn <= 0)
             {
-                if (!TrySpawn() && ActiveCount < CurrentWave.populationLimit) DeferredSpawns++;
+                if (ActiveCount < CurrentWave.populationLimit)
+                {
+                    if (!TrySpawn()) DeferredSpawns++;
+                }
+                else if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden && Elapsed >= SurvivalDuration
+                    && Elapsed >= nextShelterChange)
+                {
+                    nextShelterChange = Elapsed + 2f;
+                    TryChangeShelter();
+                }
                 nextSpawn = Mathf.Max(.1f, CurrentWave.spawnInterval);
             }
         }
 
-        // The pad is 8 units east to west and 9 units north to south.
-        private static bool IsAtRescuePoint(Vector3 offset) =>
-            Mathf.Abs(offset.x) <= 4f && Mathf.Abs(offset.z) <= 4.5f && Mathf.Abs(offset.y) <= 2f;
+        // Use the pad’s local 8 by 9 footprint on either coast.
+        private bool IsAtRescuePoint(Vector3 offset)
+        {
+            if (district != null) offset = district.ToLandingSpace(offset);
+            return Mathf.Abs(offset.x) <= 4f && Mathf.Abs(offset.z) <= 4.5f && Mathf.Abs(offset.y) <= 2f;
+        }
 
         public bool TrySpawn()
         {
@@ -1565,22 +1589,50 @@ namespace ZombieSurvivor
             var phase = CurrentWave;
             int sequence = spawnCount + 1;
             EnemySettings definition = phase.SelectEnemy(sequence, Settings, FastSettings, BruteSettings, AmbusherSettings);
+            return TryPlaceInShelter(definition, null);
+        }
+
+        private void TryChangeShelter()
+        {
+            // A long run to the pier can leave the entire final wave behind the player.
+            // Move one unseen, idle resident only when nearby shelters are underpopulated.
+            Vector3 origin = Player.transform.position;
+            GeometryUtility.CalculateFrustumPlanes(ArenaCamera, spawnPlanes);
+            int nearby = 0;
+            float farthest = 96f * 96f;
+            EnemyController resident = null;
+            foreach (var enemy in activeEnemies)
+            {
+                Vector3 position = enemy.transform.position;
+                float distance = (position - origin).sqrMagnitude;
+                if (distance < NearbyShelterRange * NearbyShelterRange && ++nearby >= 12) return;
+                if (distance <= farthest || !enemy.CanChangeShelter) continue;
+                if (GeometryUtility.TestPlanesAABB(spawnPlanes, new Bounds(position, new Vector3(1.8f, 2.65f, 1.8f)))) continue;
+                resident = enemy;
+                farthest = distance;
+            }
+            if (resident != null) TryPlaceInShelter(resident.Definition, resident);
+        }
+
+        private bool TryPlaceInShelter(EnemySettings definition, EnemyController resident)
+        {
             var shelters = district.Shelters;
             if (shelters.Count == 0) return false;
-            GeometryUtility.CalculateFrustumPlanes(ArenaCamera, spawnPlanes);
+            if (resident == null) GeometryUtility.CalculateFrustumPlanes(ArenaCamera, spawnPlanes);
             int start = Random.Range(0, shelters.Count);
             Vector3 playerPosition = Player.transform.position;
             float minimumDistance = definition.minimumSpawnDistance * definition.minimumSpawnDistance;
-            for (int attempt = 0; attempt < shelters.Count * 2; attempt++)
+            int attempts = resident == null ? shelters.Count * 2 : shelters.Count;
+            for (int attempt = 0; attempt < attempts; attempt++)
             {
                 var shelter = shelters[(start + attempt) % shelters.Count];
                 Vector2 offset = Random.insideUnitCircle * (shelter.Indoors ? 1.7f : 1f);
                 Vector3 point = shelter.Center + new Vector3(offset.x, 0, offset.y);
                 Vector3 horizontal = Vector3.ProjectOnPlane(point - playerPosition, Vector3.up);
-                if (attempt < shelters.Count && horizontal.sqrMagnitude > 43f * 43f) continue;
+                if (attempt < shelters.Count && horizontal.sqrMagnitude > NearbyShelterRange * NearbyShelterRange) continue;
                 if (!TryActorFloor(point, shelter.Indoors, out point)) continue;
                 float distance = (point - playerPosition).sqrMagnitude;
-                if (distance < minimumDistance || (attempt < shelters.Count && distance > 43f * 43f)) continue;
+                if (distance < minimumDistance || (attempt < shelters.Count && distance > NearbyShelterRange * NearbyShelterRange)) continue;
                 if (Vision.CanSeeSpawn(point) || ArenaCover.Occupies(point)) continue;
                 // The extra margin holds back spawns at the screen edge during small camera movements.
                 var bounds = new Bounds(point, new Vector3(1.8f, 2.65f, 1.8f));
@@ -1588,6 +1640,14 @@ namespace ZombieSurvivor
                     && !ArenaCover.OccludesActor(ArenaCamera.transform.position, point, definition.BodyRadius)) continue;
                 if (HasNeighborAtSpawn(point, definition.BodyRadius))
                     continue;
+                if (resident != null)
+                {
+                    resident.transform.position = point;
+                    resident.HideIn(shelter);
+                    gridDirty = true;
+                    TraceEnemyArrival("changed shelter", resident);
+                    return true;
+                }
                 EnemyController available = RentEnemy();
                 available.Spawn(this, definition, point);
                 available.HideIn(shelter);
@@ -1958,7 +2018,8 @@ namespace ZombieSurvivor
         private void DrawFullMap(float width, float height)
         {
             float size = PrototypeGUI.FullMapSize;
-            var map = new Rect((width - size) * .5f, (height - size) * .5f, size, size);
+            float mapHeight = size * GroundBounds.size.z / GroundBounds.size.x;
+            var map = new Rect((width - size) * .5f, (height - mapHeight) * .5f, size, mapHeight);
             PrototypeGUI.Fill(new Rect(0, 0, width, height), PrototypeGUI.Backdrop);
             PrototypeGUI.Panel(new Rect(map.x, map.y - 28, size, 25), true);
             GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);

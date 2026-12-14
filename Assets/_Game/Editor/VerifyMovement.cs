@@ -107,7 +107,7 @@ namespace ZombieSurvivor.Editor
                 "coastal city includes resort, towers, enterable shops and parks");
             Check(GameObject.Find("Raised garden") != null && GameObject.Find("Park tree") != null
                 && GameObject.Find("Park bench") != null && GameObject.Find("Street lamp") != null, "district includes park and street scenery");
-            Check(Mathf.Abs(floor.bounds.size.x - 240f) < .01f && Mathf.Abs(floor.bounds.size.z - 240f) < .01f,
+            Check(Mathf.Abs(floor.bounds.size.x - 400f) < .01f && Mathf.Abs(floor.bounds.size.z - 320f) < .01f,
                 "larger roads arena matches its movement bounds");
             Vector3 bodySize = playerIdle.bounds.size;
             float bodyLength = Mathf.Max(bodySize.y, bodySize.z);
@@ -197,11 +197,11 @@ namespace ZombieSurvivor.Editor
             Check(Vector3.Distance(start, player.transform.position) < .01f, "release must stop movement");
             Check(body.sharedMesh.name == "Traveler", "player returns to the idle pose on release");
             yield return VerifyRoll(player, camera, session);
-            float limit = EncounterSession.ArenaHalfSize - 1f;
-            player.transform.position = new Vector3(limit - .1f, 1, limit - .1f);
+            Vector3 limit = session.GroundBounds.max - Vector3.one;
+            player.transform.position = new Vector3(limit.x - .1f, 1, limit.z - .1f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.D));
             yield return new WaitForSeconds(.2f);
-            Check(player.transform.position.x <= limit && player.transform.position.z <= limit, "arena bounds");
+            Check(player.transform.position.x <= limit.x && player.transform.position.z <= limit.z, "arena bounds");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.85f);
             Check(Vector3.Dot(camera.transform.position - player.transform.position, -follow.Heading) > 2.5f
@@ -308,11 +308,14 @@ namespace ZombieSurvivor.Editor
             // The cooldown after escaping lets the same walker use its normal attack.
             enemy.Spawn(session, session.Settings, player.transform.position + Vector3.forward * .985f);
             enemy.transform.forward = Vector3.back;
+            // Spawn randomizes the initial wander heading and sight tick. Maintain facing
+            // until the walker actually sees the target, as in the grab check above.
+            yield return FaceUntilDetected(player, enemy);
             float windupDeadline = Time.time + .5f;
             while (!enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (attack)") && Time.time < windupDeadline)
                 yield return null;
             Check(session.PlayerHealth.Current == 100 && enemy.GetComponent<MeshFilter>().sharedMesh.name.EndsWith(" (attack)"),
-                "a near enemy winds up visibly before dealing damage");
+                $"a near enemy winds up visibly before dealing damage (hp={session.PlayerHealth.Current}, pose={enemy.GetComponent<MeshFilter>().sharedMesh.name})");
             player.transform.position = new Vector3(0, 1, -3);
             yield return new WaitForSeconds(.29f);
             Check(session.PlayerHealth.Current == 100, "leaving attack range before impact avoids damage");
@@ -1763,10 +1766,14 @@ namespace ZombieSurvivor.Editor
                 && session.Elapsed < 1f && session.ActiveCount == 0 && session.Kills == 0 && session.PlayerHealth.Current == 100
                 && session.Weapons.SlotCount == 1 && GameObject.Find("Street bin 1") != null && GameObject.Find("House chest") == null,
                 "Enter after victory starts the harbor market with a fresh encounter");
+            var marketStart = session.Player.transform.position;
+            Check(session.GroundBounds.size.x == 400 && session.GroundBounds.size.z == 400
+                && GameObject.Find("Dock gantry crane") != null, "expanded cargo waterfront");
             var stall = GameObject.Find("Harbor market stall");
             Check(stall != null && stall.TryGetComponent<BoxCollider>(out _) && GameObject.Find("Open greenhouse frame") == null,
                 "harbor market includes solid stalls");
-            RestartInStreet(session);
+            session.Restart();
+            Check(session.Player.transform.position != marketStart, "restart selects another market entrance");
             Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket && GameObject.Find("Harbor market stall") == stall,
                 "restart retains the current map and its layout");
             session.Advance(EncounterSession.SurvivalDuration);
@@ -1775,6 +1782,22 @@ namespace ZombieSurvivor.Editor
                 && GameObject.Find("Harbor market stall") == null && GameObject.Find("Rescue pier arch") != null,
                 "second victory opens the botanical garden and rescue pier");
             Vector3 start = session.Player.transform.position;
+            Check(session.GroundBounds.size.x == 480 && session.GroundBounds.size.z == 480
+                && GameObject.Find("Conservatory dome") != null, "expanded conservatory gardens");
+            var district = session.GetComponent<ArenaDistrict>();
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                Vector3 last = start;
+                session.Restart();
+                start = session.Player.transform.position;
+                Check(last != start && !Physics.CheckSphere(start, .48f, LayerMask.GetMask("ArenaCover")), "garden restart has a clear new arrival");
+                Vector3 destination = session.RescuePoint;
+                Check(district.Landings.Contains(destination) && district.Landings.All(p =>
+                    (p - start).sqrMagnitude <= (destination - start).sqrMagnitude + .01f),
+                    "rescue is the most distant landing from this arrival");
+                Check(Vector3.Distance(GameObject.Find("Embassy rescue marker").transform.position, destination) < .01f,
+                    "rescue marker follows the chosen destination");
+            }
             Vector3 pickup = session.RescuePoint + Vector3.up;
             session.Player.transform.position = pickup;
             session.Advance(60f);
@@ -1783,6 +1806,23 @@ namespace ZombieSurvivor.Editor
             session.Advance(EncounterSession.SurvivalDuration - session.Elapsed + 2f);
             Check(session.IsRunning && session.Elapsed > EncounterSession.SurvivalDuration
                 && session.TrySpawn(), "surviving away from the pier keeps the final encounter running");
+            // Fill the last wave, then move the player beyond its occupied shelters.
+            while (session.ActiveCount < session.CurrentWave.populationLimit && session.TrySpawn()) { }
+            Check(session.ActiveCount == 100, "rescue wave reaches capacity");
+            int total = session.SpawnedCount, kills = session.Kills;
+            var live = session.Enemies.Where(e => e.gameObject.activeSelf).ToArray();
+            var positions = live.Select(e => e.transform.position).ToArray();
+            session.Player.transform.position = new Vector3(172, 1, -172);
+            session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
+            Physics.SyncTransforms();
+            for (int tick = 0; tick < 5 && !live.Where((e, i) => e.transform.position != positions[i]).Any(); tick++)
+                session.Advance(2.1f);
+            var moved = live.Where((e, i) => e.transform.position != positions[i]).ToArray();
+            Check(moved.Length == 1 && !moved[0].VisibleToPlayer && !session.Vision.CanSee(moved[0].transform.position)
+                && Vector3.Distance(moved[0].transform.position, session.Player.transform.position) <= 43,
+                "one unseen resident can move into a nearby hidden shelter");
+            Check(session.ActiveCount == 100 && session.SpawnedCount == total && session.Kills == kills,
+                "shelter changes preserve wave and kill counts");
             session.Player.transform.position = pickup;
             session.Advance(.1f);
             session.AdvanceToNextMap();
@@ -1833,7 +1873,7 @@ namespace ZombieSurvivor.Editor
             float originalAspect = camera.aspect;
             float originalFar = camera.farClipPlane;
             camera.orthographic = true;
-            camera.orthographicSize = EncounterSession.ArenaHalfSize + 20f;
+            camera.orthographicSize = session.GroundBounds.extents.x + 20f;
             camera.aspect = 1;
             camera.farClipPlane = 360;
             camera.transform.SetPositionAndRotation(Vector3.up * 150, Quaternion.Euler(90, 0, 0));

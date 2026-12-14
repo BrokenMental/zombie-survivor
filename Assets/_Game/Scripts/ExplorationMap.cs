@@ -5,9 +5,9 @@ namespace ZombieSurvivor
 {
     internal sealed class ExplorationMap : IDisposable
     {
-        private const int Size = 120;
-        private const float MiniFraction = .26f;
+        private const int Size = 240;
         private static readonly Color32 TrailColor = new Color32(130, 222, 207, 255);
+        private Color32[] terrainPixels;
         private readonly Color32[] pixels = new Color32[Size * Size];
         private readonly bool[] visited = new bool[Size * Size];
         private readonly Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
@@ -22,8 +22,21 @@ namespace ZombieSurvivor
 
         internal void Reset(Bounds ground, ArenaDistrict district, Vector3 start)
         {
-            bounds = ground;
+            if (terrainPixels == null || !bounds.Equals(ground))
+            {
+                bounds = ground;
+                terrainPixels ??= new Color32[Size * Size];
+                PaintTerrain(ground, district);
+            }
+            Array.Copy(terrainPixels, pixels, pixels.Length);
             Array.Clear(visited, 0, visited.Length);
+            previous = MapPosition(start);
+            Mark(previous);
+            dirty = true;
+        }
+
+        private void PaintTerrain(Bounds ground, ArenaDistrict district)
+        {
             Vector3 min = ground.min;
             for (int y = 0; y < Size; y++)
             {
@@ -32,12 +45,9 @@ namespace ZombieSurvivor
                     var world = new Vector3(min.x + (x + .5f) / Size * ground.size.x, ground.max.y,
                         min.z + (y + .5f) / Size * ground.size.z);
                     Color terrain = district != null ? district.MapTerrainAt(world) : Color.gray;
-                    pixels[y * Size + x] = Color.Lerp(new Color(.025f, .04f, .055f), terrain, .17f);
+                    terrainPixels[y * Size + x] = Color.Lerp(new Color(.025f, .04f, .055f), terrain, .17f);
                 }
             }
-            previous = MapPosition(start);
-            Mark(previous);
-            dirty = true;
         }
 
         internal void Track(Vector3 position)
@@ -81,9 +91,10 @@ namespace ZombieSurvivor
             Rect view = new Rect(0, 0, 1, 1);
             if (!full)
             {
-                float margin = MiniFraction * .5f;
-                view = new Rect(Mathf.Clamp(point.x - margin, 0, 1 - MiniFraction),
-                    Mathf.Clamp(point.y - margin, 0, 1 - MiniFraction), MiniFraction, MiniFraction);
+                float margin = 32f / bounds.size.x;
+                float vertical = 32f / bounds.size.z;
+                view = new Rect(Mathf.Clamp(point.x - margin, 0, 1 - 2 * margin),
+                    Mathf.Clamp(point.y - vertical, 0, 1 - 2 * vertical), 2 * margin, 2 * vertical);
             }
             Color previousColor = GUI.color;
             Color mapTint = previousColor;
@@ -98,7 +109,7 @@ namespace ZombieSurvivor
                 foreach (var container in district.WeaponContainers)
                     if (!container.IsOpen && container.OpenPrompt == "보물상자 열기")
                         DrawMarker(rect, view, container.Target, new Color(.98f, .86f, .40f), 4f);
-                if (powerOn)
+                if (powerOn || district.HasRescuePier)
                     DrawMarker(rect, view, rescuePoint, new Color(.35f, 1f, .95f), 7f);
             }
             Vector2 marker = new Vector2(rect.x + rect.width * (point.x - view.x) / view.width,

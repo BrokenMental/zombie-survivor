@@ -42,7 +42,8 @@ namespace ZombieSurvivor
         private Transform view;
         private FollowCamera followCamera;
         private EncounterSession arena;
-        private Bounds groundBounds;
+        private Bounds groundBounds => arena != null ? arena.GroundBounds : fallbackGround;
+        private Bounds fallbackGround;
         private MeshFilter bodyModel;
         private TravelerRig travelerRig;
         private Vector3 gaitTravel;
@@ -200,7 +201,7 @@ namespace ZombieSurvivor
                 view = mainCamera.transform;
                 mainCamera.TryGetComponent(out followCamera);
             }
-            groundBounds = new Bounds(Vector3.zero, new Vector3(EncounterSession.ArenaHalfSize * 2, 0, EncounterSession.ArenaHalfSize * 2));
+            fallbackGround = new Bounds(Vector3.zero, new Vector3(EncounterSession.InitialSize.x, 0, EncounterSession.InitialSize.y));
             if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
             {
                 bodyModel.sharedMesh = ArenaModels.Survivor;
@@ -1195,7 +1196,6 @@ namespace ZombieSurvivor
         internal void SetArena(EncounterSession session)
         {
             arena = session;
-            groundBounds = session.GroundBounds;
             var renderers = GetComponentsInChildren<Renderer>(true);
             shadowCasters = new (Renderer, UnityEngine.Rendering.ShadowCastingMode)[renderers.Length];
             for (int i = 0; i < renderers.Length; i++)

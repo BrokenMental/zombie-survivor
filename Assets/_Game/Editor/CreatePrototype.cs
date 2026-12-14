@@ -44,12 +44,12 @@ namespace ZombieSurvivor.Editor
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
             ground.name = "Arena";
-            ground.transform.localScale = new Vector3(EncounterSession.ArenaHalfSize / 5, 1, EncounterSession.ArenaHalfSize / 5);
+            ground.transform.localScale = new Vector3(EncounterSession.InitialSize.x / 10, 1, EncounterSession.InitialSize.y / 10);
             ground.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ArenaFloor.mat");
             var baseBoard = GameObject.CreatePrimitive(PrimitiveType.Cube);
             baseBoard.name = "Board Base";
             baseBoard.transform.localPosition = new Vector3(0, -.51f, 0);
-            baseBoard.transform.localScale = new Vector3(EncounterSession.ArenaHalfSize * 2, 1, EncounterSession.ArenaHalfSize * 2);
+            baseBoard.transform.localScale = new Vector3(EncounterSession.InitialSize.x, 1, EncounterSession.InitialSize.y);
             baseBoard.GetComponent<Renderer>().sharedMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Data/ArenaBase.mat");
             Object.DestroyImmediate(baseBoard.GetComponent<Collider>());
 
