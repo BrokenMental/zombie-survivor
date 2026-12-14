@@ -4,6 +4,31 @@
 
 현재 여행자는 `TravelerRig`가 움직이는 본체에 Blender로 만든 머리카락·배낭·신발을 결합합니다. 얼굴 표면에 코와 볼, 입술의 굴곡을 주고 평소 손과 휴대폰을 쥔 손의 손가락을 같은 순서로 구성합니다. 재킷과 소매에는 직물 재질을 적용합니다. 501호의 가구와 바닥은 나무·직물·금속 질감의 자체 제작 텍스처를 공유합니다.
 
+## 좀비 10종 모델 비교
+
+Unity 6000.6.12f1에서 같은 카메라로 촬영한 480×854 화면입니다. 각 이미지를 열어 얼굴과 옷의 경계를 확인할 수 있습니다.
+
+| 유형과 구분점 | 변경 전 | 변경 후 |
+| --- | --- | --- |
+| 일반형 · 옆으로 넘긴 머리와 가슴 주머니 | [![일반형 변경 전](undead/walker-before.png)](undead/walker-before.png) | [![일반형 변경 후](undead/walker-after.png)](undead/walker-after.png) |
+| 빠른형 · 좁은 허리와 사선 무늬 | [![빠른형 변경 전](undead/runner-before.png)](undead/runner-before.png) | [![빠른형 변경 후](undead/runner-after.png)](undead/runner-after.png) |
+| 브루트 · 넓은 어깨와 앞치마 | [![브루트 변경 전](undead/brute-before.png)](undead/brute-before.png) | [![브루트 변경 후](undead/brute-after.png)](undead/brute-after.png) |
+| 앰부셔 · 검은 후드와 비대칭 옷자락 | [![앰부셔 변경 전](undead/ambusher-before.png)](undead/ambusher-before.png) | [![앰부셔 변경 후](undead/ambusher-after.png)](undead/ambusher-after.png) |
+| 웅크린형 · 솟은 등과 멜빵 | [![웅크린형 변경 전](undead/croucher-before.png)](undead/croucher-before.png) | [![웅크린형 변경 후](undead/croucher-after.png)](undead/croucher-after.png) |
+| 추적형 · 목을 감싸는 후드와 긴 외투 | [![추적형 변경 전](undead/tracker-before.png)](undead/tracker-before.png) | [![추적형 변경 후](undead/tracker-after.png)](undead/tracker-after.png) |
+| 난타형 · 머리띠와 허리띠 | [![난타형 변경 전](undead/brawler-before.png)](undead/brawler-before.png) | [![난타형 변경 후](undead/brawler-after.png)](undead/brawler-after.png) |
+| 돌진형 · 안전모와 작업복 띠 | [![돌진형 변경 전](undead/charger-before.png)](undead/charger-before.png) | [![돌진형 변경 후](undead/charger-after.png)](undead/charger-after.png) |
+| 장갑형 · 둥근 견갑과 가슴판 | [![장갑형 변경 전](undead/armored-before.png)](undead/armored-before.png) | [![장갑형 변경 후](undead/armored-after.png)](undead/armored-after.png) |
+| 긴팔형 · 가느다란 몸통과 사선 띠 | [![긴팔형 변경 전](undead/lunger-before.png)](undead/lunger-before.png) | [![긴팔형 변경 후](undead/lunger-after.png)](undead/lunger-after.png) |
+
+[의상 제작 스크립트](../tools/build_undead.py)는 [여행자 스크립트](../tools/build_traveler.py)의 곡면 생성 함수와 Blender 내장 FBX 내보내기 플러그인을 공유합니다. 의상을 수정할 때 프로젝트 루트에서 실행합니다.
+
+```powershell
+& 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe' --background --factory-startup --offline-mode -noaudio --python-exit-code 1 --python tools/build_undead.py
+```
+
+[UndeadOutfits.fbx](../Assets/_Game/Resources/UndeadOutfits.fbx)의 메시 이름은 `EnemyKind`와 일치해야 합니다. 기존 메타 파일과 읽기 권한을 유지합니다. `ArenaModels`가 팔레트 UV와 정점을 읽고 골반에서 가슴까지 회전량을 점차 늘려 몸통을 구부립니다. `VerifyBuildingLayout.RunFacesAndLighting`으로 의상 열 벌의 이름과 크기, 자세별 메시, 정면·후면과 야간 공격 준비 화면을 확인합니다.
+
 ## 여행자 모델 비교
 
 Windows Unity 6000.6.12f1에서 같은 위치와 카메라 구도로 촬영한 480×854 화면입니다. 각 이미지를 열면 원본 크기로 볼 수 있습니다.
@@ -62,7 +87,7 @@ Windows Unity 6000.6.12f1에서 같은 위치와 카메라 구도로 촬영한 4
 | 대상 | 방식 | 이유 |
 | --- | --- | --- |
 | 주인공 · 주요 동료 · 보스 | 툴 제작·커스텀 (Mixamo 베이스 + Blender / VRoid / 3D 생성 툴) | 화면에 가장 오래 크게 보이는 핵심 캐릭터. 개성과 표정(BlendShape) 확보 |
-| 일반 좀비 10종 | 무료·표준 에셋 (Quaternius / Mixamo / Asset Store) + 색상·장비·체형 조합 | 수량이 많아 직접 제작 비용이 큼. 실루엣 구분은 조합으로 해결 |
+| 일반 좀비 10종 | Blender로 자체 제작한 의상과 코드로 만든 얼굴·팔다리 | 기존 자세와 팔레트를 공유하면서 어깨 폭과 등 곡선, 옷자락으로 유형을 구분 |
 | 가구 · 건물 소품 · 무기 | 무료·표준 에셋 우선, 부족한 것만 Blender 제작 | 반복 배치되는 소품은 에셋 효율이 높음 |
 | 애니메이션 | Mixamo 무료 모션 캡처 1세트 공용 재사용 | Humanoid 리타깃으로 모든 캐릭터가 같은 동작 세트 공유 |
 

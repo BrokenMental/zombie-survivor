@@ -12,9 +12,6 @@ INK, CANVAS, JADE, PINE, CREAM = 0, 1, 2, 4, 5
 SAND, CLAY, COPPER, BLUE, STEEL, SUN = 7, 8, 9, 11, 13, 15
 HAIR, SHADE = 17, 18
 
-bpy.ops.wm.read_factory_settings(use_empty=True)
-
-
 def signed_pow(value, power):
     return copysign(abs(value) ** power, value)
 
@@ -192,9 +189,17 @@ def shoe():
     shoe.finish()
 
 
-daypack()
-hair()
-shoe()
-assert bpy.ops.export_scene.fbx(filepath=str(OUT), object_types={'MESH'}, bake_anim=False,
-                                axis_forward='-Z', axis_up='Y', bake_space_transform=True,
-                                use_tspace=False, add_leaf_bones=False, path_mode='STRIP') == {'FINISHED'}
+def export_parts(path):
+    result = bpy.ops.export_scene.fbx(filepath=str(path), object_types={'MESH'}, bake_anim=False,
+                                      axis_forward='-Z', axis_up='Y', bake_space_transform=True,
+                                      use_tspace=False, add_leaf_bones=False, path_mode='STRIP')
+    if result != {'FINISHED'}:
+        raise RuntimeError(f"FBX export failed: {result}")
+
+
+if __name__ == "__main__":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    daypack()
+    hair()
+    shoe()
+    export_parts(OUT)

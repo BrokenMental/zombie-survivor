@@ -475,6 +475,12 @@ namespace ZombieSurvivor.Editor
                 .Where(setting => setting != null).OrderBy(setting => setting.kind).ToArray();
             Check(settings.Select(setting => setting.kind).Distinct().Count() == System.Enum.GetValues(typeof(EnemySettings.EnemyKind)).Length,
                 "the face audit covers every zombie type");
+            var outfits = Resources.LoadAll<Mesh>("UndeadOutfits").ToDictionary(mesh => mesh.name);
+            Check(outfits.Count == 10 && settings.All(setting =>
+                outfits.TryGetValue(setting.kind.ToString(), out var mesh) && mesh.isReadable
+                && mesh.subMeshCount == 1 && mesh.uv.Length == mesh.vertexCount
+                && mesh.bounds.min.y < -.28f && mesh.bounds.max.y > .22f && mesh.bounds.size.x < .85f),
+                "each type has a readable outfit in torso space with a single palette");
             const System.Reflection.BindingFlags poseFlags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var setPose = typeof(EnemyController).GetMethod("SetPose", poseFlags);
             var setGrabPose = typeof(EnemyController).GetMethod("SetGrabPose", poseFlags);
@@ -490,6 +496,9 @@ namespace ZombieSurvivor.Editor
                 var filter = enemy.GetComponent<MeshFilter>();
                 Mesh idle = filter.sharedMesh;
                 CheckMesh(idle, "idle");
+                Debug.Log($"Undead mesh {label} vertices={idle.vertexCount} triangles={idle.GetIndexCount(0) / 3}");
+                CaptureFacade(enemy.transform.position, new Vector3(.84f, .15f, 2.18f), label + "-outfit");
+                CaptureFacade(enemy.transform.position, new Vector3(-1.05f, .35f, -2.25f), label + "-back");
                 Vector3 head = enemy.transform.position + Vector3.up * (setting.blind ? .10f : .48f) + Vector3.forward * (setting.blind ? .39f : .20f);
                 Vector3 eye = head + new Vector3(.28f, .03f, .90f);
                 camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(head - eye));
@@ -529,7 +538,8 @@ namespace ZombieSurvivor.Editor
                 foreach (Renderer actorPart in enemy.GetComponentsInChildren<Renderer>()) actorPart.enabled = false;
 
                 void CheckMesh(Mesh mesh, string pose) => Check(mesh != null && mesh.vertexCount > 500
-                    && mesh.normals.Length == mesh.vertexCount && mesh.subMeshCount == 1,
+                    && mesh.normals.Length == mesh.vertexCount && mesh.uv.Length == mesh.vertexCount
+                    && mesh.subMeshCount == 1 && mesh.bounds.min.y > -1.08f && mesh.bounds.max.y < 1.3f,
                     $"the {label} {pose} pose has a complete one-material mesh with normals");
             }
 
@@ -544,6 +554,64 @@ namespace ZombieSurvivor.Editor
                 camera.transform.SetPositionAndRotation(sample.view.position, sample.view.rotation);
                 SavePortrait(camera, sample.label + "-night-windup");
                 sample.actor.enabled = false;
+            }
+            MeasureWindups(windups);
+        }
+
+        // Isolate geometry cost from pathfinding, spawning and map visibility. Read one pixel
+        // to wait for rendering. This is an editor comparison, not gameplay frame rate.
+        private static void MeasureWindups(List<(Renderer actor, Mesh pose, Pose view, string label)> samples)
+        {
+            if (samples.Count != 10) return;
+            var root = new GameObject("Windup render comparison");
+            var camera = root.AddComponent<Camera>();
+            camera.enabled = false;
+            camera.orthographic = true;
+            camera.orthographicSize = 12f;
+            camera.farClipPlane = 20f;
+            camera.useOcclusionCulling = false;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(.24f, .26f, .32f);
+            root.transform.position = Vector3.up * 500f;
+            var target = RenderTexture.GetTemporary(480, 854, 24);
+            var previous = RenderTexture.active;
+            var pixel = new Texture2D(1, 1, TextureFormat.RGB24, false);
+            try
+            {
+                camera.targetTexture = target;
+                long triangles = 0;
+                for (int i = 0; i < 100; i++)
+                {
+                    var sample = samples[i % 10];
+                    var item = new GameObject(sample.label, typeof(MeshFilter), typeof(MeshRenderer));
+                    item.transform.SetParent(root.transform, false);
+                    item.transform.localPosition = new Vector3((i % 10 - 4.5f) * 1.29f, (i / 10 - 4.5f) * 2.22f, 10f);
+                    item.transform.localRotation = Quaternion.Euler(0f, 165f, 0f);
+                    item.GetComponent<MeshFilter>().sharedMesh = sample.pose;
+                    item.GetComponent<MeshRenderer>().sharedMaterial = sample.actor.sharedMaterial;
+                    triangles += sample.pose.GetIndexCount(0) / 3;
+                }
+                SavePortrait(camera, "windup-grid");
+                var timings = new double[60];
+                var clock = new System.Diagnostics.Stopwatch();
+                for (int i = -10; i < timings.Length; i++)
+                {
+                    clock.Restart();
+                    camera.Render();
+                    RenderTexture.active = target;
+                    pixel.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false);
+                    if (i >= 0) timings[i] = clock.Elapsed.TotalMilliseconds;
+                }
+                System.Array.Sort(timings);
+                Debug.Log($"Windup grid 100 triangles={triangles} medianMs={timings[29]:F3} p95Ms={timings[56]:F3}");
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                camera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+                Destroy(pixel);
+                Destroy(root);
             }
         }
 
