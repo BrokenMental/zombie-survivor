@@ -20,7 +20,7 @@ namespace ZombieSurvivor
         private readonly Vector3[] gripNormals;
         private readonly int armVertexCount;
         private Vector3 previousRight, previousLeft, previousOffset;
-        private float previousRecoil = -1f, previousPitch, previousGrip;
+        private float previousRecoil = -1f, previousPitch, previousGrip, previousYawn;
         private Quaternion previousTorsoTurn = Quaternion.identity;
         private Quaternion previousGripRotation;
 
@@ -93,13 +93,13 @@ namespace ZombieSurvivor
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
             float torsoPitch = 0f, Vector3 torsoOffset = default, Quaternion? torsoTurn = null,
-            float phoneGrip = 0f, Quaternion gripRotation = default)
+            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f)
         {
             renderer.forceRenderingOff = !visible;
             Quaternion turn = torsoTurn ?? Quaternion.identity;
             if (!visible || (rightWrist == previousRight && leftWrist == previousLeft
                 && recoil == previousRecoil && torsoPitch == previousPitch && torsoOffset == previousOffset
-                && turn == previousTorsoTurn && phoneGrip == previousGrip
+                && turn == previousTorsoTurn && phoneGrip == previousGrip && yawn == previousYawn
                 && (phoneGrip == 0f || gripRotation == previousGripRotation))) return;
             previousRight = rightWrist;
             previousLeft = leftWrist;
@@ -108,16 +108,17 @@ namespace ZombieSurvivor
             previousOffset = torsoOffset;
             previousTorsoTurn = turn;
             previousGrip = phoneGrip;
+            previousYawn = yawn;
             previousGripRotation = gripRotation;
             Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil) * turn;
-            WriteArm(rightWrist, 1f, torso, torsoOffset, 0, phoneGrip, gripRotation);
+            WriteArm(rightWrist, 1f, torso, torsoOffset, 0, phoneGrip, gripRotation, yawn);
             WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount, 0f, default);
             mesh.SetVertices(positions, 0, positions.Length, MeshUpdateFlags.DontRecalculateBounds);
             mesh.SetNormals(normals, 0, normals.Length, MeshUpdateFlags.DontRecalculateBounds);
         }
 
         private void WriteArm(Vector3 wrist, float side, Quaternion torso, Vector3 torsoOffset, int start,
-            float phoneGrip, Quaternion gripRotation)
+            float phoneGrip, Quaternion gripRotation, float yawn = 0f)
         {
             var shoulder = new Vector3(side * .192f, .208f, 0f);
             Vector3 hip = Vector3.down * .36f;
@@ -127,6 +128,8 @@ namespace ZombieSurvivor
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
             Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .39f, -.38f, -.86f),
                 new Vector3(.53f, -.75f, .22f), phoneGrip);
+            if (yawn > 0f)
+                pole = Vector3.Lerp(pole, torso * new Vector3(.52f, -.85f, .18f), yawn);
             Vector3 bend = Vector3.ProjectOnPlane(pole, axis).normalized;
             if (bend.sqrMagnitude < .01f)
                 bend = Vector3.ProjectOnPlane(torso * Vector3.right, axis).normalized;

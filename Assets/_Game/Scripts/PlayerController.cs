@@ -888,42 +888,40 @@ namespace ZombieSurvivor
             cinematicArmStarted = Time.time;
         }
 
-        internal bool TryGetCinematicArmPose(out Vector3 rightHandLocal, out Vector3 leftHandLocal)
+        internal bool TryGetCinematicArmPose(out Vector3 rightHandLocal, out Vector3 leftHandLocal, out float yawn)
         {
+            yawn = 0f;
             if (cinematicArmMode != CinematicArmMode.YawnAndStretch)
             {
                 rightHandLocal = leftHandLocal = default;
                 return false;
             }
             float age = Mathf.Max(0f, Time.time - cinematicArmStarted);
-            Vector3 restRight = new Vector3(.23f, -.30f, .07f);
-            Vector3 restLeft = new Vector3(-.23f, -.30f, .07f);
-            Vector3 yawnRight = new Vector3(.06f, .33f, .24f);
-            Vector3 yawnLeft = new Vector3(-.26f, -.12f, .10f);
-            Vector3 stretchRight = new Vector3(.34f, .58f, .04f);
-            Vector3 stretchLeft = new Vector3(-.34f, .58f, .04f);
-            if (age < 1.25f)
-            {
-                // Yawn phase: right hand loosely rises near mouth while yawning.
-                float t = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(age / .42f));
-                float sway = Mathf.Sin(age * 4.5f) * .018f;
-                rightHandLocal = Vector3.Lerp(restRight, yawnRight, t) + new Vector3(sway, 0f, 0f);
-                leftHandLocal = Vector3.Lerp(restLeft, yawnLeft, t);
-                return true;
-            }
-            if (age < 2.55f)
-            {
-                // Morning stretch phase: raise both arms high & wide overhead.
-                float upT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 1.25f) / .55f));
-                float arch = Mathf.Sin(Mathf.Clamp01((age - 1.55f) / 1.0f) * Mathf.PI) * .045f;
-                rightHandLocal = Vector3.Lerp(yawnRight, stretchRight + new Vector3(.04f, arch, -.04f), upT);
-                leftHandLocal = Vector3.Lerp(yawnLeft, stretchLeft + new Vector3(-.04f, arch, -.04f), upT);
-                return true;
-            }
-            float downT = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((age - 2.55f) / .55f));
-            rightHandLocal = Vector3.Lerp(stretchRight, restRight, downT);
-            leftHandLocal = Vector3.Lerp(stretchLeft, restLeft, downT);
+            float lift = Mathf.SmoothStep(0f, 1f, age / .48f);
+            float up = Mathf.SmoothStep(0f, 1f, (age - 1.25f) / .65f);
+            float down = Mathf.SmoothStep(0f, 1f, (age - 2.55f) / .65f);
+            float arch = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(1.65f, 2.55f, age)) * .035f;
+            yawn = lift * (1f - up);
+            rightHandLocal = Wrist(1f, new Vector3(.064f, .342f, .208f));
+            leftHandLocal = Wrist(-1f, new Vector3(-.307f, -.14f, .155f));
             return true;
+
+            Vector3 Wrist(float side, Vector3 mouthOrHip)
+            {
+                Vector3 rest = new(side * .263f, -.30f, .085f);
+                Vector3 high = new(side * .39f, .702f + arch, .056f);
+                // Sweep forward before folding the right forearm, then open both
+                // arms out to the sides so neither wrist passes near its shoulder.
+                if (up == 0f)
+                    return Arc(rest, mouthOrHip, side > 0f ? new Vector3(.098f, 0f, .223f)
+                        : new Vector3(-.035f, 0f, .04f), lift);
+                if (down == 0f)
+                    return Arc(mouthOrHip, high, new Vector3(side * .21f, 0f, .235f), up);
+                return Arc(high, rest, new Vector3(side * .345f, 0f, .183f), down);
+            }
+
+            static Vector3 Arc(Vector3 from, Vector3 to, Vector3 offset, float t) =>
+                Vector3.Lerp(from, to, t) + offset * (4f * t * (1f - t));
         }
 
         internal void SetPhonePose(PhonePoseMode mode)

@@ -2636,7 +2636,8 @@ namespace ZombieSurvivor
             {
                 Vector3 p = Player.transform.position;
                 Vector3 closeWake = p + new Vector3(1.55f, .96f, -2.05f);
-                followCamera.SetCinematicShot(closeWake, p + Vector3.up * .26f, snap: introStepElapsed == 0f);
+                followCamera.SetCinematicShot(closeWake, p + Vector3.up * .26f, snap: introStepElapsed == 0f,
+                    fieldOfView: 55f);
             }
             else if (introStep == 1)
             {

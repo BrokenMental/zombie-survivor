@@ -1410,7 +1410,7 @@ namespace ZombieSurvivor.Editor
             var player = session.Player;
             var cam = Camera.main;
             session.StartNewEscape();
-            yield return new WaitForSeconds(.9f);
+            yield return InspectStretch(player, cam);
 
             // Advance intro steps 0 -> 1 -> 2 -> 3 (DrawAndAnswer).
             for (int step = 0; step < 3; step++)
@@ -1450,6 +1450,62 @@ namespace ZombieSurvivor.Editor
 
             Debug.Log(failed ? "Intro phone verification failed" : "Intro phone verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator InspectStretch(PlayerController player, Camera camera)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var started = typeof(PlayerController).GetField("cinematicArmStarted", flags);
+            var mode = typeof(PlayerController).GetField("cinematicArmMode", flags);
+            float timeout = Time.time + 5f;
+            while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
+            Check(Time.time < timeout, "the player starts stretching after leaving bed");
+            var mesh = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
+            var vertices = new List<Vector3>(mesh.vertexCount);
+            int frames = 0, clipped = 0, cropped = 0;
+            float start = (float)started.GetValue(player);
+            var shots = new Queue<float>(new[] { .22f, .75f, 1.46f, 1.57f, 2f, 2.81f, 3.15f });
+            while (Time.time - start < 3.25f)
+            {
+                yield return null;
+                mesh.GetVertices(vertices);
+                frames++;
+                // Measure the whole arm in the same portrait aspect used by SavePortrait.
+                var toView = camera.transform.worldToLocalMatrix * player.BodyVisual.localToWorldMatrix;
+                float width = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f) * 480f / 854f;
+                foreach (Vector3 vertex in vertices)
+                {
+                    Vector3 view = toView.MultiplyPoint3x4(vertex);
+                    if (Mathf.Abs(view.x) <= view.z * width) continue;
+                    cropped++;
+                    break;
+                }
+                // Exclude the two shoulder rings sewn into the jacket. Test both sleeves
+                // and hands against an inner approximation of the chest and abdomen.
+                for (int i = 0; i < vertices.Count; i++)
+                {
+                    if (i % (vertices.Count / 2) < 2 * 18) continue;
+                    Vector3 v = vertices[i];
+                    if (v.y < -.26f || v.y > .23f) continue;
+                    float chest = Mathf.InverseLerp(-.14f, .16f, v.y);
+                    float x = v.x / Mathf.Lerp(.145f, .199f, chest);
+                    float z = (v.z - .005f) / Mathf.Lerp(.105f, .116f, chest);
+                    if (x*x + z*z >= 1f) continue;
+                    clipped++;
+                    break;
+                }
+                if (shots.Count == 0 || Time.time - start < shots.Peek()) continue;
+                string label = $"stretch-{Mathf.RoundToInt(shots.Dequeue() * 100)}";
+                SavePortrait(camera, label);
+                var previous = new Pose(camera.transform.position, camera.transform.rotation);
+                camera.transform.position = player.BodyVisual.TransformPoint(new Vector3(1.65f, .37f, .7f));
+                camera.transform.LookAt(player.BodyVisual.TransformPoint(Vector3.up * .2f));
+                SavePortrait(camera, label + "-side");
+                camera.transform.SetPositionAndRotation(previous.position, previous.rotation);
+            }
+            Debug.Log($"Stretch frames={frames} jacket penetration={clipped} cropped={cropped}");
+            Check(cropped == 0, "the portrait camera keeps both hands in frame");
+            Check(frames >= 185 && clipped == 0, "sleeves and hands clear the torso during the full stretch");
         }
 
         private IEnumerator PressEnter()

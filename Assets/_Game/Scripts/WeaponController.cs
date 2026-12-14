@@ -551,6 +551,7 @@ namespace ZombieSurvivor
                 }
                 Pose? phone = null;
                 float phoneGrip = 0f;
+                float yawn = 0f;
                 if (Session.IsPlayerGrabbed)
                 {
                     float push = Session.StrugglePulse;
@@ -568,7 +569,7 @@ namespace ZombieSurvivor
                     finalRight = obstacleRight;
                     finalLeft = obstacleLeft;
                 }
-                else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft))
+                else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft, out yawn))
                 {
                     finalRight = cinRight;
                     finalLeft = cinLeft;
@@ -590,7 +591,7 @@ namespace ZombieSurvivor
                 }
                 player.UpdatePhoneVisual(phone);
                 player.Arms.Pose(finalRight, finalLeft, player.HitReaction * (1f - tuck), !firstPerson || player.IsUsingObstacle,
-                    torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity);
+                    torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity, yawn);
             }
         }
 
