@@ -2,7 +2,30 @@
 
 코드 기반 프로토타입 모델(`ArenaModels.cs`) 대신 외부 3D 캐릭터(`.fbx` / `.glb`)를 바로 교체·연동하기 위한 표준 규격입니다.
 
-현재 여행자는 프로젝트에서 생성한 메시를 사용합니다. 얼굴과 머리, 손의 곡면을 다듬고 재킷과 소매에 직물 재질을 적용했습니다. 침대와 엄폐 자세에서도 서 있을 때와 같은 부드러운 표면 법선을 사용합니다. 501호의 가구와 바닥은 나무·직물·금속 질감의 자체 제작 텍스처를 공유합니다.
+현재 여행자는 `TravelerRig`가 움직이는 본체에 Blender로 만든 머리카락·배낭·신발을 결합합니다. 얼굴 표면에 코와 볼, 입술의 굴곡을 주고 평소 손과 휴대폰을 쥔 손의 손가락을 같은 순서로 구성합니다. 재킷과 소매에는 직물 재질을 적용합니다. 501호의 가구와 바닥은 나무·직물·금속 질감의 자체 제작 텍스처를 공유합니다.
+
+## 여행자 모델 비교
+
+Windows Unity 6000.6.12f1에서 같은 위치와 카메라 구도로 촬영한 480×854 화면입니다. 각 이미지를 열면 원본 크기로 볼 수 있습니다.
+
+| 구도 | 변경 전 | 변경 후 |
+| --- | --- | --- |
+| 얼굴과 옷깃 | [![기존 얼굴](traveler/portrait-before.png)](traveler/portrait-before.png) | [![새 얼굴](traveler/portrait-after.png)](traveler/portrait-after.png) |
+| 배낭과 뒷머리 | [![기존 배낭](traveler/pack-before.png)](traveler/pack-before.png) | [![새 배낭](traveler/pack-after.png)](traveler/pack-after.png) |
+| 전신과 신발 | [![기존 전신](traveler/profile-before.png)](traveler/profile-before.png) | [![새 전신](traveler/profile-after.png)](traveler/profile-after.png) |
+
+## 여행자 부분 모델 재생성
+
+원본은 [Blender Python 스크립트](../tools/build_traveler.py)입니다. Blender 5.3.0의 내장 FBX 내보내기 플러그인으로 [TravelerDetails.fbx](../Assets/_Game/Resources/TravelerDetails.fbx)를 만듭니다. 이미 내보낸 파일이 Git에 있으므로 Unity에서 플레이할 때 Blender를 실행할 필요가 없습니다. 모델을 바꿀 때만 프로젝트 루트에서 다음 명령으로 재생성합니다.
+
+```powershell
+& 'C:/Program Files/Blender Foundation/Blender 5.3/blender.exe' --background --factory-startup --offline-mode -noaudio --python-exit-code 1 --python tools/build_traveler.py
+```
+
+- 기존 FBX를 덮어쓰므로 스크립트에서 원본을 수정하고 `.meta`와 GUID를 유지합니다. 입력 단위는 mm입니다. 내보낼 때 m로 변환하고 Unity에서 Y축이 위, Z축이 앞이 되도록 맞춥니다.
+- `Waves`와 `Daypack`은 몸통 좌표를 사용합니다. `Hiker`는 신발 중심 기준으로 만들어 양발에 배치합니다. 침대에서 누울 때는 배낭을 숨기고 신발을 벗습니다.
+- Unity 임포트에서 Read/Write를 유지합니다. [ArenaModels.cs](../Assets/_Game/Scripts/ArenaModels.cs)가 세 메시의 정점·법선·UV·삼각형을 한 번 읽어 저장하고 자세별 본체에 결합합니다. [기존 원단 텍스처](../Assets/_Game/Resources/TravelerFabrics.png)의 색상 칸을 공유합니다. 부분 메시에는 별도 Animator가 필요 없습니다.
+- [VerifyBuildingLayout](../Assets/_Game/Editor/VerifyBuildingLayout.cs)의 `RunMotionAudit`에서 메시 이름·크기·중심·법선·UV와 동작을 확인합니다. `SURVIVOR_LAYOUT_CAPTURES`에 저장 폴더를 지정하면 정지와 달리기의 얼굴·등·전신을 같은 구도로 비교할 수 있습니다. `RunIntroPhone`에서 접촉과 표정을, `RunArrivalAudit`에서 같은 모델을 쓰는 거리 생존자를 확인합니다.
 
 첫 거리 조우에 나오는 생존자의 손은 손목에서 손바닥으로 이어지고 엄지와 굽은 손가락을 따로 모델링했습니다. 좀비는 가늘어진 손목과 길고 오므린 손가락을 사용합니다. 움푹 팬 눈과 광대, 동공 없는 눈과 불규칙한 치열로 좀비 얼굴을 구분하고 각 유형의 가면·후드·헬멧을 유지합니다.
 
@@ -13,6 +36,8 @@
 3. 외형을 교체할 때 충돌과 조작 위치, 휴대폰·무기 접점과 애니메이션 연결을 함께 확인한다. 인트로 클로즈업과 세로 화면에서 손이 물건을 쥐는 위치, 발이 바닥에 닿는 순간, 몸·옷·가구의 겹침, 자세가 이어지는 동작을 실제 플레이로 확인한다.
 
 ## 적용 방법
+
+아래 절차는 향후 전신 Humanoid 캐릭터로 교체할 때 사용합니다. 현재 부분 모델은 `Humanoid Prefab`에 넣지 않습니다.
 1. `Assets/_Game/Models/` 폴더에 Humanoid 캐릭터 모델(`.fbx` 또는 `.glb`)을 넣습니다.
 2. Unity Inspector의 **Rig** 탭에서 `Animation Type = Humanoid`로 설정하고 **Apply**합니다.
 3. 모델 프리팹을 `PlayerController`의 **`Humanoid Prefab`** 필드에 연결합니다.
@@ -32,7 +57,7 @@
 
 ## 에셋·툴 역할 분담 (확정 방침)
 
-장기 개발 기준으로 무료 에셋과 제작 툴을 역할별로 나눠 사용한다. 모든 캐릭터는 위 Humanoid 규격을 따르므로, 에셋으로 먼저 완성한 뒤 핵심 캐릭터만 커스텀 모델로 교체해도 코드 수정이 필요 없다.
+장기 개발 기준으로 무료 에셋과 제작 툴을 역할별로 나눠 사용한다. 아래의 외부 도구와 에셋은 후보이며 비용과 사용 조건을 확인한 뒤에만 도입한다. 완성형 전신 캐릭터를 도입할 때 Humanoid 바인딩과 기존 상호작용을 다시 검증한다.
 
 | 대상 | 방식 | 이유 |
 | --- | --- | --- |
@@ -49,4 +74,4 @@
 
 | 에셋 | 출처 | 라이선스 | 사용 위치 |
 | --- | --- | --- | --- |
-| (아직 없음) | | | |
+| TravelerDetails.fbx | 프로젝트에서 직접 설계한 메시와 문양, tools/build_traveler.py | 자체 제작, 외부 모델·텍스처·모션 미포함 | 여행자와 거리 생존자, 벗어 둔 신발 |

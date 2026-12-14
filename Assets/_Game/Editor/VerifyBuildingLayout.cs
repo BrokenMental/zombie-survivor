@@ -1484,6 +1484,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
 
             // Walk forward
+            CaptureTraveler(cam, player);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(.45f);
             SavePortrait(cam, "motion-1-walk");
@@ -1494,6 +1495,7 @@ namespace ZombieSurvivor.Editor
             if (!player.IsSprinting || player.RollCooldownRemaining > 0f)
                 Debug.LogError("Motion audit: holding Shift while moving should sprint without rolling.");
             SavePortrait(cam, "motion-2-sprint");
+            CaptureTraveler(cam, player, "-running");
 
             // Strafe right
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
@@ -1611,6 +1613,46 @@ namespace ZombieSurvivor.Editor
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
+        }
+
+        private static void CaptureTraveler(Camera camera, PlayerController player, string suffix = "")
+        {
+            if (suffix.Length == 0)
+            {
+                var parts = Resources.LoadAll<Mesh>("TravelerDetails").ToDictionary(part => part.name);
+                CheckPart("Daypack", new Vector3(0f, .07f, -.24f), new Vector3(.37f, .45f, .29f));
+                CheckPart("Hiker", new Vector3(0f, .025f, 0f), new Vector3(.17f, .18f, .30f));
+                CheckPart("Waves", new Vector3(0f, .55f, 0f), new Vector3(.27f, .19f, .29f));
+
+                void CheckPart(string key, Vector3 center, Vector3 size)
+                {
+                    if (!parts.TryGetValue(key, out var part) || !part.isReadable || part.subMeshCount != 1
+                        || part.normals.Length != part.vertexCount || part.uv.Length != part.vertexCount
+                        || Vector3.Distance(part.bounds.center, center) > .025f
+                        || Vector3.Distance(part.bounds.size, size) > .035f)
+                        Debug.LogError($"Traveler import: check {key} scale, axes, normals, UV and read/write settings.");
+                }
+            }
+            var body = player.BodyVisual;
+            var mesh = body.GetComponent<MeshFilter>().sharedMesh;
+            Debug.Log($"Traveler geometry{suffix} vertices={mesh.vertexCount} triangles={mesh.triangles.Length / 3}");
+            if (string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("SURVIVOR_LAYOUT_CAPTURES"))) return;
+            var previous = new Pose(camera.transform.position, camera.transform.rotation);
+            try
+            {
+                View("portrait", .36f, new Vector3(.38f, .12f, .75f));
+                View("pack", .19f, new Vector3(.42f, .25f, -1.10f));
+                View("profile", -.17f, new Vector3(1.45f, .28f, .85f));
+            }
+            finally { camera.transform.SetPositionAndRotation(previous.position, previous.rotation); }
+
+            void View(string label, float height, Vector3 offset)
+            {
+                Vector3 focus = body.TransformPoint(Vector3.up * height);
+                Vector3 eye = focus + body.TransformDirection(offset);
+                camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(focus - eye));
+                SavePortrait(camera, "traveler-" + label + suffix);
+            }
         }
 
         private static void SavePortrait(Camera camera, string name)

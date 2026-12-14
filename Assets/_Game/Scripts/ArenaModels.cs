@@ -358,22 +358,7 @@ namespace ZombieSurvivor
             model.JacketDetail(Paint.Silver, .005f, (0f, .167f, .010f), (0f, .195f, .015f));
             if (!lying)
             {
-                model.SoftBox(0, .05f, -.218f, .345f, .40f, .23f, Paint.Boots, .075f, .071f);
-                model.SoftBox(0, .075f, -.250f, .331f, .348f, .188f, Paint.Denim, .073f, .062f);
-                model.SoftBox(0, -.028f, -.326f, .245f, .157f, .072f, Paint.Navy, .031f, .031f);
-                model.Box(0, .025f, -.377f, .19f, .014f, .014f, Paint.Boots, .004f);
-                model.Box(.056f, .014f, -.387f, .017f, .030f, .012f, Paint.Silver, .004f);
-                model.Box(-.061f, .139f, -.351f, .077f, .047f, .015f, Paint.Bandage, .010f);
-                model.Box(-.061f, .14f, -.360f, .038f, .014f, .008f, Paint.Rust, .003f);
-                // Keep the carry loop and compression straps on the same torso pose as the pack.
-                for (int side = -1; side <= 1; side += 2)
-                {
-                    model.Limb(new Vector3(side * .064f, .225f, -.233f),
-                        new Vector3(side * .043f, .282f, -.233f), .021f, Paint.Boots);
-                    model.RoundedBox(side * .095f, .115f, -.340f, .027f, .152f, .018f, Paint.Boots, .006f);
-                    model.RoundedBox(side * .095f, .094f, -.351f, .039f, .032f, .013f, Paint.Steel, .005f);
-                }
-                model.RoundedBox(0, .282f, -.233f, .102f, .022f, .024f, Paint.Boots, .011f);
+                model.TravelerPart("Daypack", Vector3.zero);
                 model.Profile(new Vector3(.158f, 0, -.252f), Paint.Cyan, 1f, 12,
                     (-.134f, .031f, .031f, 0f), (-.12f, .04f, .04f, 0f),
                     (.028f, .04f, .04f, 0f), (.052f, .023f, .023f, 0f));
@@ -382,24 +367,23 @@ namespace ZombieSurvivor
             }
             model.Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, 40, TravelerHead);
             model.ShortHair();
-            // Sculpted 3D nose bridge and subtle nostril wings; eyes, brows, and lips are painted on TravelerFaceShell.
-            model.Profile(new Vector3(0f, .454f, .123f), Paint.TravelerSkin, 1f,
-                (-.020f, .009f, .008f, .002f), (-.011f, .013f, .015f, .011f),
-                (.002f, .009f, .013f, .007f), (.031f, .006f, .007f, -.002f));
-            model.RoundedBox(-.009f, .441f, .128f, .011f, .008f, .008f, Paint.TravelerSkin, .004f);
-            model.RoundedBox(.009f, .441f, .128f, .011f, .008f, .008f, Paint.TravelerSkin, .004f);
+            model.TravelerPart("Waves", Vector3.zero);
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Profile(new Vector3(side * .110f, .458f, .008f), Paint.TravelerSkin, 1f,
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
                     (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
-                model.RoundedBox(side * .119f, .461f, .024f, .009f, .029f, .009f, Paint.Peach, .004f);
-                model.JacketDetail(Paint.DeepGreen, .003f, (side * .139f, -.055f, .002f),
-                    (side * .091f, -.074f, .009f), (side * .036f, -.081f, .001f));
-                model.JacketDetail(Paint.DeepGreen, .003f, (side * .139f, -.194f, .002f),
-                    (side * .093f, -.177f, .006f), (side * .067f, -.175f, .001f));
-                model.JacketDetail(Paint.DeepGreen, .004f, (side * .083f, -.099f, .011f),
-                    (side * .102f, -.064f, .010f), (side * .124f, -.029f, .008f));
+                model.Profile(new Vector3(side * .119f, .461f, .023f), Paint.Peach, 1f, 10,
+                    (-.016f, .002f, .002f, 0f), (0f, .005f, .005f, 0f), (.014f, .002f, .002f, 0f));
+                model.JacketDetail(Paint.DeepGreen, .006f, (side * .009f, .201f, .009f),
+                    (side * .043f, .231f, .031f), (side * .081f, .265f, .041f), (side * .068f, .288f, .028f));
+                model.JacketDetail(Paint.Jacket, .009f, (side * .019f, .213f, .007f),
+                    (side * .061f, .246f, .021f), (side * .075f, .269f, .026f), (side * .068f, .288f, .018f));
+                // Slanted welt pockets stay inside the shoulder straps at every torso pose.
+                model.JacketDetail(Paint.DeepGreen, .005f, (side * .083f, -.205f, .015f),
+                    (side * .068f, -.153f, .018f), (side * .045f, -.100f, .016f));
+                model.JacketDetail(Paint.Steel, .008f, (side * .048f, -.117f, .011f),
+                    (side * .045f, -.101f, .012f));
                 if (lying) continue;
                 model.JacketDetail(Paint.Boots, .007f, (side * .125f, -.235f, .025f),
                     (side * .111f, -.070f, .032f), (side * .120f, .118f, .036f),
@@ -408,6 +392,8 @@ namespace ZombieSurvivor
                     new Vector3(side * .122f, .281f, .015f), new Vector3(side * .123f, .273f, -.065f),
                     new Vector3(side * .130f, .224f, -.137f), new Vector3(side * .142f, .073f, -.205f));
                 model.JacketDetail(Paint.Steel, .009f, (side * .117f, .078f, .036f), (side * .119f, .099f, .036f));
+                model.JacketDetail(Paint.Boots, .011f, (side * .117f, .082f, .024f), (side * .119f, .095f, .024f));
+                model.JacketDetail(Paint.Rust, .010f, (side * .117f, .047f, .021f), (side * .117f, .077f, .021f));
             }
 
             if (crouch > 0f)
@@ -492,7 +478,7 @@ namespace ZombieSurvivor
                 var knee = new Vector3(x, -.71f, .10f);
                 var ankle = new Vector3(x, -.91f, -.03f);
                 model.Trousers(hip, knee, ankle);
-                model.Box(x, -.935f, .04f, .17f, .12f, .28f, Paint.Boots, .028f);
+                AddTravelerBoot(model, new Vector3(x, -.935f, .04f));
             }
             return CombinePose(source, model.Build("Wall cover legs"), hipPivot, tuckOffset, pressBack, "Traveler (wall cover)");
         }
@@ -512,7 +498,7 @@ namespace ZombieSurvivor
                 var knee = new Vector3(x, -.84f, -.39f);
                 var ankle = new Vector3(x, -.86f, -.74f);
                 model.Trousers(hip, knee, ankle);
-                model.Box(x, -.85f, -.84f, .16f, .14f, .24f, Paint.Boots, .022f);
+                model.TravelerPart("Hiker", new Vector3(x, -.85f, -.84f), Quaternion.Euler(0f, 180f, 0f));
             }
             return CombinePose(source, model.Build("Prone legs"), hipPivot, proneOffset, faceDown, "Traveler (prone)");
         }
@@ -578,10 +564,22 @@ namespace ZombieSurvivor
             {
                 float x = (finger - 1.5f) * .018f;
                 float y = .027f + Mathf.Sin(finger * Mathf.PI / 3f) * .008f;
-                model.SoftBox(x, y, .016f, .019f, .045f, .037f, Paint.TravelerSkin, .009f, .019f);
+                TravelerDigit(model, new Vector3(x, y, .016f), .049f - Mathf.Abs(finger - 1) * .004f, .009f, .013f);
             }
-            model.SoftBox(-.029f, -.004f, .020f, .024f, .043f, .039f, Paint.TravelerSkin, .010f, .018f);
+            TravelerDigit(model, new Vector3(-.029f, -.004f, .020f), .043f, .012f, .015f);
             return model.Build("Traveler hand");
+        }
+
+        // Hand and phone grip must use the same ring order for the vertex blend in TravelerArms.
+        private static void TravelerDigit(ModelBuilder model, Vector3 center, float length, float radius, float depth)
+        {
+            model.Profile(center, Paint.TravelerSkin, 1f, 8,
+                (-length * .50f, radius * .70f, depth * .63f, -.003f),
+                (-length * .31f, radius, depth, -.003f),
+                (length * .05f, radius, depth, 0f),
+                (length * .32f, radius * .88f, depth * .87f, .005f),
+                (length * .46f, radius * .58f, depth * .55f, .008f),
+                (length * .50f, radius * .16f, depth * .16f, .009f));
         }
 
         internal static Mesh SurvivorHand()
@@ -638,14 +636,13 @@ namespace ZombieSurvivor
             {
                 Vector3 joint = new Vector3(.028f, -.040f + finger * .018f, -.019f) - wrist;
                 int first = model.VertexCount;
-                model.SoftBox(joint.x, joint.y, joint.z, .016f, .040f - finger * .001f,
-                    .022f, Paint.TravelerSkin, .007f, .010f);
+                TravelerDigit(model, joint, .040f - finger * .001f, .008f, .010f);
                 model.RotateFrom(first, joint, Quaternion.LookRotation(new Vector3(-.8f, 0f, .6f),
                     new Vector3(.6f, .15f, .8f)));
             }
             Vector3 thumb = new Vector3(-.023f, -.036f, -.016f) - wrist;
             int thumbStart = model.VertexCount;
-            model.SoftBox(thumb.x, thumb.y, thumb.z, .019f, .055f, .021f, Paint.TravelerSkin, .009f, .015f);
+            TravelerDigit(model, thumb, .055f, .010f, .011f);
             model.RotateFrom(thumbStart, thumb, Quaternion.Euler(32f, 0f, 18f));
             return model.Build("Traveler phone grip");
         }
@@ -720,8 +717,8 @@ namespace ZombieSurvivor
 
         private static Mesh CreateTravelerFaceShell()
         {
-            const int cols = 28;
-            const int rows = 22;
+            const int cols = 44;
+            const int rows = 36;
             const float minY = .340f;
             const float maxY = .556f;
             const float maxAngle = 60f * Mathf.Deg2Rad;
@@ -753,7 +750,15 @@ namespace ZombieSurvivor
                     // Feather edge slightly closer to the scalp at the outer perimeter so the shell sits seamlessly.
                     float edge = Mathf.Clamp01(Mathf.Min(Mathf.Min(ut, 1f - ut), Mathf.Min(vt, 1f - vt)) * 6f);
                     float offset = Mathf.Lerp(.0006f, .0024f, edge);
-                    verts[v] = new Vector3(px, y, pz) + radial * offset;
+                    // A single continuous surface keeps the bridge, tip and cheeks on the
+                    // expression texture even as the head turns in the phone sequence.
+                    float x = Mathf.Abs(px);
+                    float bridge = .009f * Falloff(x / .012f, (y - .461f) / .029f);
+                    float tip = .010f * Falloff(x / .012f, (y - .444f) / .012f);
+                    float wing = .004f * Falloff((x - .011f) / .008f, (y - .439f) / .008f);
+                    float cheek = .002f * Falloff((x - .053f) / .035f, (y - .440f) / .025f);
+                    float lips = .0025f * Falloff(x / .025f, (y - .394f) / .011f);
+                    verts[v] = new Vector3(px, y, pz + edge * (bridge + tip + wing + cheek + lips)) + radial * offset;
                     uvs[v] = new Vector2(ut, vt);
                     v++;
                 }
@@ -779,6 +784,8 @@ namespace ZombieSurvivor
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+
+            static float Falloff(float x, float y) => Mathf.Exp(-x * x - y * y);
         }
 
         private static Mesh CreateTakenOffShoes()
@@ -835,6 +842,7 @@ namespace ZombieSurvivor
 
                     // Symmetric facial features (eyes, eye sockets, cheekbones, eyebrows).
                     float su = .5f + Mathf.Abs(dx);
+                    c = Color.Lerp(c, skinShadow, SoftEllipse(su, v, .537f, .447f, .019f, .013f) * .76f);
                     float cheekBlush = SoftEllipse(su, v, .69f, .47f, .10f, .065f);
                     c = Color.Lerp(c, skinWarm, cheekBlush * .24f * borderFade);
                     float socketShade = SoftEllipse(su, v, .66f, .67f, .11f, .065f);
@@ -1764,20 +1772,7 @@ namespace ZombieSurvivor
 
         private static void AddTravelerBoot(ModelBuilder model, Vector3 center)
         {
-            model.Profile(center, Paint.Boots, .68f,
-                (-.052f, .079f, .141f, .001f), (-.027f, .083f, .147f, .002f),
-                (.007f, .080f, .139f, .001f), (.039f, .072f, .116f, -.024f),
-                (.068f, .064f, .082f, -.051f), (.105f, .060f, .065f, -.062f));
-            model.Profile(center, Paint.Steel, .62f,
-                (-.065f, .073f, .135f, .003f), (-.059f, .083f, .147f, .003f), (-.049f, .080f, .143f, .003f));
-            model.Trim(.009f, Paint.Denim, center + new Vector3(-.069f, .010f, .068f),
-                center + new Vector3(-.038f, .033f, .079f), center + new Vector3(.038f, .033f, .079f),
-                center + new Vector3(.069f, .010f, .068f));
-            for (int lace = 0; lace < 3; lace++)
-                model.Box(center.x, center.y + .049f + lace * .011f, center.z + .082f - lace * .023f,
-                    .074f, .009f, .011f, Paint.Bandage, .003f, new Vector3(26f, 0f, 0f));
-            model.RoundedBox(center.x, center.y + .069f, center.z - .134f,
-                .037f, .076f, .018f, Paint.Rust, .008f);
+            model.TravelerPart("Hiker", center);
         }
 
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide,
@@ -3759,10 +3754,34 @@ namespace ZombieSurvivor
 
             public int VertexCount => vertices.Count;
 
+            // All authored parts share the fabric atlas. Append before posing so the existing
+            // head/torso weights and boot vertex ranges apply without extra renderers.
+            private static readonly Dictionary<string, (Vector3[] points, Vector3[] normals, Vector2[] uv, int[] indices)>
+                travelerParts = new();
+
+            public void TravelerPart(string name, Vector3 center, Quaternion? rotation = null)
+            {
+                if (!travelerParts.TryGetValue(name, out var part))
+                {
+                    foreach (var mesh in Resources.LoadAll<Mesh>("TravelerDetails"))
+                        travelerParts[mesh.name] = (mesh.vertices, mesh.normals, mesh.uv, mesh.triangles);
+                    part = travelerParts[name];
+                }
+                int start = VertexCount;
+                var orientation = rotation ?? Quaternion.identity;
+                for (int i = 0; i < part.points.Length; i++)
+                {
+                    vertices.Add(center + orientation * part.points[i]);
+                    smoothNormals.Add((start + i, orientation * part.normals[i]));
+                }
+                uv.AddRange(part.uv);
+                foreach (int index in part.indices) triangles.Add(start + index);
+            }
+
             public void ShortHair()
             {
-                const int sides = 48;
-                const int levels = 18;
+                const int sides = 36;
+                const int levels = 12;
                 int first = VertexCount;
                 Vector2 color = PaletteSwatch(Paint.TravelerHair);
                 Vector2 taperColor = PaletteSwatch(Paint.TravelerHairTaper);
