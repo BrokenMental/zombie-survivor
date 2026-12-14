@@ -1527,11 +1527,18 @@ namespace ZombieSurvivor
                 (upper.magnitude * .23f, .079f * scale, .073f * scale, 0f),
                 (upper.magnitude * .73f, .060f * scale, .056f * scale, 0f),
                 (upper.magnitude + .026f, .045f * scale, .048f * scale, 0f));
-            float hem = upper.magnitude * .74f;
-            model.Trim(.021f * scale, wrapped || side > 0 ? Paint.Bandage : Paint.Boots,
-                new Vector3(-.048f * scale, hem, .036f * scale),
-                new Vector3(0f, hem + .026f, .057f * scale),
-                new Vector3(.042f * scale, hem - .014f, .044f * scale));
+            // A continuous folded cuff stays visible as the arm turns in dim light.
+            float hem = upper.magnitude * .73f;
+            Paint edge = sleeve switch
+            {
+                Paint.Navy or Paint.Steel => Paint.Silver,
+                Paint.Ink => Paint.Steel,
+                Paint.Amber => Paint.Ivory,
+                _ => wrapped || side > 0 ? Paint.Bandage : Paint.Denim
+            };
+            model.Profile(Vector3.zero, edge, 1f, 10,
+                (hem - .018f * scale, .068f * scale, .064f * scale, 0f),
+                (hem + .023f * scale, .064f * scale, .060f * scale, 0f));
             model.PlaceFrom(first, shoulder, Quaternion.FromToRotation(Vector3.up, upper), 1f);
 
             Vector3 lower = wrist - elbow;

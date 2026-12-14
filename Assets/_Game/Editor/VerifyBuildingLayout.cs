@@ -555,6 +555,28 @@ namespace ZombieSurvivor.Editor
                 SavePortrait(camera, sample.label + "-night-windup");
                 sample.actor.enabled = false;
             }
+            // Keep the night lighting and rotate around a mixed group in the same street.
+            Vector3 center = windups[0].actor.transform.position;
+            for (int i = 0; i < windups.Count; i++)
+            {
+                var actor = windups[i].actor;
+                actor.transform.position = center + new Vector3((i % 3 - 1) * .96f + (i / 3 % 2) * .44f, 0f, -(i / 3) * 1.1f);
+                actor.enabled = true;
+                actor.forceRenderingOff = false;
+            }
+            foreach (int angle in new[] { -50, 0, 50, 145 })
+            {
+                Vector3 focus = center - Vector3.forward;
+                camera.transform.position = focus + Quaternion.Euler(0f, angle, 0f) * new Vector3(0f, 1.45f, 5.6f);
+                camera.transform.LookAt(focus);
+                SavePortrait(camera, $"night-crowd-{angle}");
+                foreach (var sample in windups)
+                    setPose.Invoke(sample.actor.GetComponent<EnemyController>(), new object[] { .18f, -1f });
+                SavePortrait(camera, $"night-walk-{angle}");
+                foreach (var sample in windups)
+                    sample.actor.GetComponent<MeshFilter>().sharedMesh = sample.pose;
+            }
+            foreach (var sample in windups) sample.actor.enabled = false;
             MeasureWindups(windups);
         }
 
