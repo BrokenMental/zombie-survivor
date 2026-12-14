@@ -1020,6 +1020,9 @@ namespace ZombieSurvivor.Editor
             Check(!player.IsTraversing && Mathf.Abs(player.transform.position.y - roofCorner.y) < .25f,
                 $"exterior stairs reach their landing with movement only (actual={player.transform.position})");
             SavePortrait(Camera.main, "exterior-stair-landing");
+            CaptureFacade(roofCorner - Vector3.up, new Vector3(2.3f, 2f, -2.6f * Mathf.Sign(roofCorner.z - stairs.BottomPoint.z)),
+                "exterior-roof-joint");
+            CaptureFacade((stairs.BottomPoint + roofCorner) * .5f, new Vector3(10f, 2f, 3f), "exterior-stair-wall");
             yield return WalkToward(stairs.TopPoint, 2f);
             Check(Vector3.Distance(player.transform.position, stairs.TopPoint) < .45f && player.IsGrounded,
                 "the exterior landing connects to the roof");
@@ -1782,8 +1785,47 @@ namespace ZombieSurvivor.Editor
             SavePortrait(follow.GetComponent<Camera>(), name);
         }
 
+        private void CheckStairClearance()
+        {
+            var district = FindAnyObjectByType<ArenaDistrict>();
+            var meshes = FindObjectsByType<MeshFilter>();
+            var shops = meshes.Where(m => m.sharedMesh != null && m.sharedMesh.name == "Walk-in street shop").ToArray();
+            var outer = shops.Where(m => Mathf.Max(Mathf.Abs(m.transform.position.x), Mathf.Abs(m.transform.position.z)) > 103f).ToArray();
+            Check(outer.Length == 6, $"six outer shops (found {outer.Length})");
+            foreach (var shop in outer)
+            {
+                var center = shop.transform.position;
+                Check(district.BuildingDoors.Any(d => !d.IsJammed && Mathf.Abs(d.Target.x - center.x) < 1f
+                    && Mathf.Abs(Mathf.Abs(d.Target.z - center.z) - 7.5f) < .5f), $"{shop.name} has an unblocked entrance");
+            }
+            var stairs = meshes.Where(m => m.name.StartsWith("Exterior stairs - Building ")).ToArray();
+            Check(stairs.Length > 0, "external stairs present");
+            foreach (var flight in stairs)
+            {
+                var origin = flight.transform.position;
+                var shop = shops.OrderBy(m => (m.transform.position - origin).sqrMagnitude).First();
+                float roofEdge = shop.GetComponent<Renderer>().bounds.max.x;
+                float innerEdge = flight.GetComponent<Renderer>().bounds.min.x;
+                Check(Mathf.Abs(innerEdge - roofEdge) < .002f, $"{flight.name} meets its roof without overlap or gap ({innerEdge - roofEdge:F4}m)");
+                Check(!district.BuildingWindows.Any(w => Mathf.Abs(w.Target.x - roofEdge) < .5f
+                    && Mathf.Abs(w.Target.z - shop.transform.position.z) < 7f), $"{flight.name} has a solid wall");
+            }
+            var panes = FindObjectsByType<BoxCollider>().Where(c => c.name == "Building glazing").ToArray();
+            var interior = meshes.Where(m => m.name.StartsWith("Stairs from floor ")).ToArray();
+            Check(interior.Length > 0 && panes.Length > 0, "interior flights and window colliders present");
+            foreach (var flight in interior)
+            {
+                var clearance = flight.GetComponent<Renderer>().bounds;
+                clearance.Expand(new Vector3(1.2f, 0f, 0f));
+                Check(!panes.Any(c => c.bounds.Intersects(clearance)), $"{flight.transform.parent.name} stairwell avoids glazing");
+                Check(!district.BuildingWindows.Any(w => clearance.Contains(w.Target)), "stairwell avoids interactive windows");
+            }
+            Debug.Log($"Stair audit: shops={shops.Length}, outer={outer.Length}, exterior={stairs.Length}, interior={interior.Length}");
+        }
+
         private void CheckSupplies()
         {
+            CheckStairClearance();
             var benches = FindObjectsByType<MeshFilter>().Where(filter => filter.name == "Park bench").ToArray();
             Check(benches.Count(bench => bench.transform.Find("Park flashlight") != null) >= 2,
                 "multiple parks offer a spare flashlight");

@@ -996,6 +996,10 @@ namespace ZombieSurvivor
         }
 
         internal const float ExteriorStairLandingLength = 2.0f;
+        internal const float StairWallOffset = 1f;
+        internal const float RoofOverhang = .145f;
+        private const float StairWallHalf = HotelStairOpening + .25f;
+        internal static float TowerWindowZ(float depth) => -(depth * .5f + StairWallHalf) * .5f;
 
         internal static Mesh Staircase(float height, float run, float roofSide)
         {
@@ -1004,26 +1008,38 @@ namespace ZombieSurvivor
             float stepH = height / steps;
             float stepD = run / steps;
             for (int i = 0; i < steps; i++)
-                model.Box(0f, (i + .5f) * stepH - .09f, (i + .5f) * stepD,
-                    1.64f, stepH + .18f, stepD + .018f, Paint.Silver, .007f);
+            {
+                model.RoundedBox(0f, (i + .5f) * stepH - .09f, (i + .5f) * stepD,
+                    1.64f, stepH + .18f, stepD, Paint.Silver, .024f);
+                if (i == 0 || i == steps - 1)
+                    model.RoundedBox(0f, (i + 1) * stepH + .004f, i * stepD + .06f,
+                        1.45f, .016f, .065f, Paint.Amber, .025f);
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * .80f;
                 if (side != roofSide)
                     model.Limb(new Vector3(x, .22f, 0f), new Vector3(x, height + .22f, run), .16f, Paint.Steel);
-                model.Limb(new Vector3(x, .86f, 0f), new Vector3(x, height + .86f, run), .065f, Paint.Boots);
+                model.Pipe(new Vector3(x, .86f, 0f), new Vector3(x, height + .86f, run), .035f, Paint.Boots);
                 int posts = Mathf.CeilToInt(run / .78f);
                 for (int i = 0; i <= posts; i++)
                 {
                     float t = i / (float)posts;
-                    model.Box(x, height * t + .42f, run * t, .075f, .88f, .075f, Paint.Steel);
+                    var foot = new Vector3(x, height * t - .04f, run * t);
+                    model.Pipe(foot, foot + Vector3.up * .90f, .034f, Paint.Steel);
                 }
             }
             float landingZ = run + ExteriorStairLandingLength * .5f;
-            model.Box(roofSide * .36f, height - .11f, landingZ, 2.36f, .22f, ExteriorStairLandingLength, Paint.Silver);
-            model.Box(-roofSide * .79f, height + .49f, landingZ, .085f, .98f, ExteriorStairLandingLength, Paint.Steel);
-            model.Box(roofSide * .10f, height + .49f, run + ExteriorStairLandingLength - .05f,
-                1.86f, .98f, .10f, Paint.Steel);
+            // Meet the roof lip edge to edge. Overlapping horizontal faces shimmer at grazing angles.
+            const float inner = StairWallOffset - RoofOverhang, outer = .82f;
+            model.Box(roofSide * (inner - outer) * .5f, height - .11f, landingZ,
+                inner + outer, .22f, ExteriorStairLandingLength, Paint.Silver, .006f);
+            model.RoundedBox(-roofSide * .79f, height + .49f, landingZ, .085f, .98f, ExteriorStairLandingLength, Paint.Steel, .025f);
+            model.RoundedBox(roofSide * .05f, height + .49f, run + ExteriorStairLandingLength - .05f,
+                1.59f, .98f, .10f, Paint.Steel, .025f);
+            var corner = new Vector3(-roofSide * .79f, height + .99f, run + ExteriorStairLandingLength - .05f);
+            model.Pipe(new Vector3(corner.x, corner.y, run), corner, .045f, Paint.Boots);
+            model.Pipe(corner, new Vector3(roofSide * .84f, corner.y, corner.z), .045f, Paint.Boots);
             return model.Build("Staircase");
         }
 
@@ -1780,8 +1796,8 @@ namespace ZombieSurvivor
             int damagedWing = (block & 4) == 0 ? -1 : 1;
             float notchWidth = w * .23f;
             float notchDepth = Mathf.Min(d * .23f, 2.7f);
-            float roofWidth = w + .29f;
-            float roofDepth = d + .29f;
+            float roofWidth = w + 2 * RoofOverhang;
+            float roofDepth = d + 2 * RoofOverhang;
             RoofSection(0f, -damagedSide * notchDepth * .5f, roofWidth, roofDepth - notchDepth);
             RoofSection(-damagedWing * notchWidth * .5f, damagedSide * (roofDepth - notchDepth) * .5f,
                 roofWidth - notchWidth, notchDepth);
@@ -1821,8 +1837,8 @@ namespace ZombieSurvivor
                     model.Box(-damagedWing * missingWidth * .5f, h + .32f, side * (d * .5f - .08f),
                         w - missingWidth, .64f, .14f, trim, .02f);
                     float sideX = side * (w * .5f - .08f);
-                    float start = -d * .5f + (damagedSide < 0 ? missingDepth : 0f);
-                    float end = d * .5f - (damagedSide > 0 ? missingDepth : 0f);
+                    float start = -d * .5f + Mathf.Max(.15f, damagedSide < 0 ? missingDepth : 0f);
+                    float end = d * .5f - Mathf.Max(.15f, damagedSide > 0 ? missingDepth : 0f);
                     if (side == 1 && exteriorStairLanding.HasValue)
                     {
                         float halfLanding = ExteriorStairLandingLength * .5f;
@@ -1851,13 +1867,26 @@ namespace ZombieSurvivor
                 const float winTop = winBottom + BuildingWindowHeight;
                 float southLen = (winZ - winHalf) - (-d * .5f);
                 float northLen = (d * .5f) - (winZ + winHalf);
-                SideWall(-1, southLen, -d * .5f + southLen * .5f);
-                SideWall(1, northLen, winZ + winHalf + northLen * .5f);
-                Part(new Vector3(sideX, winBottom * .5f, winZ), new Vector3(thickness, winBottom, winHalf * 2f), wall);
-                Part(new Vector3(sideX, (h + winTop) * .5f, winZ), new Vector3(thickness, h - winTop, winHalf * 2f), wall);
+                bool stairWall = side > 0 && exteriorStairLanding.HasValue;
+                if (stairWall)
+                {
+                    if (side == damagedWing)
+                    {
+                        SideWall(-1, d * .5f, -d * .25f);
+                        SideWall(1, d * .5f, d * .25f);
+                    }
+                    else SideWall(0, d, 0f);
+                }
+                else
+                {
+                    SideWall(-1, southLen, -d * .5f + southLen * .5f);
+                    SideWall(1, northLen, winZ + winHalf + northLen * .5f);
+                    Part(new Vector3(sideX, winBottom * .5f, winZ), new Vector3(thickness, winBottom, winHalf * 2f), wall);
+                    Part(new Vector3(sideX, (h + winTop) * .5f, winZ), new Vector3(thickness, h - winTop, winHalf * 2f), wall);
+                }
                 Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
                 model.Box(0, doorHeight + .075f, facade + side * .20f, door + .20f, .15f, .30f, trim, .02f);
-                model.Box(0, doorHeight + .25f, facade + side * .40f, door + .40f, .12f, .82f, canopy, .04f);
+                model.RoundedBox(0, doorHeight + .25f, facade + side * .40f, door + .40f, .12f, .82f, canopy, .095f);
                 model.Box(0, doorHeight + .44f, facade + side * .22f, 1.20f, .20f, .12f, Paint.Ivory, .03f);
                 for (int column = -1; column <= 1; column += 2)
                 {
@@ -1893,7 +1922,7 @@ namespace ZombieSurvivor
                     model.Box(x, 2.11f, facade - side * .229f, windowWidth * .76f, .49f, .09f, Paint.Boots, .033f);
                     model.Box(x, 2.11f, facade - side * .274f, windowWidth * .64f, .38f, .028f, canopy, .019f);
                 }
-                for (int floor = 1; floor < stories; floor++)
+                for (int floor = 1; !stairWall && floor < stories; floor++)
                 {
                     float x = side * (w * .5f + .032f);
                     float y = floor * BuildingStoryHeight + BuildingWindowCenter;
@@ -1916,9 +1945,9 @@ namespace ZombieSurvivor
                 }
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
-                model.Box(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .045f);
+                model.RoundedBox(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .085f);
                 for (int i = -1; i <= 1; i++)
-                    model.Box(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
+                    model.SoftBox(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
                         i == 0 ? Paint.Amber : Paint.Jacket, .045f);
 
                 void SideWall(int end, float length, float z)
@@ -1942,8 +1971,14 @@ namespace ZombieSurvivor
 
             void Part(Vector3 center, Vector3 extent, Paint paint)
             {
-                model.Box(center.x, center.y, center.z, extent.x, extent.y, extent.z, paint, .045f);
                 cover.Add(new Bounds(center, extent));
+                if (center.y + extent.y * .5f >= h - .001f)
+                {
+                    // Keep the structural collider continuous, but cap visible masonry under the slab.
+                    center.y -= .15f;
+                    extent.y -= .30f;
+                }
+                model.Box(center.x, center.y, center.z, extent.x, extent.y, extent.z, paint, .045f);
             }
         }
 
@@ -2772,6 +2807,8 @@ namespace ZombieSurvivor
                         BoxCover(x, h * .5f, 0f, wall, h, d, stone);
                     }
                 }
+                else if (side > 0)
+                    AddStairWall(model, cover, panes, x, d, h, wall, stone, Paint.Denim);
                 else
                 {
                     float bayDepth = d / 3f;
@@ -3241,7 +3278,7 @@ namespace ZombieSurvivor
                 for (int end = -1; end <= 1; end += 2)
                 {
                     Box(end * (hx + 1.55f) * .5f, .46f, side * (hz - .08f), hx - 1.55f, .92f, .16f, Paint.Navy);
-                    Box(side * (hx - .08f), .46f, end * (hz + 1.55f) * .5f, .16f, .92f, hz - 1.55f, Paint.Navy);
+                    Box(side * (hx - .08f), .46f, end * (hz - .16f + 1.55f) * .5f, .16f, .92f, hz - .16f - 1.55f, Paint.Navy);
                 }
                 return model.Build("Tower roof");
             }
@@ -3252,7 +3289,9 @@ namespace ZombieSurvivor
                 float x = side * (hx - wall * .5f);
                 if (floor == 0)
                 {
-                    AddWindowBay(model, cover, panes, x, 0f, footprint.y, BuildingWindowWidth,
+                    if (side > 0)
+                        AddStairWall(model, cover, panes, x, footprint.y, h, wall, Paint.Silver, Paint.Navy, true);
+                    else AddWindowBay(model, cover, panes, x, 0f, footprint.y, BuildingWindowWidth,
                         BuildingWindowSill, BuildingWindowSill + BuildingWindowHeight, h, wall,
                         Paint.Silver, Paint.Navy, alongX: false, glazed: false);
                     float wing = hx - door * .5f;
@@ -3268,9 +3307,14 @@ namespace ZombieSurvivor
                     for (int bay = 0; bay < 4; bay++)
                         AddWindowBay(model, cover, panes, z, (bay - 1.5f) * frontBay, frontBay, frontBay - .66f,
                             .77f, 2.42f, h, wall, Paint.Silver, Paint.Navy);
-                    for (int bay = -1; bay <= 1; bay++)
-                        AddWindowBay(model, cover, panes, x, bay * sideBay, sideBay, sideBay - .71f,
-                            .77f, 2.42f, h, wall, Paint.Silver, Paint.Navy, alongX: false);
+                    if (side > 0)
+                        AddStairWall(model, cover, panes, x, footprint.y, h, wall, Paint.Silver, Paint.Navy);
+                    else
+                    {
+                        for (int bay = -1; bay <= 1; bay++)
+                            AddWindowBay(model, cover, panes, x, bay * sideBay, sideBay, sideBay - .71f,
+                                .77f, 2.42f, h, wall, Paint.Silver, Paint.Navy, alongX: false);
+                    }
                 }
                 model.Box(0f, h - .07f, z, footprint.x, .14f, wall + .10f, Paint.Navy);
                 model.Box(x, h - .07f, 0f, wall + .10f, .14f, footprint.y - 2f * wall - .10f, Paint.Navy);
@@ -3340,12 +3384,42 @@ namespace ZombieSurvivor
                 Rail(unusedLane, landingSide * HotelStairOpening, shaftWidth * .5f);
             }
 
-            void Slab(float left, float right, float back, float front, float top = 0f) =>
+            void Slab(float left, float right, float back, float front, float top = 0f)
+            {
+                // Recess only the outer fascia behind the facade, never the edge of the stairwell.
+                const float inset = .025f;
+                if (left == -hx) left += inset;
+                if (right == hx) right -= inset;
+                if (back == -hz) back += inset;
+                if (front == hz) front -= inset;
                 AddBuildingBox(model, cover, new Vector3((left + right) * .5f, (top - .20f) * .5f, (back + front) * .5f),
                     new Vector3(right - left, top + .20f, front - back), Paint.Silver);
+            }
 
             void Rail(float x, float z, float width) =>
                 AddBuildingBox(model, cover, new Vector3(x, .56f, z), new Vector3(width, 1.12f, .10f), Paint.Denim);
+        }
+
+        private static void AddStairWall(ModelBuilder model, List<Bounds> cover, List<Bounds> panes,
+            float x, float depth, float height, float thickness, Paint wall, Paint frame, bool ground = false)
+        {
+            // Leave the flight solid. Only the flat landings get windows.
+            float half = depth * .5f;
+            float clear = StairWallHalf;
+            float bay = half - clear;
+            float end = ground ? half : clear;
+            AddBuildingBox(model, cover, new Vector3(x, height * .5f, (end - clear) * .5f),
+                new Vector3(thickness, height, end + clear), wall);
+            if (ground)
+            {
+                AddWindowBay(model, cover, panes, x, TowerWindowZ(depth), bay, BuildingWindowWidth,
+                    BuildingWindowSill, BuildingWindowSill + BuildingWindowHeight, height, thickness,
+                    wall, frame, alongX: false, glazed: false);
+                return;
+            }
+            for (int side = -1; side <= 1; side += 2)
+                AddWindowBay(model, cover, panes, x, side * (half + clear) * .5f, bay, bay - .95f,
+                    .85f, 2.42f, height, thickness, wall, frame, alongX: false);
         }
 
         private static void AddWindowBay(ModelBuilder model, List<Bounds> cover, List<Bounds> panes,
@@ -3492,21 +3566,21 @@ namespace ZombieSurvivor
             {
                 float y = (step + 1) * rise;
                 float back = -halfRun + step * tread;
-                float front = Mathf.Min(halfRun, back + tread + .022f);
+                float front = -halfRun + (step + 1) * tread;
                 float z = (back + front) * .5f;
                 float thickness = rise + .22f;
-                model.Box(0f, y - thickness * .5f, z, 1.40f, thickness, front - back, Paint.Silver, .009f);
+                model.RoundedBox(0f, y - thickness * .5f, z, 1.40f, thickness, front - back, Paint.Silver, .022f);
                 model.Box(0f, y + .006f, z - tread * .35f, 1.30f, .013f, .053f, Paint.Amber);
             }
             foreach (float side in new[] { -.68f, .68f })
             {
-                model.Limb(new Vector3(side, .91f, -HotelStairOpening),
-                    new Vector3(side, height + .91f, HotelStairOpening), .073f, Paint.Denim);
+                model.Pipe(new Vector3(side, .91f, -HotelStairOpening),
+                    new Vector3(side, height + .91f, HotelStairOpening), .037f, Paint.Denim);
                 for (int post = 0; post <= 4; post++)
                 {
                     float t = post / 4f;
                     Vector3 foot = new Vector3(side, height * t, Mathf.Lerp(-HotelStairOpening, HotelStairOpening, t));
-                    model.Limb(foot, foot + Vector3.up * .91f, .067f, Paint.Steel);
+                    model.Pipe(foot, foot + Vector3.up * .91f, .034f, Paint.Steel);
                 }
             }
             return model.Build("Resort stair flight");
@@ -4155,6 +4229,14 @@ namespace ZombieSurvivor
                     Face(Paint.Steel, nearOuterA, nearOuterB, nearOuterB + back, nearOuterA + back);
                     Face(Paint.Navy, nearInnerB, nearInnerA, nearInnerA + back, nearInnerB + back);
                 }
+            }
+
+            public void Pipe(Vector3 from, Vector3 to, float radius, Paint paint)
+            {
+                int first = vertices.Count;
+                Vector3 axis = to - from;
+                Profile(from, paint, 1f, 12, (0f, radius, radius, 0f), (axis.magnitude, radius, radius, 0f));
+                RotateFrom(first, from, Quaternion.FromToRotation(Vector3.up, axis));
             }
 
             public void Limb(Vector3 from, Vector3 to, float width, Paint paint)

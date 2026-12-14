@@ -129,8 +129,9 @@ namespace ZombieSurvivor
         private Vector3 Inward(Vector3 point) => point.x > bounds.max.x - 10 ? Vector3.left : Vector3.forward;
 
         // Extend the six-block city with a walkable waterfront, freight yards or garden trails.
-        private void BuildOuterDistrict()
+        private List<(Vector3 position, int block)> BuildOuterDistrict()
         {
+            var shops = new List<(Vector3 position, int block)>();
             var kit = new List<(Mesh mesh, List<Bounds> cover)>();
             for (int i = 0; i < 3; i++)
             {
@@ -167,6 +168,19 @@ namespace ZombieSurvivor
                 };
                 Vector3 pos = At(x, 0, z);
                 if (NearLanding(pos, 12)) continue;
+                // Six inland lots without shrub shelters or supply pickups. Even, non-tower IDs
+                // select the two-storey shop variants, including both stair orientations.
+                int shop = (col, row) switch
+                {
+                    (-4, -3) => 40, (-4, -1) => 44, (-4, 1) => 46,
+                    (-2, 3) => 50, (0, 3) => 52, (2, 3) => 56,
+                    _ => -1
+                };
+                if (shop >= 0)
+                {
+                    shops.Add((pos, shop));
+                    continue;
+                }
                 if (activeTheme == Theme.BotanicalGarden)
                     pos += new Vector3(Mathf.Sin(index) * 3, 0, Mathf.Cos(index) * 3);
                 var feature = kit[kind];
@@ -215,6 +229,7 @@ namespace ZombieSurvivor
                         Random.value < .5f ? InventoryItem.Battery : InventoryItem.Medkit);
                 }
             }
+            return shops;
         }
     }
 }

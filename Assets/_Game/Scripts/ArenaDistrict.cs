@@ -1588,7 +1588,7 @@ namespace ZombieSurvivor
             pierRoot = null;
             startKit = null;
             BuildOutskirts();
-            BuildOuterDistrict();
+            var outerShops = BuildOuterDistrict();
             Mesh obstacle = null;
             Mesh alternateObstacle = null;
             Mesh glazing = null;
@@ -1673,6 +1673,9 @@ namespace ZombieSurvivor
                     else PlaceBuilding(center, footprint, block, string.Empty);
                 }
             }
+            // Append after downtown to preserve the original roof chest and interaction order.
+            foreach (var shop in outerShops)
+                PlaceBuilding(shop.position, new Vector3(14f, 0f, 15f), shop.block, string.Empty);
             BuildEarthquakeRuins();
             if (theme == Theme.HarborMarket) BuildHarborMarketLandmarks();
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
@@ -1736,6 +1739,15 @@ namespace ZombieSurvivor
             bool OverlapsAnyBuilding(Vector3 pos, float pad)
             {
                 if (ReservedForRoute(pos, pad)) return true;
+                // The market arch and the entrances to stairs extend past the lot footprints.
+                Vector3 local = pos - bounds.center;
+                if (activeTheme == Theme.HarborMarket && Mathf.Abs(local.x - StreetSpacing * .5f) < 3f + pad
+                    && local.z > -pad && local.z < StreetSpacing * .5f + pad) return true;
+                foreach (var access in verticalAccesses)
+                {
+                    if (access.IsExteriorStair && Mathf.Abs(pos.x - access.BottomPoint.x) < 1.2f + pad
+                        && Mathf.Abs(pos.z - access.BottomPoint.z) < 2f + pad) return true;
+                }
                 // Keep the central crossing, tutorial route and fixed supply lanes traversable.
                 if (Mathf.Abs(pos.x) < 5 + pad && Mathf.Abs(pos.z) < StreetSpacing + pad) return true;
                 if (Mathf.Abs(Mathf.Abs(pos.x) - 48) < 4 + pad && Mathf.Abs(Mathf.Abs(pos.z) - 38) < 5 + pad) return true;
@@ -1974,6 +1986,7 @@ namespace ZombieSurvivor
             int jammedSide = block % 4 == 2 ? damagedSide : 0;
             mapStructures.Add(new Bounds(position, size));
             bool walkableTower = block % 3 == 0 && suffix.Length == 0;
+            bool exteriorStairs = !walkableTower && block % 4 == 0;
             Transform roof = null;
             if (walkableTower)
             {
@@ -1982,7 +1995,7 @@ namespace ZombieSurvivor
             else
             {
                 buildingCover.Clear();
-                float? stairLanding = block % 4 == 0 ? -damagedSide * (size.z * .5f - 1.7f) : null;
+                float? stairLanding = exteriorStairs ? -damagedSide * (size.z * .5f - 1.7f) : null;
                 var mesh = ArenaModels.Building(size, block, buildingCover, damagedSide, out var fracture, stairLanding);
                 districtMeshes.Add(mesh);
                 var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
@@ -1993,7 +2006,7 @@ namespace ZombieSurvivor
                 if (stairLanding.HasValue) PlaceExteriorStairs(position, size, block, stairLanding.Value);
                 else PlaceVerticalAccess(position, size, block, damagedSide);
             }
-            PlaceBuildingWindows(position, size, block);
+            PlaceBuildingWindows(position, size, block, walkableTower, exteriorStairs);
             PlaceBuildingDoors(position, size, block, jammedSide);
             PlaceBuildingMovableProps(position, size, block, suffix);
             multiStoryRoofs.Add((position, size, roof));
@@ -2333,7 +2346,7 @@ namespace ZombieSurvivor
             float run = size.y * 1.42f;
             float baseZ = landingZ - direction * (run + ArenaModels.ExteriorStairLandingLength * .5f);
             float wallX = size.x * .5f;
-            Vector3 origin = position + new Vector3(wallX + 1f, 0f, baseZ);
+            Vector3 origin = position + new Vector3(wallX + ArenaModels.StairWallOffset, 0f, baseZ);
             Mesh mesh = ArenaModels.Staircase(size.y, run, -direction);
             districtMeshes.Add(mesh);
             var stairs = Place(districtRoot, mesh, origin, name: $"Exterior stairs - Building {block + 1}");
@@ -2346,12 +2359,13 @@ namespace ZombieSurvivor
             verticalAccesses.Add(new VerticalAccess(VerticalAccessKind.Stairs, bottom, top));
         }
 
-        private void PlaceBuildingWindows(Vector3 position, Vector3 size, int block)
+        private void PlaceBuildingWindows(Vector3 position, Vector3 size, int block, bool tower, bool exteriorStairs)
         {
             float wallX = size.x * .5f;
-            const float zOffset = 0f;
             for (int side = -1; side <= 1; side += 2)
             {
+                if (side > 0 && exteriorStairs) continue;
+                float zOffset = side > 0 && tower ? ArenaModels.TowerWindowZ(size.z) : 0f;
                 int seed = block * 3 + (side > 0 ? 1 : 0);
                 bool isThick = seed % 3 == 0;
                 bool startsBroken = !isThick && seed % 4 == 1;
