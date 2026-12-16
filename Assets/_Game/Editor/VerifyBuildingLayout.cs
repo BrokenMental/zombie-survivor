@@ -2164,6 +2164,18 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
+        internal static List<Vector3> ShopEntrances(ArenaDistrict district)
+        {
+            var shops = FindObjectsByType<MeshFilter>().Where(m => m.sharedMesh != null && m.sharedMesh.name == "Walk-in street shop")
+                .Select(m => m.transform.position).Where(p => Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z)) > 103f).ToArray();
+            var entrances = new List<Vector3>();
+            foreach (var shop in shops)
+                foreach (var door in district.BuildingDoors)
+                    if (!door.IsJammed && Mathf.Abs(door.Target.x - shop.x) < 1f && Mathf.Abs(Mathf.Abs(door.Target.z - shop.z) - 7.5f) < .5f)
+                        entrances.Add(new Vector3(door.Target.x, 1.025f, door.Target.z + Mathf.Sign(door.Target.z - shop.z) * 1.6f));
+            return entrances;
+        }
+
         // Test actual keyboard travel, with known destinations and no combat. Each restart
         // selects a real start and its farthest pier. Never move the actor directly on a trip.
         private IEnumerator NightRoutes(EncounterSession session, FollowCamera follow)
@@ -2175,22 +2187,29 @@ namespace ZombieSurvivor.Editor
             var elapsed = typeof(EncounterSession).GetProperty(nameof(EncounterSession.Elapsed));
             var player = session.Player;
             var seen = new HashSet<Vector3>();
-            var shops = FindObjectsByType<MeshFilter>().Where(m => m.sharedMesh != null && m.sharedMesh.name == "Walk-in street shop")
-                .Select(m => m.transform.position).Where(p => Mathf.Max(Mathf.Abs(p.x), Mathf.Abs(p.z)) > 103f).ToArray();
-            var entrances = new List<Vector3>();
-            foreach (var shop in shops)
-                foreach (var door in district.BuildingDoors)
-                    if (!door.IsJammed && Mathf.Abs(door.Target.x - shop.x) < 1f && Mathf.Abs(Mathf.Abs(door.Target.z - shop.z) - 7.5f) < .5f)
-                        entrances.Add(new Vector3(door.Target.x, 1.025f, door.Target.z + Mathf.Sign(door.Target.z - shop.z) * 1.6f));
+            var entrances = ShopEntrances(district);
+            bool trials = System.Environment.GetEnvironmentVariable("SURVIVOR_WALK_TRIALS") == "1";
             Time.captureFramerate = 5;
             Random.InitState(1215);
-            for (int attempt = 0; attempt < 64 && seen.Count < 4; attempt++)
+            for (int attempt = 0; attempt < (trials ? 4 : 64) && seen.Count < 4; attempt++)
             {
-                session.Restart();
+                NightWalk recorder = null;
+                if (trials)
+                {
+                    session.ReturnToTitle();
+                    yield return null;
+                    recorder = NightWalk.Begin(attempt + 1);
+                    yield return null;
+                    entrances = ShopEntrances(district);
+                }
+                else session.Restart();
                 Vector3 pier = session.RescuePoint + Vector3.up;
                 if (!seen.Add(pier)) continue;
-                elapsed.SetValue(session, 181f);
-                spawn.SetValue(session, float.PositiveInfinity);
+                if (!trials)
+                {
+                    elapsed.SetValue(session, 181f);
+                    spawn.SetValue(session, float.PositiveInfinity);
+                }
                 follow.SetMode(FollowCamera.CameraMode.Orbit, false);
                 follow.SnapToTarget();
                 yield return null;
@@ -2232,6 +2251,7 @@ namespace ZombieSurvivor.Editor
                     Check(session.Vision.IsNight && !session.Vision.HasFlashlight && session.ActiveCount == 0,
                         "night navigation runs without flashlight or combat");
                     if (goal == shop) Check(Vector3.Distance(shop, player.transform.position) < .6f, "reach the shop door");
+                    if (trials && goal == shop) Check(recorder.VisitedShop, "record shop arrival");
                     if (!session.IsRunning) break;
                 }
                 Check(session.State == EncounterSession.SessionState.Won, $"shop trip {seen.Count} reaches rescue");

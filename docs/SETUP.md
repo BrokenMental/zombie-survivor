@@ -17,6 +17,17 @@
 5. Project 창에서 [`Assets/_Game/Scenes/Arena.unity`](../Assets/_Game/Scenes/Arena.unity)를 연다. Play를 누른 뒤 ‘탈출 시작’ 또는 Enter로 시작한다. WASD/방향키로 이동하며 Shift를 누른 동안 달린다. X로 점프, Ctrl로 구르기, Space로 무기를 교체한다. Q/E 또는 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고, 이동 중 오른쪽의 달리기 버튼을 누르면 달린다. 오른쪽 빈 공간 드래그로 시점을 조절한다.
 6. 시작 화면에서 Esc로 설정을 연다. 전투 중에는 상단 설정 또는 Esc를 눌러 일시정지한다. 설정에서 ‘3인칭 · 자유 회전’, ‘3인칭 · 방향 추적’, ‘1인칭’, ‘위에서 보기 · 24도’를 선택한다. ‘계속하기’ 또는 Esc로 돌아오며 카메라 선택은 다시 실행해도 유지된다.
 
+## 야간 식물원 길 찾기 기록
+
+1. Unity에서 [Arena](../Assets/_Game/Scenes/Arena.unity)를 열고 Play를 누른다. 시작 화면에서 설정을 닫고 **탈출 시작을 누르기 전에** 에디터 상단의 `Zombie Survivor > Night Walk > 1`을 선택한다.
+2. Game 뷰에 초점을 맞춘다. 1번은 서쪽 외곽 상점 앞을 먼저 지나간 뒤 화면 화살표로 구조 부두를 찾는다. 화살표는 처음부터 부두를 가리키며 상점은 따로 표시하지 않는다. 초행자에게는 경로도나 좌표를 보여 주지 않는다.
+3. 결과에서 시작 화면으로 돌아와 2~4번을 각각 선택한다. 2번은 서쪽, 3~4번은 북쪽의 가까운 외곽 상점을 경유한다. 일반 재시작은 기록용 조건을 해제한다.
+4. 프로젝트의 `Logs/NightWalk/walk-번호-시각.csv`를 확인한다. `start`부터 이동 좌표(X/Z), 누적 수평 거리(m), 상점 앞과 부두 중심까지의 수평 거리(m), 손전등 상태를 기록한다. `shop`은 가장 가까운 통행 가능 상점 출입구 바깥 1.6m 지점에서 수평 2m 이내, 높이 차 1m 미만으로 처음 접근했을 때 찍힌다. `Won`은 구조 성공이다. 두 행이 모두 있어야 상점을 경유한 완주로 집계한다.
+
+게임 시각 181초부터 적 생성 없이 시작한다. `seconds`는 그때부터의 게임 시간이며 일시정지 시간은 제외한다. 이동 표본은 0.25초 이상 간격이다. 상점을 지난 뒤 첫 진행 방향과 되돌아간 위치는 X/Z 변화로 확인한다. 거리 증가만으로 길을 잃었다고 판단하지 않는다. 일반 생존 난이도와 전투음은 별도 일반 플레이에서 평가한다.
+
+자동 재검사는 아래 이동 검증 명령에서 메서드를 `ZombieSurvivor.Editor.VerifyBuildingLayout.RunDistrictsAudit`로 바꾸고 `-noaudio`를 추가한다. 해당 프로세스에 `SURVIVOR_NIGHT_ROUTES=1`과 `SURVIVOR_WALK_TRIALS=1`을 함께 지정하면 네 번호를 검사한다. 자동 기록 파일은 `audit-`으로 시작한다.
+
 ## Android 빌드용 모듈
 
 에디터에서 Play만 할 때는 Android 모듈 설치를 건너뛴다. APK를 빌드할 때는 Unity Hub의 **Installs**에서 같은 에디터의 **Add modules**를 열고 **Android Build Support**, **Android SDK & NDK Tools**, **OpenJDK**를 추가한다. Unity의 **Preferences > External Tools**에서 해당 에디터에 포함된 SDK·NDK·JDK 경로를 선택한다. [Unity Android 의존성 설치 안내](https://docs.unity3d.com/kr/current/Manual/android-install-dependencies.html)
