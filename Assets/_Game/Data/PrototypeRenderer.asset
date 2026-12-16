@@ -27,8 +27,7 @@ MonoBehaviour:
   m_RendererFeatures:
   - {fileID: 11400001}
   - {fileID: 11400002}
-  m_RendererFeatureMap: 41f3ad000000000042f3ad0000000000
-  m_UseNativeRenderPass: 0
+  m_RendererFeatureMap: 41f3ad000000000042f3ad0000000000l
   postProcessData: {fileID: 0}
   m_AssetVersion: 3
   m_PrepassLayerMask:
@@ -55,23 +54,10 @@ MonoBehaviour:
   m_DepthTextureFormat: 0
   m_AccurateGbufferNormals: 0
   m_IntermediateTextureMode: 1
---- !u!114 &11400002
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 0}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 6c0cd05f29be40fba05473aa1a3fdb03, type: 3}
-  m_Name: Traveler fill
-  m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.TravelerFillRendererFeature
-  m_Active: 1
-  SightMaterial: {fileID: 2100000, guid: c8cb5fccb94e4673b5a4c722666027c0, type: 2}
+  m_TileOnlyMode: 0
 --- !u!114 &11400001
 MonoBehaviour:
-  m_ObjectHideFlags: 0
+  m_ObjectHideFlags: 1
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
@@ -88,3 +74,18 @@ MonoBehaviour:
   passMaterial: {fileID: 2100000, guid: c8cb5fccb94e4673b5a4c722666027c0, type: 2}
   passIndex: 0
   bindDepthStencilAttachment: 0
+  m_Version: 1
+--- !u!114 &11400002
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6c0cd05f29be40fba05473aa1a3fdb03, type: 3}
+  m_Name: Traveler fill
+  m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.TravelerFillRendererFeature
+  m_Active: 1
+  SightMaterial: {fileID: 2100000, guid: c8cb5fccb94e4673b5a4c722666027c0, type: 2}
