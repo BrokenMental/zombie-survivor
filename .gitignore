@@ -21,3 +21,4 @@
 /unity-*.log
 /local_logs/*/unity-*.log
 /.utmp/
+/reviews/
