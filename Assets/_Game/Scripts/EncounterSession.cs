@@ -356,10 +356,19 @@ namespace ZombieSurvivor
             CloseInventory();
             SetAudioPaused(true);
         }
+        public bool DamagePlayerAtHeight(int damage, float worldY)
+        {
+            // Classify sound only, before the hit reaction changes the player's pose.
+            float height = worldY - Player.transform.position.y - ArenaModels.CrouchTorsoOffset.y * Player.CrouchPoseBlend;
+            var region = height < -.36f ? Health.HitRegion.LowerBody
+                : height < -.08f ? Health.HitRegion.Abdomen : Health.HitRegion.UpperBody;
+            return PlayerHealth.TakeDamage(damage, region);
+        }
+
         private void OnPlayerDamaged()
         {
             playerHit.Play();
-            Audio.PlayPlayerHit();
+            Audio.PlayPlayerHit(PlayerHealth.LastHitRegion);
         }
 
         private void OnPlayerDeath() => Finish(SessionState.Lost);
@@ -1099,7 +1108,7 @@ namespace ZombieSurvivor
                 if (Player.IsRidingElevator)
                 {
                     Player.TriggerElevatorFall();
-                    PlayerHealth.TakeDamage(25);
+                    PlayerHealth.TakeDamage(25, Health.HitRegion.LowerBody);
                     ShowDialogue("주인공", "으악! 전력이 끊겼어— 엘리베이터가 떨어진다!", 3.2f);
                 }
                 else
@@ -2178,7 +2187,7 @@ namespace ZombieSurvivor
             {
                 nextBiteAt = Time.time + .95f;
                 Audio?.PlayZombieAttack(GrabbingEnemy);
-                PlayerHealth.TakeDamage(GrabbingEnemy.ContactDamage);
+                PlayerHealth.TakeDamage(GrabbingEnemy.ContactDamage, Health.HitRegion.UpperBody);
                 if (!IsRunning) ReleaseGrab(false);
             }
         }

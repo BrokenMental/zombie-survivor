@@ -276,7 +276,10 @@ namespace ZombieSurvivor
                     attackPending = false;
                     if (InAttackRange(position, playerPosition, delta)
                         && (delta.sqrMagnitude < .0001f || Vector3.Dot(transform.forward, delta.normalized) >= .25f))
-                        session.PlayerHealth.TakeDamage(settings.contactDamage);
+                    {
+                        float wristY = ArenaModels.StrikeWristY(useCharacterModel ? modelKind : settings.kind);
+                        session.DamagePlayerAtHeight(settings.contactDamage, transform.TransformPoint(0f, wristY, 0f).y);
+                    }
                 }
                 return;
             }

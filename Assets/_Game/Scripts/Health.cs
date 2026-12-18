@@ -5,6 +5,8 @@ namespace ZombieSurvivor
 {
     public sealed class Health : MonoBehaviour
     {
+        internal enum HitRegion { Abdomen, UpperBody, LowerBody }
+        internal HitRegion LastHitRegion { get; private set; }
         public int Current { get; private set; }
         public int Maximum { get; private set; }
         public bool IsDead => Current <= 0;
@@ -17,6 +19,7 @@ namespace ZombieSurvivor
         {
             Maximum = Mathf.Max(1, maximum);
             Current = Maximum;
+            LastHitRegion = HitRegion.Abdomen;
             invulnerability = Mathf.Max(0, immunitySeconds);
             nextDamageTime = float.NegativeInfinity;
         }
@@ -28,11 +31,14 @@ namespace ZombieSurvivor
             return true;
         }
 
-        public bool TakeDamage(int damage)
+        public bool TakeDamage(int damage) => TakeDamage(damage, HitRegion.Abdomen);
+
+        internal bool TakeDamage(int damage, HitRegion region)
         {
             if (damage <= 0 || IsDead || Time.time < nextDamageTime) return false;
             Current = Mathf.Max(0, Current - damage);
             nextDamageTime = Time.time + invulnerability;
+            LastHitRegion = region;
             Damaged?.Invoke();
             if (IsDead) Died?.Invoke();
             return true;

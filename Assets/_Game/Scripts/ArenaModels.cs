@@ -94,7 +94,7 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private static readonly ModelBuilder[] undeadHeadGeometry = new ModelBuilder[ZombieKinds];
         private const int AttackFrames = 9;
-        private static readonly Mesh[,] zombieAttack = new Mesh[ZombieKinds, AttackFrames];
+        private static readonly (Mesh mesh, float wristY)[,] zombieAttack = new (Mesh, float)[ZombieKinds, AttackFrames];
         private const int GrabFrames = 6;
         private static readonly Mesh[,] zombieGrab = new Mesh[ZombieKinds, GrabFrames];
         private const int HitFrames = 6;
@@ -247,23 +247,28 @@ namespace ZombieSurvivor
         {
             if (distance > .001f) return WalkPose(kind, distance, ref phase);
             int slot = (int)kind;
-            return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind);
+            return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind, out _);
         }
 
-        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress)
+        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress) => AttackPose(kind, progress).mesh;
+
+        // Use the wind-up boundary even if a long frame skips the instant of impact.
+        internal static float StrikeWristY(EnemySettings.EnemyKind kind) => AttackPose(kind, .5f).wristY;
+
+        private static (Mesh mesh, float wristY) AttackPose(EnemySettings.EnemyKind kind, float progress)
         {
             int frame = Mathf.Clamp(Mathf.RoundToInt(progress * (AttackFrames - 1)), 0, AttackFrames - 1);
             int slot = (int)kind;
-            if (zombieAttack[slot, frame] != null) return zombieAttack[slot, frame];
+            if (zombieAttack[slot, frame].mesh != null) return zombieAttack[slot, frame];
 
             float phase = frame / (float)(AttackFrames - 1);
             float raised = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .375f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .55f, phase)));
             float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .5f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f, 1f, phase)));
-            var mesh = CreateZombie(kind, raised: raised, reach: reach);
+            var mesh = CreateZombie(kind, out float wristY, raised: raised, reach: reach);
             mesh.name += " (attack)";
-            return zombieAttack[slot, frame] = mesh;
+            return zombieAttack[slot, frame] = (mesh, wristY);
         }
 
         internal static Mesh ZombieGrabPose(EnemySettings.EnemyKind kind, float bitePhase)
@@ -272,7 +277,7 @@ namespace ZombieSurvivor
             int slot = (int)kind;
             if (zombieGrab[slot, frame] != null) return zombieGrab[slot, frame];
             float bite = Mathf.Sin((frame / (float)(GrabFrames - 1)) * Mathf.PI);
-            var mesh = CreateZombie(kind, grab: 1f, bite: bite);
+            var mesh = CreateZombie(kind, out _, grab: 1f, bite: bite);
             mesh.name += " (grab)";
             return zombieGrab[slot, frame] = mesh;
         }
@@ -330,7 +335,7 @@ namespace ZombieSurvivor
             if (mesh != null) return mesh;
 
             float gaitPhase = frame / (float)WalkFrames;
-            mesh = CreateZombie(kind, gaitPhase: gaitPhase, cycle: cycle);
+            mesh = CreateZombie(kind, out _, gaitPhase: gaitPhase, cycle: cycle);
             mesh.name += " (walk)";
             walkMeshes[(int)kind, frame] = mesh;
             return mesh;
@@ -1401,7 +1406,7 @@ namespace ZombieSurvivor
             return model.Build("Broken barricade pieces");
         }
 
-        private static Mesh CreateZombie(EnemySettings.EnemyKind kind, float raised = 0, float reach = 0,
+        private static Mesh CreateZombie(EnemySettings.EnemyKind kind, out float wristY, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f)
         {
             var model = new ModelBuilder();
@@ -1454,6 +1459,8 @@ namespace ZombieSurvivor
             model.UndeadOutfit(kind, hip, strike * chest);
             int upperBody = model.VertexCount;
             Vector3 ChestPoint(Vector3 point) => hip + chest * (point - hip);
+            wristY = 0f;
+            const float croucherScale = .73f;
             for (int side = -1; side <= 1; side += 2)
             {
                 float armSwing = side * sway * (fast ? .18f : .13f);
@@ -1491,6 +1498,11 @@ namespace ZombieSurvivor
                 // Limit extension during the strike and let the forearm follow the elbow.
                 elbow = joint + Vector3.ClampMagnitude(elbow - joint, brute ? .38f : .32f);
                 wrist = elbow + Vector3.ClampMagnitude(wrist - elbow, lunger ? .44f : brute ? .39f : .34f);
+                if (side > 0 && reach > 0f)
+                {
+                    wristY = (hip + strike * (wrist - hip)).y;
+                    if (croucher) wristY = (wristY + 1f) * croucherScale - 1f;
+                }
                 AddUndeadArm(model, joint, elbow, wrist, scale, side, clothing, skin, brawler);
             }
             Vector3 collar = ChestPoint(new Vector3(0f, brute ? .266f : .232f, .045f));
@@ -1503,7 +1515,7 @@ namespace ZombieSurvivor
             model.RotateFrom(neck, collar,
                 Quaternion.Euler(-4f - sway * 6f + grab * (12f + bite * 22f), sway * -8f, 9f + sway * 5.5f));
             model.RotateFrom(upperBody, hip, strike);
-            if (croucher) model.LowerProfile(.73f);
+            if (croucher) model.LowerProfile(croucherScale);
             string name = kind switch
             {
                 EnemySettings.EnemyKind.Brute => "Brute",

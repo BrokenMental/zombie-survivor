@@ -2348,12 +2348,26 @@ namespace ZombieSurvivor.Editor
                 "losing sight silences the heartbeat even while the zombie remembers the player");
             cover.SetActive(false);
             Destroy(cover);
-            Check(session.PlayerHealth.TakeDamage(1) && Mathf.Approximately(hurt.volume, .82f),
-                "accepted player damage triggers its own audio source");
+            var abdomen = Resources.Load<AudioClip>("BattleAudio/PlayerHurt");
+            var upper = Resources.Load<AudioClip>("BattleAudio/PlayerHurtUpper");
+            var lower = Resources.Load<AudioClip>("BattleAudio/PlayerHurtLower");
+            Check(abdomen != null && upper != null && lower != null && upper != lower && upper != abdomen && lower != abdomen,
+                "each player hit region has its own combined impact, grunt and breath clip");
+            float center = session.Player.transform.position.y;
+            Check(session.DamagePlayerAtHeight(1, center + .12f) && hurt.clip == upper && Mathf.Approximately(hurt.volume, .82f),
+                "a high strike selects the upper body sound");
+            Check(!session.DamagePlayerAtHeight(1, center - .55f) && hurt.clip == upper,
+                "a blocked strike does not switch the playing sound");
+            session.PlayerHealth.ResetHealth(100, 0f);
+            Check(session.DamagePlayerAtHeight(1, center - .21f) && hurt.clip == abdomen,
+                "a strike between the hips and chest selects the abdomen sound");
+            Check(session.DamagePlayerAtHeight(1, center - .55f) && hurt.clip == lower,
+                "a strike below the hips selects the lower body sound");
 
             session.Weapons.enabled = true;
             RestartInStreet(session);
             Check(heart.volume == 0f && heart.pitch == 1f, "restart clears heartbeat intensity and speed");
+            Check(!hurt.isPlaying && hurt.clip == abdomen, "restart clears the last player hit sound");
         }
 
         private IEnumerator VerifyActorCollision(EncounterSession session, PlayerController player, FollowCamera follow)

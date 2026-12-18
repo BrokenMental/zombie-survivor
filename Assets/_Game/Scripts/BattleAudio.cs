@@ -16,6 +16,9 @@ namespace ZombieSurvivor
         private readonly AudioSource tension;
         private readonly AudioSource heart;
         private readonly AudioSource playerHit;
+        private readonly AudioClip abdomenHit = Load("PlayerHurt");
+        private readonly AudioClip upperHit = Load("PlayerHurtUpper");
+        private readonly AudioClip lowerHit = Load("PlayerHurtLower");
         private readonly AudioSource steps;
         private readonly AudioClip clubImpact = Load("ClubImpact");
         private readonly AudioClip bulletImpact = Load("BulletImpact");
@@ -64,7 +67,7 @@ namespace ZombieSurvivor
             music = CreateSource("Ambient score", Load("Ambient"), loop: true);
             tension = CreateSource("Tension score", Load("Tension"), loop: true);
             heart = CreateSource("Heartbeat", Load("Heartbeat"), loop: true);
-            playerHit = CreateSource("Player hurt", Load("PlayerHurt"));
+            playerHit = CreateSource("Player hurt", abdomenHit);
             steps = CreateSource("Player steps");
             zombieVoices = CreateVoices("Zombie voice", 4);
             impactVoices = CreateVoices("Enemy impact", 4);
@@ -137,6 +140,7 @@ namespace ZombieSurvivor
         {
             StopEncounter();
             playerHit.Stop();
+            playerHit.clip = abdomenHit;
             tensionTarget = 0f;
             nextSurvey = nextIdle = nextBulletImpact = 0f;
             tension.volume = 0f;
@@ -257,8 +261,14 @@ namespace ZombieSurvivor
             nextIdle = Time.time + Mathf.Lerp(1.7f, 3.6f, (float)variation.NextDouble());
         }
 
-        internal void PlayPlayerHit()
+        internal void PlayPlayerHit(Health.HitRegion region)
         {
+            playerHit.clip = region switch
+            {
+                Health.HitRegion.UpperBody => upperHit,
+                Health.HitRegion.LowerBody => lowerHit,
+                _ => abdomenHit
+            };
             if (playerHit.clip == null) return;
             playerHit.pitch = RandomPitch(.95f, 1.05f);
             playerHit.volume = .82f;
