@@ -625,8 +625,12 @@ namespace ZombieSurvivor
             foreach (var window in district.BuildingWindows)
             {
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
-                float distance = (window.Target - position).sqrMagnitude;
-                if (distance > bestDistance || !IsLookingAtTarget(window.Target)) continue;
+                Vector3 target = window.ApproachTarget(position);
+                float distance = (target - position).sqrMagnitude;
+                if (distance > bestDistance) continue;
+                // Aim at the near surface so the pane does not occlude itself in first person.
+                Vector3 surface = Vector3.MoveTowards(target, eye, .12f);
+                if (!IsLookingAtTarget(surface) || ArenaCover.Blocks(eye, surface)) continue;
                 bestDistance = distance;
                 nearest = (window.Prompt, null, null, null, null, window, null, null, null, false);
             }
@@ -932,6 +936,7 @@ namespace ZombieSurvivor
                 {
                     if (!Player.TryVaultWindow(window)) ShowVaultBlocked();
                 }
+                else if (Weapons == null || Weapons.IsUnarmed) ShowInteractionTooltip("유리창을 깨려면 무기를 장착하세요.");
                 else if (!Player.TryStrikeWindow(window)) ShowInteractionTooltip("창 가까이에서 유리를 향해 시도하세요.");
             }
             else if (interaction.door != null)
@@ -1001,19 +1006,11 @@ namespace ZombieSurvivor
 
         internal void StrikeWindowAtContact(ArenaDistrict.BuildingWindow window)
         {
-            if (!IsRunning || window.IsBroken) return;
-            if (window.TryBreak())
-            {
-                EmitNoise(window.Target, 28f);
-                Audio.PlayGlassBreak(window.Target);
-                ShowInteractionTooltip("창문이 깨졌습니다. 다시 사용하면 넘어갑니다.");
-            }
-            else
-            {
-                EmitNoise(window.Target, 22f);
-                Audio.PlayDoorThud(window.Target);
-                ShowInteractionTooltip("유리가 너무 두꺼워 깨지지 않습니다.");
-            }
+            if (!IsRunning || Weapons == null || Weapons.IsUnarmed || !window.TryBreak()) return;
+            Vector3 impact = window.ApproachTarget(Player.transform.position);
+            EmitNoise(impact, 28f);
+            Audio.PlayGlassBreak(impact);
+            ShowInteractionTooltip("유리창이 깨졌습니다.");
         }
 
         internal void ShowVaultBlocked() => ShowInteractionTooltip("넘어갈 공간이 막혀 있습니다.");

@@ -50,7 +50,7 @@ namespace ZombieSurvivor
         private Mesh lamp, tree, planter, bench, parasol, shrub;
         private Mesh chestBase, chestLid, streetChestBase, streetChestLid, binBase, binLid;
         private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
-        private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick, brokenWindowGlass;
+        private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick, brokenWindowGlass, storeyGlass;
         private Mesh shopDoorMesh, shopDoorSurround, generatorMesh, beaconMesh, batteryMesh, medkitMesh, decoyMesh;
         private Mesh crateMesh, cabinetMesh, barrierMesh;
         private readonly Mesh[] brokenProps = new Mesh[3];
@@ -556,17 +556,28 @@ namespace ZombieSurvivor
             public bool IsThick { get; }
             public bool StartsBroken { get; }
             public bool IsBroken { get; private set; }
-            public string Prompt => IsBroken ? "창문 넘기" : "창문 깨기";
+            public string Prompt => IsBroken ? "창틀 넘기" : "유리창 깨기";
+            public float Height { get; }
+            public float Width { get; }
+            internal Vector3 ApproachTarget(Vector3 from)
+            {
+                Vector3 edge = Vector3.Cross(Vector3.up, (OutsidePoint - InsidePoint).normalized);
+                float reach = Mathf.Max(0f, Width * .5f - .5f);
+                return Target + edge * Mathf.Clamp(Vector3.Dot(from - Target, edge), -reach, reach);
+            }
             private readonly GameObject glassObject;
             private readonly GameObject glassFragments;
 
             internal BuildingWindow(Vector3 target, Vector3 outsidePoint, Vector3 insidePoint,
-                bool isThick, bool startsBroken, GameObject glassObject, GameObject glassFragments)
+                bool isThick, bool startsBroken, GameObject glassObject, GameObject glassFragments,
+                float width = ArenaModels.BuildingWindowWidth, float height = ArenaModels.BuildingWindowHeight)
             {
                 Target = target;
                 OutsidePoint = outsidePoint;
                 InsidePoint = insidePoint;
                 IsThick = isThick;
+                Width = width;
+                Height = height;
                 StartsBroken = startsBroken;
                 this.glassObject = glassObject;
                 this.glassFragments = glassFragments;
@@ -576,9 +587,9 @@ namespace ZombieSurvivor
             public Vector3 VaultDestination(Vector3 from) =>
                 (from - OutsidePoint).sqrMagnitude <= (from - InsidePoint).sqrMagnitude ? InsidePoint : OutsidePoint;
 
-            public bool TryBreak()
+            internal bool TryBreak()
             {
-                if (IsBroken || IsThick) return false;
+                if (IsBroken) return false;
                 IsBroken = true;
                 ApplyGlass();
                 return true;
@@ -1525,6 +1536,7 @@ namespace ZombieSurvivor
             windowGlassNormal = Keep(ArenaModels.WindowGlass(false));
             windowGlassThick = Keep(ArenaModels.WindowGlass(true));
             brokenWindowGlass = Keep(ArenaModels.BrokenWindowGlass());
+            storeyGlass = Keep(ArenaModels.BuildingGlazing());
             shopDoorMesh = Keep(ArenaModels.BuildingDoor(ArenaModels.ShopDoorWidth));
             shopDoorSurround = Keep(ArenaModels.ShopDoorSurround());
             generatorMesh = Keep(ArenaModels.Generator());
@@ -2239,12 +2251,25 @@ namespace ZombieSurvivor
 
         private void PlaceGlazing(Transform storey, List<Bounds> panes)
         {
-            if (panes.Count == 0) return;
-            var mesh = ArenaModels.BuildingGlazing(panes);
-            districtMeshes.Add(mesh);
-            var glazing = Place(storey, mesh, storey.position);
-            AddBoxCover(glazing, panes);
-            SetGlazingMaterial(glazing);
+            foreach (Bounds pane in panes)
+            {
+                Vector3 center = storey.position + pane.center;
+                bool alongX = pane.size.x > pane.size.z;
+                float width = alongX ? pane.size.x : pane.size.z;
+                Vector3 normal = alongX ? Vector3.forward * Mathf.Sign(pane.center.z)
+                    : Vector3.right * Mathf.Sign(pane.center.x);
+                var glazing = Place(storey, storeyGlass, center, Vector3.one);
+                glazing.transform.localScale = pane.size;
+                glazing.GetComponent<BoxCollider>().center = Vector3.zero;
+                SetGlazingMaterial(glazing);
+                var fragments = Place(storey, brokenWindowGlass, center, name: "Glass shards in window frame");
+                fragments.transform.rotation = Quaternion.LookRotation(normal);
+                fragments.transform.localScale = new Vector3(width / ArenaModels.BuildingWindowWidth,
+                    pane.size.y / ArenaModels.BuildingWindowHeight, 1f);
+                Vector3 stand = new Vector3(center.x, storey.position.y + 1f, center.z);
+                buildingWindows.Add(new BuildingWindow(center, stand + normal * 1.05f, stand - normal * 1.05f,
+                    false, false, glazing, fragments, width, pane.size.y));
+            }
         }
 
         private void SetGlazingMaterial(GameObject item)
@@ -2381,12 +2406,8 @@ namespace ZombieSurvivor
                     name: $"Window glass - Building {block + 1}");
                 glassObj.transform.rotation = rot;
                 glassObj.GetComponent<BoxCollider>().center = Vector3.zero;
-                GameObject fragments = null;
-                if (!isThick)
-                {
-                    fragments = Place(frameObj.transform, brokenWindowGlass, center, name: "Glass shards in window frame");
-                    fragments.transform.localRotation = Quaternion.identity;
-                }
+                var fragments = Place(frameObj.transform, brokenWindowGlass, center, name: "Glass shards in window frame");
+                fragments.transform.localRotation = Quaternion.identity;
                 Vector3 outside = position + new Vector3(side * (wallX + 1.05f), 1f, zOffset);
                 Vector3 inside = position + new Vector3(side * (wallX - 1.05f), 1f, zOffset);
                 buildingWindows.Add(new BuildingWindow(center, outside, inside, isThick, startsBroken, glassObj, fragments));

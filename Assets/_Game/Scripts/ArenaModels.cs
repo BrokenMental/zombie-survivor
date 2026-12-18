@@ -1152,17 +1152,17 @@ namespace ZombieSurvivor
                 model.Box(0f, -halfHeight - .065f, sillDepth, BuildingWindowWidth + 2f * bar + .12f,
                     .095f, .116f, Paint.Silver, .023f);
             }
-            if (thick)
-            {
-                model.Box(-BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
-                model.Box(BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
-            }
             return model.Build(thick ? "Reinforced window frame" : "Window frame");
         }
 
         internal static Mesh WindowGlass(bool thick)
         {
             var model = new ModelBuilder();
+            if (thick)
+            {
+                model.Box(-BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
+                model.Box(BuildingWindowWidth / 6f, 0f, 0f, .07f, BuildingWindowHeight, .12f, Paint.Steel, .01f);
+            }
             model.Box(0f, 0f, 0f, BuildingWindowWidth - .04f, BuildingWindowHeight - .04f,
                 thick ? .10f : .04f, thick ? Paint.Navy : Paint.Cyan, .008f);
             return model.Build(thick ? "Thick window glass" : "Window glass");
@@ -3453,11 +3453,10 @@ namespace ZombieSurvivor
             }
         }
 
-        internal static Mesh BuildingGlazing(List<Bounds> panes)
+        internal static Mesh BuildingGlazing()
         {
             var model = new ModelBuilder();
-            foreach (Bounds pane in panes)
-                model.Box(pane.center.x, pane.center.y, pane.center.z, pane.size.x, pane.size.y, pane.size.z, Paint.Cyan);
+            model.Box(0f, 0f, 0f, 1f, 1f, 1f, Paint.Cyan);
             return model.Build("Building glazing");
         }
 

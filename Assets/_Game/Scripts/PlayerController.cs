@@ -98,7 +98,8 @@ namespace ZombieSurvivor
         private bool traversalIsElevator;
         private ArenaDistrict.BuildingWindow strikeWindow;
         private float strikeElapsed;
-        private Vector3 strikeStart, strikeStep;
+        private Vector3 strikeStart, strikeStep, strikeTarget;
+        internal bool IsStrikingWindow => strikeWindow != null;
         private Vector3 vaultStart, vaultNear, vaultFar, vaultLanding, vaultHold;
         private float vaultElapsed = -1f;
         private bool vaultReturning;
@@ -579,13 +580,18 @@ namespace ZombieSurvivor
 
         internal bool TryStrikeWindow(ArenaDistrict.BuildingWindow window)
         {
-            if (!CanStartObstacle || window.IsBroken) return false;
+            if (!CanStartObstacle || window.IsBroken || arena.Weapons == null || arena.Weapons.IsUnarmed) return false;
             Vector3 position = transform.position;
-            Vector3 facing = Vector3.ProjectOnPlane(window.Target - position, Vector3.up).normalized;
-            Vector3 step = new Vector3(window.Target.x, position.y, window.Target.z) - facing * .58f;
-            if (facing == Vector3.zero || Vector3.Distance(position, step) > .90f
-                || !ArenaCover.CanTraverse(position, step) || !HasWindowStrikeAccess(step, window, facing)) return false;
+            Vector3 target = window.ApproachTarget(position);
+            Vector3 inward = (window.InsidePoint - window.OutsidePoint).normalized;
+            bool outside = Vector3.Dot(position - target, inward) < 0f;
+            Vector3 facing = outside ? inward : -inward;
+            // The projecting sill extends further into the room than the exterior trim.
+            Vector3 step = new Vector3(target.x, position.y, target.z) - facing * (outside ? .74f : .95f);
+            if (facing == Vector3.zero || Vector3.Distance(position, step) > 1.4f
+                || !ArenaCover.CanTraverse(position, step) || !HasWindowStrikeAccess(step, target, facing)) return false;
             strikeWindow = window;
+            strikeTarget = target;
             strikeStart = position;
             strikeStep = step;
             strikeElapsed = 0f;
@@ -597,11 +603,13 @@ namespace ZombieSurvivor
         {
             if (!CanStartObstacle || !window.IsBroken) return false;
             Vector3 from = transform.position;
-            Vector3 destination = window.VaultDestination(from);
-            Vector3 heading = Vector3.ProjectOnPlane(destination - window.Target, Vector3.up).normalized;
-            Vector3 near = window.Target - heading * .76f;
-            Vector3 far = window.Target + heading * .76f;
-            Vector3 hold = window.Target - Vector3.up * (ArenaModels.BuildingWindowHeight * .5f - .03f);
+            if (window.Width < ArenaCover.BodyRadius * 2f || window.Height < .9f) return false;
+            Vector3 target = window.ApproachTarget(from);
+            Vector3 destination = window.VaultDestination(from) + (target - window.Target);
+            Vector3 heading = Vector3.ProjectOnPlane(destination - target, Vector3.up).normalized;
+            Vector3 near = target - heading * .76f;
+            Vector3 far = target + heading * .76f;
+            Vector3 hold = target - Vector3.up * (window.Height * .5f - .03f);
             return Vector3.Distance(from, new Vector3(near.x, from.y, near.z)) <= .95f
                 && TryStartVault(near, far, destination, hold);
         }
@@ -657,13 +665,13 @@ namespace ZombieSurvivor
             }
             transform.position = step;
             if (previous < WindowImpactTime && strikeElapsed >= WindowImpactTime
-                && HasWindowStrikeAccess(step, strikeWindow, TravelFacing))
+                && HasWindowStrikeAccess(step, strikeTarget, TravelFacing))
                 arena.StrikeWindowAtContact(strikeWindow);
             if (strikeElapsed >= WindowStrikeDuration) strikeWindow = null;
         }
 
-        private static bool HasWindowStrikeAccess(Vector3 step, ArenaDistrict.BuildingWindow window, Vector3 facing) =>
-            !ArenaCover.Blocks(step + Vector3.up * .24f, window.Target - facing * .10f);
+        private static bool HasWindowStrikeAccess(Vector3 step, Vector3 target, Vector3 facing) =>
+            !ArenaCover.Blocks(step + Vector3.up * .24f, target - facing * .10f);
 
         private void UpdateVault(float dt)
         {
@@ -691,11 +699,10 @@ namespace ZombieSurvivor
             if (strikeWindow != null)
             {
                 Vector3 drawBack = new(.28f, .27f, -.09f);
-                Vector3 impact = BodyVisual.InverseTransformPoint(strikeWindow.Target - TravelFacing * .07f);
+                Vector3 impact = BodyVisual.InverseTransformPoint(strikeTarget - TravelFacing * .27f);
                 right = Vector3.Lerp(guard, drawBack, Phase(strikeElapsed, 0f, .16f));
                 right = Vector3.Lerp(right, impact, Phase(strikeElapsed, .16f, WindowImpactTime));
-                Vector3 recover = strikeWindow.IsThick ? drawBack : guard;
-                right = Vector3.Lerp(right, recover, Phase(strikeElapsed, WindowImpactTime, WindowStrikeDuration));
+                right = Vector3.Lerp(right, guard, Phase(strikeElapsed, WindowImpactTime, WindowStrikeDuration));
                 left = new Vector3(-.19f, .08f, .26f);
             }
             else
