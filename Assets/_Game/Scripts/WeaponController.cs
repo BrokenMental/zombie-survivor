@@ -61,6 +61,7 @@ namespace ZombieSurvivor
         private MeshFilter handsModel;
         private MeshRenderer handsRenderer;
         private Renderer muzzleFlash;
+        private const float ShotVolume = .65f;
         private AudioSource shotAudio;
         private FollowCamera view;
         private float lastVisualShot = float.NegativeInfinity;
@@ -119,7 +120,7 @@ namespace ZombieSurvivor
             shotAudio = gameObject.AddComponent<AudioSource>();
             shotAudio.playOnAwake = false;
             shotAudio.spatialBlend = 0;
-            shotAudio.volume = .65f;
+            shotAudio.volume = ShotVolume;
             if (GunVisual == null) return;
             gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
             if (gunModel == null) return;
@@ -185,6 +186,11 @@ namespace ZombieSurvivor
             attackBlend = 0f;
             if (muzzleFlash != null) muzzleFlash.enabled = false;
             if (shotAudio != null) shotAudio.Stop();
+        }
+
+        internal void SetShotGain(float gain)
+        {
+            if (shotAudio != null) shotAudio.volume = ShotVolume * gain;
         }
 
         internal void SetShotAudioPaused(bool paused)

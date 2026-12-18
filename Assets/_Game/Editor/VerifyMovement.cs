@@ -2309,6 +2309,16 @@ namespace ZombieSurvivor.Editor
                 "score layers are imported as synchronized loops");
             Check(heart.clip != null && heart.loop && Mathf.Approximately(heart.clip.length, 1f) && hurt.clip != null,
                 "heartbeat loop and separate player hurt clip are imported");
+            var guard = session.ArenaCamera.GetComponent<CombatPeakGuard>();
+            Check(guard != null, "the arena listener protects the final mix");
+            float[] stereo = { .6f, -.85f, -1.4f, .7f, .4f, 1.6f };
+            typeof(CombatPeakGuard).GetMethod("OnAudioFilterRead",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(guard, new object[] { stereo, 2 });
+            Check(stereo[0] == .6f && stereo[1] == -.85f
+                && stereo[2] < -.85f && stereo[2] > -.98f && Mathf.Approximately(stereo[2], -2f * stereo[3])
+                && stereo[5] > .85f && stereo[5] < .98f && Mathf.Approximately(stereo[5], 4f * stereo[4]),
+                "quiet frames stay intact and peaks preserve stereo balance");
             var steps = new[] { "WalkStep", "WalkStep2", "WalkStep3", "WalkStep4", "RunStep", "RunStep2", "RunStep3", "LandingStep" }
                 .Select(name => Resources.Load<AudioClip>("BattleAudio/" + name)).ToArray();
             Check(steps.All(clip => clip != null) && steps.Distinct().Count() == steps.Length,
@@ -2354,11 +2364,26 @@ namespace ZombieSurvivor.Editor
                 "losing sight silences the heartbeat even while the zombie remembers the player");
             cover.SetActive(false);
             Destroy(cover);
+            var shots = (AudioSource)typeof(WeaponController).GetField("shotAudio", instance).GetValue(session.Weapons);
+            var footsteps = audioRoot.Find("Player steps").GetComponent<AudioSource>();
+            float normalShots = shots.volume;
+            float normalScore = score.volume;
             Check(session.PlayerHealth.TakeDamage(1) && Mathf.Approximately(hurt.volume, .82f),
                 "accepted player damage triggers its own audio source");
+            Check(Mathf.Approximately(shots.volume, normalShots * .5f) && Mathf.Approximately(footsteps.volume, .5f)
+                && Mathf.Approximately(score.volume, normalScore * .7f), "player damage briefly lowers competing sounds");
+            yield return new WaitForSeconds(.31f);
+            Check(shots.volume > normalShots * .5f && shots.volume < normalShots, "shots recover gradually after the flinch");
+            yield return new WaitForSeconds(.15f);
+            Check(Mathf.Approximately(shots.volume, normalShots) && footsteps.volume == 1f,
+                "the mix recovers without requiring another shot");
 
             session.Weapons.enabled = true;
             RestartInStreet(session);
+            Check(session.PlayerHealth.TakeDamage(1), "take damage before a restart");
+            RestartInStreet(session);
+            Check(Mathf.Approximately(shots.volume, normalShots) && footsteps.volume == 1f,
+                "restart clears the temporary gain reduction");
             Check(heart.volume == 0f && heart.pitch == 1f, "restart clears heartbeat intensity and speed");
         }
 
