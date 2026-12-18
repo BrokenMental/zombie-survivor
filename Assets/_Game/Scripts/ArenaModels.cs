@@ -686,9 +686,16 @@ namespace ZombieSurvivor
             {
                 model.Limb(new Vector3(side * .51f, .10f, .13f), new Vector3(side * .56f, .025f, .15f), .066f, Paint.Boots);
                 model.SoftBox(side * .32f, .25f, .222f, .58f, .24f, .03f, Paint.OchreSkin, .012f);
-                model.Limb(new Vector3(side * .38f, .50f, .13f), new Vector3(side * .45f, .62f, 0f), .035f, Paint.Steel);
+                // Recessed pulls and a dark reveal separate the two wood fronts from the frame.
+                model.Box(side * .32f, .315f, .238f, .214f, .046f, .012f, Paint.Boots);
+                model.RoundedBox(side * .32f, .329f, .248f, .226f, .022f, .031f, Paint.Amber, .012f);
+                model.Limb(new Vector3(side * .38f, .49f, .13f), new Vector3(side * .45f, .62f, 0f), .035f, Paint.Steel);
+                model.RoundedBox(side * .38f, .488f, .105f, .145f, .016f, .117f, Paint.Ink, .022f);
+                model.Limb(new Vector3(side * .38f, .49f, -.13f), new Vector3(side * .45f, .62f, 0f), .035f, Paint.Ink);
             }
+            model.Box(0f, .411f, .207f, 1.265f, .022f, .02f, Paint.Boots);
             model.SoftBox(0f, .96f, 0f, 1.24f, .72f, .08f, Paint.Ink, .034f);
+            model.Box(0f, .626f, .041f, 1.04f, .012f, .005f, Paint.Steel, .002f);
             model.Box(.55f, .61f, .051f, .104f, .062f, .026f, Paint.Ink, .009f);
             model.Box(.55f, .61f, .066f, .041f, .033f, .023f, Paint.Cyan, .006f);
             return model.Build("House television");
@@ -2553,6 +2560,12 @@ namespace ZombieSurvivor
             float depth = chest ? .69f : .73f;
             Paint body = street ? Paint.Boots : chest ? Paint.Rust : Paint.DeepGreen;
             model.Box(0, .08f, 0, width, .16f, depth, body, .035f);
+            if (chest)
+            {
+                model.Box(0f, .055f, 0f, width + .028f, .09f, depth + .028f, Paint.Ink, .045f);
+                model.Box(0f, .47f, .392f, .124f, .052f, .021f, Paint.Ink);
+                model.Box(0f, .47f, .405f, .085f, .022f, .016f, Paint.Silver);
+            }
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Box(side * (width - .11f) * .5f, height * .5f, 0, .11f, height, depth, body, .025f);
@@ -2564,7 +2577,16 @@ namespace ZombieSurvivor
             {
                 model.Box(side * width * .31f, height * .52f, depth * .5f + .015f, .095f, height * .88f, .035f,
                     street ? Paint.Silver : Paint.Steel, .01f);
-                model.Box(side * width * .51f, height * .73f, 0f, .055f, .12f, .24f, Paint.Silver, .016f);
+                if (chest)
+                {
+                    float strap = side * width * .31f;
+                    model.Box(strap, .515f, .38f, .036f, .036f, .012f, Paint.Ink);
+                    model.Box(strap, .12f, .38f, .036f, .036f, .012f, Paint.Ink);
+                    for (int end = -1; end <= 1; end += 2)
+                        model.Box(side * .608f, .425f, end * .125f, .083f, .066f, .05f, Paint.Steel, .012f);
+                    model.RoundedBox(side * .65f, .425f, 0f, .042f, .052f, .29f, Paint.Silver, .02f);
+                }
+                else model.Box(side * width * .51f, height * .73f, 0f, .055f, .12f, .24f, Paint.Silver, .016f);
             }
             if (!chest)
             {
@@ -2580,7 +2602,25 @@ namespace ZombieSurvivor
             float width = chest ? 1.16f : .82f;
             float depth = chest ? .69f : .73f;
             Paint lid = street ? Paint.Steel : chest ? Paint.OchreSkin : Paint.Jacket;
-            model.Box(0f, 0f, depth * .5f, width + .05f, .12f, depth + .04f, lid, .025f);
+            if (chest)
+            {
+                model.RoundedBox(0f, 0f, depth * .5f, width + .05f, .12f, depth + .04f, lid, .056f);
+                // Build the bands in hinge space so they rotate with the lid.
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float x = side * width * .31f;
+                    Paint band = street ? Paint.Silver : Paint.Steel;
+                    model.Box(x, .06f, depth * .5f, .095f, .019f, depth + .01f, band, .009f);
+                    model.Box(x, 0f, depth + .018f, .095f, .114f, .022f, band);
+                    model.Box(x, .05f, depth + .004f, .095f, .034f, .04f, band, .006f, new Vector3(36f, 0f, 0f));
+                    model.Box(x, -.061f, depth * .5f, .062f, .012f, depth - .12f, Paint.Boots);
+                }
+                model.RoundedBox(0f, .061f, depth * .5f, .43f, .018f, .23f, Paint.Boots, .034f);
+                for (int side = -1; side <= 1; side += 2)
+                    model.Box(side * .135f, .082f, depth * .5f, .052f, .052f, .072f, Paint.Silver, .01f);
+                model.RoundedBox(0f, .114f, depth * .5f, .32f, .05f, .073f, Paint.Ink, .022f);
+            }
+            else model.Box(0f, 0f, depth * .5f, width + .05f, .12f, depth + .04f, lid, .025f);
             model.Box(0f, -.07f, depth - .05f, .22f, .09f, .12f, street ? Paint.Amber : Paint.Silver, .017f);
             return model.Build(chest ? "Chest lid" : "Bin lid");
         }
