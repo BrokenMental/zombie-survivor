@@ -115,7 +115,7 @@ namespace ZombieSurvivor
         private string hudHealthText = string.Empty;
         private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
-        private string hudRollText = "구르기";
+        private string hudRollHint = PrototypeGUI.ControlKeyLabel;
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private string pickupNotice;
         private float pickupNoticeUntil;
@@ -1805,7 +1805,7 @@ namespace ZombieSurvivor
                     {
                         float left = width - 173f;
                         float top = PrototypeGUI.SettingsButton.yMax + (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 53f : 6f);
-                        PrototypeGUI.Panel(new Rect(left, top, 165f, 39f), false);
+                        PrototypeGUI.HudFrame(new Rect(left, top, 165f, 39f), false);
                         GUI.Label(new Rect(left + 7f, top + 3f, 154f, 35f), location, PrototypeGUI.Caption);
                     }
                 }
@@ -1818,49 +1818,51 @@ namespace ZombieSurvivor
                 }
                 if (!string.IsNullOrEmpty(dialogueLine) && Time.time < dialogueUntil && Event.current.type == EventType.Repaint)
                     DrawDialogueBox(width, height, dialogueSpeaker, dialogueLine, showControls: false);
-                if (PrototypeGUI.Button(PrototypeGUI.SettingsButton, "설정", compact: true, shortcut: PrototypeGUI.EscapeKeyLabel)) OpenSettings();
-                PrototypeGUI.Control(PrototypeGUI.InventoryButton, "아이템", compact: true, shortcut: "I");
+                Rect settings = PrototypeGUI.SettingsButton;
+                PrototypeGUI.HudControl(settings, "설정", settings.Contains(Event.current.mousePosition), PrototypeGUI.EscapeKeyLabel);
+                if (GUI.Button(settings, GUIContent.none, GUIStyle.none)) OpenSettings();
+                PrototypeGUI.HudControl(PrototypeGUI.InventoryButton, "아이템", shortcut: "I");
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
-                PrototypeGUI.Control(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, compact: true, shortcut: "C");
-                PrototypeGUI.Control(PrototypeGUI.JumpButton, "점프", compact: true, shortcut: "X");
-                PrototypeGUI.Control(PrototypeGUI.SprintButton, "달리기", compact: true, shortcut: PrototypeGUI.ShiftKeyLabel);
+                PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
+                PrototypeGUI.HudControl(PrototypeGUI.JumpButton, "점프", shortcut: "X");
+                PrototypeGUI.HudControl(PrototypeGUI.SprintButton, "달리기", shortcut: PrototypeGUI.ShiftKeyLabel);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
-                    hudRollText = rollTenths > 0 ? $"구르기 {rollTenths * .1f:F1}초" : "구르기";
+                    hudRollHint = rollTenths > 0 ? $"{rollTenths * .1f:F1}초" : PrototypeGUI.ControlKeyLabel;
                 }
-                PrototypeGUI.Control(PrototypeGUI.RollButton, hudRollText, compact: true, shortcut: PrototypeGUI.ControlKeyLabel);
+                PrototypeGUI.HudControl(PrototypeGUI.RollButton, "구르기", shortcut: hudRollHint);
                 if (Vision.CanToggleFlashlight || (Vision.HasFlashlight && Vision.IsNight))
                 {
                     int pct = Mathf.CeilToInt(Vision.Battery);
                     string lampLabel = !Vision.HasBattery ? "배터리 방전"
                         : Vision.FlashlightOn ? $"손전등 끄기 {pct}%" : $"손전등 켜기 {pct}%";
-                    PrototypeGUI.Control(PrototypeGUI.FlashlightButton, lampLabel,
-                        Vision.FlashlightOn, compact: true, shortcut: "L");
+                    PrototypeGUI.HudControl(PrototypeGUI.FlashlightButton, lampLabel,
+                        Vision.FlashlightOn, shortcut: "L");
                 }
                 if (DecoyCount > 0)
-                    PrototypeGUI.Control(PrototypeGUI.DecoyButton, $"유인기 ({DecoyCount})", true, compact: true, shortcut: "T");
+                    PrototypeGUI.HudControl(PrototypeGUI.DecoyButton, $"유인기 ({DecoyCount})", true, shortcut: "T");
                 if (Vision.HasFlashlight)
                 {
-                    PrototypeGUI.Control(PrototypeGUI.FlashlightMountButton, "위치 · " + FlashlightMountLabel(Vision.Mount),
-                        Vision.FlashlightOn, compact: true, shortcut: "K");
-                    PrototypeGUI.Control(PrototypeGUI.FlashlightStrengthButton, "세기 · " + FlashlightStrengthLabel(Vision.Strength),
-                        Vision.FlashlightOn, compact: true, shortcut: "J");
+                    PrototypeGUI.HudControl(PrototypeGUI.FlashlightMountButton, "위치 · " + FlashlightMountLabel(Vision.Mount),
+                        Vision.FlashlightOn, shortcut: "K");
+                    PrototypeGUI.HudControl(PrototypeGUI.FlashlightStrengthButton, "세기 · " + FlashlightStrengthLabel(Vision.Strength),
+                        Vision.FlashlightOn, shortcut: "J");
                 }
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (Event.current.type == EventType.Repaint)
                 {
                     var interaction = FindInteraction();
                     if (interaction.prompt != null)
-                        PrototypeGUI.Control(PrototypeGUI.InteractionButton, interaction.prompt, true, compact: true, shortcut: "F");
+                        PrototypeGUI.HudControl(PrototypeGUI.InteractionButton, interaction.prompt, true, shortcut: "F");
                     var pickup = FindPickup();
                     if (pickup.prompt != null)
-                        PrototypeGUI.Control(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null, compact: true,
+                        PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null,
                             shortcut: pickup.item != null ? "G" : null);
                     else if (Time.time < pickupNoticeUntil)
-                        PrototypeGUI.Control(PrototypeGUI.PickupButton, pickupNotice, compact: true);
+                        PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickupNotice);
                     DrawNearbyIndicators(interaction, pickup);
                     if (Time.time < interactionTooltipUntil) DrawInteractionTooltip(width);
                 }
@@ -2041,12 +2043,12 @@ namespace ZombieSurvivor
         private void DrawStatus(int currentHp, int maxHp)
         {
             Rect panel = PrototypeGUI.StatusPanel;
-            PrototypeGUI.ControlFrame(panel, true);
+            PrototypeGUI.HudFrame(panel, true);
             const float labelHeight = 16f;
             float center = panel.center.y;
             float textTop = center - labelHeight * .5f;
-            GUI.Label(new Rect(panel.x + 5, textTop, 54, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
-            var healthBar = new Rect(panel.x + 60, center - 2f, 22, 4);
+            GUI.Label(new Rect(panel.x + 5, textTop, 59, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
+            var healthBar = new Rect(panel.x + 65, center - 2f, 18, 4);
             healthBar.position += Audio.HeartbeatShake;
             PrototypeGUI.Fill(healthBar, HealthTrack);
             healthBar.width *= (float)currentHp / maxHp;

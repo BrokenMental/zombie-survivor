@@ -11,6 +11,10 @@ namespace ZombieSurvivor
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
         private static GUIStyle hudDetail;
+        private static GUIStyle hudAction;
+        private static GUIStyle hudLongAction;
+        private static GUIStyle hudShortcut;
+        private static readonly GUIContent HudContent = new GUIContent();
         private static GUIStyle selectedAction;
         private static GUIStyle action;
         private static GUIStyle compactAction;
@@ -76,7 +80,15 @@ namespace ZombieSurvivor
         internal static GUIStyle Heading => heading ??= MakeStyle(18, FontStyle.Bold, TextColor);
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
-        internal static GUIStyle HudDetail => hudDetail ??= MakeStyle(9, FontStyle.Normal, new Color(.78f, .84f, .89f));
+        internal static GUIStyle HudDetail => hudDetail ??= HudStyle(9, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+
+        private static GUIStyle HudStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleCenter)
+        {
+            var style = MakeStyle(size, weight, tint, align);
+            // The skin's label padding otherwise clips both rows in small controls.
+            style.padding = new RectOffset();
+            return style;
+        }
         internal static GUIStyle IndicatorBadge
         {
             get
@@ -174,6 +186,35 @@ namespace ZombieSurvivor
             Color frame = accent ? AccentBorder : Border;
             frame.a *= .55f;
             DrawSurface(rect, accent ? ActiveSurface : ControlSurface, frame);
+        }
+
+        internal static void HudFrame(Rect rect, bool accent)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color background = accent ? new Color(.04f, .19f, .21f, .83f) : new Color(.04f, .085f, .13f, .76f);
+            float radius = Mathf.Min(11f, rect.height * .32f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, background, 0f, radius);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, accent ? AccentBorder : Border, 1f, radius);
+        }
+
+        internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            HudFrame(rect, accent);
+            hudAction ??= HudStyle(11, FontStyle.Bold, TextColor);
+            HudContent.text = text;
+            var label = hudAction;
+            if (text.Length > 4 && label.CalcSize(HudContent).x > rect.width - 6f)
+                label = hudLongAction ??= HudStyle(9, FontStyle.Bold, TextColor);
+            if (string.IsNullOrEmpty(shortcut))
+            {
+                GUI.Label(rect, HudContent, label);
+                return;
+            }
+            hudShortcut ??= HudStyle(9, FontStyle.Normal, new Color(.78f, .90f, .94f));
+            float top = rect.center.y - 14f;
+            GUI.Label(new Rect(rect.x, top, rect.width, 16f), HudContent, label);
+            GUI.Label(new Rect(rect.x, top + 16f, rect.width, 12f), shortcut, hudShortcut);
         }
 
         internal static void ControlLabel(Rect rect, string text, bool compact, string shortcut)
