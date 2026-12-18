@@ -61,6 +61,7 @@ namespace ZombieSurvivor
         private MeshFilter handsModel;
         private MeshRenderer handsRenderer;
         private Renderer muzzleFlash;
+        private const float ShotVolume = .65f;
         private AudioSource shotAudio;
         private FollowCamera view;
         private float lastVisualShot = float.NegativeInfinity;
@@ -69,7 +70,7 @@ namespace ZombieSurvivor
         private bool clubImpactPending;
         private int punchSide = 1;
         private float ClubAge => Time.time - clubStarted;
-        private bool IsUnarmed => ActiveWeapon == Fists || ModelFor(ActiveWeapon) == WeaponSettings.WeaponModel.Fists;
+        public bool IsUnarmed => ActiveWeapon == Fists || ModelFor(ActiveWeapon) == WeaponSettings.WeaponModel.Fists;
         private bool IsMeleeWeapon(WeaponSettings weapon) =>
             weapon == Fists || weapon == Club
             || (weapon != null && (weapon.model == WeaponSettings.WeaponModel.Club || weapon.model == WeaponSettings.WeaponModel.Fists));
@@ -119,7 +120,7 @@ namespace ZombieSurvivor
             shotAudio = gameObject.AddComponent<AudioSource>();
             shotAudio.playOnAwake = false;
             shotAudio.spatialBlend = 0;
-            shotAudio.volume = .65f;
+            shotAudio.volume = ShotVolume;
             if (GunVisual == null) return;
             gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
             if (gunModel == null) return;
@@ -185,6 +186,11 @@ namespace ZombieSurvivor
             attackBlend = 0f;
             if (muzzleFlash != null) muzzleFlash.enabled = false;
             if (shotAudio != null) shotAudio.Stop();
+        }
+
+        internal void SetShotGain(float gain)
+        {
+            if (shotAudio != null) shotAudio.volume = ShotVolume * gain;
         }
 
         internal void SetShotAudioPaused(bool paused)
@@ -343,7 +349,7 @@ namespace ZombieSurvivor
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
             bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
-                || player.IsClimbingLadder || player.IsUsingObstacle;
+                || player.IsClimbingLadder || (player.IsUsingObstacle && !player.IsStrikingWindow);
             bool firstPerson = !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
@@ -427,10 +433,10 @@ namespace ZombieSurvivor
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
             if (tuck > 0f && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
             bool oneHandedCarry = model == WeaponSettings.WeaponModel.Club && !passivePose;
-            bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f);
+            bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f || player.IsStrikingWindow);
             bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IsCinematicPlaying && Session.State != EncounterSession.SessionState.Ready;
             gunRenderer.forceRenderingOff = hideWeapon || (firstPerson && !showFirstPersonWeapon);
-            handsRenderer.enabled = (firstPerson && showFirstPersonWeapon) || showFirstPersonPunch;
+            handsRenderer.enabled = (firstPerson && showFirstPersonWeapon && !player.IsStrikingWindow) || showFirstPersonPunch;
             bool holdsFlashlight = Session.Vision.HoldingFlashlight;
             if (handsRenderer.enabled)
             {
@@ -569,6 +575,14 @@ namespace ZombieSurvivor
                 {
                     finalRight = obstacleRight;
                     finalLeft = obstacleLeft;
+                    if (player.IsStrikingWindow && !fists)
+                    {
+                        // Keep the weapon in the moving hand, including the first-person strike.
+                        GunVisual.rotation = body.rotation * Quaternion.Euler(-68f, 0f, 0f);
+                        GunVisual.position += body.TransformPoint(finalRight)
+                            - gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false));
+                        finalLeft = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
+                    }
                 }
                 else if (player.TryGetCinematicArmPose(out Vector3 cinRight, out Vector3 cinLeft, out yawn))
                 {

@@ -11,6 +11,10 @@ namespace ZombieSurvivor
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
         private static GUIStyle hudDetail;
+        private static GUIStyle hudAction;
+        private static GUIStyle hudLongAction;
+        private static GUIStyle hudShortcut;
+        private static readonly GUIContent HudContent = new GUIContent();
         private static GUIStyle selectedAction;
         private static GUIStyle action;
         private static GUIStyle compactAction;
@@ -42,15 +46,27 @@ namespace ZombieSurvivor
         public static Rect CrouchButton => ActionButton(3);
         public static Rect PickupButton => BottomInteraction(1);
         public static Rect InteractionButton => BottomInteraction(0);
-        private static Rect BottomInteraction(int fromRight) =>
-            new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
-        private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
+        public static bool SingleRowControls => !Application.isMobilePlatform && Width >= 620f;
+        private static Rect BottomInteraction(int fromRight)
+        {
+            float right = SingleRowControls ? CrouchButton.xMin : SwitchButton.xMin;
+            return new Rect(right - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
+        }
+
+        private static Rect ActionButton(int fromRight)
+        {
+            Rect weapon = SwitchButton;
+            if (SingleRowControls)
+                return new Rect(weapon.xMin - 52f * (fromRight + 1), weapon.yMax - 44f, 48f, 44f);
+            return new Rect(weapon.xMax - 52f - fromRight * 56f, weapon.y - 50f, 52f, 42f);
+        }
+        private static float UtilityBottom => SingleRowControls ? SwitchButton.yMin : RollButton.yMin;
         public static Rect SettingsButton => new Rect(StatusPanel.xMax - 48f, StatusPanel.y, 48f, StatusPanel.height);
         public static Rect InventoryButton => new Rect(SettingsButton.xMin - 52f, StatusPanel.y, 48f, StatusPanel.height);
-        public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
+        public static Rect FlashlightButton => new Rect(Width - 112f, UtilityBottom - 46f, 96f, 38f);
         public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);
-        public static Rect DecoyButton => new Rect(Width - 200f, RollButton.yMin - 46f, 84f, 38f);
+        public static Rect DecoyButton => new Rect(Width - 200f, UtilityBottom - 46f, 84f, 38f);
         public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
         public static Rect StatusClock => new Rect(InventoryButton.xMin - 36f, StatusPanel.y, 32f, StatusPanel.height);
         public static Rect SkyTimeline => Rect.MinMaxRect(StatusPanel.x + 237f, StatusPanel.y,
@@ -76,7 +92,15 @@ namespace ZombieSurvivor
         internal static GUIStyle Heading => heading ??= MakeStyle(18, FontStyle.Bold, TextColor);
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
-        internal static GUIStyle HudDetail => hudDetail ??= MakeStyle(9, FontStyle.Normal, new Color(.78f, .84f, .89f));
+        internal static GUIStyle HudDetail => hudDetail ??= HudStyle(9, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+
+        private static GUIStyle HudStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleCenter)
+        {
+            var style = MakeStyle(size, weight, tint, align);
+            // The skin's label padding otherwise clips both rows in small controls.
+            style.padding = new RectOffset();
+            return style;
+        }
         internal static GUIStyle IndicatorBadge
         {
             get
@@ -174,6 +198,35 @@ namespace ZombieSurvivor
             Color frame = accent ? AccentBorder : Border;
             frame.a *= .55f;
             DrawSurface(rect, accent ? ActiveSurface : ControlSurface, frame);
+        }
+
+        internal static void HudFrame(Rect rect, bool accent)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color background = accent ? new Color(.04f, .19f, .21f, .83f) : new Color(.04f, .085f, .13f, .76f);
+            float radius = Mathf.Min(11f, rect.height * .32f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, background, 0f, radius);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, accent ? AccentBorder : Border, 1f, radius);
+        }
+
+        internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            HudFrame(rect, accent);
+            hudAction ??= HudStyle(11, FontStyle.Bold, TextColor);
+            HudContent.text = text;
+            var label = hudAction;
+            if (text.Length > 4 && label.CalcSize(HudContent).x > rect.width - 6f)
+                label = hudLongAction ??= HudStyle(9, FontStyle.Bold, TextColor);
+            if (string.IsNullOrEmpty(shortcut))
+            {
+                GUI.Label(rect, HudContent, label);
+                return;
+            }
+            hudShortcut ??= HudStyle(9, FontStyle.Normal, new Color(.78f, .90f, .94f));
+            float top = rect.center.y - 14f;
+            GUI.Label(new Rect(rect.x, top, rect.width, 16f), HudContent, label);
+            GUI.Label(new Rect(rect.x, top + 16f, rect.width, 12f), shortcut, hudShortcut);
         }
 
         internal static void ControlLabel(Rect rect, string text, bool compact, string shortcut)

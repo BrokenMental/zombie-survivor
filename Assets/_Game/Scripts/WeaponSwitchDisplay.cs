@@ -50,7 +50,7 @@ namespace ZombieSurvivor
         internal void Draw(Rect button, WeaponController weapons)
         {
             if (Event.current.type != EventType.Repaint) return;
-            PrototypeGUI.ControlFrame(button, true);
+            PrototypeGUI.HudFrame(button, true);
             int count = weapons.SlotCount;
             ArrangeIcons(button, count);
             Color originalColor = GUI.color;
@@ -61,11 +61,11 @@ namespace ZombieSurvivor
             }
             GUI.color = originalColor;
 
-            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 9 };
-            float footer = button.yMax - 13f;
-            GUI.Label(new Rect(button.x + 6f, footer, 55f, 11f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
+            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 9, padding = new RectOffset() };
+            float footer = button.yMax - 17f;
+            GUI.Label(new Rect(button.x + 6f, footer, 39f, 15f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
             if (count > 1)
-                PrototypeGUI.ControlLabel(new Rect(button.xMax - 45f, button.yMax - 19f, 43f, 18f), "교체", true, PrototypeGUI.SpaceKeyLabel);
+                GUI.Label(new Rect(button.x + 46f, footer, 66f, 15f), "교체 " + PrototypeGUI.SpaceKeyLabel, PrototypeGUI.HudDetail);
         }
 
         private void ArrangeIcons(Rect button, int count)
@@ -84,7 +84,7 @@ namespace ZombieSurvivor
                 float size = Mathf.SmoothStep(waitingSize, 112f, 1f - Mathf.Abs(offset)) * scale;
                 float height = size * PreviewHeight / PreviewWidth;
                 float x = button.center.x + Mathf.Sin(angle) * radius;
-                float y = button.y + (24f + z * 10f) * scale;
+                float y = button.y + (21f + z * 5f) * scale;
                 var rect = new Rect(x - size * .5f, y - height * .5f, size, height);
                 // Back-to-front ordering lets the larger, nearer models cover the smaller ones.
                 int index = slot;

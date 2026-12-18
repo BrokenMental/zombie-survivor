@@ -864,7 +864,8 @@ namespace ZombieSurvivor.Editor
             var follow = Camera.main.GetComponent<FollowCamera>();
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             yield return VerifyFacadeDetails(district);
-            var window = district.BuildingWindows.First(item => !item.IsThick && !item.StartsBroken);
+            var window = district.BuildingWindows.First(item => !item.IsThick && !item.StartsBroken
+                && Mathf.Approximately(item.Height, 1.1f) && item.OutsidePoint.y < 2f);
             Vector3 inward = Vector3.ProjectOnPlane(window.InsidePoint - window.OutsidePoint, Vector3.up).normalized;
             bool GlassBlocks() => Physics.Linecast(window.Target - inward * .22f, window.Target + inward * .22f,
                 cover, QueryTriggerInteraction.Ignore);
@@ -877,6 +878,13 @@ namespace ZombieSurvivor.Editor
             Check(frame.sharedMesh == frame.GetComponent<MeshFilter>().sharedMesh
                 && frame.Raycast(new Ray(sill - inward * .7f, inward), out _, 1.4f),
                 "the projecting sill uses the visible frame for collision");
+            Check(window.Prompt == "유리창 깨기" && session.Weapons.IsUnarmed, "intact window offers a weapon strike");
+            yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            Check(!player.IsTraversing && !window.IsBroken && GlassBlocks(), "bare hands cannot strike glass");
+            Check(session.Weapons.TryAcquire(session.Weapons.Club), "acquire a club without equipping it");
+            yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            Check(!player.IsTraversing && !window.IsBroken && GlassBlocks(), "owning an unequipped weapon is insufficient");
+            session.Weapons.SwitchWeapon();
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
             yield return new WaitForSeconds(.12f);
             Check(player.IsTraversing && !window.IsBroken && GlassBlocks(), "windup keeps glass and collision intact");
@@ -904,10 +912,26 @@ namespace ZombieSurvivor.Editor
                 $"window vault lands inside (actual={player.transform.position})");
 
             var thick = district.BuildingWindows.First(item => item.IsThick);
+            Check(session.Weapons.TryAcquire(session.Weapons.Pistol), "acquire a firearm");
+            session.Weapons.SwitchWeapon();
             yield return PressFAt(thick.OutsidePoint + Vector3.up * .025f, Vector3.right);
             Check(player.IsTraversing, "reinforced glass plays a strike");
             yield return new WaitForSeconds(.60f);
-            Check(!thick.IsBroken && !player.IsTraversing, "reinforced glass remains intact after contact");
+            Check(thick.IsBroken && !player.IsTraversing && !Physics.Linecast(thick.Target - Vector3.right * .22f,
+                thick.Target + Vector3.right * .22f, cover), "a firearm strike clears reinforced glass");
+            var upper = district.BuildingWindows.First(w => w.InsidePoint.y > 3f && w.Width > 1.2f
+                && w.InsidePoint.y < 5f && w.OutsidePoint.z > w.InsidePoint.z
+                && !Physics.CheckSphere(w.InsidePoint, .5f, cover)
+                && !Physics.Raycast(w.OutsidePoint, Vector3.down, 1.5f, cover));
+            yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
+            yield return new WaitForSeconds(.60f);
+            Check(upper.IsBroken && upper.Prompt == "창틀 넘기", "upper storey glazing can break independently");
+            yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
+            Check(!player.IsTraversing, "no vault into open air");
+            session.Restart();
+            yield return null;
+            Check(!upper.IsBroken && !window.IsBroken && GlassBlocks() && !thick.IsBroken,
+                "restart restores normal, reinforced and upper storey glass");
 
             var barrier = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
                 .First(box => box.name.StartsWith("Movable") && box.size.x > 1.9f && box.size.y < 1.2f);

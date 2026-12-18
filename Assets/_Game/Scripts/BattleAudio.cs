@@ -43,8 +43,12 @@ namespace ZombieSurvivor
         private float nextSurvey;
         private float nextIdle;
         private float nextBulletImpact;
+        private const float HurtGain = .5f;
+        private float combatGain = 1f;
+        private float recoverAt = float.PositiveInfinity;
         private float heartTarget;
         private float tensionTarget;
+        private float musicLevel, tensionLevel;
         private bool heartbeatActive;
         private bool preferencesChanged;
         internal int MasterVolume { get; private set; }
@@ -59,6 +63,9 @@ namespace ZombieSurvivor
         internal BattleAudio(EncounterSession owner)
         {
             session = owner;
+            if (owner.ArenaCamera != null && owner.ArenaCamera.TryGetComponent<AudioListener>(out var listener)
+                && !listener.TryGetComponent<CombatPeakGuard>(out _))
+                listener.gameObject.AddComponent<CombatPeakGuard>();
             MasterVolume = Mathf.Clamp(PlayerPrefs.GetInt(VolumePreference, 100), 0, 100);
             Muted = PlayerPrefs.GetInt(MutePreference, 0) != 0;
             ApplyMasterVolume();
@@ -143,9 +150,9 @@ namespace ZombieSurvivor
             playerHit.clip = abdomenHit;
             tensionTarget = 0f;
             nextSurvey = nextIdle = nextBulletImpact = 0f;
-            tension.volume = 0f;
+            tension.volume = tensionLevel = 0f;
             if (!play) return;
-            music.volume = .26f;
+            music.volume = musicLevel = .26f;
             double start = AudioSettings.dspTime + .06;
             if (music.clip != null) music.PlayScheduled(start);
             if (tension.clip != null) tension.PlayScheduled(start);
@@ -157,6 +164,8 @@ namespace ZombieSurvivor
             tension.Stop();
             StopHeartbeat();
             steps.Stop();
+            recoverAt = float.PositiveInfinity;
+            SetCombatGain(1f);
             foreach (var voice in zombieVoices) voice.Source.Stop();
             foreach (var voice in impactVoices) voice.Source.Stop();
         }
@@ -185,14 +194,29 @@ namespace ZombieSurvivor
                 nextSurvey = Time.time + SurveyInterval;
                 SurveyEnemies();
             }
+            if (Time.time >= recoverAt)
+            {
+                float progress = (Time.time - recoverAt) / .17f;
+                SetCombatGain(Mathf.SmoothStep(HurtGain, 1f, progress));
+                if (progress >= 1f) recoverAt = float.PositiveInfinity;
+            }
             float dt = Time.deltaTime;
             if (heartbeatActive)
             {
                 heart.volume = Mathf.MoveTowards(heart.volume, .48f * heartTarget, dt * .6f);
                 heart.pitch = Mathf.MoveTowards(heart.pitch, Mathf.Lerp(1f, 2.25f, heartTarget), dt * 1.35f);
             }
-            music.volume = Mathf.MoveTowards(music.volume, Mathf.Lerp(.26f, .18f, tensionTarget), dt * .07f);
-            tension.volume = Mathf.MoveTowards(tension.volume, .31f * tensionTarget, dt * .13f);
+            musicLevel = Mathf.MoveTowards(musicLevel, Mathf.Lerp(.26f, .18f, tensionTarget), dt * .07f);
+            tensionLevel = Mathf.MoveTowards(tensionLevel, .31f * tensionTarget, dt * .13f);
+            ApplyScoreGain();
+        }
+
+        private void ApplyScoreGain()
+        {
+            // Keep the underlying crossfade independent of the brief gain reduction.
+            float gain = Mathf.Lerp(1f, combatGain, .6f);
+            music.volume = musicLevel * gain;
+            tension.volume = tensionLevel * gain;
         }
 
         internal static float HeartPressure(float distance) => Mathf.InverseLerp(HeartRange, 2f, distance);
@@ -261,6 +285,14 @@ namespace ZombieSurvivor
             nextIdle = Time.time + Mathf.Lerp(1.7f, 3.6f, (float)variation.NextDouble());
         }
 
+        private void SetCombatGain(float gain)
+        {
+            combatGain = gain;
+            steps.volume = gain;
+            ApplyScoreGain();
+            if (session.Weapons != null) session.Weapons.SetShotGain(gain);
+        }
+
         internal void PlayPlayerHit(Health.HitRegion region)
         {
             playerHit.clip = region switch
@@ -270,6 +302,9 @@ namespace ZombieSurvivor
                 _ => abdomenHit
             };
             if (playerHit.clip == null) return;
+            // Make room for the hurt cue without masking enemy warnings or changing AI hearing.
+            SetCombatGain(HurtGain);
+            recoverAt = Time.time + ArenaModels.HitDuration;
             playerHit.pitch = RandomPitch(.95f, 1.05f);
             playerHit.volume = .82f;
             playerHit.Play();
@@ -294,7 +329,7 @@ namespace ZombieSurvivor
             // Several pellets can hit in the same frame. Keep the first audible impact.
             if (!melee && Time.time < nextBulletImpact) return;
             if (!melee) nextBulletImpact = Time.time + .035f;
-            PlaySpatial(impactVoices, position, melee ? clubImpact : bulletImpact, melee ? .86f : .72f,
+            PlaySpatial(impactVoices, position, melee ? clubImpact : bulletImpact, combatGain * (melee ? .86f : .72f),
                 RandomPitch(.94f, 1.07f), firstChannel: 0);
         }
 
