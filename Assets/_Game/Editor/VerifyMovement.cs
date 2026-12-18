@@ -700,12 +700,18 @@ namespace ZombieSurvivor.Editor
             Rect jump = PrototypeGUI.JumpButton;
             Rect run = PrototypeGUI.SprintButton;
             Rect roll = PrototypeGUI.RollButton;
-            Check(jump.y == run.y && run.y == roll.y && jump.xMax < run.xMin && run.xMax < roll.xMin
-                && jump.xMin >= PrototypeGUI.Width * .5f && roll.yMax < PrototypeGUI.SwitchButton.yMin,
-                "jump, run and roll share a row separate from movement and weapon switching");
+            Rect crouch = PrototypeGUI.CrouchButton;
+            Check(crouch.y == jump.y && jump.y == run.y && run.y == roll.y && crouch.xMax < jump.xMin
+                && jump.xMax < run.xMin && run.xMax < roll.xMin && jump.xMin >= PrototypeGUI.Width * .5f,
+                "crouch, jump, run and roll share an ordered row");
             Rect open = PrototypeGUI.InteractionButton;
             Rect pickup = PrototypeGUI.PickupButton;
             Rect weapon = PrototypeGUI.SwitchButton;
+            Check(PrototypeGUI.SingleRowControls
+                    ? open.xMax < crouch.xMin && roll.xMax < weapon.xMin && roll.yMax == weapon.yMax
+                        && PrototypeGUI.FlashlightButton.yMax < weapon.yMin
+                    : roll.yMax < weapon.yMin && PrototypeGUI.FlashlightButton.yMax < roll.yMin,
+                "actions clear weapon and flashlight controls in both layouts");
             Check(pickup.xMin >= 0f && pickup.xMax < open.xMin && open.xMax < weapon.xMin
                 && open.yMax == weapon.yMax && pickup.yMax == weapon.yMax,
                 "open and pickup sit beside weapon switching at the safe bottom edge");

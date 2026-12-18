@@ -46,15 +46,27 @@ namespace ZombieSurvivor
         public static Rect CrouchButton => ActionButton(3);
         public static Rect PickupButton => BottomInteraction(1);
         public static Rect InteractionButton => BottomInteraction(0);
-        private static Rect BottomInteraction(int fromRight) =>
-            new Rect(SwitchButton.xMin - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
-        private static Rect ActionButton(int fromRight) => new Rect(Width - 68f - fromRight * 56f, SwitchButton.y - 50f, 52f, 42f);
+        public static bool SingleRowControls => !Application.isMobilePlatform && Width >= 620f;
+        private static Rect BottomInteraction(int fromRight)
+        {
+            float right = SingleRowControls ? CrouchButton.xMin : SwitchButton.xMin;
+            return new Rect(right - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
+        }
+
+        private static Rect ActionButton(int fromRight)
+        {
+            Rect weapon = SwitchButton;
+            if (SingleRowControls)
+                return new Rect(weapon.xMin - 52f * (fromRight + 1), weapon.yMax - 44f, 48f, 44f);
+            return new Rect(weapon.xMax - 52f - fromRight * 56f, weapon.y - 50f, 52f, 42f);
+        }
+        private static float UtilityBottom => SingleRowControls ? SwitchButton.yMin : RollButton.yMin;
         public static Rect SettingsButton => new Rect(StatusPanel.xMax - 48f, StatusPanel.y, 48f, StatusPanel.height);
         public static Rect InventoryButton => new Rect(SettingsButton.xMin - 52f, StatusPanel.y, 48f, StatusPanel.height);
-        public static Rect FlashlightButton => new Rect(Width - 112f, RollButton.yMin - 46f, 96f, 38f);
+        public static Rect FlashlightButton => new Rect(Width - 112f, UtilityBottom - 46f, 96f, 38f);
         public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
         public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);
-        public static Rect DecoyButton => new Rect(Width - 200f, RollButton.yMin - 46f, 84f, 38f);
+        public static Rect DecoyButton => new Rect(Width - 200f, UtilityBottom - 46f, 84f, 38f);
         public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
         public static Rect StatusClock => new Rect(InventoryButton.xMin - 36f, StatusPanel.y, 32f, StatusPanel.height);
         public static Rect SkyTimeline => Rect.MinMaxRect(StatusPanel.x + 237f, StatusPanel.y,
