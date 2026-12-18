@@ -3,6 +3,7 @@
 /[Oo]bj/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
+/ProjectSettings/PackageManagerSettings.asset
 /[Bb]uild/
 /[Bb]uilds/
 /.vs/
