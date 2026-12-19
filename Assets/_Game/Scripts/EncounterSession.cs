@@ -170,13 +170,14 @@ namespace ZombieSurvivor
         private float introStepElapsed;
         private bool introWakeTriggered, introYawnTriggered, introYawnFinished;
         private float introYawnStart;
-        private static readonly (string speaker, string line, float duration)[] IntroLines =
+        // The wake-up has no dialogue. News starts when the TV switches on.
+        private static readonly (string speaker, string line)[] IntroLines =
         {
-            ("주인공", "으음… 잘 잤다… (하품하며 기지개를 켠다) 잠깐, 오늘 뉴스 좀 볼까?", 4.3f),
-            ("TV 뉴스 속보", "긴급 속보입니다. 자연재해로 인해 좀비들이 발생했습니다.\n이 위치에 계시다면 지금 바로 도망가십시오—  [치지직... 방송 중단]", 4.8f),
-            ("주인공", "저기 보이는 해안은 이 호텔 앞인데… 밖으로 나갈 수 있을까?", 2.8f),
-            ("휴대폰 · 대사관", "[따르릉—] 여보세요? 지금 그곳에 계시다면 이곳으로 오십—  [뚜- 뚜- 뚜-]", 4.8f),
-            ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
+            default,
+            ("TV 뉴스 속보", "긴급 속보입니다. 지진 이후 해안 일대에 좀비가 나타났습니다.\n해안에 계신 분들은 즉시 대피하십시—"),
+            ("주인공", "저기 보이는 해안은 이 호텔 앞인데… 밖으로 나갈 수 있을까?"),
+            ("휴대폰 · 대사관", "여보세요? 대사관 구조팀입니다. 구조 부두로 오십—"),
+            ("주인공", "여보세요? 어느 부두요?")
         };
         private GUIStyle openingText;
         private const float LightsOnDuration = 2.2f;
@@ -526,7 +527,7 @@ namespace ZombieSurvivor
             if (State == SessionState.Ready)
             {
                 quakeElapsed += Time.deltaTime;
-                if (enter || quakeElapsed >= BattleAudio.QuakeDuration + .2f)
+                if (enter || quakeElapsed >= Audio.QuakeDuration + .2f)
                 {
                     StartNewEscape();
                     if (!enter && IntroPlaying) lightsOnRemaining = LightsOnDuration;
@@ -549,7 +550,9 @@ namespace ZombieSurvivor
                 introStepElapsed += Time.deltaTime;
                 UpdateIntroBeat();
                 UpdateIntroCamera();
-                if (enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)) AdvanceIntroStep();
+                bool stretchComplete = introStep == 0 && introYawnTriggered && introStepElapsed - introYawnStart >= 3.35f;
+                if (stretchComplete || enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))
+                    AdvanceIntroStep();
                 return;
             }
             if (biteVignetteActive)
@@ -1782,6 +1785,11 @@ namespace ZombieSurvivor
                 DrawInventory(width, height);
                 return;
             }
+            if (IsRunning && IntroPlaying)
+            {
+                DrawIntroOverlay(width, height);
+                return;
+            }
             int currentHp = PlayerHealth.Current;
             int maxHp = PlayerHealth.Maximum;
             int elapsedSec = Mathf.FloorToInt(Elapsed);
@@ -1801,11 +1809,6 @@ namespace ZombieSurvivor
                 hudWeatherText = $"{Vision.TimeOfDay} · {weather}";
             }
             DrawStatus(currentHp, maxHp);
-            if (IsRunning && IntroPlaying)
-            {
-                DrawIntroOverlay(width, height);
-                return;
-            }
             if (IsRunning && biteVignetteActive)
             {
                 DrawBiteVignetteOverlay(width, height);
@@ -2734,17 +2737,13 @@ namespace ZombieSurvivor
 
         private void DrawIntroOverlay(float width, float height)
         {
-            if (WaitingForPhoneAnswer)
+            var beat = IntroLines[introStep];
+            if (beat.line == null || (introStep == 1 && !district.TvIsOn) || WaitingForPhoneAnswer)
             {
-                if (Event.current.type == EventType.Repaint)
-                {
-                    float pillW = 210f;
-                    PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 20f, pillW, 28f), true);
-                    GUI.Label(new Rect((width - pillW) * .5f + 12f, 24f, pillW - 24f, 20f), "전화 수신 중 · 대사관 구조팀", PrototypeGUI.Caption);
-                }
+                if (PrototypeGUI.Button(new Rect(width - 82f, 16f, 66f, 24f), "건너뛰기", compact: true))
+                    SkipIntro();
                 return;
             }
-            var beat = IntroLines[Mathf.Clamp(introStep, 0, IntroLines.Length - 1)];
             DrawDialogueBox(width, height, beat.speaker, beat.line, showControls: true);
         }
 
@@ -2784,12 +2783,6 @@ namespace ZombieSurvivor
                 : Mathf.Min(width - 290f, 360f);
             float boxHeight = showControls ? 112f : 72f;
             float left = (width - boxWidth) * .5f;
-            bool besideBed = showControls && introStep == 0 && width >= 600f;
-            if (besideBed)
-            {
-                boxWidth = 226f;
-                left = width - boxWidth - 12f;
-            }
             float top = showControls ? height - boxHeight - 20f
                 : tall ? Mathf.Max(252f, PrototypeGUI.FlashlightMountButton.yMin - boxHeight - 12f)
                 : 14f;
@@ -2803,7 +2796,7 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)), line, openingText);
             if (!showControls) return;
             GUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f),
-                besideBed ? "클릭 · Enter / Space" : "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
+                "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
             if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 30f, 62f, 22f), "건너뛰기", compact: true))
             {
                 SkipIntro();

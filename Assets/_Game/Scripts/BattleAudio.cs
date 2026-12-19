@@ -13,8 +13,8 @@ namespace ZombieSurvivor
         private readonly EncounterSession session;
         private readonly GameObject root;
         private readonly AudioSource music;
-        internal const float QuakeDuration = 2.6f;
         private readonly AudioSource earthquake;
+        internal float QuakeDuration => earthquake.clip != null ? earthquake.clip.length : 0f;
         private readonly AudioSource tension;
         private readonly AudioSource heart;
         private readonly AudioSource playerHit;
@@ -74,7 +74,7 @@ namespace ZombieSurvivor
             root = new GameObject("Battle audio");
             root.transform.SetParent(owner.transform, false);
             music = CreateSource("Ambient score", Load("Ambient"), loop: true);
-            earthquake = CreateSource("Opening earthquake", CreateEarthquakeClip());
+            earthquake = CreateSource("Opening earthquake", Load("Earthquake"));
             earthquake.volume = .68f;
             tension = CreateSource("Tension score", Load("Tension"), loop: true);
             heart = CreateSource("Heartbeat", Load("Heartbeat"), loop: true);
@@ -157,7 +157,7 @@ namespace ZombieSurvivor
             tension.volume = tensionLevel = 0f;
             if (!play)
             {
-                earthquake.Play();
+                if (earthquake.clip != null) earthquake.Play();
                 return;
             }
             music.volume = musicLevel = .26f;
@@ -373,26 +373,6 @@ namespace ZombieSurvivor
             var clip = AudioClip.Create(name, count, 1, rate, false);
             clip.SetData(data, 0);
             return clip;
-        }
-
-        private static AudioClip CreateEarthquakeClip()
-        {
-            var rng = new System.Random(501);
-            float low = 0f, mid = 0f;
-            return CreateClip("Earthquake", QuakeDuration, (t, u) =>
-            {
-                // Slow ground rumble with short, irregular rattles from the room.
-                float noise = (float)rng.NextDouble() * 2f - 1f;
-                low += .024f * (noise - low);
-                mid += .12f * (noise - mid);
-                float swell = Mathf.SmoothStep(0f, 1f, t / .32f)
-                    * Mathf.SmoothStep(0f, 1f, (QuakeDuration - t) / .56f);
-                float pulse = .7f + .18f * Mathf.Sin(13f * t) + .12f * Mathf.Sin(23f * t);
-                float rumble = low * 1.65f + Mathf.Sin(286f * t + 2f * Mathf.Sin(9f * t)) * .24f
-                    + Mathf.Sin(515f * t + Mathf.Sin(15f * t)) * .12f;
-                float rattle = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(27f * t + 3f * Mathf.Sin(8f * t))), 8f);
-                return swell * (pulse * rumble + rattle * (.55f * mid + .10f * noise));
-            });
         }
 
         private static AudioClip CreateGlassClip()

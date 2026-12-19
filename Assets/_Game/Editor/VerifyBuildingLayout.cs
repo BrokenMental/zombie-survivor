@@ -1561,8 +1561,14 @@ namespace ZombieSurvivor.Editor
             session.StartNewEscape();
             yield return InspectStretch(player, cam);
 
-            // Advance intro steps 0 -> 1 -> 2 -> 3 (DrawAndAnswer).
-            for (int step = 0; step < 3; step++)
+            var district = FindAnyObjectByType<ArenaDistrict>();
+            var tv = typeof(ArenaDistrict).GetProperty("TvIsOn",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            Check(!(bool)tv.GetValue(district), "the TV stays dark through the full stretch");
+            yield return new WaitForSeconds(.7f);
+            Check((bool)tv.GetValue(district), "the TV turns on after stretching without input");
+            // Advance from the news to the phone call.
+            for (int step = 1; step < 3; step++)
             {
                 yield return PressEnter();
                 yield return new WaitForSeconds(.25f);
@@ -1603,6 +1609,9 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator InspectEarthquake(EncounterSession session)
         {
+            var quake = session.GetComponentsInChildren<AudioSource>().Single(a => a.name == "Opening earthquake").clip;
+            Check(quake != null && quake.channels == 2 && Mathf.Abs(quake.length - 3.8f) < .02f,
+                "the stereo earthquake is assigned to the opening source");
             Light RoomLamp() => FindObjectsByType<Light>()
                 .First(lamp => lamp.name == "Fixed room light"
                     && (lamp.transform.position - session.CurrentBuilding.CeilingCenter).sqrMagnitude < .001f);
@@ -1610,10 +1619,10 @@ namespace ZombieSurvivor.Editor
             Check(session.State == EncounterSession.SessionState.Ready && !RoomLamp().enabled,
                 "the earthquake starts with the room light off");
             session.OpenSettings();
-            yield return new WaitForSeconds(3f);
+            yield return new WaitForSeconds(4.2f);
             Check(session.State == EncounterSession.SessionState.Ready, "settings hold the earthquake");
             session.CloseSettings();
-            yield return new WaitForSeconds(2.35f);
+            yield return new WaitForSeconds(quake.length - .25f);
             Check(!RoomLamp().enabled && !session.IntroPlaying, "lights stay off until the rumble ends");
             yield return new WaitForSeconds(1.3f);
             var lamp = RoomLamp();
