@@ -188,14 +188,22 @@ namespace ZombieSurvivor
             {
                 var club = new GameObject("Zombie weapon", typeof(MeshFilter), typeof(MeshRenderer));
                 club.transform.SetParent(transform, false);
-                club.transform.localPosition = new Vector3(.26f, -.08f, .34f);
-                club.transform.localRotation = Quaternion.Euler(28f, 0f, -12f);
+                club.transform.localRotation = Quaternion.Euler(34f, 10f, -12f);
+                club.transform.localScale = Vector3.one * .74f;
                 club.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
                 weaponRenderer = club.GetComponent<MeshRenderer>();
                 weaponRenderer.sharedMaterial = modelRenderer.sharedMaterial;
                 weaponRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             if (weaponRenderer != null) weaponRenderer.enabled = HasWeapon;
+            if (HasWeapon && useCharacterModel) AlignClub(model.sharedMesh);
+        }
+
+        private void AlignClub(Mesh pose)
+        {
+            Transform club = weaponRenderer.transform;
+            club.localPosition = ArenaModels.ZombieGrip(pose)
+                - club.localRotation * (ArenaModels.WeaponGrip(WeaponSettings.WeaponModel.Club, false) * club.localScale.x);
         }
 
         internal bool CanChangeShelter => alive && inShelter && !cinematicControl && !revealedSinceSpawn
@@ -464,7 +472,9 @@ namespace ZombieSurvivor
             Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge)
                 : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress)
                 : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase);
-            if (model.sharedMesh != pose) model.sharedMesh = pose;
+            if (model.sharedMesh == pose) return;
+            model.sharedMesh = pose;
+            if (HasWeapon) AlignClub(pose);
         }
 
         private static float FlatDistanceSquared(Vector3 from, Vector3 to) =>
