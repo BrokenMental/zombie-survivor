@@ -20,7 +20,7 @@ namespace ZombieSurvivor
             internal WakeUpRig()
             {
                 var model = new ModelBuilder();
-                AddTravelerTorso(model, lying: true);
+                AddTravelerTorso(model, wearPack: false);
                 for (int i = 0; i < 2; i++)
                 {
                     int leg = model.VertexCount;

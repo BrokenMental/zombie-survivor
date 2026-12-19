@@ -46,6 +46,7 @@ namespace ZombieSurvivor
         private Bounds fallbackGround;
         private MeshFilter bodyModel;
         private TravelerRig travelerRig;
+        private ArenaModels.TravelerPoses poses = ArenaModels.Unpacked;
         private Vector3 gaitTravel;
         private bool useStandingRig;
         private bool canTurnInPlace;
@@ -214,8 +215,8 @@ namespace ZombieSurvivor
             fallbackGround = new Bounds(Vector3.zero, new Vector3(EncounterSession.InitialSize.x, 0, EncounterSession.InitialSize.y));
             if (BodyVisual != null && BodyVisual.TryGetComponent(out bodyModel))
             {
-                bodyModel.sharedMesh = ArenaModels.Survivor;
-                travelerRig = new TravelerRig(BodyVisual);
+                bodyModel.sharedMesh = poses.Idle;
+                travelerRig = new TravelerRig(BodyVisual, poses);
                 if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
                 {
                     var fabric = Resources.Load<Texture2D>("TravelerFabrics");
@@ -281,6 +282,19 @@ namespace ZombieSurvivor
             if (IsHiding) ExitHide();
         }
 
+        internal void SetBackpack(bool equipped)
+        {
+            var next = equipped ? ArenaModels.Equipped : ArenaModels.Unpacked;
+            if (poses == next) return;
+            poses = next;
+            if (bodyModel == null) return;
+
+            travelerRig?.Dispose();
+            travelerRig = new TravelerRig(BodyVisual, poses);
+            travelerRig.Reset(transform.position, visualYaw);
+            bodyModel.sharedMesh = poses.Idle;
+        }
+
         public void ResetMovement()
         {
             IsMoving = false;
@@ -342,7 +356,7 @@ namespace ZombieSurvivor
             ApplyFaceTexture(ArenaModels.FaceExpression.Normal);
             hitStarted = float.NegativeInfinity;
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+            if (bodyModel != null) bodyModel.sharedMesh = poses.Idle;
         }
 
         public void ToggleCrouch()
@@ -497,7 +511,7 @@ namespace ZombieSurvivor
                     hidePhase = RestPhase.None;
                     hideFoliage = null;
                     if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+                    if (bodyModel != null) bodyModel.sharedMesh = poses.Idle;
                     return;
                 }
             }
@@ -538,7 +552,7 @@ namespace ZombieSurvivor
                         Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
                 }
                 if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                if (bodyModel != null) bodyModel.sharedMesh = t > .35f ? ArenaModels.SurvivorWallCover : ArenaModels.Survivor;
+                if (bodyModel != null) bodyModel.sharedMesh = t > .35f ? poses.WallCover : poses.Idle;
             }
             else
             {
@@ -548,7 +562,7 @@ namespace ZombieSurvivor
                     Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
                 if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 if (bodyModel != null)
-                    bodyModel.sharedMesh = t >= .50f ? ArenaModels.SurvivorProne : t >= .15f ? ArenaModels.SurvivorCrouch : ArenaModels.Survivor;
+                    bodyModel.sharedMesh = t >= .50f ? poses.Prone : t >= .15f ? poses.Crouch : poses.Idle;
             }
         }
 
@@ -884,8 +898,7 @@ namespace ZombieSurvivor
             faceExpression = expression;
             ApplyFaceTexture(expression);
             if (bodyModel != null && !IsResting && !IsHiding && !IsRolling)
-                bodyModel.sharedMesh = expression == ArenaModels.FaceExpression.Surprised
-                    ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+                bodyModel.sharedMesh = poses.Idle;
         }
 
         private void ApplyFaceTexture(ArenaModels.FaceExpression expression)
@@ -1134,7 +1147,7 @@ namespace ZombieSurvivor
             IsWakingUp = false;
             transform.SetPositionAndRotation(restExitPoint, Quaternion.LookRotation(TravelFacing));
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-            if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+            if (bodyModel != null) bodyModel.sharedMesh = poses.Idle;
             furniture = null;
             restPhase = RestPhase.None;
             restProgress = SitBlend = LieBlend = BedMountBlend = 0f;
@@ -1223,7 +1236,7 @@ namespace ZombieSurvivor
                 Quaternion rot = restPhase == RestPhase.Exiting ? targetRot : Quaternion.Slerp(restStartRotation, targetRot, t);
                 transform.SetPositionAndRotation(pos, rot);
                 if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(Mathf.Sin(t * Mathf.PI) * 14f, 0f, 0f));
-                if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorSitPose(t);
+                if (bodyModel != null) bodyModel.sharedMesh = poses.SitPose(t);
             }
             else
             {
@@ -1244,7 +1257,7 @@ namespace ZombieSurvivor
                     Quaternion rot = restPhase == RestPhase.Exiting ? edgeRot : Quaternion.Slerp(restStartRotation, edgeRot, s1);
                     transform.SetPositionAndRotation(pos, rot);
                     if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.Euler(Mathf.Sin(s1 * Mathf.PI) * 10f, 0f, 0f));
-                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.SurvivorSitPose(s1);
+                    if (bodyModel != null) bodyModel.sharedMesh = poses.SitPose(s1);
                 }
                 else if (restProgress <= .70f)
                 {
@@ -1274,7 +1287,7 @@ namespace ZombieSurvivor
         {
             furniture?.Blanket?.SetBlend(Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.55f, .96f, progress)));
             if (bodyModel == null) return;
-            bodyModel.sharedMesh = ArenaModels.SurvivorBedPose(progress, out float recline);
+            bodyModel.sharedMesh = poses.BedPose(progress, out float recline);
             LieBlend = recline;
         }
 
@@ -1383,8 +1396,7 @@ namespace ZombieSurvivor
                 {
                     bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                         ? travelerRig.LookAtPhone(PhoneHeadRotation)
-                        : faceExpression == ArenaModels.FaceExpression.Surprised
-                            ? ArenaModels.SurvivorSurprised : ArenaModels.Survivor;
+                        : poses.Idle;
                     SyncFaceOverlay();
                 }
                 return;
@@ -1539,10 +1551,10 @@ namespace ZombieSurvivor
                 if (!useStandingRig && !posingRoll)
                 {
                     bodyModel.sharedMesh = hitAge < ArenaModels.HitDuration
-                        ? ArenaModels.SurvivorHitPose(hitAge)
-                        : !IsGrounded ? ArenaModels.SurvivorAir
-                        : CrouchPoseBlend > 0f ? ArenaModels.SurvivorCrouchPose(CrouchPoseBlend, walked, ref walkPhase)
-                        : ArenaModels.Survivor;
+                        ? poses.Hit(hitAge)
+                        : !IsGrounded ? poses.Air
+                        : CrouchPoseBlend > 0f ? poses.CrouchPose(CrouchPoseBlend, walked, ref walkPhase)
+                        : poses.Idle;
                 }
                 bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;
                 float stepAngle = (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
@@ -1619,7 +1631,7 @@ namespace ZombieSurvivor
                 if (bodyModel != null && travelerRig != null)
                 {
                     if (vaultElapsed >= 0f) bodyModel.sharedMesh = travelerRig.Vault(tuck, Phase(vaultElapsed, .27f, .47f));
-                    else bodyModel.sharedMesh = ArenaModels.Survivor;
+                    else bodyModel.sharedMesh = poses.Idle;
                 }
                 SyncFaceOverlay();
                 return;

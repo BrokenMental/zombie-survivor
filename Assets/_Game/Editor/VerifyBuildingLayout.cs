@@ -1987,6 +1987,8 @@ namespace ZombieSurvivor.Editor
             session.SkipIntro();
             yield return new WaitForSeconds(1.0f);
 
+            yield return CheckBackpack(session, cam, follow);
+
             // Approach the seat from the side so the backrest does not block interaction.
             var chair = GameObject.Find("House chair");
             if (chair != null)
@@ -2090,9 +2092,69 @@ namespace ZombieSurvivor.Editor
                 SavePortrait(cam, "motion-12-hit");
             }
 
+            var firstMap = session.CurrentTheme;
+            typeof(EncounterSession).GetMethod("Finish", PrivateInstance)
+                .Invoke(session, new object[] { EncounterSession.SessionState.Won });
+            session.AdvanceToNextMap();
+            yield return null;
+            if (session.CurrentTheme == firstMap) Debug.LogError("Backpack check did not advance the map.");
+            CheckLoadout(session, 12, "next map");
+            session.Restart();
+            yield return null;
+            CheckLoadout(session, 4, "restart");
+            session.ReturnToTitle();
+
             yield return VerifyMovingAttacks(session, follow);
             Debug.Log(failed ? "Motion audit verification failed" : "Motion audit verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private const System.Reflection.BindingFlags PrivateInstance =
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+
+        private static void CheckLoadout(EncounterSession session, int expectedSlots, string stage)
+        {
+            var inventory = typeof(EncounterSession).GetField("inventory", PrivateInstance).GetValue(session);
+            int slots = (int)inventory.GetType().GetProperty("Capacity", PrivateInstance).GetValue(inventory);
+            var mesh = session.Player.BodyVisual.GetComponent<MeshFilter>().sharedMesh;
+            // Inspect the idle jacket's back, independently of the inventory flag.
+            bool visible = mesh.vertices.Any(p => p.y > .02f && p.y < .24f && p.z < -.20f);
+            Debug.Log($"Backpack {stage}: slots={slots} visible={visible} vertices={mesh.vertexCount}");
+            if (slots != expectedSlots || visible != (expectedSlots > 4))
+                Debug.LogError($"Backpack mismatch at {stage}.");
+        }
+
+        private IEnumerator CheckBackpack(EncounterSession session, Camera camera, FollowCamera follow)
+        {
+            var player = session.Player;
+            CheckLoadout(session, 4, "opening");
+            CaptureTraveler(camera, player, "-unpacked");
+            var bags = FindObjectsByType<MeshFilter>(FindObjectsInactive.Include)
+                .Where(filter => filter.name == "Loot - 가방")
+                .OrderByDescending(filter => filter.transform.position.y).ToArray();
+            if (bags.Length != 2)
+            {
+                Debug.LogError($"Expected two hotel bags, found {bags.Length}.");
+                yield break;
+            }
+            int equippedVertices = 0;
+            for (int i = 0; i < bags.Length; i++)
+            {
+                Vector3 target = bags[i].transform.position;
+                target.y = bags[i].transform.parent.position.y + 1.025f;
+                player.transform.SetPositionAndRotation(target - Vector3.forward, Quaternion.identity);
+                player.FaceTravel(Vector3.forward);
+                Physics.SyncTransforms();
+                follow.SnapToTarget();
+                yield return null;
+                yield return Press(Key.G);
+                yield return new WaitForSeconds(.4f);
+                CheckLoadout(session, 8 + 4 * i, $"pickup {i + 1}");
+                int vertices = player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.vertexCount;
+                if (bags[i].gameObject.activeSelf || (i > 0 && vertices != equippedVertices))
+                    Debug.LogError("Bag remained in the hotel or duplicated on the traveler.");
+                equippedVertices = vertices;
+            }
         }
 
         private IEnumerator VerifyMovingAttacks(EncounterSession session, FollowCamera follow)
@@ -2156,9 +2218,8 @@ namespace ZombieSurvivor.Editor
             var rig = typeof(PlayerController).GetField("travelerRig", flags).GetValue(player);
             var feet = (System.Array)rig.GetType().GetField("feet", flags).GetValue(rig);
             var swinging = feet.GetValue(0).GetType().GetField("Swinging", flags);
-            var legs = ((int start, int boot, int end)[])typeof(PlayerController).Assembly
-                .GetType("ZombieSurvivor.ArenaModels").GetField("standingLegs",
-                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+            var poses = rig.GetType().GetField("poses", flags).GetValue(rig);
+            var legs = ((int start, int boot, int end)[])poses.GetType().GetField("Legs", flags).GetValue(poses);
             var tuck = typeof(PlayerController).GetProperty("RollTuck", flags);
             var torso = typeof(PlayerController).GetProperty("RunTorso", flags);
             var face = body.Find("Traveler Face");

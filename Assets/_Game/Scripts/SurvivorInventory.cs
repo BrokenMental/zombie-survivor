@@ -11,7 +11,9 @@ namespace ZombieSurvivor
         private readonly List<InventoryItem> progress = new();
         internal IReadOnlyList<InventoryItem> Items => items;
         internal IReadOnlyList<InventoryItem> Progress => progress;
-        internal int Capacity { get; private set; } = Columns;
+        private int bags;
+        internal bool HasBag => bags > 0;
+        internal int Capacity => (1 + bags) * Columns;
         internal bool IsFull => items.Count >= Capacity;
 
         internal bool TryCollect(InventoryItem item)
@@ -19,7 +21,7 @@ namespace ZombieSurvivor
             switch (item)
             {
                 case InventoryItem.Bag:
-                    Capacity += Columns;
+                    bags++;
                     return true;
                 case InventoryItem.RoomKey:
                     if (!progress.Contains(item)) progress.Add(item);
@@ -45,7 +47,7 @@ namespace ZombieSurvivor
 
         internal void Reset()
         {
-            Capacity = Columns;
+            bags = 0;
             items.Clear();
             progress.Clear();
         }

@@ -59,10 +59,13 @@ namespace ZombieSurvivor
         internal float RunWeight => runBlend;
         internal Pose RunTorso { get; private set; } = Pose.identity;
 
-        internal TravelerRig(Transform body)
+        private readonly ArenaModels.TravelerPoses poses;
+
+        internal TravelerRig(Transform body, ArenaModels.TravelerPoses poses)
         {
             this.body = body;
-            Mesh = Object.Instantiate(ArenaModels.Survivor);
+            this.poses = poses;
+            Mesh = Object.Instantiate(poses.Idle);
             Mesh.MarkDynamic();
             restVertices = Mesh.vertices;
             restNormals = Mesh.normals;
@@ -78,7 +81,7 @@ namespace ZombieSurvivor
             }
             for (int side = 0; side < feet.Length; side++)
             {
-                var leg = ArenaModels.StandingLeg(side);
+                var leg = poses.Legs[side];
                 for (int i = leg.start; i < leg.boot; i++)
                 {
                     float y = restVertices[i].y;
@@ -238,13 +241,13 @@ namespace ZombieSurvivor
                     ResetTurn(yaw);
                     runBlend = 0f;
                     RunTorso = Pose.identity;
-                    return ArenaModels.Survivor;
+                    return poses.Idle;
                 }
                 Mesh.name = "Traveler (settling)";
             }
             else
             {
-                if (!canTurn || !Turn(root, yaw, dt)) return ArenaModels.Survivor;
+                if (!canTurn || !Turn(root, yaw, dt)) return poses.Idle;
                 Mesh.name = "Traveler (turn step)";
             }
 
@@ -280,7 +283,7 @@ namespace ZombieSurvivor
                 }
                 hips += body.InverseTransformVector(Vector3.down * Mathf.Min(.09f, drop));
             }
-            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            int torsoEnd = poses.Legs[0].start;
             if (runBlend <= 0f)
             {
                 RunTorso = Pose.identity;
@@ -320,7 +323,7 @@ namespace ZombieSurvivor
             posingPhone = true;
             previousPhoneHead = head;
             needsStandingTorso = true;
-            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            int torsoEnd = poses.Legs[0].start;
             for (int i = 0; i < torsoEnd; i++)
             {
                 Vector3 rest = restVertices[i];
@@ -349,7 +352,7 @@ namespace ZombieSurvivor
             Vector3 torsoPivot = Pivot;
             Quaternion torso = Quaternion.Euler(RollTorsoPitch * tuck, 0f, 0f);
             Pose head = RollHead(tuck);
-            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            int torsoEnd = poses.Legs[0].start;
             for (int i = 0; i < torsoEnd; i++)
             {
                 Vector3 rest = restVertices[i];
@@ -397,7 +400,7 @@ namespace ZombieSurvivor
             posingPhone = false;
             Mesh.name = pose;
             needsStandingTorso = true;
-            int torsoEnd = ArenaModels.StandingLeg(0).start;
+            int torsoEnd = poses.Legs[0].start;
             Array.Copy(restVertices, vertices, torsoEnd);
             Array.Copy(restNormals, normals, torsoEnd);
             Quaternion boot = Quaternion.Euler(anklePitch, 0f, 0f);
@@ -476,7 +479,7 @@ namespace ZombieSurvivor
             Vector3 posedKnee = posedHip + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, Thigh * Thigh - along * along));
             Quaternion upper = Quaternion.FromToRotation(knee - hip, posedKnee - posedHip);
             Quaternion lower = Quaternion.FromToRotation(ankle - knee, posedAnkle - posedKnee);
-            var leg = ArenaModels.StandingLeg(side);
+            var leg = poses.Legs[side];
             for (int i = leg.start; i < leg.boot; i++)
             {
                 var weight = legWeights[i];

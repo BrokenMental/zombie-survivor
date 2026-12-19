@@ -64,11 +64,17 @@ Windows Unity 6000.6.12f1에서 같은 위치와 카메라 구도로 촬영한 4
 ```
 
 - 기존 FBX를 덮어쓰므로 스크립트에서 원본을 수정하고 `.meta`와 GUID를 유지합니다. 입력 단위는 mm입니다. 내보낼 때 m로 변환하고 Unity에서 Y축이 위, Z축이 앞이 되도록 맞춥니다.
-- `Waves`와 `Daypack`은 몸통 좌표를 사용합니다. `Hiker`는 신발 중심 기준으로 만들어 양발에 배치합니다. 침대에서 누울 때는 배낭을 숨기고 신발을 벗습니다.
+- `Waves`와 `Daypack`은 몸통 좌표를 사용합니다. `Hiker`는 신발 중심 기준으로 만들어 양발에 배치합니다. 첫 가방을 주우면 배낭·어깨끈·물병을 함께 표시합니다. 침대에 누울 때는 착용한 배낭을 숨기고 신발을 벗습니다.
 - Unity 임포트에서 Read/Write를 유지합니다. [ArenaModels.cs](../Assets/_Game/Scripts/ArenaModels.cs)가 세 메시의 정점·법선·UV·삼각형을 한 번 읽어 저장하고 자세별 본체에 결합합니다. [기존 원단 텍스처](../Assets/_Game/Resources/TravelerFabrics.png)의 색상 칸을 공유합니다. 부분 메시에는 별도 Animator가 필요 없습니다.
 - [VerifyBuildingLayout](../Assets/_Game/Editor/VerifyBuildingLayout.cs)의 `RunMotionAudit`에서 메시 이름·크기·중심·법선·UV와 동작을 확인합니다. `SURVIVOR_LAYOUT_CAPTURES`에 저장 폴더를 지정하면 정지와 달리기의 얼굴·등·전신을 같은 구도로 비교할 수 있습니다. `RunIntroPhone`에서 접촉과 표정을, `RunArrivalAudit`에서 같은 모델을 쓰는 거리 생존자를 확인합니다.
 
 첫 거리 조우에 나오는 생존자의 손은 손목에서 손바닥으로 이어지고 엄지와 굽은 손가락을 따로 모델링했습니다. 좀비는 가늘어진 손목과 길고 오므린 손가락을 사용합니다. 움푹 팬 눈과 광대, 동공 없는 눈과 불규칙한 치열로 좀비 얼굴을 구분하고 각 유형의 가면·후드·헬멧을 유지합니다.
+
+## 가방 획득 전후의 여행자
+
+`SurvivorInventory`에 든 가방 수로 착용 여부와 수납칸을 결정합니다. `ArenaModels.TravelerPoses`는 배낭이 없는 몸통과 착용한 몸통의 자세를 따로 보관합니다. 배낭 유무에 따라 다리 정점이 시작하는 위치가 달라져서 `TravelerRig`도 해당 몸통의 다리 범위를 사용합니다. 거리에서 만나는 다른 생존자는 자체 배낭을 유지합니다.
+
+`RunMotionAudit`에서 두 가방을 G로 줍고, 보이는 메시와 수납칸을 각각 검사합니다. [착용 전후와 구역 이동 검증](../todo_logs/todo_log_2026-12-20.md#가방-획득과-여행자-착용-연동)
 
 ## 회전과 달리기 및 구르기
 

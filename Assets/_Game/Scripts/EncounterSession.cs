@@ -470,6 +470,7 @@ namespace ZombieSurvivor
             Elapsed = 0;
             Kills = 0;
             if (!keepInventory) inventory.Reset();
+            Player.SetBackpack(inventory.HasBag);
             nextGeneratorNoise = 0f;
             nextSpawn = Waves.At(0).spawnInterval;
             nextShelterChange = 0;
@@ -1095,7 +1096,11 @@ namespace ZombieSurvivor
 
         internal bool CollectInventoryItem(InventoryItem item)
         {
-            if (inventory.TryCollect(item)) return true;
+            if (inventory.TryCollect(item))
+            {
+                if (item == InventoryItem.Bag) Player.SetBackpack(inventory.HasBag);
+                return true;
+            }
             ShowInteractionTooltip("아이템 칸이 가득 찼습니다.");
             return false;
         }
@@ -2353,10 +2358,10 @@ namespace ZombieSurvivor
             vignetteVictim.transform.SetParent(transform, false);
             vignetteVictim.transform.SetPositionAndRotation(victimStart, Quaternion.LookRotation(biteVignetteDir));
             vignetteVictimMesh = vignetteVictim.GetComponent<MeshFilter>();
-            vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+            vignetteVictimMesh.sharedMesh = ArenaModels.Equipped.Idle;
             vignetteVictim.GetComponent<MeshRenderer>().sharedMaterial = mat;
             vignetteVictimArms = new TravelerArms(vignetteVictim.transform, mat, cinematicHands: true);
-            vignetteVictimRig = new TravelerRig(vignetteVictim.transform);
+            vignetteVictimRig = new TravelerRig(vignetteVictim.transform, ArenaModels.Equipped);
             var face = ArenaModels.AddTravelerFace(vignetteVictim.transform, mat, ArenaModels.TravelerFaceSurprised, "Survivor face");
             vignetteVictimFace = face.sharedMaterial;
             vignetteVictimFaceTransform = face.transform;
@@ -2444,7 +2449,7 @@ namespace ZombieSurvivor
                 if (biteVignetteElapsed < 3.86f)
                 {
                     vignetteVictim.transform.rotation = Quaternion.LookRotation(-biteVignetteDir) * Quaternion.Euler(-12f, shake, shake * .5f);
-                    vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+                    vignetteVictimMesh.sharedMesh = ArenaModels.Equipped.Idle;
                     PoseVignetteFace(Pose.identity);
                     vignetteVictimArms.Pose(new Vector3(.16f, .20f + .06f * biteCycle, .47f),
                         new Vector3(-.18f, .11f, .38f + .06f * biteCycle), 0f, true);
@@ -2591,7 +2596,7 @@ namespace ZombieSurvivor
             float t = Mathf.SmoothStep(0f, 1f, progress);
             vignetteVictim.transform.SetPositionAndRotation(Vector3.Lerp(vignetteFallStart, groundPose, t),
                 Quaternion.Slerp(vignetteFallRotation, lying, t));
-            vignetteVictimMesh.sharedMesh = ArenaModels.Survivor;
+            vignetteVictimMesh.sharedMesh = ArenaModels.Equipped.Idle;
             PoseVignetteFace(Pose.identity);
             vignetteVictimArms.Pose(Vector3.Lerp(new Vector3(.16f, .20f, .47f), new Vector3(.41f, -.22f, .07f), t),
                 Vector3.Lerp(new Vector3(-.18f, .11f, .38f), new Vector3(-.35f, -.08f, .10f), t), 0f, true);
