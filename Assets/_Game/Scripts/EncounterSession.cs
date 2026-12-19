@@ -1908,9 +1908,9 @@ namespace ZombieSurvivor
                 if (!string.IsNullOrEmpty(dialogueLine) && Time.time < dialogueUntil && Event.current.type == EventType.Repaint)
                     DrawDialogueBox(width, height, dialogueSpeaker, dialogueLine, showControls: false);
                 Rect settings = PrototypeGUI.SettingsButton;
-                PrototypeGUI.HudControl(settings, "설정", settings.Contains(Event.current.mousePosition), PrototypeGUI.EscapeKeyLabel);
+                PrototypeGUI.StatusControl(settings, "설정", PrototypeGUI.EscapeKeyLabel);
                 if (GUI.Button(settings, GUIContent.none, GUIStyle.none)) OpenSettings();
-                PrototypeGUI.HudControl(PrototypeGUI.InventoryButton, "아이템", shortcut: "I");
+                PrototypeGUI.StatusControl(PrototypeGUI.InventoryButton, "아이템", "I");
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
@@ -2147,51 +2147,41 @@ namespace ZombieSurvivor
 
             Rect weather = PrototypeGUI.WeatherPanel;
             PrototypeGUI.HudFrame(weather, false);
-            GUI.Label(new Rect(weather.x + 8f, weather.y, 64f, weather.height), hudWeatherText, PrototypeGUI.HudDetail);
+            GUI.Label(new Rect(weather.x + 7f, weather.y, 54f, weather.height), hudWeatherText, PrototypeGUI.Weather);
             GUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.Clock);
-            DrawSkyTimeline();
+            DrawSkyIcons();
         }
 
         private void DrawVital(Rect panel, bool health, string label, string value, float fraction, float trail, bool warning)
         {
-            float y = panel.center.y + (health ? -7f : 7f);
-            var bar = new Rect(panel.x + 59f, y - 2.5f, panel.width - 109f, 5f);
+            float y = panel.center.y + (health ? -5.5f : 5.5f);
+            var bar = new Rect(panel.x + 50f, y - 2f, panel.width - 93f, 4f);
             if (health) bar.position += Audio.HeartbeatShake;
             float pulse = warning && IsRunning ? .5f + .5f * Mathf.Sin(Time.time * 7f) : 0f;
-            HudPaint.Vital(bar, new Vector2(panel.x + 12f, y), health, fraction, trail, warning, pulse);
-            GUI.Label(new Rect(panel.x + 21f, y - 7f, 36f, 14f), label, PrototypeGUI.VitalName);
+            HudPaint.Vital(bar, new Vector2(panel.x + 10f, y), health, fraction, trail, warning, pulse);
+            GUI.Label(new Rect(panel.x + 17f, y - 5.5f, 31f, 11f), label, PrototypeGUI.VitalName);
             Color before = GUI.color;
             if (warning) GUI.color = health ? HudPaint.Coral : HudPaint.Amber;
-            GUI.Label(new Rect(panel.xMax - 44f, y - 7f, 36f, 14f), value, PrototypeGUI.VitalValue);
+            GUI.Label(new Rect(panel.xMax - 39f, y - 5.5f, 32f, 11f), value, PrototypeGUI.VitalValue);
             GUI.color = before;
         }
 
-        private void DrawSkyTimeline()
+        private void DrawSkyIcons()
         {
-            if (Event.current.type != EventType.Repaint) return;
             if (hudSkyIcons == null) hudSkyIcons = Resources.Load<Texture2D>("HudSkyIcons");
             if (hudSkyIcons == null) return;
-
-            const float iconSize = 23f;
-            Rect timeline = PrototypeGUI.SkyTimeline;
-            float center = timeline.center.y;
-            float position = PrototypeGUI.SkyMarkerX(Elapsed);
-            PrototypeGUI.Fill(new Rect(timeline.x, center + 7f, timeline.width, 1f), new Color(.66f, .83f, .87f, .27f));
-            PrototypeGUI.Fill(new Rect(timeline.x, center + 7f, position + iconSize * .5f - timeline.x, 1f),
-                new Color(.41f, .90f, .81f, .71f));
-            HudPaint.Dot(new Vector2(position + iconSize * .5f, center + 7.5f), 3f, HudPaint.Mint);
 
             float phase = PlayerVision.TimeIconPhase(Elapsed);
             int first = Mathf.FloorToInt(phase);
             float blend = phase - first;
-            var icon = new Rect(position, center - 15f, iconSize, iconSize);
+            Rect icon = PrototypeGUI.SkyIconRect(Elapsed);
             Color previous = GUI.color;
             DrawSkyIcon(icon, first, new Color(1f, 1f, 1f, 1f - blend));
             if (blend > 0f) DrawSkyIcon(icon, first + 1, new Color(1f, 1f, 1f, blend));
             if (CurrentTheme != ArenaDistrict.Theme.SeasidePromenade)
             {
                 int weatherIcon = CurrentTheme == ArenaDistrict.Theme.HarborMarket ? 4 : 5;
-                var badge = new Rect(icon.xMax - 3f, center - 7f, 14, 14);
+                Rect badge = PrototypeGUI.WeatherBadgeRect(icon);
                 DrawSkyIcon(badge, weatherIcon, Color.Lerp(Color.white, new Color(.68f, .81f, 1f), Mathf.Clamp01(phase - 2f)));
             }
             GUI.color = previous;

@@ -108,7 +108,7 @@ namespace ZombieSurvivor
             float trail, bool warning, float pulse)
         {
             Color tint = health ? Coral : warning ? Amber : Mint;
-            float size = 11f + pulse * 1.5f;
+            float size = 9f + pulse;
             Round(new Rect(icon.x - size * .5f, icon.y - size * .5f, size, size),
                 Color.Lerp(tint, Color.white, pulse * .45f), 0f, health ? heart : bolt);
             float radius = bar.height * .5f;

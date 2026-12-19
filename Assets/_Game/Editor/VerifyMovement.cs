@@ -686,17 +686,22 @@ namespace ZombieSurvivor.Editor
             Rect clock = PrototypeGUI.StatusClock;
             Rect items = PrototypeGUI.InventoryButton;
             Rect settings = PrototypeGUI.SettingsButton;
-            Check(panel.height == 34f && panel.xMin < track.xMin && track.xMax < clock.xMin
+            Check(panel.height == 26f && panel.xMin < track.xMin && track.xMax < clock.xMin
                 && clock.xMax < items.xMin && items.xMax < settings.xMin && settings.xMax == panel.xMax
                 && items.yMin == panel.yMin && settings.yMin == panel.yMin
                 && items.yMax == panel.yMax && settings.yMax == panel.yMax
                 && PrototypeGUI.MiniMap.yMin >= panel.yMax,
                 "status, clock, inventory and settings share a single row above the map");
-            float morning = PrototypeGUI.SkyMarkerX(0f);
-            float dusk = PrototypeGUI.SkyMarkerX(90f);
-            float night = PrototypeGUI.SkyMarkerX(180f);
-            Check(morning == track.xMin && morning < dusk && dusk < night && night + 35f <= track.xMax
-                && PrototypeGUI.SkyMarkerX(240f) == night, "sky icons move right and stay inside the track after three minutes");
+            Rect morning = PrototypeGUI.SkyIconRect(0f);
+            Rect dusk = PrototypeGUI.SkyIconRect(90f);
+            Rect night = PrototypeGUI.SkyIconRect(180f);
+            Rect badge = PrototypeGUI.WeatherBadgeRect(night);
+            Check(morning.xMin == track.xMin && morning.x < dusk.x && dusk.x < night.x
+                && PrototypeGUI.SkyIconRect(240f) == night, "sky icons move right and stop at three minutes");
+            Check(night.center.y == panel.center.y && badge.center.y == panel.center.y
+                && night.yMin > panel.yMin && night.yMax < panel.yMax
+                && badge.yMin > panel.yMin && badge.yMax < panel.yMax && badge.xMax <= track.xMax,
+                "the sky and weather icons stay centered and clear of the clock");
             Check(PlayerVision.TimeIconPhase(0f) == 0f && PlayerVision.TimeIconPhase(30f) == .5f
                 && PlayerVision.TimeIconPhase(60f) == 1f && PlayerVision.TimeIconPhase(90f) == 1.5f
                 && PlayerVision.TimeIconPhase(120f) == 2.5f && PlayerVision.TimeIconPhase(180f) == 3f,

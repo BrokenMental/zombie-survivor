@@ -15,6 +15,7 @@ namespace ZombieSurvivor
         private static GUIStyle hudDetail;
         private static GUIStyle vitalName;
         private static GUIStyle vitalValue;
+        private static GUIStyle weather;
         private static GUIStyle clock;
         private static GUIStyle helpKey;
         private static GUIStyle helpAction;
@@ -84,25 +85,41 @@ namespace ZombieSurvivor
             return new Rect(right - width - fromRight * 52f, top, width, weapon.height);
         }
         private static float UtilityBottom => SingleRowControls ? SwitchButton.yMin : RollButton.yMin;
-        public static Rect SettingsButton => new Rect(StatusPanel.xMax - 48f, StatusPanel.y, 48f, StatusPanel.height);
-        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 52f, StatusPanel.y, 48f, StatusPanel.height);
+        public static Rect SettingsButton => new Rect(StatusPanel.xMax - 40f, StatusPanel.y, 40f, StatusPanel.height);
+        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 44f, StatusPanel.y, 40f, StatusPanel.height);
         public static Rect FlashlightButton => new Rect(Width - 112f, UtilityBottom - 46f, 96f, 38f);
         public static Rect FlashlightMountButton => new Rect(FlashlightButton.x, FlashlightButton.yMin - 36f, FlashlightButton.width, 32f);
         public static Rect FlashlightStrengthButton => new Rect(DecoyButton.x, FlashlightButton.yMin - 36f, DecoyButton.width, 32f);
         public static Rect DecoyButton => new Rect(Width - 200f, UtilityBottom - 46f, 84f, 38f);
-        public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
+        public static Rect StatusPanel => new Rect(16, 8, Width - 32, 26);
         internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
-            Mathf.Clamp(Width - 304f, 176f, 211f), StatusPanel.height);
-        internal static Rect WeatherPanel => Rect.MinMaxRect(VitalsPanel.xMax + 5f, StatusPanel.y,
-            InventoryButton.xMin - 4f, StatusPanel.yMax);
-        public static Rect StatusClock => new Rect(WeatherPanel.xMax - 42f, StatusPanel.y, 38f, StatusPanel.height);
-        public static Rect SkyTimeline => Rect.MinMaxRect(WeatherPanel.x + 72f, StatusPanel.y,
-            StatusClock.xMin - 5f, StatusPanel.yMax);
+            Mathf.Clamp(Width - 324f, 156f, 182f), StatusPanel.height);
+        internal static Rect WeatherPanel
+        {
+            get
+            {
+                float left = VitalsPanel.xMax + 4f;
+                float right = InventoryButton.xMin - 4f;
+                float width = Mathf.Min(204f, right - left);
+                return new Rect((left + right - width) * .5f, StatusPanel.y, width, StatusPanel.height);
+            }
+        }
+        public static Rect StatusClock => new Rect(WeatherPanel.xMax - 36f, StatusPanel.y, 32f, StatusPanel.height);
+        public static Rect SkyTimeline => Rect.MinMaxRect(WeatherPanel.x + 62f, StatusPanel.y,
+            StatusClock.xMin - 4f, StatusPanel.yMax);
+        private const float SunSize = 18f;
+        private const float BadgeSize = 11f;
+        private const float BadgeOverlap = 2f;
         public static float SkyMarkerX(float elapsed)
         {
             Rect timeline = SkyTimeline;
-            return Mathf.Lerp(timeline.xMin, timeline.xMax - 35f, elapsed / EncounterSession.SurvivalDuration);
+            float end = timeline.xMax - (SunSize + BadgeSize - BadgeOverlap);
+            return Mathf.Lerp(timeline.xMin, end, elapsed / EncounterSession.SurvivalDuration);
         }
+        public static Rect SkyIconRect(float elapsed) => new Rect(SkyMarkerX(elapsed),
+            StatusPanel.center.y - SunSize * .5f, SunSize, SunSize);
+        public static Rect WeatherBadgeRect(Rect icon) => new Rect(icon.xMax - BadgeOverlap,
+            icon.center.y - BadgeSize * .5f, BadgeSize, BadgeSize);
         internal static bool CompactMiniMap => Height < 460f;
         public static float MiniMapSize => CompactMiniMap ? 80f : 128f;
         public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 6f, MiniMapSize + 8f, MiniMapSize + 8f);
@@ -127,9 +144,10 @@ namespace ZombieSurvivor
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
         internal static GUIStyle HudDetail => hudDetail ??= HudStyle(9, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
-        internal static GUIStyle VitalName => vitalName ??= HudStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
-        internal static GUIStyle VitalValue => vitalValue ??= HudStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
-        internal static GUIStyle Clock => clock ??= HudStyle(10, FontStyle.Bold, TextColor);
+        internal static GUIStyle VitalName => vitalName ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle VitalValue => vitalValue ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
+        internal static GUIStyle Weather => weather ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle Clock => clock ??= HudStyle(8, FontStyle.Bold, TextColor);
         internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold, Accent, TextAnchor.MiddleRight);
         internal static GUIStyle HelpAction => helpAction ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
 
@@ -251,6 +269,13 @@ namespace ZombieSurvivor
         {
             if (Event.current.type != EventType.Repaint) return;
             HudPaint.Panel(rect, accent);
+        }
+
+        internal static void StatusControl(Rect rect, string text, string shortcut)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            HudFrame(rect, rect.Contains(Event.current.mousePosition));
+            ControlLabel(rect, text, true, shortcut);
         }
 
         internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null, string status = null)
