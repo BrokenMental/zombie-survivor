@@ -687,7 +687,7 @@ namespace ZombieSurvivor.Editor
                 && objective.xMin > PrototypeGUI.MiniMap.xMax, "objective clears the map and status row");
             Check(PrototypeGUI.FlashlightMountButton.yMin - objective.yMax >= 12 * 10 + 18,
                 "all twelve tutorial rows fit above the flashlight");
-            Check(PrototypeGUI.CrouchButton.height == 29 && PrototypeGUI.InteractionButton.width == 84
+            Check(PrototypeGUI.CrouchButton.height == 24 && PrototypeGUI.InteractionButton.width == 68
                 && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,
                 "compact PC buttons keep the two equipment columns separate");
 
@@ -733,6 +733,41 @@ namespace ZombieSurvivor.Editor
             Check(atlas != null && atlas.width == atlas.height * 6, "all six icons are available in the HUD atlas");
         }
 
+        private IEnumerator VerifyMapZoom(EncounterSession session)
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var map = typeof(EncounterSession).GetField("explorationMap", flags).GetValue(session);
+            var field = map.GetType().GetField("view", flags);
+            Rect View() => (Rect)field.GetValue(map);
+            Rect rect = (Rect)map.GetType().GetProperty("FullRect", flags).GetValue(map);
+            Check(rect.yMin >= 25f && rect.yMax + 21f < PrototypeGUI.MapCloseButton.yMin,
+                "map header, discovery legend and close button fit");
+            var mouse = InputSystem.AddDevice<Mouse>();
+            Vector2 center = new Vector2(Screen.width, Screen.height) * .5f;
+            var state = new MouseState { position = center, scroll = Vector2.up * 120f };
+            InputSystem.QueueStateEvent(mouse, state);
+            yield return null;
+            yield return null;
+            Rect zoomed = View();
+            Check(zoomed.width < 1f && zoomed.width == zoomed.height, "wheel zooms inside the map");
+            state.scroll = Vector2.zero;
+            state = state.WithButton(MouseButton.Left, true);
+            InputSystem.QueueStateEvent(mouse, state);
+            yield return null;
+            yield return null;
+            state.position.x += Screen.width * .04f;
+            InputSystem.QueueStateEvent(mouse, state);
+            yield return null;
+            yield return null;
+            Check(View().x < zoomed.x && View().x >= 0f, "drag pans the zoomed map within bounds");
+            state.scroll = Vector2.down * 120f;
+            InputSystem.QueueStateEvent(mouse, state.WithButton(MouseButton.Left, false));
+            yield return null;
+            yield return null;
+            Check(Mathf.Approximately(View().width, 1f), "reverse scroll restores the district silhouette");
+            InputSystem.RemoveDevice(mouse);
+        }
+
         private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
         {
             Rect jump = PrototypeGUI.JumpButton;
@@ -762,6 +797,12 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             Check(session.MapOpen && !session.IsRunning && Time.timeScale == 0, "M opens the map and pauses combat");
+            var music = session.transform.Find("Battle audio/Ambient score").GetComponent<AudioSource>();
+            var tension = session.transform.Find("Battle audio/Tension score").GetComponent<AudioSource>();
+            var waves = session.transform.Find("Battle audio/Seashore").GetComponent<AudioSource>();
+            Check(!waves.isPlaying, "the map pauses ambient effects");
+            int ambientSample = music.timeSamples, tensionSample = tension.timeSamples;
+            yield return VerifyMapZoom(session);
             float elapsed = session.Elapsed;
             float skyMarker = PrototypeGUI.SkyMarkerX(elapsed);
             Vector3 position = player.transform.position;
@@ -770,6 +811,9 @@ namespace ZombieSurvivor.Editor
             Check(session.Elapsed == elapsed && PrototypeGUI.SkyMarkerX(session.Elapsed) == skyMarker
                 && player.transform.position == position && session.Weapons.ActiveSlot == 0,
                 "the expanded map freezes time, the sky timeline, movement and weapon input");
+            if (ambientSample > 0 || tensionSample > 0)
+                Check(music.isPlaying && tension.isPlaying && music.timeSamples != ambientSample
+                    && tension.timeSamples != tensionSample, "both music layers advance on the map");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;
             yield return null;

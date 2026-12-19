@@ -45,8 +45,8 @@ namespace ZombieSurvivor
         private static void Prepare()
         {
             if (glass != null) return;
-            glass = Surface("HUD slate", new Color32(26, 46, 65, 162), new Color32(5, 15, 28, 197));
-            activeGlass = Surface("HUD selected", new Color32(20, 93, 101, 174), new Color32(6, 41, 53, 202));
+            glass = Surface("HUD slate", new Color32(10, 31, 48, 95), new Color32(3, 11, 22, 142));
+            activeGlass = Surface("HUD selected", new Color32(9, 68, 81, 108), new Color32(3, 30, 46, 150));
             life = Ribbon("Health", new Color32(235, 46, 99, 255), new Color32(255, 143, 114, 255));
             energy = Ribbon("Stamina", new Color32(13, 173, 189, 255), new Color32(119, 250, 194, 255));
             exhausted = Ribbon("Exhaustion", new Color32(249, 116, 53, 255), Amber);
@@ -99,7 +99,7 @@ namespace ZombieSurvivor
             float radius = Mathf.Min(6f, rect.height * .28f);
             var shadow = rect;
             shadow.y += 1.5f;
-            Round(shadow, new Color(0f, .02f, .06f, .09f), radius);
+            Round(shadow, new Color(0f, .02f, .06f, .045f), radius);
             Round(rect, Color.white, radius, active ? activeGlass : glass);
             Round(rect, active || highlight ? ActiveRim : Rim, radius, border: .5f);
         }
@@ -128,6 +128,44 @@ namespace ZombieSurvivor
             for (int i = 1; i <= 3; i++)
                 PrototypeGUI.Fill(new Rect(bar.x + bar.width * i * .25f, bar.y + 1f, .7f, bar.height - 1f),
                     new Color(.025f, .06f, .12f, .36f));
+        }
+
+        // Small pictograms avoid depending on a system emoji font in the player.
+        internal static void MapIcon(Vector2 p, float size, ExplorationMap.Icon icon, bool active)
+        {
+            Prepare();
+            var ink = new Color32(9, 24, 35, 240);
+            float u = size / 16f;
+            void Part(float x, float y, float w, float h, Color color, float radius = 0f) =>
+                Round(new Rect(p.x + x * u, p.y + y * u, w * u, h * u), color, radius * u);
+            Dot(p, size, ink);
+            switch (icon)
+            {
+                case ExplorationMap.Icon.Power:
+                    Round(new Rect(p.x - size * .43f, p.y - size * .43f, size * .86f, size * .86f),
+                        active ? Mint : Amber, 0f, bolt);
+                    break;
+                case ExplorationMap.Icon.Chest:
+                    Part(-6, -5, 12, 10, Amber, 2);
+                    Part(-4, -4, 8, 8, new Color32(169, 84, 39, 255), 1);
+                    Part(-6, -1, 12, 1.5f, ink);
+                    Part(-1.5f, -1, 3, 3, Amber);
+                    break;
+                case ExplorationMap.Icon.Destination:
+                    Part(-5, -6, 2, 12, Color.white);
+                    Part(-3, -6, 8, 6, Mint, 1);
+                    break;
+                case ExplorationMap.Icon.Wardrobe:
+                    Part(-5, -6, 10, 12, new Color32(222, 170, 128, 255), 1);
+                    Part(-.6f, -6, 1.2f, 12, ink);
+                    Part(-3, -1, 6, 2, Color.white);
+                    break;
+                case ExplorationMap.Icon.Bag:
+                    Part(-2, -7, 4, 3, Color.white, 1);
+                    Part(-5, -5, 10, 11, new Color32(89, 170, 243, 255), 3);
+                    Part(-3, 0, 6, 4, Color.white, 1);
+                    break;
+            }
         }
 
         internal static void Dot(Vector2 center, float diameter, Color tint)

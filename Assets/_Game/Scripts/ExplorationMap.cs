@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace ZombieSurvivor
 {
@@ -8,7 +10,7 @@ namespace ZombieSurvivor
         private const int Size = 240;
         private static readonly Color32 TrailColor = new Color32(130, 222, 207, 255);
         private Color32[] terrainPixels;
-        private readonly Color32[] pixels = new Color32[Size * Size];
+        private readonly List<Vector2> trail = new(256);
         private readonly bool[] visited = new bool[Size * Size];
         private readonly Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
         {
@@ -18,7 +20,27 @@ namespace ZombieSurvivor
         };
         private Bounds bounds;
         private Vector2 previous;
-        private bool dirty;
+        private Vector3 startPosition, startFacing;
+        private bool exploring;
+        private Rect view;
+        private int pointers;
+        private Vector2 lastFocus;
+        private float lastSpan, nextScan;
+        private bool dragging, destinationSeen;
+        private Vector3 destination;
+        internal enum Icon { Chest, Power, Destination, Wardrobe, Bag }
+        private sealed class Landmark
+        {
+            internal Vector3 target;
+            internal Icon icon;
+            internal bool seen;
+            internal ArenaDistrict.PowerGenerator generator;
+            internal ArenaDistrict.WeaponContainer container;
+            internal ArenaDistrict.PickableItem item;
+            internal bool Available => (container == null || icon == Icon.Wardrobe || !container.IsOpen)
+                && (item == null || item.IsAvailable);
+        }
+        private readonly List<Landmark> landmarks = new();
 
         internal void Reset(Bounds ground, ArenaDistrict district, Vector3 start)
         {
@@ -27,12 +49,22 @@ namespace ZombieSurvivor
                 bounds = ground;
                 terrainPixels ??= new Color32[Size * Size];
                 PaintTerrain(ground, district);
+                texture.SetPixels32(terrainPixels);
+                texture.Apply(false);
             }
-            Array.Copy(terrainPixels, pixels, pixels.Length);
+            BuildLandmarks(district);
+            trail.Clear();
             Array.Clear(visited, 0, visited.Length);
             previous = MapPosition(start);
             Mark(previous);
-            dirty = true;
+            WaitForMovement(start, Vector3.forward);
+        }
+
+        internal void WaitForMovement(Vector3 position, Vector3 facing)
+        {
+            startPosition = position;
+            startFacing = facing;
+            exploring = false;
         }
 
         private void PaintTerrain(Bounds ground, ArenaDistrict district)
@@ -45,7 +77,8 @@ namespace ZombieSurvivor
                     var world = new Vector3(min.x + (x + .5f) / Size * ground.size.x, ground.max.y,
                         min.z + (y + .5f) / Size * ground.size.z);
                     Color terrain = district != null ? district.MapTerrainAt(world) : Color.gray;
-                    terrainPixels[y * Size + x] = Color.Lerp(new Color(.025f, .04f, .055f), terrain, .17f);
+                    float shade = Mathf.InverseLerp(.32f, .60f, terrain.grayscale);
+                    terrainPixels[y * Size + x] = Color.Lerp(new Color(.045f, .088f, .13f), new Color(.29f, .39f, .45f), shade);
                 }
             }
         }
@@ -73,61 +106,210 @@ namespace ZombieSurvivor
             int index = y * Size + x;
             if (visited[index]) return;
             visited[index] = true;
-            pixels[index] = TrailColor;
-            dirty = true;
+            trail.Add(point);
         }
 
-        internal void Draw(Rect rect, Vector3 position, bool full, ArenaDistrict district = null, bool powerOn = false, Vector3 rescuePoint = default)
+        internal Rect FullRect
+        {
+            get
+            {
+                float width = PrototypeGUI.FullMapSize;
+                float height = width * bounds.size.z / bounds.size.x;
+                return new Rect((PrototypeGUI.Width - width) * .5f, (PrototypeGUI.Height - height) * .5f - 9f, width, height);
+            }
+        }
+
+        internal void BeginView()
+        {
+            view = new Rect(0f, 0f, 1f, 1f);
+            pointers = 0;
+        }
+
+        private static Vector2 ToMap(Rect rect, Vector2 point) =>
+            new((point.x - rect.x) / rect.width, (rect.yMax - point.y) / rect.height);
+
+        // Anchor the same location under the cursor or the midpoint of the two fingers.
+        private void MoveView(Rect rect, Vector2 from, Vector2 to, float factor)
+        {
+            Vector2 anchor = view.position + ToMap(rect, from) * view.width;
+            float size = Mathf.Clamp(view.width / factor, 1f / 24f, 1f);
+            Vector2 start = anchor - ToMap(rect, to) * size;
+            view = new Rect(Mathf.Clamp(start.x, 0f, 1f - size), Mathf.Clamp(start.y, 0f, 1f - size), size, size);
+        }
+
+        internal bool ReadViewInput()
+        {
+            Rect rect = FullRect;
+            int count = 0;
+            Vector2 first = default, second = default;
+            if (Touchscreen.current != null)
+            {
+                foreach (var finger in Touchscreen.current.touches)
+                {
+                    if (!finger.press.isPressed) continue;
+                    Vector2 pos = PrototypeGUI.FromScreen(finger.position.ReadValue());
+                    if (count++ == 0) first = pos;
+                    else { second = pos; break; }
+                }
+            }
+            var mouse = Mouse.current;
+            if (count == 0 && mouse != null)
+            {
+                first = PrototypeGUI.FromScreen(mouse.position.ReadValue());
+                float wheel = mouse.scroll.ReadValue().y;
+                if (wheel != 0 && rect.Contains(first))
+                    MoveView(rect, first, first, Mathf.Pow(1.35f, Mathf.Sign(wheel)));
+                if (mouse.leftButton.isPressed) count = 1;
+            }
+
+            Vector2 focus = count == 2 ? (first + second) * .5f : first;
+            float span = count == 2 ? Vector2.Distance(first, second) : 0f;
+            if (count != pointers) dragging = count > 0 && rect.Contains(focus);
+            else if (dragging)
+            {
+                float factor = span > 1f && lastSpan > 1f ? span / lastSpan : 1f;
+                MoveView(rect, lastFocus, focus, factor);
+            }
+            pointers = count;
+            lastFocus = focus;
+            lastSpan = span;
+            return count == 2;
+        }
+
+        private void BuildLandmarks(ArenaDistrict district)
+        {
+            landmarks.Clear();
+            destinationSeen = false;
+            nextScan = 0f;
+            BeginView();
+            if (district == null) return;
+            foreach (var generator in district.PowerGenerators)
+                landmarks.Add(new Landmark { target = generator.ButtonTarget, generator = generator, icon = Icon.Power });
+            foreach (var container in district.WeaponContainers)
+            {
+                if (container.OpenPrompt != "보물상자 열기" && container.OpenPrompt != "옷장 열기") continue;
+                landmarks.Add(new Landmark { target = container.Target, container = container,
+                    icon = container.OpenPrompt == "보물상자 열기" ? Icon.Chest : Icon.Wardrobe });
+            }
+            foreach (var item in district.Pickables)
+                if (item.DisplayName == "가방")
+                    landmarks.Add(new Landmark { target = item.Target, item = item, icon = Icon.Bag });
+        }
+
+        internal void Discover(EncounterSession session, ArenaDistrict district, bool immediate = false)
+        {
+            if (district == null || session.IsCinematicPlaying || (!immediate && Time.time < nextScan)) return;
+            nextScan = Time.time + .1f;
+            Vector3 position = session.Player.transform.position;
+            Vector3 facing = session.Vision.Facing;
+            // The direction chosen by the opening sequence is not a player discovery.
+            if (!exploring)
+            {
+                Vector3 step = position - startPosition;
+                step.y = 0f;
+                if (step.sqrMagnitude < .01f && Vector3.Dot(startFacing, facing) > .999f) return;
+                exploring = true;
+            }
+            foreach (var landmark in landmarks)
+                if (!landmark.seen && landmark.Available && Visible(landmark.target))
+                    landmark.seen = true;
+            if (!destinationSeen && (session.PowerOn || district.HasRescuePier)
+                && Visible(session.RescuePoint + Vector3.up * .65f))
+            {
+                destination = session.RescuePoint;
+                destinationSeen = true;
+            }
+
+            bool Visible(Vector3 point)
+            {
+                Vector3 delta = point - position;
+                if (Mathf.Abs(delta.y) > 1.8f || delta.sqrMagnitude > 49f) return false;
+                delta.y = 0f;
+                return delta.sqrMagnitude > .0001f && Vector3.Dot(delta, facing) >= .75f * delta.magnitude
+                    && !ArenaCover.Blocks(position + Vector3.up * .35f, point)
+                    && session.Vision.CanSee(point);
+            }
+        }
+
+        internal void Draw(Rect rect, Vector3 position, bool full, bool showDestination)
         {
             if (Event.current.type != EventType.Repaint) return;
-            if (dirty)
-            {
-                texture.SetPixels32(pixels);
-                texture.Apply(false);
-                dirty = false;
-            }
-
             Vector2 point = MapPosition(position);
-            Rect view = new Rect(0, 0, 1, 1);
+            Rect region = view;
             if (!full)
             {
-                float margin = 32f / bounds.size.x;
-                float vertical = 32f / bounds.size.z;
-                view = new Rect(Mathf.Clamp(point.x - margin, 0, 1 - 2 * margin),
-                    Mathf.Clamp(point.y - vertical, 0, 1 - 2 * vertical), 2 * margin, 2 * vertical);
+                float w = Mathf.Min(1f, 64f / bounds.size.x), h = Mathf.Min(1f, 64f / bounds.size.z);
+                region = new Rect(Mathf.Clamp(point.x - w * .5f, 0, 1 - w),
+                    Mathf.Clamp(point.y - h * .5f, 0, 1 - h), w, h);
             }
             Color previousColor = GUI.color;
-            Color mapTint = previousColor;
-            mapTint.a *= full ? .78f : .63f;
-            GUI.color = mapTint;
-            GUI.DrawTextureWithTexCoords(rect, texture, view, true);
+            GUI.color = new Color(1f, 1f, 1f, full ? .76f : .46f);
+            GUI.DrawTextureWithTexCoords(rect, texture, region, true);
             GUI.color = previousColor;
-            if (district != null)
+
+            Vector2 ToScreen(Vector2 uv) => new(rect.x + rect.width * (uv.x - region.x) / region.width,
+                rect.yMax - rect.height * (uv.y - region.y) / region.height);
+            Vector2 player = ToScreen(point);
+            float diameter = Mathf.Clamp(rect.width / (region.width * Size), 1.3f, 3f);
+            foreach (var step in trail)
             {
-                foreach (var gen in district.PowerGenerators)
-                    DrawMarker(rect, view, gen.Target, gen.IsRunning ? PrototypeGUI.Accent : new Color(1f, .78f, .24f), 5f);
-                foreach (var container in district.WeaponContainers)
-                    if (!container.IsOpen && container.OpenPrompt == "보물상자 열기")
-                        DrawMarker(rect, view, container.Target, new Color(.98f, .86f, .40f), 4f);
-                if (powerOn || district.HasRescuePier)
-                    DrawMarker(rect, view, rescuePoint, new Color(.35f, 1f, .95f), 7f);
+                if (!region.Contains(step)) continue;
+                Vector2 dot = ToScreen(step);
+                if ((dot - player).sqrMagnitude > 25f)
+                    HudPaint.Dot(dot, diameter, TrailColor);
             }
-            Vector2 marker = new Vector2(rect.x + rect.width * (point.x - view.x) / view.width,
-                rect.yMax - rect.height * (point.y - view.y) / view.height);
-            marker.x = Mathf.Clamp(marker.x, rect.x + 9, rect.xMax - 9);
-            marker.y = Mathf.Clamp(marker.y, rect.y + 9, rect.yMax - 9);
-            HudPaint.Dot(marker, 12f, new Color(.22f, .95f, .82f, .25f));
-            HudPaint.Dot(marker, 7f, HudPaint.Mint);
-            HudPaint.Dot(marker, 4f, Color.white);
+            float size = full ? Mathf.Lerp(8f, 21f, Mathf.InverseLerp(1f, 16f, 1f / region.width)) : 8f;
+            int legend = 0;
+            foreach (var landmark in landmarks)
+            {
+                if (!landmark.seen || !landmark.Available) continue;
+                var icon = landmark.icon;
+                MarkObject(landmark.target, icon, landmark.generator != null && landmark.generator.IsRunning);
+            }
+            if (destinationSeen && showDestination) MarkObject(destination, Icon.Destination, false);
+            if (rect.Contains(player))
+            {
+                player.x = Mathf.Clamp(player.x, rect.x + 5f, rect.xMax - 5f);
+                player.y = Mathf.Clamp(player.y, rect.y + 5f, rect.yMax - 5f);
+                HudPaint.Dot(player, 10f, new Color(.22f, .95f, .82f, .3f));
+                HudPaint.Dot(player, 6f, HudPaint.Mint);
+                HudPaint.Dot(player, 3f, Color.white);
+            }
+            if (full) DrawLegend(rect, legend);
+
+            void MarkObject(Vector3 target, Icon icon, bool active)
+            {
+                Vector2 p = ToScreen(MapPosition(target));
+                if (!rect.Contains(p)) return;
+                legend |= 1 << (int)icon;
+                float radius = size * .5f;
+                Vector2 offset = p - player;
+                if (offset.sqrMagnitude < (radius + 5f) * (radius + 5f))
+                    p = player + (offset.sqrMagnitude > .01f ? offset.normalized : Vector2.up) * (radius + 5f);
+                p.x = Mathf.Clamp(p.x, rect.xMin + radius, rect.xMax - radius);
+                p.y = Mathf.Clamp(p.y, rect.yMin + radius, rect.yMax - radius);
+                HudPaint.MapIcon(p, size, icon, active);
+            }
         }
 
-        private void DrawMarker(Rect rect, Rect view, Vector3 worldPosition, Color color, float size)
+        private static readonly string[] IconLabels = { "보물상자", "발전기", "목적지", "옷장", "가방" };
+        private static void DrawLegend(Rect map, int legend)
         {
-            Vector2 map = MapPosition(worldPosition);
-            if (map.x < view.x || map.x > view.xMax || map.y < view.y || map.y > view.yMax) return;
-            float x = rect.x + rect.width * (map.x - view.x) / view.width;
-            float y = rect.yMax - rect.height * (map.y - view.y) / view.height;
-            HudPaint.Dot(new Vector2(x, y), size, color);
+            var row = new Rect(map.x, map.yMax + 2f, map.width, 19f);
+            PrototypeGUI.HudFrame(row, false);
+            if (legend == 0)
+            {
+                GUI.Label(row, "가까이서 바라본 물체가 지도에 기록됩니다", PrototypeGUI.Clock);
+                return;
+            }
+            float x = row.x + 6f;
+            for (int i = 0; i < IconLabels.Length; i++)
+            {
+                if ((legend & (1 << i)) == 0) continue;
+                HudPaint.MapIcon(new Vector2(x + 5f, row.center.y), 11f, (Icon)i, false);
+                GUI.Label(new Rect(x + 13f, row.y, 39f, row.height), IconLabels[i], PrototypeGUI.HudDetail);
+                x += 14 + IconLabels[i].Length * 10;
+            }
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(texture);

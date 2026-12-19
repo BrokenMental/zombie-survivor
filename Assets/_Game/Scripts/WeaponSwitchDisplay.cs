@@ -64,14 +64,14 @@ namespace ZombieSurvivor
             }
             GUI.color = originalColor;
 
-            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = Application.isMobilePlatform ? 9 : 8, padding = new RectOffset() };
-            float footer = button.yMax - (Application.isMobilePlatform ? 14f : 12f);
+            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = Application.isMobilePlatform ? 9 : 7, padding = new RectOffset() };
+            float footer = button.yMax - (Application.isMobilePlatform ? 14f : 11f);
             string label = WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon));
             name.alignment = count > 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(button.x + 6f, footer, count > 1 ? button.width - 31f : button.width - 12f, 13f), label, name);
+            GUI.Label(new Rect(button.x + 3f, footer, count > 1 ? button.width - 24f : button.width - 6f, 11f), label, name);
             if (count > 1)
             {
-                GUI.Label(new Rect(button.xMax - 25f, footer, 21f, 13f), "교체", PrototypeGUI.HudDetail);
+                GUI.Label(new Rect(button.xMax - 21f, footer, 19f, 11f), "교체", PrototypeGUI.Clock);
                 PrototypeGUI.ShortcutHint(button, PrototypeGUI.SpaceKeyLabel);
             }
         }

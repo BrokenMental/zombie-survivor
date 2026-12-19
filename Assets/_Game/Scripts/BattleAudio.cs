@@ -192,12 +192,15 @@ namespace ZombieSurvivor
             foreach (var voice in impactVoices) voice.Source.Stop();
         }
 
-        internal void SetPaused(bool paused)
+        internal void SetPaused(bool paused, bool keepMusic)
         {
             Pause(earthquake, paused);
             Pause(seashore, paused);
-            Pause(music, paused);
-            Pause(tension, paused);
+            if (!keepMusic)
+            {
+                Pause(music, paused);
+                Pause(tension, paused);
+            }
             Pause(heart, paused);
             Pause(playerHit, paused);
             Pause(steps, paused);
