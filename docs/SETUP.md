@@ -17,6 +17,25 @@
 5. Project 창에서 [`Assets/_Game/Scenes/Arena.unity`](../Assets/_Game/Scenes/Arena.unity)를 연다. Play를 누르면 지진음이 자동으로 시작된다. 검은 화면에 `....?!`가 뜨면 대사창을 클릭하거나 Enter·Space로 넘긴다. WASD/방향키로 이동하며 Shift를 누른 동안 달린다. X로 점프, Ctrl로 구르기, Space로 무기를 교체한다. Q/E 또는 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고, 이동 중 오른쪽의 달리기 버튼을 누르면 달린다. 오른쪽 빈 공간 드래그로 시점을 조절한다.
 6. 도입 중에도 Esc로 설정을 연다. 전투 중에는 상단 설정 또는 Esc를 눌러 일시정지한다. 설정에서 ‘3인칭 · 자유 회전’, ‘3인칭 · 방향 추적’, ‘1인칭’, ‘위에서 보기 · 24도’를 선택한다. ‘계속하기’ 또는 Esc로 돌아오며 카메라 선택은 다시 실행해도 유지된다.
 
+## Windows 음원 시안 검토
+
+2026-12-20에 확인한 웹 사용 경로다. 게임 실행 시 Google 로그인이나 네트워크 연결은 필요하지 않다.
+
+- **배경음악**. [Google Flow Music 무료 플랜](https://www.flowmusic.app/pricing)은 [Google 계정 로그인](https://support.google.com/flow/answer/17083868?hl=ko) 후 일일 충전 크레딧으로 곡을 만들고 WAV·MP3·M4A로 내려받을 수 있다. 먼저 WAV로 [다운로드](https://support.google.com/flow/answer/17084348?hl=ko)한다. 현재 Ambient와 Tension은 24초씩 반복되므로 4/4박자 100 BPM 시안은 10마디가 24초다. 실제 길이와 박자를 측정하고 반복 경계를 확인한다.
+- **지진 효과음**. Google Flow의 [Mondo Sónico](https://flow.google.com/shared/tool/3bc30441-f559-4ab8-a1b7-6e7046613ad2)는 [배경 소리와 효과음을 따로 내보내는 도구](https://blog.google/innovation-and-ai/models-and-research/google-labs/six-new-tools-built-by-creatives/)다. [기존 도구 사용](https://support.google.com/flow/answer/17104535?hl=ko)은 구독 없이 가능하다. 생성 전 [Flow 크레딧](https://support.google.com/flow/answer/16526234?hl=ko) 잔액과 차감 안내, 필요한 입력을 확인한다. 이 도구의 실제 생성 비용과 출력 형식은 계정에서 확인해야 한다.
+
+첫 시험에서는 별도 승인 없이 결제하거나 비공개 게임 자료를 올리지 않는다. 다음은 효과음 요청 예시다.
+
+> 조용한 실내에서 들리는 4초 길이의 지진. 바닥과 건물 전체가 낮고 거칠게 울리며 빠르게 진동이 커진다. 중간에 불규칙하게 한 번 크게 출렁이고 마지막 0.5초 동안 잦아든다. 가구의 미세한 떨림은 뒤에 작게 남긴다. 노크, 반복 타격, 깨지는 유리, 음악, 사람 목소리는 제외한다.
+
+로컬 파일은 Git에서 제외한 `reviews/`에 보관한다. Windows에서 FFmpeg와 ffprobe가 PATH에 있으면 프로젝트 루트에서 [지진음 검토 도구](../tools/Export-QuakeReview.ps1)로 첫 오디오 트랙 중 원하는 3.8초를 꺼낼 수 있다. 시작 시간은 초 단위이며 기본값은 0이다.
+
+```powershell
+.\tools\Export-QuakeReview.ps1 -Source .\reviews\take.wav -StartSeconds 0.1
+```
+
+WAV·MP3·M4A·MP4를 받아 44.1kHz, 16비트 스테레오 WAV를 `reviews/quake-<고유번호>.wav`로 만든다. 남은 구간이 짧으면 실패한다. 원본과 게임 파일은 유지한다. 볼륨 조절이나 페이드 처리는 하지 않으므로 양쪽 경계와 반복 타격을 귀로 확인한다. 생성 당시 이용 조건과 [음향 평가 기준](../todo_logs/todo_log_2026-12-20.md#google-flow-무료-사용과-501호-음원-연동-검증)을 확인하기 전에는 검토용으로만 보관한다.
+
 ## 야간 식물원 길 찾기 기록
 
 1. Unity에서 [Arena](../Assets/_Game/Scenes/Arena.unity)를 열고 Play를 누른다. 지진부터 전화 종료 전까지 도입 중에 설정을 닫고 에디터 상단의 `Zombie Survivor > Night Walk > 1`을 선택한다.
