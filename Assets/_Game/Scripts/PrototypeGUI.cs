@@ -11,6 +11,8 @@ namespace ZombieSurvivor
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
         private static GUIStyle hudDetail;
+        private static GUIStyle helpKey;
+        private static GUIStyle helpAction;
         private static GUIStyle hudAction;
         private static GUIStyle hudLongAction;
         private static GUIStyle hudStatus;
@@ -22,11 +24,11 @@ namespace ZombieSurvivor
         private static GUIStyle indicatorBadge;
         private static GUIStyle tooltip;
         private static Font koreanFont;
-        internal const string EnterKeyLabel = "엔터";
-        internal const string EscapeKeyLabel = "esc";
-        internal const string ControlKeyLabel = "컨트롤";
-        internal const string ShiftKeyLabel = "시프트";
-        internal const string SpaceKeyLabel = "스페이스바";
+        internal const string EnterKeyLabel = "Enter";
+        internal const string EscapeKeyLabel = "Esc";
+        internal const string ControlKeyLabel = "Ctrl";
+        internal const string ShiftKeyLabel = "Shift";
+        internal const string SpaceKeyLabel = "Space";
         internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .36f);
         internal static readonly Color Accent = new Color(.35f, .89f, .81f);
         private static readonly Color Surface = new Color(.043f, .070f, .105f, .62f);
@@ -39,7 +41,9 @@ namespace ZombieSurvivor
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
         public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
-        public static Rect SwitchButton => new Rect(Width - 132, Height - 68, 116, 52);
+        public static Rect SwitchButton => Application.isMobilePlatform
+            ? new Rect(Width - 132, Height - 68, 116, 52)
+            : new Rect(Width - 92, Height - 52, 76, 36);
         public static Rect RollButton => ActionButton(0);
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
@@ -49,26 +53,29 @@ namespace ZombieSurvivor
         public static bool SingleRowControls => !Application.isMobilePlatform && Width >= 620f;
         private static Rect BottomInteraction(int fromRight)
         {
-            float right = SingleRowControls ? CrouchButton.xMin : SwitchButton.xMin;
-            float x = right - 112f * (fromRight + 1);
-            if (!SingleRowControls && !Application.isMobilePlatform && fromRight == 1)
-                x = Mathf.Min(x, Width * .5f - 146f);
-            return new Rect(x, SwitchButton.yMax - 44f, 104f, 44f);
+            Rect weapon = SwitchButton;
+            if (Application.isMobilePlatform)
+                return new Rect(weapon.xMin - 112f * (fromRight + 1), weapon.yMax - 44f, 104f, 44f);
+            // Leave the player's feet clear between interactions and movement controls.
+            return new Rect(16f + 108f * (1 - fromRight), weapon.y, 104f, weapon.height);
         }
 
         private static Rect ActionButton(int fromRight)
         {
             Rect weapon = SwitchButton;
-            if (SingleRowControls)
-                return new Rect(weapon.xMin - 52f * (fromRight + 1), weapon.yMax - 44f, 48f, 44f);
-            return new Rect(weapon.xMax - 52f - fromRight * 56f, weapon.y - 50f, 52f, 42f);
+            if (Application.isMobilePlatform)
+                return new Rect(weapon.xMax - 52f - fromRight * 56f, weapon.y - 50f, 52f, 42f);
+            float right = SingleRowControls ? weapon.xMin - 4f : weapon.xMax;
+            float top = SingleRowControls ? weapon.y : weapon.y - weapon.height - 4f;
+            float width = fromRight == 3 ? 52f : 48f;
+            return new Rect(right - width - fromRight * 52f, top, width, weapon.height);
         }
         private static float UtilityBottom => SingleRowControls ? SwitchButton.yMin : RollButton.yMin;
         public static Rect SettingsButton => new Rect(StatusPanel.xMax - 48f, StatusPanel.y, 48f, StatusPanel.height);
         public static Rect InventoryButton => new Rect(SettingsButton.xMin - 52f, StatusPanel.y, 48f, StatusPanel.height);
         public static Rect FlashlightButton => new Rect(Width - 112f, UtilityBottom - 46f, 96f, 38f);
-        public static Rect FlashlightMountButton => new Rect(Width - 100f, FlashlightButton.yMin - 36f, 84f, 32f);
-        public static Rect FlashlightStrengthButton => new Rect(Width - 188f, FlashlightButton.yMin - 36f, 84f, 32f);
+        public static Rect FlashlightMountButton => new Rect(FlashlightButton.x, FlashlightButton.yMin - 36f, FlashlightButton.width, 32f);
+        public static Rect FlashlightStrengthButton => new Rect(DecoyButton.x, FlashlightButton.yMin - 36f, DecoyButton.width, 32f);
         public static Rect DecoyButton => new Rect(Width - 200f, UtilityBottom - 46f, 84f, 38f);
         public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
         public static Rect StatusClock => new Rect(InventoryButton.xMin - 36f, StatusPanel.y, 32f, StatusPanel.height);
@@ -80,7 +87,7 @@ namespace ZombieSurvivor
             return Mathf.Lerp(timeline.xMin, timeline.xMax - 35f, elapsed / EncounterSession.SurvivalDuration);
         }
         internal static bool CompactMiniMap => Height < 460f;
-        public static float MiniMapSize => CompactMiniMap ? 94f : 128f;
+        public static float MiniMapSize => CompactMiniMap ? 80f : 128f;
         public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 6f, MiniMapSize + 8f, MiniMapSize + 8f);
         public static Rect MapCloseButton => new Rect(Width * .5f - 82, (Height + FullMapSize) * .5f + 7, 164, 32);
         public static float FullMapSize => Mathf.Min(Width - 24f, Height - 96f);
@@ -96,6 +103,8 @@ namespace ZombieSurvivor
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
         internal static GUIStyle HudDetail => hudDetail ??= HudStyle(9, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold, Accent, TextAnchor.MiddleRight);
+        internal static GUIStyle HelpAction => helpAction ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
 
         private static GUIStyle HudStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleCenter)
         {
@@ -111,7 +120,7 @@ namespace ZombieSurvivor
                 if (indicatorBadge != null) return indicatorBadge;
                 Color tint = Accent;
                 tint.a = .94f;
-                indicatorBadge = MakeStyle(8, FontStyle.Bold, tint, TextAnchor.MiddleCenter);
+                indicatorBadge = MakeStyle(6, FontStyle.Bold, tint, TextAnchor.MiddleCenter);
                 indicatorBadge.padding = new RectOffset();
                 return indicatorBadge;
             }
@@ -121,13 +130,10 @@ namespace ZombieSurvivor
         private static GUIStyle CompactAction => compactAction ??= HudStyle(8, FontStyle.Bold, TextColor);
         internal static void ShortcutHint(Rect button, string key)
         {
-            if (Event.current.type != EventType.Repaint || Application.isMobilePlatform
-                || string.IsNullOrEmpty(key) || !button.Contains(Event.current.mousePosition)) return;
-            shortcutStyle ??= HudStyle(5, FontStyle.Normal, new Color(.81f, .90f, .93f), TextAnchor.MiddleRight);
-            // Keep the main label stationary. Short map controls have room beside it.
-            bool inline = button.height < 24f;
-            float y = inline ? button.center.y - 4f : button.yMax - 11f;
-            GUI.Label(new Rect(button.x, y, button.width - (inline ? 3f : 6f), 8f), key, shortcutStyle);
+            if (Event.current.type != EventType.Repaint || Application.isMobilePlatform || string.IsNullOrEmpty(key)) return;
+            shortcutStyle ??= HudStyle(4, FontStyle.Normal, new Color(.73f, .87f, .91f), TextAnchor.MiddleRight);
+            float top = button.height < 24f ? button.center.y - 3f : button.y + 2f;
+            GUI.Label(new Rect(button.x, top, button.width - 4f, 6f), key, shortcutStyle);
         }
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
@@ -217,8 +223,8 @@ namespace ZombieSurvivor
         internal static void HudFrame(Rect rect, bool accent)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Color background = accent ? new Color(.04f, .19f, .21f, .83f) : new Color(.04f, .085f, .13f, .76f);
-            float radius = Mathf.Min(11f, rect.height * .32f);
+            Color background = accent ? new Color(.035f, .16f, .18f, .86f) : new Color(.035f, .075f, .115f, .82f);
+            float radius = Mathf.Min(6f, rect.height * .25f);
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, background, 0f, radius);
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, accent ? AccentBorder : Border, 1f, radius);
         }
@@ -226,7 +232,7 @@ namespace ZombieSurvivor
         internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null, string status = null)
         {
             if (Event.current.type != EventType.Repaint) return;
-            HudFrame(rect, accent);
+            HudFrame(rect, accent || rect.Contains(Event.current.mousePosition));
             hudAction ??= HudStyle(11, FontStyle.Bold, TextColor);
             HudContent.text = text;
             var label = hudAction;
@@ -244,7 +250,7 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(rect.x, rect.center.y + 2f, rect.width, 12f), status, hudStatus);
         }
 
-        private static void ControlLabel(Rect rect, string text, bool compact, string shortcut)
+        internal static void ControlLabel(Rect rect, string text, bool compact, string shortcut)
         {
             GUI.Label(rect, text, compact ? CompactAction : Action);
             ShortcutHint(rect, shortcut);

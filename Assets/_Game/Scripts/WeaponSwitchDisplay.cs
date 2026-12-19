@@ -52,7 +52,10 @@ namespace ZombieSurvivor
             if (Event.current.type != EventType.Repaint) return;
             PrototypeGUI.HudFrame(button, true);
             int count = weapons.SlotCount;
-            ArrangeIcons(button, count);
+            Rect preview = button;
+            if (count > 1 && !Application.isMobilePlatform)
+                preview.xMax -= 10f;
+            ArrangeIcons(preview, count);
             Color originalColor = GUI.color;
             foreach (var icon in icons)
             {
@@ -62,11 +65,13 @@ namespace ZombieSurvivor
             GUI.color = originalColor;
 
             name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = 9, padding = new RectOffset() };
-            float footer = button.yMax - 17f;
-            GUI.Label(new Rect(button.x + 6f, footer, 39f, 15f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
+            float footer = button.yMax - 14f;
+            string label = WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon));
+            name.alignment = count > 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
+            GUI.Label(new Rect(button.x + 6f, footer, count > 1 ? 39f : button.width - 12f, 13f), label, name);
             if (count > 1)
             {
-                GUI.Label(new Rect(button.x + 46f, footer, 22f, 15f), "교체", PrototypeGUI.HudDetail);
+                GUI.Label(new Rect(button.xMax - 25f, footer, 21f, 13f), "교체", PrototypeGUI.HudDetail);
                 PrototypeGUI.ShortcutHint(button, PrototypeGUI.SpaceKeyLabel);
             }
         }

@@ -911,7 +911,7 @@ namespace ZombieSurvivor
             Vector3 projected = ArenaCamera.WorldToScreenPoint(worldPoint);
             if (projected.z <= 0f) return;
             Vector2 screen = PrototypeGUI.FromScreen(projected);
-            float size = focused ? 12f : 7f;
+            float size = focused ? 10f : 7f;
             const float border = 1f;
             var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
             if (focused)
@@ -1876,13 +1876,14 @@ namespace ZombieSurvivor
                     float top = PrototypeGUI.SettingsButton.yMax + (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 55f : 6f);
                     if (location != null)
                     {
-                        float left = width - 173f;
-                        PrototypeGUI.HudFrame(new Rect(left, top, 165f, 39f), false);
-                        GUI.Label(new Rect(left + 7f, top + 3f, 154f, 35f), location, PrototypeGUI.Caption);
-                        top += 44f;
+                        float heightNeeded = location.Contains('\n') ? 31f : 20f;
+                        var objective = new Rect(PrototypeGUI.StatusPanel.xMax - 120f, top, 120f, heightNeeded);
+                        PrototypeGUI.HudFrame(objective, false);
+                        GUI.Label(new Rect(objective.x + 7f, top, 106f, heightNeeded), location, PrototypeGUI.HudDetail);
+                        top += heightNeeded + 4f;
                     }
                     if (Player.IsMoving && !IsPlayerGrabbed && Time.time >= dialogueUntil)
-                        DrawMovementHelp(width - 173f, top);
+                        DrawMovementHelp(top);
                 }
                 if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
                     DrawBeaconMarker();
@@ -2102,41 +2103,44 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(map.x + 8, map.y - 26, size - 48, 21), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.Caption);
             GUI.Label(new Rect(map.xMax - 36, map.y - 26, 33, 21), "북 ↑", PrototypeGUI.Caption);
             explorationMap.Draw(map, Player.transform.position, true, district, PowerOn, RescuePoint);
-            PrototypeGUI.Control(PrototypeGUI.MapCloseButton, "닫기", true, shortcut: "M / " + PrototypeGUI.EscapeKeyLabel);
+            Rect close = PrototypeGUI.MapCloseButton;
+            PrototypeGUI.HudFrame(close, true);
+            PrototypeGUI.ControlLabel(close, "닫기", false, "M / " + PrototypeGUI.EscapeKeyLabel);
         }
 
         private void DrawMiniMap()
         {
             Rect mini = PrototypeGUI.MiniMap;
             float size = PrototypeGUI.MiniMapSize;
-            PrototypeGUI.ControlFrame(mini, false);
+            PrototypeGUI.HudFrame(mini, false);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false, district, PowerOn, RescuePoint);
             var map = new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15);
-            PrototypeGUI.Control(map, "지도", compact: true, shortcut: "M");
+            PrototypeGUI.HudFrame(map, mini.Contains(Event.current.mousePosition));
+            PrototypeGUI.ControlLabel(map, "지도", true, "M");
         }
 
         private void DrawStatus(int currentHp, int maxHp)
         {
             Rect panel = PrototypeGUI.StatusPanel;
-            PrototypeGUI.HudFrame(panel, true);
+            panel.xMax = PrototypeGUI.InventoryButton.xMin - 4f;
+            PrototypeGUI.HudFrame(panel, false);
             const float labelHeight = 16f;
             float center = panel.center.y;
             float textTop = center - labelHeight * .5f;
-            GUI.Label(new Rect(panel.x + 5, textTop, 59, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
-            var healthBar = new Rect(panel.x + 65, center - 2f, 18, 4);
+            GUI.Label(new Rect(panel.x + 9, textTop - 4, 68, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
+            var healthBar = new Rect(panel.x + 9, center + 5f, 68, 3);
             healthBar.position += Audio.HeartbeatShake;
             PrototypeGUI.Fill(healthBar, HealthTrack);
             healthBar.width *= (float)currentHp / maxHp;
             PrototypeGUI.Fill(healthBar, HealthFill);
-            GUI.Label(new Rect(panel.x + 92, textTop, 38, labelHeight), "스태미나", PrototypeGUI.HudDetail);
-            var staminaBar = new Rect(panel.x + 132, center - 2f, 29, 4);
+            GUI.Label(new Rect(panel.x + 87, textTop - 4, 68, labelHeight), "스태미나", PrototypeGUI.HudDetail);
+            var staminaBar = new Rect(panel.x + 87, center + 5f, 68, 3);
             PrototypeGUI.Fill(staminaBar, HealthTrack);
             staminaBar.width *= Player.Stamina / PlayerController.MaxStamina;
             PrototypeGUI.Fill(staminaBar, Player.StaminaExhausted ? HealthFill : StaminaFill);
 
             Color divider = new Color(.66f, .83f, .87f, .30f);
-            PrototypeGUI.Fill(new Rect(panel.x + 87, center - 8, 1, 16), divider);
             PrototypeGUI.Fill(new Rect(panel.x + 165, center - 8, 1, 16), divider);
 
             GUI.Label(new Rect(panel.x + 170, textTop, 66, labelHeight), hudWeatherText, PrototypeGUI.HudDetail);
@@ -2181,17 +2185,23 @@ namespace ZombieSurvivor
             GUI.DrawTextureWithTexCoords(rect, hudSkyIcons, new Rect(index * tile, 0f, tile, 1f), true);
         }
 
-        private static readonly (string left, string right)[] KeyboardHelp =
+        private static readonly (string input, string action)[] KeyboardHelp =
         {
-            ("WASD  이동", "Q/E  시점"),
-            ("Shift  달리기", "Ctrl  구르기"),
-            ("F  열기 · 사용", "G  줍기"),
-            ("X  점프", "C  앉기"),
-            ("Space  무기 교체", "M  지도"),
-            ("I  아이템", "L  손전등")
+            ("WASD", "이동"),
+            ("Q/E", "시점"),
+            ("Shift", "달리기"),
+            ("Ctrl", "구르기"),
+            ("X", "점프"),
+            ("C", "앉기"),
+            ("F", "열기 · 사용"),
+            ("G", "줍기"),
+            ("Space", "무기 교체"),
+            ("M", "지도"),
+            ("I", "아이템"),
+            ("L", "손전등")
         };
 
-        private static readonly (string left, string right)[] TouchHelp =
+        private static readonly (string input, string action)[] TouchHelp =
         {
             ("왼쪽 드래그", "이동"),
             ("오른쪽 드래그", "시점 조절"),
@@ -2200,22 +2210,24 @@ namespace ZombieSurvivor
             ("바라보고 줍기", "물건 획득")
         };
 
-        private void DrawMovementHelp(float left, float top)
+        private void DrawMovementHelp(float top)
         {
-            var help = Application.isMobilePlatform ? TouchHelp : KeyboardHelp;
+            bool touch = Application.isMobilePlatform;
+            var help = touch ? TouchHelp : KeyboardHelp;
             float bottom = Vision.HasFlashlight ? PrototypeGUI.FlashlightMountButton.yMin
                 : DecoyCount > 0 ? PrototypeGUI.DecoyButton.yMin : PrototypeGUI.RollButton.yMin;
-            const float rowHeight = 14f;
-            int rows = Mathf.Min(help.Length, Mathf.FloorToInt((bottom - top - 30f) / rowHeight));
+            float width = touch ? 111f : 76f;
+            float left = PrototypeGUI.StatusPanel.xMax - width;
+            float keyWidth = touch ? 45f : 23f;
+            float rowHeight = Mathf.Clamp(Mathf.Floor((bottom - top - 14f) / help.Length), 9f, 10f);
+            int rows = Mathf.Min(help.Length, Mathf.FloorToInt((bottom - top - 14f) / rowHeight));
             if (rows < 1) return;
-            PrototypeGUI.HudFrame(new Rect(left, top, 165f, 25f + rows * rowHeight), false);
-            GUI.Label(new Rect(left + 7f, top + 2f, 144f, 18f), "조작법", PrototypeGUI.HudDetail);
-            PrototypeGUI.Fill(new Rect(left + 8f, top + 19f, 149f, 1f), PrototypeGUI.Accent);
+            PrototypeGUI.HudFrame(new Rect(left, top, width, 10f + rows * rowHeight), false);
             for (int i = 0; i < rows; i++)
             {
-                float y = top + 22f + i * rowHeight;
-                GUI.Label(new Rect(left + 8f, y, 82f, rowHeight), help[i].left, PrototypeGUI.HudDetail);
-                GUI.Label(new Rect(left + 92f, y, 70f, rowHeight), help[i].right, PrototypeGUI.HudDetail);
+                float y = top + 5f + i * rowHeight;
+                GUI.Label(new Rect(left + 5f, y, keyWidth, rowHeight), help[i].input, PrototypeGUI.HelpKey);
+                GUI.Label(new Rect(left + keyWidth + 11f, y, width - keyWidth - 15f, rowHeight), help[i].action, PrototypeGUI.HelpAction);
             }
         }
 
@@ -2282,9 +2294,11 @@ namespace ZombieSurvivor
 
         private static Rect GrabButtonRect(float width, float height)
         {
+            // Anchor the PC prompt above interactions, clear of the struggle and equipment.
+            if (!Application.isMobilePlatform)
+                return new Rect(PrototypeGUI.PickupButton.x + 16f, PrototypeGUI.PickupButton.y - 60f, 164f, 44f);
             float bw = Mathf.Min(210f, width - 48f);
-            float bh = 44f;
-            return new Rect((width - bw) * .5f, height - (height >= 520f ? 214f : 112f), bw, bh);
+            return new Rect((width - bw) * .5f, height - (height >= 520f ? 214f : 112f), bw, 44f);
         }
 
         private void DrawGrabPrompt(float width, float height)
@@ -2295,14 +2309,15 @@ namespace ZombieSurvivor
             PrototypeGUI.Panel(panel, true);
             PrototypeGUI.Fill(new Rect(panel.x, panel.y, panel.width, 3f), new Color(.92f, .24f, .24f));
             GUI.Label(new Rect(panel.x + 12f, panel.y + 8f, panel.width - 24f, 18f),
-                "좀비에게 붙잡혔습니다! 뿌리치세요!", PrototypeGUI.SmallHeading);
+                "좀비에게 붙잡혔습니다!", PrototypeGUI.SmallHeading);
             Rect bar = new Rect(panel.x + 14f, panel.y + 30f, panel.width - 28f, 12f);
             PrototypeGUI.Fill(bar, HealthTrack);
             PrototypeGUI.Fill(new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * Mathf.Clamp01(GrabStruggle), bar.height - 2f),
                 Color.Lerp(new Color(.95f, .42f, .24f), PrototypeGUI.Accent, GrabStruggle));
             float pulse = StrugglePulse * 3f;
             Rect animatedBtn = new Rect(btn.x - pulse, btn.y - pulse * .5f, btn.width + pulse * 2f, btn.height + pulse);
-            PrototypeGUI.Control(animatedBtn, "뿌리치기! (연타)", true, shortcut: "F / " + PrototypeGUI.SpaceKeyLabel);
+            PrototypeGUI.HudFrame(animatedBtn, true);
+            PrototypeGUI.ControlLabel(animatedBtn, "뿌리치기 (연타)", false, "F / " + PrototypeGUI.SpaceKeyLabel);
         }
 
         private bool TryFindBiteRoute(out Vector3 victimStart, out Vector3 biterStart, out Vector3 direction)
