@@ -87,6 +87,7 @@ namespace ZombieSurvivor.Editor
                 RestartInStreet(session, equipPistol: false);
                 yield return null;
                 VerifyHudTimeline();
+                VerifyTutorialHud(session);
                 yield return VerifyMapControls(session, player);
                 Debug.Log(failed ? "HUD verification failed" : "HUD verification passed");
                 EditorApplication.Exit(failed ? 1 : 0);
@@ -677,6 +678,28 @@ namespace ZombieSurvivor.Editor
             weapons.TryAcquire(weapons.Pistol);
             weapons.TryAcquire(weapons.Shotgun);
             foreach (var weapon in weapons.ExtraWeapons) weapons.TryAcquire(weapon);
+        }
+
+        private void VerifyTutorialHud(EncounterSession session)
+        {
+            Rect objective = PrototypeGUI.ObjectivePanel;
+            Check(objective.yMin > PrototypeGUI.SettingsButton.yMax && objective.xMax == PrototypeGUI.StatusPanel.xMax
+                && objective.xMin > PrototypeGUI.MiniMap.xMax, "objective clears the map and status row");
+            Check(PrototypeGUI.FlashlightMountButton.yMin - objective.yMax >= 12 * 10 + 18,
+                "all twelve tutorial rows fit above the flashlight");
+            Check(PrototypeGUI.CrouchButton.height == 29 && PrototypeGUI.InteractionButton.width == 84
+                && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,
+                "compact PC buttons keep the two equipment columns separate");
+
+            const System.Reflection.BindingFlags members = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var help = typeof(EncounterSession).GetProperty("ShowsMovementHelp", members);
+            var moving = typeof(PlayerController).GetProperty("IsMoving", members);
+            Check(!(bool)moving.GetValue(session.Player) && (bool)help.GetValue(session), "standing still keeps tutorial help visible");
+            session.Advance(68f);
+            Check(!session.IsBiteVignettePlaying && !(bool)help.GetValue(session),
+                "a missed first encounter ends the tutorial when the route search expires");
+            RestartInStreet(session, equipPistol: false);
+            Check((bool)help.GetValue(session), "restarting the first map restores tutorial help");
         }
 
         private void VerifyHudTimeline()

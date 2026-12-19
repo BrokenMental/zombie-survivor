@@ -45,8 +45,8 @@ namespace ZombieSurvivor
         private static void Prepare()
         {
             if (glass != null) return;
-            glass = Surface("HUD slate", new Color32(31, 49, 67, 228), new Color32(8, 17, 30, 238));
-            activeGlass = Surface("HUD selected", new Color32(26, 93, 99, 230), new Color32(9, 43, 56, 238));
+            glass = Surface("HUD slate", new Color32(26, 46, 65, 162), new Color32(5, 15, 28, 197));
+            activeGlass = Surface("HUD selected", new Color32(20, 93, 101, 174), new Color32(6, 41, 53, 202));
             life = Ribbon("Health", new Color32(235, 46, 99, 255), new Color32(255, 143, 114, 255));
             energy = Ribbon("Stamina", new Color32(13, 173, 189, 255), new Color32(119, 250, 194, 255));
             exhausted = Ribbon("Exhaustion", new Color32(249, 116, 53, 255), Amber);
@@ -93,15 +93,15 @@ namespace ZombieSurvivor
                 0f, tint, border, Mathf.Min(radius, rect.width * .5f));
         }
 
-        internal static void Panel(Rect rect, bool active)
+        internal static void Panel(Rect rect, bool active, bool highlight = false)
         {
             Prepare();
-            float radius = Mathf.Min(8f, rect.height * .32f);
+            float radius = Mathf.Min(6f, rect.height * .28f);
             var shadow = rect;
             shadow.y += 1.5f;
-            Round(shadow, new Color(0f, .02f, .06f, .21f), radius);
+            Round(shadow, new Color(0f, .02f, .06f, .09f), radius);
             Round(rect, Color.white, radius, active ? activeGlass : glass);
-            Round(rect, active ? ActiveRim : Rim, radius, border: .65f);
+            Round(rect, active || highlight ? ActiveRim : Rim, radius, border: .5f);
         }
 
         internal static void Vital(Rect bar, Vector2 icon, bool health, float fraction,
