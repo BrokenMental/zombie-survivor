@@ -1691,14 +1691,14 @@ namespace ZombieSurvivor.Editor
                 {
                     var part = parts[side];
                     // ModelBuilder.Trousers places rings at 28% of thigh, knee and 68% of calf.
-                    Vector3 knee = Ring(part.leg, 4);
+                    Vector3 knee = Ring(part.leg, 6);
                     float thigh = Vector3.Distance(knee, Ring(part.leg, 2)) / .72f;
-                    float shin = Vector3.Distance(knee, Ring(part.leg, 6)) / .68f;
+                    float shin = Vector3.Distance(knee, Ring(part.leg, 8)) / .68f;
                     minThigh = Mathf.Min(minThigh, thigh);
                     maxThigh = Mathf.Max(maxThigh, thigh);
                     minShin = Mathf.Min(minShin, shin);
                     maxShin = Mathf.Max(maxShin, shin);
-                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (Ring(part.leg, 6) - knee) / .68f);
+                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (Ring(part.leg, 8) - knee) / .68f);
                     if (frames == 1)
                     {
                         blanket.GetVertices(cloth);
@@ -1718,6 +1718,9 @@ namespace ZombieSurvivor.Editor
                 maxSoleGap = Mathf.Max(maxSoleGap, Mathf.Abs(planted - .035f));
             }
             var arms = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>();
+            int sleeveVertices = (int)typeof(PlayerController).Assembly.GetType("ZombieSurvivor.TravelerArms")
+                .GetProperty("SleeveVertexCount", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+                .GetValue(null);
             var hands = new List<Vector3>();
             int gripFrames = 0;
             float maxGripGap = 0f;
@@ -1732,8 +1735,8 @@ namespace ZombieSurvivor.Editor
                 var toCloth = cover.transform.worldToLocalMatrix * arms.transform.localToWorldMatrix;
                 for (int side = 0; side < 2; side++)
                 {
-                    // The final two rows form the binding. The hand follows eight sleeve rings.
-                    const int columns = 41, sleeveVertices = 8 * 18;
+                    // The final two rows form the binding. Only test vertices beyond the cuff.
+                    const int columns = 41;
                     int grip = cloth.Count - 2 * columns + (side == 0 ? 15 : 25);
                     float closest = float.MaxValue;
                     for (int n = side * hands.Count / 2 + sleeveVertices; n < (side + 1) * hands.Count / 2; n++)

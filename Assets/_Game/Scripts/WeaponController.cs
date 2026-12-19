@@ -560,6 +560,7 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, guardHand, recover * .85f);
                     }
                 }
+                Vector2 grasp = default;
                 Pose? phone = null;
                 float phoneGrip = 0f;
                 float yawn = 0f;
@@ -600,17 +601,19 @@ namespace ZombieSurvivor
                 }
                 else
                 {
+                    grasp = punchSwing ? Vector2.one : new Vector2(rightGrip, holdsFlashlight ? 1f : leftGrip);
                     if (!attacking && !passivePose && player.HasReach(out Vector3 reachWorld, out float reachBlend))
                     {
                         Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
                         reachLocal = Vector3.ClampMagnitude(reachLocal - new Vector3(.188f, .206f, 0f), .66f)
                             + new Vector3(.188f, .206f, 0f);
+                        grasp.x *= 1f - reachBlend;
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }
                 }
                 player.UpdatePhoneVisual(phone);
                 player.Arms.Pose(finalRight, finalLeft, player.HitReaction * (1f - tuck), !firstPerson || player.IsUsingObstacle,
-                    torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity, yawn);
+                    torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity, yawn, grasp);
             }
         }
 

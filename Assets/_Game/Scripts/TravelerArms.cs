@@ -7,8 +7,13 @@ namespace ZombieSurvivor
     internal sealed class TravelerArms : IDisposable
     {
         private const int Sides = 18;
-        private const int CuffStart = 6;
-        private static readonly float[] SleeveRadii = { .079f, .087f, .065f, .061f, .052f, .044f, .044f, .039f };
+        private const int CuffStart = 15;
+        private static readonly float[] SleeveRadii =
+        {
+            .074f, .087f, .085f, .077f, .073f, .070f, .066f, .068f, .063f, .062f,
+            .059f, .054f, .050f, .052f, .044f, .044f, .045f, .039f, .031f
+        };
+        internal static int SleeveVertexCount => SleeveRadii.Length * Sides;
         private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
         private readonly MeshRenderer renderer;
@@ -16,6 +21,9 @@ namespace ZombieSurvivor
         private readonly Vector3[] normals;
         private readonly Vector3[] handVertices;
         private readonly Vector3[] handNormals;
+        private readonly Vector3[] graspVertices;
+        private readonly Vector3[] graspNormals;
+        private Vector2 previousGrasp;
         private readonly Vector3[] gripVertices;
         private readonly Vector3[] gripNormals;
         private readonly int armVertexCount;
@@ -45,9 +53,14 @@ namespace ZombieSurvivor
             UnityEngine.Object.Destroy(hand);
             if (!cinematicHands)
             {
+                var grasp = ArenaModels.TravelerHand(grasp: true);
+                graspVertices = grasp.vertices;
+                graspNormals = grasp.normals;
+                UnityEngine.Object.Destroy(grasp);
                 var grip = ArenaModels.TravelerPhoneGrip();
                 gripVertices = grip.vertices;
                 gripNormals = grip.normals;
+                Debug.Assert(gripVertices.Length == handVertices.Length, "Phone grip and relaxed hand topology differ");
                 UnityEngine.Object.Destroy(grip);
             }
             var palette = new System.Collections.Generic.List<Vector2>();
@@ -93,13 +106,13 @@ namespace ZombieSurvivor
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
             float torsoPitch = 0f, Vector3 torsoOffset = default, Quaternion? torsoTurn = null,
-            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f)
+            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f, Vector2 grasp = default)
         {
             renderer.forceRenderingOff = !visible;
             Quaternion turn = torsoTurn ?? Quaternion.identity;
             if (!visible || (rightWrist == previousRight && leftWrist == previousLeft
                 && recoil == previousRecoil && torsoPitch == previousPitch && torsoOffset == previousOffset
-                && turn == previousTorsoTurn && phoneGrip == previousGrip && yawn == previousYawn
+                && turn == previousTorsoTurn && grasp == previousGrasp && phoneGrip == previousGrip && yawn == previousYawn
                 && (phoneGrip == 0f || gripRotation == previousGripRotation))) return;
             previousRight = rightWrist;
             previousLeft = leftWrist;
@@ -107,27 +120,28 @@ namespace ZombieSurvivor
             previousPitch = torsoPitch;
             previousOffset = torsoOffset;
             previousTorsoTurn = turn;
+            previousGrasp = grasp;
             previousGrip = phoneGrip;
             previousYawn = yawn;
             previousGripRotation = gripRotation;
             Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil) * turn;
-            WriteArm(rightWrist, 1f, torso, torsoOffset, 0, phoneGrip, gripRotation, yawn);
-            WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount, 0f, default);
+            WriteArm(rightWrist, 1f, torso, torsoOffset, 0, grasp.x, phoneGrip, gripRotation, yawn);
+            WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount, grasp.y, 0f, default);
             mesh.SetVertices(positions, 0, positions.Length, MeshUpdateFlags.DontRecalculateBounds);
             mesh.SetNormals(normals, 0, normals.Length, MeshUpdateFlags.DontRecalculateBounds);
         }
 
         private void WriteArm(Vector3 wrist, float side, Quaternion torso, Vector3 torsoOffset, int start,
-            float phoneGrip, Quaternion gripRotation, float yawn = 0f)
+            float grasp, float phoneGrip, Quaternion gripRotation, float yawn = 0f)
         {
             var shoulder = new Vector3(side * .192f, .208f, 0f);
             Vector3 hip = Vector3.down * .36f;
             shoulder = hip + torsoOffset + torso * (shoulder - hip);
-            Vector3 socket = shoulder + torso * new Vector3(-side * .102f, .014f, .004f);
+            Vector3 socket = shoulder + torso * new Vector3(-side * .069f, -.009f, .004f);
             Vector3 reach = wrist - shoulder;
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
             Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .39f, -.38f, -.86f),
-                new Vector3(.53f, -.75f, .22f), phoneGrip);
+                new Vector3(.53f, -.75f, Mathf.Lerp(-.65f, .22f, Mathf.InverseLerp(-.18f, .16f, wrist.y))), phoneGrip);
             if (yawn > 0f)
                 pole = Vector3.Lerp(pole, torso * new Vector3(.52f, -.85f, .18f), yawn);
             Vector3 bend = Vector3.ProjectOnPlane(pole, axis).normalized;
@@ -140,41 +154,93 @@ namespace ZombieSurvivor
             Vector3 forearm = (wrist - elbow).normalized;
             Vector3 frame = Vector3.Cross(bend, axis).normalized;
 
-            WriteRing(socket, upper, frame, 0, ref start);
-            WriteRing(Vector3.Lerp(shoulder, elbow, .12f), upper, frame, 1, ref start);
-            WriteRing(Vector3.Lerp(shoulder, elbow, .68f), upper, frame, 2, ref start);
-            WriteRing(elbow, axis, frame, 3, ref start);
-            WriteRing(Vector3.Lerp(elbow, wrist, .42f), forearm, frame, 4, ref start);
-            WriteRing(wrist - forearm * .045f, forearm, frame, 5, ref start);
-            // Separate the UV islands at the shared sleeve and cuff edge.
-            WriteRing(wrist - forearm * .045f, forearm, frame, CuffStart, ref start);
-            Vector3 cuffAxis = phoneGrip > 0f
-                ? Vector3.Slerp(forearm, gripRotation * Vector3.up, phoneGrip * .45f)
-                : forearm;
-            Vector3 cuffFrame = phoneGrip > 0f ? Vector3.ProjectOnPlane(frame, cuffAxis).normalized : frame;
-            WriteRing(wrist + cuffAxis * .012f, cuffAxis, cuffFrame, 7, ref start);
+            // Round both ends of the upper arm. Transport the same frame along
+            // the bend so a raised shoulder or folded elbow cannot twist a ring.
+            Vector3 outward = torso * Vector3.right * side;
+            Vector3 cap = Vector3.Slerp(outward, upper, .43f);
+            int shoulderStart = start;
+            WriteRing(socket, outward, frame, 0, ref start);
+            WriteRing(shoulder + upper * .020f - outward * .008f, cap, frame, 1, ref start);
+            WriteRing(shoulder + upper * .050f + outward * .011f, Vector3.Slerp(cap, upper, .49f),
+                frame, 2, ref start);
+            WriteRing(shoulder + upper * .095f + outward * .018f, Vector3.Slerp(cap, upper, .80f),
+                frame, 3, ref start, .02f);
+            WriteRing(Vector3.Lerp(shoulder, elbow, .56f) + outward * .016f, upper, frame, 4, ref start, .10f);
+            WriteRing(Vector3.Lerp(shoulder, elbow, .74f), upper, frame, 5, ref start, .12f);
+            ShapeShoulder(shoulderStart, shoulder, torso, hip, torsoOffset, side);
+            WriteRing(elbow - upper * .046f, Vector3.Slerp(upper, axis, .38f), frame, 6, ref start, -.08f);
+            WriteRing(elbow - bend * .012f, axis, frame, 7, ref start, .03f);
+            WriteRing(elbow + forearm * .046f, Vector3.Slerp(axis, forearm, .62f), frame, 8, ref start, .13f);
+            WriteRing(Vector3.Lerp(elbow, wrist, .30f), forearm, frame, 9, ref start);
+            WriteRing(Vector3.Lerp(elbow, wrist, .47f), forearm, frame, 10, ref start, .12f);
+            WriteRing(wrist - forearm * .107f, forearm, frame, 11, ref start, .19f);
+            WriteRing(wrist - forearm * .083f, forearm, frame, 12, ref start, -.10f);
+            WriteRing(wrist - forearm * .064f, forearm, frame, 13, ref start, .13f);
+            // Duplicate the edge only for the change of fabric. Keep the cuff
+            // aligned with the forearm, even when the hand rotates to grip a phone.
+            for (int ring = CuffStart - 1; ring <= CuffStart; ring++)
+                WriteRing(wrist - forearm * .047f, forearm, frame, ring, ref start, .32f);
+            WriteRing(wrist - forearm * .039f, forearm, frame, 16, ref start);
+            WriteRing(wrist - forearm * .006f, forearm, frame, 17, ref start, .18f);
+            WriteRing(wrist, forearm, frame, 18, ref start, .85f);
 
-            Quaternion handAngle = Quaternion.FromToRotation(Vector3.up, forearm);
-            Vector3 handCenter = wrist + forearm * .016f;
+            Vector3 palm = Vector3.ProjectOnPlane(torso * new Vector3(-side, .12f, .16f), forearm);
+            if (palm.sqrMagnitude < .01f) palm = frame;
+            Quaternion handAngle = Quaternion.LookRotation(palm, forearm);
+            Vector3 handCenter = wrist + forearm * .021f;
             Vector3 handMirror = new(side, 1f, 1f);
             for (int i = 0; i < handVertices.Length; i++, start++)
             {
-                positions[start] = handCenter + handAngle * Vector3.Scale(handVertices[i], handMirror);
-                normals[start] = handAngle * Vector3.Scale(handNormals[i], handMirror);
+                Vector3 point = handVertices[i], normal = handNormals[i];
+                if (grasp > 0f && graspVertices != null)
+                {
+                    point = Vector3.Lerp(point, graspVertices[i], grasp);
+                    normal = Vector3.Lerp(normal, graspNormals[i], grasp).normalized;
+                }
+                positions[start] = handCenter + handAngle * Vector3.Scale(point, handMirror);
+                normals[start] = handAngle * Vector3.Scale(normal, handMirror);
                 if (phoneGrip <= 0f || gripVertices == null) continue;
                 positions[start] = Vector3.Lerp(positions[start], wrist + gripRotation * gripVertices[i], phoneGrip);
                 normals[start] = Vector3.Slerp(normals[start], gripRotation * gripNormals[i], phoneGrip);
             }
         }
 
-        private void WriteRing(Vector3 center, Vector3 tangent, Vector3 frame, int ring, ref int start)
+        private void ShapeShoulder(int first, Vector3 shoulder, Quaternion torso, Vector3 hip, Vector3 offset, float side)
         {
+            Quaternion inverse = Quaternion.Inverse(torso);
+            for (int i = first + Sides; i < first + 6 * Sides; i++)
+            {
+                if (i < first + 2 * Sides)
+                {
+                    normals[i] = Vector3.Slerp(normals[i], (positions[i] - shoulder).normalized, .65f);
+                    continue;
+                }
+                // Compress the inner sleeve against the coat in torso space. Leave
+                // the outer contour and the elbow free as the arm swings forward.
+                Vector3 p = hip + inverse * (positions[i] - hip - offset);
+                if (p.y > .25f || p.y < -.15f) continue;
+                float height = Mathf.InverseLerp(-.14f, .175f, p.y);
+                float depth = (p.z - .005f) / Mathf.Lerp(.116f, .128f, height);
+                if (Mathf.Abs(depth) >= 1f) continue;
+                float surface = Mathf.Lerp(.155f, .208f, height) * Mathf.Sqrt(1f - depth * depth);
+                float gap = side * p.x - surface;
+                if (gap >= .016f || gap < -.12f) continue;
+                float lift = gap < -.016f ? -gap : (.016f - gap) * (.016f - gap) / .064f;
+                positions[i] += torso * Vector3.right * (side * lift);
+            }
+        }
+
+        private void WriteRing(Vector3 center, Vector3 tangent, Vector3 frame, int ring, ref int start, float slope = 0f)
+        {
+            frame = Vector3.ProjectOnPlane(frame, tangent).normalized;
+            if (frame.sqrMagnitude < .01f) frame = Vector3.Cross(tangent, Vector3.up).normalized;
             Vector3 across = Vector3.Cross(tangent, frame).normalized;
             foreach (Vector2 point in Circle)
             {
                 Vector3 normal = point.x * frame + point.y * across;
-                positions[start] = center + normal * SleeveRadii[ring];
-                normals[start++] = normal;
+                float fold = ring is 6 or 8 or 12 or 13 ? .008f * point.x : 0f;
+                positions[start] = center + normal * SleeveRadii[ring] + tangent * fold;
+                normals[start++] = (normal + tangent * slope).normalized;
             }
         }
 

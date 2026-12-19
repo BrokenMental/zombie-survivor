@@ -82,7 +82,8 @@ namespace ZombieSurvivor
         private static readonly (float y, float width, float depth, float forward)[] TravelerJacket =
         {
             (-.290f, .148f, .107f, -.002f), (-.254f, .157f, .113f, 0f),
-            (-.207f, .152f, .110f, .002f), (-.140f, .151f, .111f, .005f),
+            (-.235f, .164f, .119f, .002f), (-.210f, .166f, .122f, .003f),
+            (-.173f, .156f, .113f, .004f), (-.140f, .158f, .115f, .005f),
             (-.073f, .161f, .114f, .009f), (-.007f, .175f, .120f, .011f),
             (.060f, .190f, .125f, .009f), (.126f, .202f, .127f, .005f),
             (.175f, .212f, .124f, .003f), (.214f, .207f, .118f, .001f),
@@ -346,7 +347,11 @@ namespace ZombieSurvivor
             model.Profile(Vector3.zero, Paint.Jacket, TravelerJacketRoundness, 32, true, TravelerJacket);
             // Soft rounded collar framing the neck base.
             model.Profile(Vector3.zero, Paint.DeepGreen, .95f,
-                (.268f, .096f, .078f, -.006f), (.296f, .086f, .074f, -.008f), (.314f, .078f, .070f, -.008f));
+                (.261f, .105f, .084f, -.004f), (.278f, .107f, .089f, -.005f),
+                (.304f, .090f, .080f, -.008f), (.311f, .078f, .070f, -.008f));
+            model.Profile(Vector3.zero, Paint.Jacket, .95f,
+                (.287f, .102f, .086f, -.005f), (.302f, .099f, .085f, -.006f),
+                (.314f, .088f, .078f, -.007f), (.315f, .075f, .069f, -.007f));
             // Smooth waist & hips (wide enough to fully enclose both thigh sockets without seam gaps).
             model.Profile(Vector3.zero, Paint.Denim, .95f, 24, true,
                 (-.431f, .111f, .073f, .009f), (-.405f, .145f, .083f, .008f),
@@ -358,7 +363,18 @@ namespace ZombieSurvivor
             model.JacketDetail(Paint.Bandage, .004f, (0f, .209f, .006f), (0f, .245f, .048f), (0f, .286f, .088f));
             model.JacketDetail(Paint.DeepGreen, .004f, (0f, -.240f, .015f), (0f, -.096f, .013f),
                 (0f, .060f, .013f), (0f, .209f, .010f));
-            model.JacketDetail(Paint.Silver, .005f, (0f, .167f, .010f), (0f, .195f, .015f));
+            model.JacketDetail(Paint.Steel, .006f, (0f, -.240f, .004f), (0f, .195f, .004f));
+            model.JacketDetail(Paint.Silver, .010f, (0f, .158f, .010f), (0f, .190f, .019f), (0f, .199f, .013f));
+            model.JacketDetail(Paint.Rust, .013f, (.006f, .131f, .009f), (0f, .173f, .010f));
+            model.Profile(Vector3.zero, Paint.DeepGreen, .94f, 32,
+                (-.254f, .160f, .116f, 0f), (-.240f, .165f, .121f, 0f), (-.229f, .166f, .123f, .002f));
+            // The chest pocket follows the same surface as the zipper and shoulder straps.
+            model.JacketDetail(Paint.DeepGreen, .004f, (-.058f, .026f, .035f),
+                (-.058f, .039f, .072f), (-.058f, .116f, .072f));
+            model.JacketDetail(Paint.Jacket, .006f, (-.058f, .030f, .032f),
+                (-.058f, .042f, .065f), (-.058f, .103f, .065f));
+            model.JacketDetail(Paint.Bandage, .009f, (-.058f, .102f, .056f), (-.058f, .108f, .056f));
+            model.JacketDetail(Paint.Rust, .011f, (-.078f, .084f, .009f), (-.078f, .110f, .009f));
             if (!lying)
             {
                 model.TravelerPart("Daypack", Vector3.zero);
@@ -368,16 +384,16 @@ namespace ZombieSurvivor
                 model.RoundedBox(.158f, .067f, -.252f, .053f, .031f, .053f, Paint.Steel, .026f);
                 model.RoundedBox(.158f, -.088f, -.252f, .093f, .109f, .093f, Paint.Navy, .045f);
             }
-            model.Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, 40, TravelerHead);
+            model.TravelerNeckAndHead();
             model.ShortHair();
             model.TravelerPart("Waves", Vector3.zero);
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Profile(new Vector3(side * .110f, .458f, .008f), Paint.TravelerSkin, 1f,
                     (-.036f, .006f, .008f, 0f), (-.021f, .015f, .020f, 0f),
-                    (.015f, .016f, .022f, 0f), (.036f, .008f, .010f, 0f));
-                model.Profile(new Vector3(side * .119f, .461f, .023f), Paint.Peach, 1f, 10,
-                    (-.016f, .002f, .002f, 0f), (0f, .005f, .005f, 0f), (.014f, .002f, .002f, 0f));
+                    (.015f, .018f, .023f, 0f), (.036f, .009f, .011f, 0f));
+                model.Profile(new Vector3(side * .121f, .457f, .024f), Paint.Peach, 1f, 10,
+                    (-.020f, .003f, .003f, 0f), (0f, .007f, .006f, 0f), (.019f, .004f, .003f, 0f));
                 model.JacketDetail(Paint.DeepGreen, .006f, (side * .009f, .201f, .009f),
                     (side * .043f, .231f, .031f), (side * .081f, .265f, .041f), (side * .068f, .288f, .028f));
                 model.JacketDetail(Paint.Jacket, .009f, (side * .019f, .213f, .007f),
@@ -563,32 +579,42 @@ namespace ZombieSurvivor
             }
         }
 
-        internal static Mesh TravelerHand()
+        internal static Mesh TravelerHand(bool grasp = false)
         {
             var model = new ModelBuilder();
             model.Profile(Vector3.zero, Paint.TravelerSkin, .9f,
-                (-.052f, .021f, .018f, -.003f), (-.037f, .028f, .022f, -.001f),
-                (-.012f, .032f, .025f, .003f), (.014f, .035f, .025f, .005f), (.036f, .029f, .018f, .008f));
+                (-.049f, .026f, .023f, 0f), (-.021f, .031f, .024f, 0f),
+                (.002f, .038f, .026f, .003f), (.029f, .042f, .022f, .005f), (.046f, .035f, .014f, .007f));
             for (int finger = 0; finger < 4; finger++)
             {
-                float x = (finger - 1.5f) * .018f;
-                float y = .027f + Mathf.Sin(finger * Mathf.PI / 3f) * .008f;
-                TravelerDigit(model, new Vector3(x, y, .016f), .049f - Mathf.Abs(finger - 1) * .004f, .009f, .013f);
+                float spread = finger - 1.5f;
+                float length = finger switch { 0 => .067f, 1 => .072f, 2 => .065f, _ => .052f };
+                Vector3 joint = new(spread * .020f, .035f - .002f * spread * spread, .005f);
+                int first = model.VertexCount;
+                TravelerDigit(model, joint + Vector3.up * (length * .38f), length,
+                    .010f - finger * .0006f, .010f, grasp ? .034f : .019f + finger * .002f);
+                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? 60f + finger * 4f : finger * 3f, 0f, grasp ? 0f : -spread * 3f));
             }
-            TravelerDigit(model, new Vector3(-.029f, -.004f, .020f), .043f, .012f, .015f);
-            return model.Build("Traveler hand");
+            Vector3 thumb = new(-.025f, -.006f, .013f);
+            int thumbStart = model.VertexCount;
+            TravelerDigit(model, thumb + Vector3.up * .018f, .064f, .013f, .014f, .019f);
+            model.RotateFrom(thumbStart, thumb, grasp ? Quaternion.Euler(50f, 0f, -12f) : Quaternion.Euler(15f, 0f, 38f));
+            return model.Build(grasp ? "Traveler grasp" : "Traveler hand");
         }
 
         // Hand and phone grip must use the same ring order for the vertex blend in TravelerArms.
-        private static void TravelerDigit(ModelBuilder model, Vector3 center, float length, float radius, float depth)
+        private static void TravelerDigit(ModelBuilder model, Vector3 center, float length, float radius, float depth,
+            float curl = .009f)
         {
             model.Profile(center, Paint.TravelerSkin, 1f, 8,
-                (-length * .50f, radius * .70f, depth * .63f, -.003f),
+                (-length * .50f, radius * .81f, depth * .78f, -.003f),
                 (-length * .31f, radius, depth, -.003f),
+                (-length * .06f, radius * .92f, depth * .91f, -.002f),
                 (length * .05f, radius, depth, 0f),
-                (length * .32f, radius * .88f, depth * .87f, .005f),
-                (length * .46f, radius * .58f, depth * .55f, .008f),
-                (length * .50f, radius * .16f, depth * .16f, .009f));
+                (length * .29f, radius * .85f, depth * .88f, curl * .46f),
+                (length * .40f, radius * .79f, depth * .81f, curl * .77f),
+                (length * .47f, radius * .59f, depth * .58f, curl * .94f),
+                (length * .50f, radius * .18f, depth * .20f, curl));
         }
 
         internal static Mesh SurvivorHand()
@@ -638,14 +664,14 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             Vector3 wrist = PhoneGripWrist;
             model.Profile(new Vector3(.014f, -.054f, -.030f) - wrist, Paint.TravelerSkin, .9f,
-                (-.047f, .020f, .016f, .005f), (-.031f, .025f, .019f, .003f),
-                (-.010f, .028f, .019f, 0f), (.014f, .032f, .020f, -.001f),
+                (-.052f, .026f, .021f, .005f), (-.031f, .030f, .022f, .003f),
+                (-.010f, .033f, .022f, 0f), (.014f, .035f, .021f, -.001f),
                 (.040f, .028f, .015f, 0f));
             for (int finger = 0; finger < 4; finger++)
             {
-                Vector3 joint = new Vector3(.028f, -.040f + finger * .018f, -.019f) - wrist;
+                Vector3 joint = new Vector3(.031f, -.046f + finger * .019f, -.017f) - wrist;
                 int first = model.VertexCount;
-                TravelerDigit(model, joint, .040f - finger * .001f, .008f, .010f);
+                TravelerDigit(model, joint, .047f - Mathf.Abs(finger - 2) * .003f, .0088f, .010f, .014f);
                 model.RotateFrom(first, joint, Quaternion.LookRotation(new Vector3(-.8f, 0f, .6f),
                     new Vector3(.6f, .15f, .8f)));
             }
@@ -731,14 +757,17 @@ namespace ZombieSurvivor
             return smartphone = model.Build("Smartphone");
         }
 
+        private static float FaceTilt(float t) => Mathf.Lerp(-.34f, .18f, t) - .40f * Mathf.Exp(-t * 16f);
+
         private static Mesh CreateTravelerFaceShell()
         {
-            const int cols = 44;
-            const int rows = 36;
+            const int cols = 56;
+            const int rows = 44;
             const float minY = .340f;
             const float maxY = .556f;
             const float maxAngle = 60f * Mathf.Deg2Rad;
             var verts = new Vector3[(cols + 1) * (rows + 1)];
+            var faceNormals = new Vector3[verts.Length];
             var uvs = new Vector2[verts.Length];
             var tris = new int[cols * rows * 6];
             int v = 0;
@@ -768,13 +797,16 @@ namespace ZombieSurvivor
                     float offset = Mathf.Lerp(.0006f, .0024f, edge);
                     // A single continuous surface keeps the bridge, tip and cheeks on the
                     // expression texture even as the head turns in the phone sequence.
-                    float x = Mathf.Abs(px);
-                    float bridge = .009f * Falloff(x / .012f, (y - .461f) / .029f);
-                    float tip = .010f * Falloff(x / .012f, (y - .444f) / .012f);
-                    float wing = .004f * Falloff((x - .011f) / .008f, (y - .439f) / .008f);
-                    float cheek = .002f * Falloff((x - .053f) / .035f, (y - .440f) / .025f);
-                    float lips = .0025f * Falloff(x / .025f, (y - .394f) / .011f);
-                    verts[v] = new Vector3(px, y, pz + edge * (bridge + tip + wing + cheek + lips)) + radial * offset;
+                    float relief = Sculpt(px, y);
+                    verts[v] = new Vector3(px, y, pz + edge * relief) + radial * offset;
+                    // The head profile changes slope at each ring. Shade the broad planes
+                    // continuously and retain a softer gradient for the sculpted features.
+                    const float step = .002f;
+                    float nx = (Sculpt(px - step, y) - Sculpt(px + step, y)) / (2f * step);
+                    float ny = (Sculpt(px, y - step) - Sculpt(px, y + step)) / (2f * step);
+                    float tilt = FaceTilt(vt);
+                    faceNormals[v] = (new Vector3(sx * .88f, tilt, cz)
+                        + new Vector3(nx, ny, 0f) * (.37f * edge)).normalized;
                     uvs[v] = new Vector2(ut, vt);
                     v++;
                 }
@@ -797,9 +829,23 @@ namespace ZombieSurvivor
             mesh.vertices = verts;
             mesh.uv = uvs;
             mesh.triangles = tris;
-            mesh.RecalculateNormals();
+            mesh.normals = faceNormals;
             mesh.RecalculateBounds();
             return mesh;
+
+            static float Sculpt(float px, float y)
+            {
+                float x = Mathf.Abs(px);
+                float bridge = .010f * Falloff(x / .014f, (y - .462f) / .034f);
+                float tip = .009f * Falloff(x / .013f, (y - .442f) / .013f);
+                float wing = .005f * Falloff((x - .012f) / .009f, (y - .437f) / .009f);
+                float cheek = .005f * Falloff((x - .055f) / .036f, (y - .440f) / .026f);
+                float brow = .004f * Falloff((x - .039f) / .033f, (y - .505f) / .014f);
+                float lid = .002f * Falloff((x - .039f) / .019f, (y - .480f) / .011f);
+                float lips = .004f * Falloff(x / .026f, (y - .399f) / .014f);
+                float chin = .004f * Falloff(x / .033f, (y - .365f) / .018f);
+                return bridge + tip + wing + cheek + brow + lid + lips + chin;
+            }
 
             static float Falloff(float x, float y) => Mathf.Exp(-x * x - y * y);
         }
@@ -828,7 +874,7 @@ namespace ZombieSurvivor
             Color sclera = new Color(246f / 255f, 245f / 255f, 242f / 255f, 1f);
             Color scleraShade = new Color(212f / 255f, 206f / 255f, 204f / 255f, 1f);
             Color irisOuter = new Color(56f / 255f, 38f / 255f, 30f / 255f, 1f);
-            Color irisInner = new Color(96f / 255f, 66f / 255f, 48f / 255f, 1f);
+            Color irisInner = new Color(149f / 255f, 93f / 255f, 54f / 255f, 1f);
             Color pupil = new Color(20f / 255f, 16f / 255f, 16f / 255f, 1f);
             Color upperLip = new Color(184f / 255f, 114f / 255f, 102f / 255f, 1f);
             Color lowerLip = new Color(204f / 255f, 134f / 255f, 120f / 255f, 1f);
@@ -858,20 +904,22 @@ namespace ZombieSurvivor
 
                     // Symmetric facial features (eyes, eye sockets, cheekbones, eyebrows).
                     float su = .5f + Mathf.Abs(dx);
-                    c = Color.Lerp(c, skinShadow, SoftEllipse(su, v, .537f, .447f, .019f, .013f) * .76f);
-                    float cheekBlush = SoftEllipse(su, v, .69f, .47f, .10f, .065f);
-                    c = Color.Lerp(c, skinWarm, cheekBlush * .24f * borderFade);
+                    c = Color.Lerp(c, skinShadow, SoftEllipse(su, v, .549f, .441f, .029f, .020f) * .82f);
+                    c = Color.Lerp(c, upperLip, SoftEllipse(su, v, .535f, .435f, .017f, .010f) * .66f);
+                    c = Color.Lerp(c, skinLight, SoftEllipse(u, v, .495f, .481f, .034f, .026f) * .58f);
+                    float cheekBlush = SoftEllipse(su, v, .716f, .50f, .143f, .087f);
+                    c = Color.Lerp(c, skinWarm, cheekBlush * .56f * borderFade);
                     float socketShade = SoftEllipse(su, v, .66f, .67f, .11f, .065f);
-                    c = Color.Lerp(c, skinShadow, socketShade * .26f * borderFade);
+                    c = Color.Lerp(c, skinShadow, socketShade * .46f * borderFade);
 
                     // Eyebrows: arched and tapered outward.
-                    float browArch = surprised ? .815f : .765f;
+                    float browArch = surprised ? .805f : yawning ? .749f : .756f;
                     float browT = Mathf.InverseLerp(.565f, .765f, su);
                     if (browT > 0f && browT < 1f)
                     {
-                        float archOffset = Mathf.Sin(browT * Mathf.PI) * (surprised ? .028f : .018f) - browT * .012f;
+                        float archOffset = Mathf.Sin(browT * Mathf.PI) * (surprised ? .022f : .026f) + browT * (surprised ? -.048f : .005f);
                         float by = browArch + archOffset;
-                        float thickness = Mathf.Lerp(.015f, .0065f, browT * browT);
+                        float thickness = Mathf.Lerp(.019f, .004f, browT * browT);
                         float d = Mathf.Abs(v - by) / thickness;
                         float taper = SStep(0f, 1f, browT * 6f) * SStep(0f, 1f, (1f - browT) * 5f);
                         float a = (1f - SStep(.45f, 1.15f, d)) * taper;
@@ -880,14 +928,14 @@ namespace ZombieSurvivor
 
                     // Almond human eye (open, sleeping closed, or yawning squinted).
                     float eyeCx = .658f;
-                    float eyeCy = .655f;
-                    float eyeRx = .078f;
-                    float eyeRy = surprised ? .048f : yawning ? .012f : .034f;
+                    float eyeRx = .091f;
+                    float eyeRy = surprised ? .045f : yawning ? .010f : .036f;
                     float ex = (su - eyeCx) / eyeRx;
+                    float eyeCy = .647f + ex * .007f;
                     float ey = (v - eyeCy) / Mathf.Max(.010f, eyeRy);
-                    float almondLimit = Mathf.Sqrt(Mathf.Max(0f, 1f - ex * ex));
+                    float almondLimit = Mathf.Pow(Mathf.Max(0f, 1f - ex * ex), .77f);
                     float upperCurve = almondLimit * (1f + .10f * Mathf.Sin((ex + 1f) * Mathf.PI * .5f));
-                    float lowerCurve = -almondLimit * .86f;
+                    float lowerCurve = -almondLimit * .74f;
                     if (Mathf.Abs(ex) < 1.18f)
                     {
                         if (sleeping)
@@ -916,21 +964,21 @@ namespace ZombieSurvivor
                             {
                                 float topShade = SStep(.2f, .95f, ey / Mathf.Max(.2f, upperCurve));
                                 Color eyeCol = Color.Lerp(sclera, scleraShade, topShade * .45f);
-                                float irisR = surprised ? .030f : .032f;
-                                float idx = su - (eyeCx - .004f);
-                                float idy = v - (eyeCy + (surprised ? 0f : .002f));
+                                float irisR = surprised ? .040f : .042f;
+                                float idx = su - (eyeCx - .007f);
+                                float idy = v - (.647f + (surprised ? .009f : .006f));
                                 float idist = Mathf.Sqrt(idx * idx + idy * idy);
                                 float irisMask = 1f - SStep(irisR * .82f, irisR, idist);
                                 if (irisMask > .001f)
                                 {
                                     float ringT = Mathf.Clamp01(idist / irisR);
-                                    Color irisCol = Color.Lerp(irisInner, irisOuter, ringT * ringT);
+                                    Color irisCol = Color.Lerp(irisInner, irisOuter, SStep(.61f, .89f, ringT));
                                     irisCol = Color.Lerp(irisCol, pupil, Mathf.Clamp01((idy / irisR) * .6f + .2f) * .45f);
-                                    float pupilMask = 1f - SStep(irisR * .36f, irisR * .48f, idist);
+                                    float pupilMask = 1f - SStep(irisR * .43f, irisR * .56f, idist);
                                     irisCol = Color.Lerp(irisCol, pupil, pupilMask);
-                                    float specDx = (u - (dx >= 0f ? eyeCx : 1f - eyeCx)) - .011f;
-                                    float specDy = (v - eyeCy) - .011f;
-                                    float spec = 1f - SStep(.004f, .009f, Mathf.Sqrt(specDx * specDx + specDy * specDy));
+                                    float specDx = idx * Mathf.Sign(dx) - .013f;
+                                    float specDy = idy - .014f;
+                                    float spec = 1f - SStep(.005f, .011f, Mathf.Sqrt(specDx * specDx + specDy * specDy));
                                     irisCol = Color.Lerp(irisCol, Color.white, spec * .95f);
                                     eyeCol = Color.Lerp(eyeCol, irisCol, irisMask);
                                 }
@@ -939,7 +987,7 @@ namespace ZombieSurvivor
 
                             // Crisp dark upper eyelash line + soft lower lash hint.
                             float lashTopY = eyeCy + upperCurve * eyeRy;
-                            float lashD = Mathf.Abs(v - lashTopY) / (surprised ? .0075f : .0085f);
+                            float lashD = Mathf.Abs(v - lashTopY) / (surprised ? .009f : .011f);
                             float lashMask = (1f - SStep(.3f, 1.1f, lashD)) * SStep(1.06f, .86f, Mathf.Abs(ex));
                             c = Color.Lerp(c, lash, lashMask * .92f);
 
@@ -953,15 +1001,17 @@ namespace ZombieSurvivor
                     // Mouth & lips.
                     if (surprised || yawning)
                     {
-                        float mx = dx / (yawning ? .078f : .068f);
-                        float my = (v - (yawning ? .232f : .240f)) / (yawning ? .082f : .060f);
+                        float mx = dx / (yawning ? .087f : .098f);
+                        float my = (v - (yawning ? .254f : .275f)) / (yawning ? .093f : .040f);
+                        if (!yawning) my = (my + .46f * mx * mx) * (1f + .72f * mx * mx);
                         float md = Mathf.Sqrt(mx * mx + my * my);
                         float lipRim = 1f - SStep(.82f, 1.12f, md);
-                        c = Color.Lerp(c, upperLip, lipRim * .75f);
+                        c = Color.Lerp(c, my > 0f ? upperLip : lowerLip, lipRim * .80f);
                         float cavity = 1f - SStep(.66f, .84f, md);
                         if (cavity > .001f)
                         {
-                            Color mCol = mouthDark;
+                            Color mCol = Color.Lerp(mouthDark, upperLip,
+                                SoftEllipse(mx, my, 0f, -.60f, .64f, .45f) * .62f);
                             float teethMask = SStep(.25f, .52f, my) * (1f - SStep(.55f, .78f, Mathf.Abs(mx)));
                             mCol = Color.Lerp(mCol, teeth, teethMask * .72f);
                             c = Color.Lerp(c, mCol, cavity);
@@ -969,13 +1019,13 @@ namespace ZombieSurvivor
                     }
                     else
                     {
-                        float mouthW = .098f;
+                        float mouthW = .113f;
                         float mx = dx / mouthW;
                         if (Mathf.Abs(mx) < 1.15f)
                         {
-                            float curve = -mx * mx * .006f;
+                            float curve = mx * mx * (sleeping ? .008f : -.005f);
                             float cupid = .0055f * Mathf.Cos(Mathf.Clamp(mx * 3.1f, -Mathf.PI, Mathf.PI)) * (1f - Mathf.Abs(mx));
-                            float lipCenterY = .242f + curve;
+                            float lipCenterY = .274f + curve;
                             float upperTop = lipCenterY + .018f * (1f - mx * mx) + cupid;
                             float lowerBot = lipCenterY - .022f * (1f - mx * mx * .85f);
                             float inUpper = SStep(.005f, -.004f, v - upperTop) * SStep(-.004f, .004f, v - lipCenterY)
@@ -984,7 +1034,7 @@ namespace ZombieSurvivor
                                 * SStep(1.00f, .76f, Mathf.Abs(mx));
                             c = Color.Lerp(c, upperLip, inUpper * .72f);
                             c = Color.Lerp(c, lowerLip, inLower * .68f);
-                            float lipShine = SoftEllipse(u, v, .5f, .232f, .040f, .008f);
+                            float lipShine = SoftEllipse(u, v, .5f, .263f, .040f, .008f);
                             c = Color.Lerp(c, skinLight, lipShine * .32f * inLower);
                             float lineD = Mathf.Abs(v - lipCenterY) / .0038f;
                             float lineMask = (1f - SStep(.2f, 1.1f, lineD)) * SStep(1.02f, .78f, Mathf.Abs(mx));
@@ -3913,9 +3963,40 @@ namespace ZombieSurvivor
                 foreach (int index in part.Indices) triangles.Add(start + index);
             }
 
+            public void TravelerNeckAndHead()
+            {
+                // Keep the shared head profile for undead variants. Round the
+                // traveler's jaw under the ears and blend into a narrower neck.
+                int first = VertexCount;
+                const int sides = 40;
+                Profile(Vector3.zero, Paint.TravelerSkin, TravelerHeadRoundness, sides, TravelerHead);
+                for (int ring = 0; ring < TravelerHead.Length; ring++)
+                {
+                    var section = TravelerHead[ring];
+                    if (section.y > .541f) break;
+                    for (int edge = 0; edge < sides; edge++)
+                    {
+                        int index = first + ring * sides + edge;
+                        Vector3 point = vertices[index];
+                        float x = point.x / section.width;
+                        float z = (point.z - section.forward) / section.depth;
+                        if (ring is 1 or 2 or 3)
+                        {
+                            if (ring < 3) point.x *= .90f;
+                            if (z < 0f) point.z += z * .014f;
+                            vertices[index] = point;
+                        }
+                        float chin = Mathf.InverseLerp(.353f, .310f, point.y);
+                        float t = Mathf.Clamp01((point.y - .340f) / .216f);
+                        float tilt = Mathf.Lerp(FaceTilt(t), .03f, chin);
+                        smoothNormals.Add((index, new Vector3(.88f * x, tilt, z).normalized));
+                    }
+                }
+            }
+
             public void ShortHair()
             {
-                const int sides = 36;
+                const int sides = 56;
                 const int levels = 12;
                 int first = VertexCount;
                 Vector2 color = PaletteSwatch(Paint.TravelerHair);
@@ -3933,9 +4014,9 @@ namespace ZombieSurvivor
                         float back = Mathf.Max(0f, -front);
                         // Smooth continuous asymmetrical side-parted hair with gentle natural volume.
                         float partSoft = Mathf.Exp(-Mathf.Pow((side + .34f) * 3.2f, 2f)) * forehead;
-                        float hairline = .468f + .074f * forehead - .022f * sideburn
+                        float hairline = .481f + .051f * forehead - .041f * sideburn
                             + forehead * (.016f * side + .007f * partSoft + .004f * Mathf.Sin(angle * 7f))
-                            + back * (.026f * Mathf.Abs(side) - .024f);
+                            + back * (.050f * side * side - .077f + .003f * Mathf.Sin(13f * angle));
                         float crownBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.82f, 1f, climb));
                         float y = Mathf.Lerp(hairline, .619f, climb) + .002f * crownBlend;
                         float top = Mathf.Sin(climb * Mathf.PI);
@@ -4429,9 +4510,20 @@ namespace ZombieSurvivor
                 Ring(Vector3.Lerp(hip, knee, .08f), thigh, .078f, .087f);
                 Ring(Vector3.Lerp(hip, knee, .28f), thigh, .079f, .085f);
                 Ring(Vector3.Lerp(hip, knee, .63f), Vector3.Lerp(thigh, calf, .16f).normalized, .072f, .074f);
+                if (sides == 18)
+                {
+                    Ring(Vector3.Lerp(hip, knee, .77f), thigh, .074f, .076f);
+                    Ring(Vector3.Lerp(hip, knee, .85f), thigh, .067f, .069f);
+                }
                 Ring(knee, (thigh + calf).normalized, .064f, .068f);
                 Ring(Vector3.Lerp(knee, ankle, .30f), Vector3.Lerp(thigh, calf, .84f).normalized, .065f, .067f);
                 Ring(Vector3.Lerp(knee, ankle, .68f), calf, .057f, .059f);
+                if (sides == 18)
+                {
+                    Ring(Vector3.Lerp(knee, ankle, .76f), calf, .060f, .062f);
+                    Ring(Vector3.Lerp(knee, ankle, .81f), calf, .056f, .057f);
+                    Ring(Vector3.Lerp(knee, ankle, .88f), calf, .059f, .060f);
+                }
                 Ring(ankle + calf * .027f, calf, .052f, .054f);
 
                 void Ring(Vector3 center, Vector3 axis, float width, float depth)

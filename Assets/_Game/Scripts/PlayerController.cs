@@ -111,7 +111,7 @@ namespace ZombieSurvivor
         private const float PhoneLiftStart = 1.65f;
         private const float PhoneAnswerTime = 2.15f;
         private static readonly Pose PhonePocket = new(new Vector3(.215f, -.225f, .088f),
-            Quaternion.LookRotation(new Vector3(-1f, .08f, .12f), Vector3.up));
+            Quaternion.LookRotation(new Vector3(-1f, .08f, .12f), new Vector3(0f, -.48f, 1f)));
         private static readonly Pose PhoneAtEar = new(new Vector3(.135f, .401f, .017f),
             Quaternion.LookRotation(new Vector3(-1f, -.04f, .05f), new Vector3(0f, 1f, -.13f)));
         private static readonly Pose PhoneInView = new(new Vector3(.115f, .225f, .317f),
