@@ -4002,13 +4002,16 @@ namespace ZombieSurvivor
             // Fit them once at mesh construction. Never resize the body per animation frame.
             public void FitJacket(int first, int end)
             {
+                const float beltY = -.068f;
                 for (int i = first; i < end; i++)
                 {
                     Vector3 p = vertices[i];
                     p.y = p.y switch
                     {
                         <= -.37f => Mathf.Lerp(TravelerRig.CrotchY, TravelerRig.HipY, Mathf.InverseLerp(-.431f, -.37f, p.y)),
-                        <= -.14f => Mathf.Lerp(TravelerRig.HipY, TravelerRig.WaistY, Mathf.InverseLerp(-.37f, -.14f, p.y)),
+                        // Lift the hem, waistband and lower straps together, without moving either joint.
+                        <= -.28f => Mathf.Lerp(TravelerRig.HipY, beltY, Mathf.InverseLerp(-.37f, -.28f, p.y)),
+                        <= -.14f => Mathf.Lerp(beltY, TravelerRig.WaistY, Mathf.InverseLerp(-.28f, -.14f, p.y)),
                         <= .208f => Mathf.Lerp(TravelerRig.WaistY, TravelerRig.ShoulderY, Mathf.InverseLerp(-.14f, .208f, p.y)),
                         _ => Mathf.Lerp(TravelerRig.ShoulderY, TravelerRig.PhoneHeadPivot.y, Mathf.InverseLerp(.208f, .310f, p.y))
                     };

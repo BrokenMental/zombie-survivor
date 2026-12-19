@@ -2124,6 +2124,23 @@ namespace ZombieSurvivor.Editor
                 Debug.LogError($"Backpack mismatch at {stage}.");
         }
 
+        private static void CheckThirdPersonFraming(Camera camera, PlayerController player, FollowCamera.CameraMode mode)
+        {
+            // Project the same back-of-jacket and trouser landmarks in both views.
+            // These samples test the lens. Confirm garment edges in the captured image too.
+            float ScreenY(float y, float z) => camera.WorldToViewportPoint(
+                player.BodyVisual.TransformPoint(new Vector3(-.06f, y, z))).y;
+            float collar = ScreenY(.375f, -.08f);
+            float hem = ScreenY(-.055f, -.12f);
+            float cuff = ScreenY(-.805f, -.055f);
+            float sole = ScreenY(-.996f, -.08f);
+            float ratio = (hem - cuff) / (collar - hem);
+            Debug.Log($"Room 501 framing {mode} trousers/jacket={ratio:F3} footMargin={sole:F3}");
+            if (!(ratio >= 1.30f && ratio <= 1.60f && sole >= .12f && collar < .85f))
+                Debug.LogError($"Check the traveler's projected proportions and HUD clearance in {mode}.");
+            SavePortrait(camera, "room-framing-" + mode);
+        }
+
         private IEnumerator CheckBackpack(EncounterSession session, Camera camera, FollowCamera follow)
         {
             var player = session.Player;
@@ -2147,6 +2164,19 @@ namespace ZombieSurvivor.Editor
                 Physics.SyncTransforms();
                 follow.SnapToTarget();
                 yield return null;
+                if (i == 0)
+                {
+                    // FaceTravel sets the target immediately, but the rendered body turns over several frames.
+                    for (int frame = 0; frame < 60 && Vector3.Dot(player.BodyVisual.forward, follow.Heading) < .999f; frame++)
+                        yield return null;
+                    if (Vector3.Dot(player.BodyVisual.forward, follow.Heading) < .999f)
+                        Debug.LogError("Room 501 framing needs a settled rear view.");
+                    CheckThirdPersonFraming(camera, player, follow.Mode);
+                    follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+                    yield return null;
+                    CheckThirdPersonFraming(camera, player, follow.Mode);
+                    follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+                }
                 yield return Press(Key.G);
                 yield return new WaitForSeconds(.4f);
                 CheckLoadout(session, 8 + 4 * i, $"pickup {i + 1}");

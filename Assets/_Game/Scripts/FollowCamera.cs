@@ -249,19 +249,21 @@ namespace ZombieSurvivor
                 return;
             }
             float low = player == null ? 0f : Mathf.Max(Mathf.Max(player.CrouchBlend, player.WallCoverBlend), Mathf.Max(player.ShrubHideBlend, player.RollTuck));
-            Vector3 aimPoint = focus + Heading * .6f + Vector3.up * (.8f - .25f * low)
+            // Aim just below the collar so the feet clear the bottom row of controls.
+            Vector3 aimPoint = focus + Heading * .6f + Vector3.up * (.33f - .25f * low)
                 + Vector3.Cross(Vector3.up, Heading) * .62f;
             Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;
-            Vector3 anchor = target.position + Vector3.up * .9f;
+            Vector3 anchor = target.position + Vector3.up * (.17f - .25f * low);
             // A high boom hits the lintel even when the doorway is open. Bring both
             // ends below the lintel and keep the player's chosen pitch through the crossing.
             float proximity = Session != null ? Session.DoorwayProximity(target.position) : 0f;
             doorwayBlend = Mathf.Max(proximity, doorwayBlend - Time.deltaTime * 2.5f);
             if (doorwayBlend > 0f)
             {
-                Vector3 pivot = target.position + Vector3.up * (.72f - .25f * low);
+                // Keep some distance from the back even when a nearby door is fully open.
+                Vector3 pivot = target.position + Vector3.up * (.43f - .25f * low);
                 anchor = Vector3.Lerp(anchor, pivot, doorwayBlend);
-                desired = Vector3.Lerp(desired, pivot - Heading * 1.55f, doorwayBlend);
+                desired = Vector3.Lerp(desired, pivot - Heading * 2.5f, doorwayBlend);
             }
             // Room 501 locks behind the traveler. Cut away only its panel while
             // looking out into the corridor, retaining the physical door and jambs.
