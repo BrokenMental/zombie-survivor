@@ -83,7 +83,7 @@ namespace ZombieSurvivor
         {
             (-.290f, .148f, .107f, -.002f), (-.254f, .157f, .113f, 0f),
             (-.235f, .164f, .119f, .002f), (-.210f, .166f, .122f, .003f),
-            (-.173f, .156f, .113f, .004f), (-.140f, .158f, .115f, .005f),
+            (-.173f, .156f, .113f, .004f), (-.140f, .153f, .112f, .005f),
             (-.073f, .161f, .114f, .009f), (-.007f, .175f, .120f, .011f),
             (.060f, .190f, .125f, .009f), (.126f, .202f, .127f, .005f),
             (.175f, .212f, .124f, .003f), (.214f, .207f, .118f, .001f),
@@ -300,7 +300,7 @@ namespace ZombieSurvivor
             float recoil = Mathf.SmoothStep(1f, 0f, t);
             if (index != ZombieKinds)
                 recoil = Mathf.SmoothStep(1f, 0f, t / .72f) - .16f * Mathf.Sin(Mathf.PI * t);
-            Vector3 hip = Vector3.down * .36f;
+            Vector3 hip = index == ZombieKinds ? TravelerRig.Pivot : Vector3.down * .36f;
             Quaternion tilt = Quaternion.Euler(-20f * recoil, index == ZombieKinds ? 0f : 13f * recoil, 9f * recoil);
             Mesh mesh = Object.Instantiate(idle);
             mesh.name = idle.name + " (hit)";
@@ -308,7 +308,8 @@ namespace ZombieSurvivor
             for (int i = 0; i < points.Length; i++)
             {
                 Vector3 point = points[i];
-                float upperBody = Mathf.InverseLerp(-.42f, .08f, point.y);
+                float upperBody = index == ZombieKinds ? Mathf.InverseLerp(TravelerRig.CrotchY, .17f, point.y)
+                    : Mathf.InverseLerp(-.42f, .08f, point.y);
                 points[i] = Vector3.Lerp(point, hip + tilt * (point - hip), upperBody);
             }
             mesh.vertices = points;
@@ -354,7 +355,7 @@ namespace ZombieSurvivor
                 (.314f, .088f, .078f, -.007f), (.315f, .075f, .069f, -.007f));
             // Smooth waist & hips (wide enough to fully enclose both thigh sockets without seam gaps).
             model.Profile(Vector3.zero, Paint.Denim, .95f, 24, true,
-                (-.431f, .111f, .073f, .009f), (-.405f, .145f, .083f, .008f),
+                (-.431f, .061f, .056f, .009f), (-.405f, .138f, .082f, .008f),
                 (-.379f, .160f, .093f, .005f), (-.352f, .167f, .105f, .002f), (-.308f, .164f, .113f, .002f),
                 (-.258f, .154f, .110f, .002f));
             // Smooth belt band.
@@ -384,6 +385,7 @@ namespace ZombieSurvivor
                 model.RoundedBox(.158f, .067f, -.252f, .053f, .031f, .053f, Paint.Steel, .026f);
                 model.RoundedBox(.158f, -.088f, -.252f, .093f, .109f, .093f, Paint.Navy, .045f);
             }
+            int headStart = model.VertexCount;
             model.TravelerNeckAndHead();
             model.ShortHair();
             model.TravelerPart("Waves", Vector3.zero);
@@ -394,6 +396,12 @@ namespace ZombieSurvivor
                     (.015f, .018f, .023f, 0f), (.036f, .009f, .011f, 0f));
                 model.Profile(new Vector3(side * .121f, .457f, .024f), Paint.Peach, 1f, 10,
                     (-.020f, .003f, .003f, 0f), (0f, .007f, .006f, 0f), (.019f, .004f, .003f, 0f));
+            }
+            model.FitJacket(0, headStart);
+            model.FitHead(headStart);
+            int detailsStart = model.VertexCount;
+            for (int side = -1; side <= 1; side += 2)
+            {
                 model.JacketDetail(Paint.DeepGreen, .006f, (side * .009f, .201f, .009f),
                     (side * .043f, .231f, .031f), (side * .081f, .265f, .041f), (side * .068f, .288f, .028f));
                 model.JacketDetail(Paint.Jacket, .009f, (side * .019f, .213f, .007f),
@@ -414,6 +422,7 @@ namespace ZombieSurvivor
                 model.JacketDetail(Paint.Boots, .011f, (side * .117f, .082f, .024f), (side * .119f, .095f, .024f));
                 model.JacketDetail(Paint.Rust, .010f, (side * .117f, .047f, .021f), (side * .117f, .077f, .021f));
             }
+            model.FitJacket(detailsStart, model.VertexCount);
         }
 
         private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false,
@@ -421,9 +430,11 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             AddTravelerTorso(model, lying);
+            if (sitBlend > .001f)
+                model.ApplyPose(new Pose(TravelerRig.SeatOffset * sitBlend, Quaternion.identity));
             if (crouch > 0f)
             {
-                Vector3 hip = Vector3.down * .36f;
+                Vector3 hip = TravelerRig.Pivot;
                 Quaternion lean = Quaternion.Euler(CrouchTorsoPitch * crouch, 0f, 0f);
                 model.ApplyPose(new Pose(hip + CrouchTorsoOffset * crouch - lean * hip, lean));
             }
@@ -432,8 +443,8 @@ namespace ZombieSurvivor
                 if (sitBlend > .001f)
                 {
                     float x = side * Mathf.Lerp(.09f, .115f, sitBlend);
-                    var hip = Vector3.Lerp(new Vector3(x, -.37f, 0f), new Vector3(x, -.35f, .01f), sitBlend);
-                    var knee = Vector3.Lerp(new Vector3(x, -.62f, .045f), new Vector3(x, -.43f, .37f), sitBlend);
+                    var hip = Vector3.Lerp(new Vector3(x, TravelerRig.HipY, 0f), new Vector3(x, -.35f, .01f), sitBlend);
+                    var knee = Vector3.Lerp(new Vector3(x, TravelerRig.KneeY, .045f), new Vector3(x, -.43f, .37f), sitBlend);
                     var ankle = Vector3.Lerp(new Vector3(x, -.90f, 0f), new Vector3(x, -.81f, .40f), sitBlend);
                     model.Trousers(hip, knee, ankle);
                     Vector3 boot = Vector3.Lerp(new Vector3(x, -.931f, .065f), new Vector3(x, -.855f, .46f), sitBlend);
@@ -444,8 +455,8 @@ namespace ZombieSurvivor
                     float step = side * swing;
                     float raise = Mathf.Max(0f, side * lift) * .08f;
                     float x = side * Mathf.Lerp(.09f, .115f, crouch);
-                    Vector3 hip = Vector3.Lerp(new Vector3(x, -.37f, 0f), new Vector3(x, -.60f, .03f), crouch);
-                    Vector3 knee = Vector3.Lerp(new Vector3(x, -.62f, .045f), new Vector3(x, -.68f + raise * .4f, .27f + step * .09f), crouch);
+                    Vector3 hip = Vector3.Lerp(new Vector3(x, TravelerRig.HipY, 0f), new Vector3(x, TravelerRig.HipY + CrouchTorsoOffset.y, .04f), crouch);
+                    Vector3 knee = Vector3.Lerp(new Vector3(x, TravelerRig.KneeY, .045f), new Vector3(x, -.662f + raise * .4f, .281f + step * .09f), crouch);
                     Vector3 ankle = Vector3.Lerp(new Vector3(x, -.90f, 0f), new Vector3(x, -.91f + raise, .02f + step * .16f), crouch);
                     model.Trousers(hip, knee, ankle);
                     AddTravelerBoot(model, new Vector3(x, -.931f + raise * crouch, ankle.z + .065f));
@@ -466,11 +477,18 @@ namespace ZombieSurvivor
             return model.Build(name);
         }
 
+        private static Mesh TravelerTorso(bool lying)
+        {
+            var model = new ModelBuilder();
+            AddTravelerTorso(model, lying);
+            return model.Build("Traveler torso");
+        }
+
         private static Mesh CreateSurvivorBed(float recline, float kneeBend)
         {
-            Mesh upperSource = CreateSurvivor(lying: recline >= .35f);
+            Mesh upperSource = TravelerTorso(lying: recline >= .35f);
             var model = new ModelBuilder();
-            Vector3 hipPivot = new Vector3(0f, -.36f, 0f);
+            Vector3 hipPivot = TravelerRig.Pivot;
             Quaternion torsoRot = Quaternion.Euler(-90f * recline, 0f, 0f);
             // Rounded pelvis bridge keeps the hip joint sealed while reclining.
             model.RoundedBox(0f, -.36f, .01f, .33f, .18f, .22f, Paint.Denim, .08f);
@@ -485,22 +503,22 @@ namespace ZombieSurvivor
                 Vector3 foot = Vector3.Lerp(new Vector3(x, -.37f, .81f), new Vector3(x, -.43f, .62f), kneeBend);
                 model.RoundedBox(foot.x, foot.y, foot.z, .115f, .185f, .095f, Paint.Ivory, .042f);
             }
-            return CombinePose(upperSource, model.Build("Bed legs"), hipPivot, Vector3.zero, torsoRot,
+            return CombinePose(upperSource, model.Build("Bed legs"), hipPivot, TravelerRig.SeatOffset, torsoRot,
                 recline >= .99f ? "Traveler (lying)" : "Traveler (bed transition)");
         }
 
         private static Mesh CreateSurvivorWallCover(float step)
         {
-            Mesh source = CreateSurvivor();
-            Vector3 hipPivot = new Vector3(0f, -.36f, 0f);
+            Mesh source = TravelerTorso(lying: false);
+            Vector3 hipPivot = TravelerRig.Pivot;
             Vector3 tuckOffset = new Vector3(0f, -.16f, -.08f);
             Quaternion pressBack = Quaternion.Euler(-7f, 0f, 0f);
             var model = new ModelBuilder();
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * .13f + step * .04f;
-                var hip = new Vector3(x, -.52f, -.08f);
-                var knee = new Vector3(x, -.71f, .10f);
+                var hip = new Vector3(x, TravelerRig.HipY + tuckOffset.y, -.08f);
+                var knee = new Vector3(x, -.61f, .174f);
                 var ankle = new Vector3(x, -.91f, -.03f);
                 model.Trousers(hip, knee, ankle);
                 AddTravelerBoot(model, new Vector3(x, -.935f, .04f));
@@ -510,9 +528,9 @@ namespace ZombieSurvivor
 
         private static Mesh CreateSurvivorProne()
         {
-            Mesh source = CreateSurvivor(lying: false);
-            Vector3 hipPivot = new Vector3(0f, -.36f, 0f);
-            Vector3 proneOffset = new Vector3(0f, -.44f, 0f);
+            Mesh source = TravelerTorso(lying: false);
+            Vector3 hipPivot = TravelerRig.Pivot;
+            Vector3 proneOffset = TravelerRig.ProneOffset;
             Quaternion faceDown = Quaternion.Euler(82f, 0f, 0f);
             var model = new ModelBuilder();
             for (int side = -1; side <= 1; side += 2)
@@ -545,7 +563,6 @@ namespace ZombieSurvivor
             for (int i = 0; i < upperTriangles.Length; i += 3)
             {
                 int a = upperTriangles[i], b = upperTriangles[i + 1], c = upperTriangles[i + 2];
-                if ((upperVertices[a].y + upperVertices[b].y + upperVertices[c].y) / 3f < -.39f) continue;
                 AddUpperVertex(a);
                 AddUpperVertex(b);
                 AddUpperVertex(c);
@@ -798,7 +815,7 @@ namespace ZombieSurvivor
                     // A single continuous surface keeps the bridge, tip and cheeks on the
                     // expression texture even as the head turns in the phone sequence.
                     float relief = Sculpt(px, y);
-                    verts[v] = new Vector3(px, y, pz + edge * relief) + radial * offset;
+                    verts[v] = TravelerRig.HeadPoint(new Vector3(px, y, pz + edge * relief) + radial * offset);
                     // The head profile changes slope at each ring. Shade the broad planes
                     // continuously and retain a softer gradient for the sculpted features.
                     const float step = .002f;
@@ -1814,8 +1831,8 @@ namespace ZombieSurvivor
 
         private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler)
         {
-            var hip = new Vector3(x, -.37f, 0);
-            var knee = new Vector3(x, -.62f + raise * .5f, kneeForward);
+            var hip = new Vector3(x, traveler ? TravelerRig.HipY : -.37f, 0);
+            var knee = new Vector3(x, (traveler ? TravelerRig.KneeY : -.62f) + raise * .5f, kneeForward);
             var ankle = new Vector3(x, -.90f + raise, forward);
             if (traveler) model.Trousers(hip, knee, ankle);
             else model.Trousers(hip, knee, ankle, 10, Mathf.Abs(x) > .14f ? 1.44f : 1.14f);
@@ -2778,7 +2795,7 @@ namespace ZombieSurvivor
                     float lift = Mathf.Lerp(.30f, .34f, Mathf.InverseLerp(-.45f, .52f, z)) * body;
                     // Leave slack over both sock tips without raising the entire duvet.
                     float across = (Mathf.Abs(x) - .106f) / .133f;
-                    float along = (z + .24f) / .18f;
+                    float along = (z + .42f) / .20f;
                     lift += .061f * Mathf.Exp(-across * across - along * along);
                     tucked[index] = new Vector3(x, flat[index].y + lift, z);
                     uv[index] = TexturedSwatch(Paint.Denim, u, v);
@@ -3956,11 +3973,43 @@ namespace ZombieSurvivor
                 var orientation = rotation ?? Quaternion.identity;
                 for (int i = 0; i < part.Points.Length; i++)
                 {
-                    vertices.Add(center + orientation * part.Points[i]);
-                    smoothNormals.Add((start + i, orientation * part.Normals[i]));
+                    Vector3 point = part.Points[i], normal = part.Normals[i];
+                    if (name == "Hiker")
+                    {
+                        // Retain the heel and sole contact while shortening the toe box.
+                        point.x *= .86f;
+                        point.z = (point.z + .065f) * TravelerRig.BootLengthScale - .065f;
+                        normal = new Vector3(normal.x / .86f, normal.y, normal.z / TravelerRig.BootLengthScale).normalized;
+                    }
+                    vertices.Add(center + orientation * point);
+                    smoothNormals.Add((start + i, orientation * normal));
                 }
                 uv.AddRange(part.UV);
                 foreach (int index in part.Indices) triangles.Add(start + index);
+            }
+
+            // The authored jacket, its trim and the pack share the same vertical landmarks.
+            // Fit them once at mesh construction. Never resize the body per animation frame.
+            public void FitJacket(int first, int end)
+            {
+                for (int i = first; i < end; i++)
+                {
+                    Vector3 p = vertices[i];
+                    p.y = p.y switch
+                    {
+                        <= -.37f => Mathf.Lerp(TravelerRig.CrotchY, TravelerRig.HipY, Mathf.InverseLerp(-.431f, -.37f, p.y)),
+                        <= -.14f => Mathf.Lerp(TravelerRig.HipY, TravelerRig.WaistY, Mathf.InverseLerp(-.37f, -.14f, p.y)),
+                        <= .208f => Mathf.Lerp(TravelerRig.WaistY, TravelerRig.ShoulderY, Mathf.InverseLerp(-.14f, .208f, p.y)),
+                        _ => Mathf.Lerp(TravelerRig.ShoulderY, TravelerRig.PhoneHeadPivot.y, Mathf.InverseLerp(.208f, .310f, p.y))
+                    };
+                    vertices[i] = p;
+                }
+            }
+
+            public void FitHead(int headStart)
+            {
+                for (int i = headStart; i < vertices.Count; i++)
+                    vertices[i] = TravelerRig.HeadPoint(vertices[i]);
             }
 
             public void TravelerNeckAndHead()
@@ -4508,7 +4557,7 @@ namespace ZombieSurvivor
                 int first = vertices.Count;
                 Ring(hip - thigh * .058f, thigh, .070f, .077f);
                 Ring(Vector3.Lerp(hip, knee, .08f), thigh, .078f, .087f);
-                Ring(Vector3.Lerp(hip, knee, .28f), thigh, .079f, .085f);
+                Ring(Vector3.Lerp(hip, knee, .28f), thigh, sides == 18 ? .081f : .079f, .085f);
                 Ring(Vector3.Lerp(hip, knee, .63f), Vector3.Lerp(thigh, calf, .16f).normalized, .072f, .074f);
                 if (sides == 18)
                 {
@@ -4516,6 +4565,8 @@ namespace ZombieSurvivor
                     Ring(Vector3.Lerp(hip, knee, .85f), thigh, .067f, .069f);
                 }
                 Ring(knee, (thigh + calf).normalized, .064f, .068f);
+                if (sides == 18)
+                    Ring(Vector3.Lerp(knee, ankle, .14f), Vector3.Lerp(thigh, calf, .74f).normalized, .061f, .064f);
                 Ring(Vector3.Lerp(knee, ankle, .30f), Vector3.Lerp(thigh, calf, .84f).normalized, .065f, .067f);
                 Ring(Vector3.Lerp(knee, ankle, .68f), calf, .057f, .059f);
                 if (sides == 18)

@@ -110,9 +110,9 @@ namespace ZombieSurvivor
         private const float PhoneDrawStart = 1.15f;
         private const float PhoneLiftStart = 1.65f;
         private const float PhoneAnswerTime = 2.15f;
-        private static readonly Pose PhonePocket = new(new Vector3(.215f, -.225f, .088f),
+        private static readonly Pose PhonePocket = new(new Vector3(.215f, -.092f, .088f),
             Quaternion.LookRotation(new Vector3(-1f, .08f, .12f), new Vector3(0f, -.48f, 1f)));
-        private static readonly Pose PhoneAtEar = new(new Vector3(.135f, .401f, .017f),
+        private static readonly Pose PhoneAtEar = new(new Vector3(.108f, .456f, .017f),
             Quaternion.LookRotation(new Vector3(-1f, -.04f, .05f), new Vector3(0f, 1f, -.13f)));
         private static readonly Pose PhoneInView = new(new Vector3(.115f, .225f, .317f),
             Quaternion.LookRotation(new Vector3(-.25f, .67f, -.70f), new Vector3(0f, .72f, .69f)));
@@ -172,6 +172,8 @@ namespace ZombieSurvivor
             : CrouchBlend >= .5f ? .55f
             : 1f;
         internal float SitBlend { get; private set; }
+        internal Vector3 RestTorsoOffset => IsWakingUp ? Vector3.zero
+            : TravelerRig.SeatOffset * (BedMountBlend > 0f || LieBlend > 0f ? 1f : SitBlend);
         internal float LieBlend { get; private set; }
         internal float CrouchPoseBlend => !IsGrounded || HitReaction > 0f ? 0f : ArenaModels.CrouchPoseWeight(CrouchBlend);
         internal float RestGripBlend => furniture.HasValue
@@ -914,8 +916,8 @@ namespace ZombieSurvivor
                 TriggerReach(target);
                 return;
             }
-            Vector3 shoulder = new(.192f, .208f, 0f);
-            tvWrist = shoulder + Vector3.ClampMagnitude(BodyVisual.InverseTransformPoint(target) - shoulder, .59f);
+            Vector3 shoulder = TravelerRig.Shoulder;
+            tvWrist = shoulder + Vector3.ClampMagnitude(BodyVisual.InverseTransformPoint(target) - shoulder, TravelerRig.ArmLength);
             SetCinematicArmMode(CinematicArmMode.TvReach);
         }
 
@@ -937,8 +939,8 @@ namespace ZombieSurvivor
                 float raised = Mathf.InverseLerp(-.14f, .68f, tvLeftStart.y);
                 yawn = tvYawnStart * (1f - press);
                 Vector3 reach = Arc(tvRightStart, tvWrist, new Vector3(.048f, 0f, .065f), press);
-                rightHandLocal = Arc(reach, new Vector3(.28f, -.36f, .055f), new Vector3(.05f, 0f, .08f), release);
-                leftHandLocal = Arc(tvLeftStart, new Vector3(-.28f, -.36f, .055f),
+                rightHandLocal = Arc(reach, new Vector3(.25f, TravelerRig.WristY, .055f), new Vector3(.05f, 0f, .08f), release);
+                leftHandLocal = Arc(tvLeftStart, new Vector3(-.25f, TravelerRig.WristY, .055f),
                     new Vector3(-.26f, 0f, .20f) * raised, lower);
                 return true;
             }
@@ -952,14 +954,14 @@ namespace ZombieSurvivor
             float down = Mathf.SmoothStep(0f, 1f, (age - 2.55f) / .65f);
             float arch = Mathf.Sin(Mathf.PI * Mathf.InverseLerp(1.65f, 2.55f, age)) * .035f;
             yawn = lift * (1f - up);
-            rightHandLocal = Wrist(1f, new Vector3(.064f, .342f, .208f));
-            leftHandLocal = Wrist(-1f, new Vector3(-.307f, -.14f, .155f));
+            rightHandLocal = Wrist(1f, new Vector3(.062f, .377f, .170f));
+            leftHandLocal = Wrist(-1f, new Vector3(-.290f, -.055f, .122f));
             return true;
 
             Vector3 Wrist(float side, Vector3 mouthOrHip)
             {
-                Vector3 rest = new(side * .263f, -.30f, .085f);
-                Vector3 high = new(side * .39f, .702f + arch, .056f);
+                Vector3 rest = new(side * .25f, TravelerRig.WristY, .055f);
+                Vector3 high = new(side * .36f, .743f + arch, .056f);
                 // Sweep forward before folding the right forearm, then open both
                 // arms out to the sides so neither wrist passes near its shoulder.
                 if (up == 0f)
@@ -1005,7 +1007,7 @@ namespace ZombieSurvivor
             float age = PhonePoseAge;
             if (phonePoseMode == PhonePoseMode.DrawAndAnswer)
             {
-                Pose lifted = new(new Vector3(.234f, .028f, .205f),
+                Pose lifted = new(new Vector3(.234f, .093f, .205f),
                     Quaternion.LookRotation(new Vector3(-.9f, .28f, -.32f), Vector3.up));
                 if (age < PhoneDrawStart)
                 {
@@ -1020,7 +1022,7 @@ namespace ZombieSurvivor
                 }
 
                 phone = age < PhoneLiftStart
-                    ? MovePhone(PhonePocket, new Vector3(.224f, -.105f, .101f), lifted,
+                    ? MovePhone(PhonePocket, new Vector3(.224f, -.032f, .101f), lifted,
                         PhonePhase(age, PhoneDrawStart, PhoneLiftStart))
                     : MovePhone(lifted, new Vector3(.242f, .336f, .155f), PhoneAtEar,
                         PhonePhase(age, PhoneLiftStart, PhoneAnswerTime));
@@ -1665,8 +1667,8 @@ namespace ZombieSurvivor
             faceRenderer.enabled = show;
             if (!show) return;
 
-            Vector3 hip = Vector3.down * .36f;
-            Vector3 offset = Vector3.zero;
+            Vector3 hip = TravelerRig.Pivot;
+            Vector3 offset = RestTorsoOffset;
             Quaternion rot = Quaternion.identity;
             if (IsWakingUp)
             {
@@ -1685,7 +1687,7 @@ namespace ZombieSurvivor
             {
                 bool prone = ShrubHideBlend >= .5f;
                 rot = Quaternion.Euler(prone ? 82f : 22f, 0f, 0f);
-                offset = prone ? new Vector3(0f, -.44f, 0f) : new Vector3(0f, -.24f, .04f);
+                offset = prone ? TravelerRig.ProneOffset : new Vector3(0f, -.24f, .04f);
             }
             else if (CrouchPoseBlend > .001f)
             {

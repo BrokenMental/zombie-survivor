@@ -10,8 +10,8 @@ namespace ZombieSurvivor
         private const int CuffStart = 15;
         private static readonly float[] SleeveRadii =
         {
-            .074f, .087f, .085f, .077f, .073f, .070f, .066f, .068f, .063f, .062f,
-            .059f, .054f, .050f, .052f, .044f, .044f, .045f, .039f, .031f
+            .071f, .080f, .077f, .070f, .065f, .062f, .058f, .061f, .056f, .055f,
+            .053f, .049f, .045f, .047f, .041f, .041f, .042f, .036f, .030f
         };
         internal static int SleeveVertexCount => SleeveRadii.Length * Sides;
         private static readonly Vector2[] Circle = BuildCircle();
@@ -101,7 +101,7 @@ namespace ZombieSurvivor
             mesh.SetTriangles(indices, 0, false);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
             Filter.sharedMesh = mesh;
-            Pose(new Vector3(.245f, -.37f, .09f), new Vector3(-.245f, -.37f, .09f), 0f, true);
+            Pose(new Vector3(.25f, TravelerRig.WristY, .055f), new Vector3(-.25f, TravelerRig.WristY, .055f), 0f, true);
         }
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
@@ -134,8 +134,8 @@ namespace ZombieSurvivor
         private void WriteArm(Vector3 wrist, float side, Quaternion torso, Vector3 torsoOffset, int start,
             float grasp, float phoneGrip, Quaternion gripRotation, float yawn = 0f)
         {
-            var shoulder = new Vector3(side * .192f, .208f, 0f);
-            Vector3 hip = Vector3.down * .36f;
+            var shoulder = Vector3.Scale(TravelerRig.Shoulder, new Vector3(side, 1f, 1f));
+            Vector3 hip = TravelerRig.Pivot;
             shoulder = hip + torsoOffset + torso * (shoulder - hip);
             Vector3 socket = shoulder + torso * new Vector3(-side * .069f, -.009f, .004f);
             Vector3 reach = wrist - shoulder;
@@ -148,7 +148,7 @@ namespace ZombieSurvivor
             if (bend.sqrMagnitude < .01f)
                 bend = Vector3.ProjectOnPlane(torso * Vector3.right, axis).normalized;
             float halfReach = reach.magnitude * .5f;
-            float bendDepth = Mathf.Sqrt(Mathf.Max(.0016f, .302f * .302f - halfReach * halfReach));
+            float bendDepth = Mathf.Sqrt(Mathf.Max(.0016f, TravelerRig.ArmLength * TravelerRig.ArmLength * .25f - halfReach * halfReach));
             Vector3 elbow = (shoulder + wrist) * .5f + bend * bendDepth;
             Vector3 upper = (elbow - shoulder).normalized;
             Vector3 forearm = (wrist - elbow).normalized;
@@ -218,8 +218,8 @@ namespace ZombieSurvivor
                 // Compress the inner sleeve against the coat in torso space. Leave
                 // the outer contour and the elbow free as the arm swings forward.
                 Vector3 p = hip + inverse * (positions[i] - hip - offset);
-                if (p.y > .25f || p.y < -.15f) continue;
-                float height = Mathf.InverseLerp(-.14f, .175f, p.y);
+                if (p.y > .33f || p.y < -.11f) continue;
+                float height = Mathf.InverseLerp(TravelerRig.WaistY, .26f, p.y);
                 float depth = (p.z - .005f) / Mathf.Lerp(.116f, .128f, height);
                 if (Mathf.Abs(depth) >= 1f) continue;
                 float surface = Mathf.Lerp(.155f, .208f, height) * Mathf.Sqrt(1f - depth * depth);

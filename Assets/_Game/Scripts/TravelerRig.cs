@@ -10,8 +10,20 @@ namespace ZombieSurvivor
         private const float TurnDuration = .19f;
         private const float StopDuration = .18f;
         internal const float RollTorsoPitch = 26f;
-        private static readonly Vector3 RestHip = new(0f, -.37f, 0f);
-        private static readonly Vector3 RestKnee = new(0f, -.62f, .045f);
+        // Local Y landmarks. Keep the collision root, boot contact and skull crown fixed.
+        internal const float HipY = -.190f, KneeY = -.535f, ShoulderY = .290f;
+        internal const float CrotchY = -.258f, WaistY = -.007f, CrownY = .617f;
+        internal const float BootLengthScale = .84f;
+        internal const float HeadScale = .78f, ArmLength = .531f, WristY = -.224f;
+        internal static readonly Vector3 Pivot = Vector3.up * (HipY + .01f);
+        internal static readonly Vector3 SeatOffset = Vector3.down * (.37f + HipY);
+        internal static readonly Vector3 ProneOffset = SeatOffset + Vector3.down * .44f;
+        internal static readonly Vector3 Shoulder = new(.185f, ShoulderY, 0f);
+        internal static readonly Vector3 RestHip = new(0f, HipY, 0f);
+        internal static readonly Vector3 RestKnee = new(0f, KneeY, .045f);
+        internal static Vector3 HeadPoint(Vector3 p) => Vector3.up * CrownY + (p - Vector3.up * CrownY) * HeadScale;
+        internal static float HeadWeight(float y) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(
+            CrownY + (.314f - CrownY) * HeadScale, CrownY + (.340f - CrownY) * HeadScale, y));
         private static readonly Vector3 RestAnkle = new(0f, -.90f, 0f);
         internal static readonly float Thigh = Vector3.Distance(RestHip, RestKnee);
         internal static readonly float Shin = Vector3.Distance(RestKnee, RestAnkle);
@@ -61,8 +73,8 @@ namespace ZombieSurvivor
             torsoWeights = new float[vertices.Length];
             for (int i = 0; i < vertices.Length; i++)
             {
-                pelvisWeights[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.19f, -.37f, restVertices[i].y));
-                torsoWeights[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.36f, .14f, restVertices[i].y));
+                pelvisWeights[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WaistY, HipY, restVertices[i].y));
+                torsoWeights[i] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(Pivot.y, .215f, restVertices[i].y));
             }
             for (int side = 0; side < feet.Length; side++)
             {
@@ -70,8 +82,8 @@ namespace ZombieSurvivor
                 for (int i = leg.start; i < leg.boot; i++)
                 {
                     float y = restVertices[i].y;
-                    float upper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.35f, -.48f, y));
-                    float lower = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.55f, -.72f, y));
+                    float upper = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(HipY + .02f, HipY - .11f, y));
+                    float lower = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(KneeY + .085f, KneeY - .085f, y));
                     float cuff = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.80f, -.90f, y));
                     legWeights[i] = new Vector3(upper - lower, lower, cuff);
                 }
@@ -178,9 +190,9 @@ namespace ZombieSurvivor
                     // Hiker's outsole has a bevel. Either the bottom or the outer lip
                     // can be the lowest point as the ankle rotates (build_traveler.py).
                     float angle = Mathf.Abs(foot.Pitch) * Mathf.Deg2Rad;
-                    float edge = foot.Pitch > 0f ? .198f : .062f;
+                    float edge = (foot.Pitch > 0f ? .198f : .062f) * BootLengthScale;
                     float clearance = Mathf.Max(edge * Mathf.Sin(angle) + .096f * Mathf.Cos(angle),
-                        (edge + .014f) * Mathf.Sin(angle) + .092f * Mathf.Cos(angle)) - .096f;
+                        (edge + .014f * BootLengthScale) * Mathf.Sin(angle) + .092f * Mathf.Cos(angle)) - .096f;
                     foot.Position.y = Mathf.Max(foot.Position.y, baseFoot.y + clearance);
                 }
                 Mesh.name = Mathf.Abs(planar.x) > Mathf.Abs(planar.z) ? "Traveler (sidestep)"
@@ -285,7 +297,7 @@ namespace ZombieSurvivor
             needsStandingTorso = true;
             RunTorso = new Pose(new Vector3(-.032f * shift, -.023f * Mathf.Cos(stride * 2f) * runBlend, .035f * runBlend),
                 Quaternion.Euler((5f + Mathf.Cos(2f * stride)) * runBlend, -15f * swing, -5f * shift));
-            Vector3 pivot = Vector3.down * .36f;
+            Vector3 pivot = Pivot;
             for (int i = 0; i < torsoEnd; i++)
             {
                 Vector3 rest = restVertices[i];
@@ -295,7 +307,7 @@ namespace ZombieSurvivor
             }
         }
 
-        internal static readonly Vector3 PhoneHeadPivot = Vector3.up * .31f;
+        internal static readonly Vector3 PhoneHeadPivot = HeadPoint(Vector3.up * .31f);
 
         internal Mesh LookAtPhone(Quaternion head)
         {
@@ -312,8 +324,8 @@ namespace ZombieSurvivor
             for (int i = 0; i < torsoEnd; i++)
             {
                 Vector3 rest = restVertices[i];
-                if (rest.y <= .29f) continue;
-                float neckBlend = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.29f, .37f, rest.y));
+                float neckBlend = HeadWeight(rest.y);
+                if (neckBlend == 0f) continue;
                 vertices[i] = Vector3.Lerp(rest, PhoneHeadPivot + head * (rest - PhoneHeadPivot), neckBlend);
                 normals[i] = Vector3.Lerp(restNormals[i], head * restNormals[i], neckBlend).normalized;
             }
@@ -323,7 +335,7 @@ namespace ZombieSurvivor
 
         internal static Pose RollHead(float tuck)
         {
-            Vector3 neck = Vector3.up * .31f;
+            Vector3 neck = PhoneHeadPivot;
             Quaternion turn = Quaternion.Euler(54f * tuck, -10f * tuck, 0f);
             return new Pose(neck - turn * neck + new Vector3(.046f, -.065f, .045f) * tuck, turn);
         }
@@ -334,15 +346,15 @@ namespace ZombieSurvivor
             Mesh.name = "Traveler (shoulder roll)";
             needsStandingTorso = true;
             Vector3 hips = Vector3.down * (.075f * tuck);
-            Vector3 torsoPivot = Vector3.down * .36f;
+            Vector3 torsoPivot = Pivot;
             Quaternion torso = Quaternion.Euler(RollTorsoPitch * tuck, 0f, 0f);
             Pose head = RollHead(tuck);
             int torsoEnd = ArenaModels.StandingLeg(0).start;
             for (int i = 0; i < torsoEnd; i++)
             {
                 Vector3 rest = restVertices[i];
-                // Keep the face shell (y >= .340), ears and hair rigid together.
-                float chin = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.314f, .340f, rest.y));
+                // Keep the face shell, ears and hair rigid together.
+                float chin = HeadWeight(rest.y);
                 Vector3 folded = head.position + head.rotation * rest;
                 float bend = Mathf.SmoothStep(1f, 0f, pelvisWeights[i]);
                 Vector3 point = Vector3.Lerp(rest, folded, chin);

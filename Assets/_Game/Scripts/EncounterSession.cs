@@ -2585,7 +2585,7 @@ namespace ZombieSurvivor
 
         private void PoseVignetteFace(Pose torso)
         {
-            Vector3 hip = Vector3.down * .36f;
+            Vector3 hip = TravelerRig.Pivot;
             vignetteVictimFaceTransform.SetLocalPositionAndRotation(hip + torso.position - torso.rotation * hip, torso.rotation);
         }
 
@@ -2743,7 +2743,7 @@ namespace ZombieSurvivor
             }
             else if (introStep == 2)
             {
-                Vector3 face = Player.transform.position + Vector3.up * .45f;
+                Vector3 face = Player.transform.position + Vector3.up * .49f;
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
                 float zoom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .55f, introStepElapsed));
                 float distance = Mathf.Lerp(1.28f, .92f, zoom);

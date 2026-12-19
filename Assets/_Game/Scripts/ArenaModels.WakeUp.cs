@@ -15,7 +15,7 @@ namespace ZombieSurvivor
             internal Vector3 LeftHand { get; private set; }
             private readonly Vector3[] rest, restNormals, points, normals;
             private readonly (int leg, int sock, int boot, int end)[] parts = new (int, int, int, int)[2];
-            private static readonly Vector3 Hip = Vector3.down * .36f;
+            private static readonly Vector3 Hip = TravelerRig.Pivot;
 
             internal WakeUpRig()
             {
@@ -64,6 +64,8 @@ namespace ZombieSurvivor
                 Quaternion edge = Quaternion.LookRotation(bed.EdgeForward);
                 Quaternion facing = Quaternion.LookRotation(bed.Forward);
                 Vector3 pos = Vector3.Lerp(bed.Position, bed.EdgePosition, pivot);
+                // The furniture anchors use the original seat height. Keep the pelvis on the mattress.
+                pos += TravelerRig.SeatOffset;
                 pos.y -= .066f * sit;
                 pos += bed.EdgeForward * (.267f * scoot + .117f * (right + left) * .5f);
                 pos += edge * Vector3.right * (.047f * (leftDip - rightDip));
@@ -117,7 +119,7 @@ namespace ZombieSurvivor
                     return boot.position + boot.rotation * offset;
                 }
 
-                Vector3 HipJoint(int i) => new((i == 0 ? -1f : 1f) * Mathf.Lerp(.106f, .09f, rise), -.37f, 0f);
+                Vector3 HipJoint(int i) => new((i == 0 ? -1f : 1f) * Mathf.Lerp(.106f, .09f, rise), TravelerRig.HipY, 0f);
 
                 float HipLimit(int i, Pose boot, float slip)
                 {
@@ -139,8 +141,8 @@ namespace ZombieSurvivor
                     Vector3 hip = HipJoint(i);
                     float tuck = Ease(t, 1.54f, 2.17f);
                     float swing = Ease(t, 2.22f + i * .08f, 2.94f + i * .08f);
-                    Vector3 onBed = new(hip.x, -.39f + .115f * tuck, .53f - .13f * tuck);
-                    Vector3 dangling = new(hip.x, -.672f, .28f);
+                    Vector3 onBed = new(hip.x, hip.y - .02f + .115f * tuck, .710f - .13f * tuck);
+                    Vector3 dangling = new(hip.x, hip.y - .37f, .35f);
                     Vector3 ankle = Vector3.Lerp(onBed, dangling, swing);
                     ankle = Vector3.Lerp(ankle, root.InverseTransformPoint(AnkleTarget(boot, slip)), Ease(t, 2.95f, 3.57f));
                     Vector3 knee = SolveKnee(hip, ref ankle);
@@ -162,7 +164,7 @@ namespace ZombieSurvivor
                     wrist = Vector3.Lerp(wrist, onKnee, release);
                     wrist.x += side * .064f * Mathf.Sin(release * Mathf.PI);
                     wrist = Vector3.Lerp(wrist, ankle + new Vector3(side * .08f, .096f, 0f), dip);
-                    wrist = Vector3.Lerp(wrist, new Vector3(side * .28f, -.36f, .055f), rise);
+                    wrist = Vector3.Lerp(wrist, new Vector3(side * .25f, TravelerRig.WristY, .055f), rise);
                     Vector3 shoulder = Hip + torso * new Vector3(side * .192f, .568f, 0f);
                     return shoulder + Vector3.ClampMagnitude(wrist - shoulder, .60f);
                 }
@@ -174,7 +176,7 @@ namespace ZombieSurvivor
                 for (int i = 0; i < parts[0].leg; i++)
                 {
                     Vector3 point = rest[i];
-                    float chin = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.314f, .340f, point.y));
+                    float chin = TravelerRig.HeadWeight(point.y);
                     point = Vector3.Lerp(point, neck + Head * (point - neck), chin);
                     points[i] = Hip + torso * (point - Hip);
                     normals[i] = torso * Vector3.Lerp(restNormals[i], Head * restNormals[i], chin).normalized;

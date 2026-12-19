@@ -372,7 +372,7 @@ namespace ZombieSurvivor
             Pose standingCarry = CarryPose(model, player.ArmSwing, false, firearmLowReady);
             float running = player.RunPoseWeight;
             Pose runTorso = player.RunTorso;
-            Vector3 torsoPivot = Vector3.down * .36f;
+            Vector3 torsoPivot = TravelerRig.Pivot;
             if (running > 0f)
             {
                 float swing = player.ArmSwing;
@@ -456,10 +456,10 @@ namespace ZombieSurvivor
             if (player.Arms != null)
             {
                 float swing = player.ArmSwing;
-                Vector3 freeRight = new Vector3(.28f, -.36f, .055f + swing);
-                Vector3 freeLeft = new Vector3(-.28f, -.36f, .055f - swing);
+                Vector3 freeRight = new Vector3(.25f, TravelerRig.WristY, .055f + swing);
+                Vector3 freeLeft = new Vector3(-.25f, TravelerRig.WristY, .055f - swing);
                 float torsoPitch = 0f;
-                Vector3 torsoOffset = Vector3.zero;
+                Vector3 torsoOffset = player.RestTorsoOffset;
                 if (running > 0f)
                 {
                     Vector3 rightPump = new Vector3(.235f - swing * .19f, -.105f + swing * .66f, .17f + swing);
@@ -503,7 +503,7 @@ namespace ZombieSurvivor
                     if (sb >= .5f)
                     {
                         torsoPitch = 82f;
-                        torsoOffset = new Vector3(0f, -.44f, 0f);
+                        torsoOffset = TravelerRig.ProneOffset;
                         freeRight = new Vector3(.20f, -.85f, .78f);
                         freeLeft = new Vector3(-.20f, -.85f, .78f);
                     }
@@ -605,8 +605,8 @@ namespace ZombieSurvivor
                     if (!attacking && !passivePose && player.HasReach(out Vector3 reachWorld, out float reachBlend))
                     {
                         Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
-                        reachLocal = Vector3.ClampMagnitude(reachLocal - new Vector3(.188f, .206f, 0f), .66f)
-                            + new Vector3(.188f, .206f, 0f);
+                        reachLocal = Vector3.ClampMagnitude(reachLocal - TravelerRig.Shoulder, .66f)
+                            + TravelerRig.Shoulder;
                         grasp.x *= 1f - reachBlend;
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }

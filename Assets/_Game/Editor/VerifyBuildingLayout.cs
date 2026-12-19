@@ -1720,12 +1720,12 @@ namespace ZombieSurvivor.Editor
                     // ModelBuilder.Trousers places rings at 28% of thigh, knee and 68% of calf.
                     Vector3 knee = Ring(part.leg, 6);
                     float thigh = Vector3.Distance(knee, Ring(part.leg, 2)) / .72f;
-                    float shin = Vector3.Distance(knee, Ring(part.leg, 8)) / .68f;
+                    float shin = Vector3.Distance(knee, Ring(part.leg, 9)) / .68f;
                     minThigh = Mathf.Min(minThigh, thigh);
                     maxThigh = Mathf.Max(maxThigh, thigh);
                     minShin = Mathf.Min(minShin, shin);
                     maxShin = Mathf.Max(maxShin, shin);
-                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (Ring(part.leg, 8) - knee) / .68f);
+                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (Ring(part.leg, 9) - knee) / .68f);
                     if (frames == 1)
                     {
                         blanket.GetVertices(cloth);
@@ -1795,7 +1795,7 @@ namespace ZombieSurvivor.Editor
             Debug.Log($"Wake sleeping toe clearance={toeClearance:F4}");
             Check(toeClearance > .005f && toeClearance < .1f, "the sleeping traveler's socks stay under the blanket");
             Check(frames >= 405 && maxThigh - minThigh < .001f && maxShin - minShin < .001f
-                && Mathf.Abs(maxThigh - .254f) < .001f && Mathf.Abs(maxShin - .2836f) < .001f,
+                && Mathf.Abs(maxThigh - .34792f) < .001f && Mathf.Abs(maxShin - .36776f) < .001f,
                 "both leg segments retain their lengths throughout the wake-up");
             Check(peakAnkleStep < .05f && minAnkle > .719f && maxSoleGap < .01f,
                 "ankles clear the mattress without jumping and at least one boot remains planted");
@@ -1861,8 +1861,8 @@ namespace ZombieSurvivor.Editor
             {
                 if (i % (vertices.Count / 2) < 2 * 18) continue;
                 Vector3 v = vertices[i];
-                if (v.y < -.26f || v.y > .23f) continue;
-                float chest = Mathf.InverseLerp(-.14f, .16f, v.y);
+                if (v.y < -.103f || v.y > .308f) continue;
+                float chest = Mathf.InverseLerp(-.007f, .249f, v.y);
                 float x = v.x / Mathf.Lerp(.145f, .199f, chest);
                 float z = (v.z - .005f) / Mathf.Lerp(.105f, .116f, chest);
                 if (x*x + z*z >= 1f) continue;
@@ -2163,6 +2163,20 @@ namespace ZombieSurvivor.Editor
             var torso = typeof(PlayerController).GetProperty("RunTorso", flags);
             var face = body.Find("Traveler Face");
             var rest = (Vector3[])rig.GetType().GetField("restVertices", flags).GetValue(rig);
+            if (label == "sprint")
+            {
+                // The authored trousers and jacket approximate the landmarks. Exclude hair and 30 mm of sole.
+                float Landmark(string name) => (float)rig.GetType().GetField(name,
+                    System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetRawConstantValue();
+                float heel = rest.Skip(legs[0].boot).Take(legs[0].end - legs[0].boot).Min(p => p.y) + .030f;
+                float height = Landmark("CrownY") - heel;
+                float crotch = (rest.Take(legs[0].start).Min(p => p.y) - heel) / height;
+                float waist = (Landmark("WaistY") - heel) / height;
+                float arm = Landmark("ArmLength") / height;
+                Debug.Log($"Traveler proportions height={height:F3} crotch={crotch:F4} waist={waist:F4} arm={arm:F4}");
+                if (Mathf.Abs(crotch - .447f) > .01f || Mathf.Abs(waist - .606f) > .01f || Mathf.Abs(arm - .335f) > .01f)
+                    Debug.LogError("Traveler proportions differ from Size Korea reference by over one percentage point.");
+            }
             float faceDrift = 0f;
             var verts = new List<Vector3>();
             float minArm = 10f, minBoot = 10f, maxSupport = -10f;
@@ -2174,7 +2188,7 @@ namespace ZombieSurvivor.Editor
                 Pose chest = (Pose)torso.GetValue(player);
                 if (roll > 0f) chest = new Pose(Vector3.down * (.075f * roll), Quaternion.Euler(26f * roll, 0f, 0f));
                 var inverse = Quaternion.Inverse(chest.rotation);
-                Vector3 hip = Vector3.down * .36f;
+                Vector3 hip = Vector3.down * .18f;
                 float floor = player.transform.position.y - 1f;
                 var world = body.localToWorldMatrix;
                 arms.GetVertices(verts);
@@ -2184,13 +2198,13 @@ namespace ZombieSurvivor.Editor
                     minArm = Mathf.Min(minArm, world.MultiplyPoint3x4(v).y - floor);
                     // Conservative inner box of the pack, excluding straps and the bottle.
                     Vector3 p = hip + inverse * (v - hip - chest.position);
-                    inside |= Mathf.Abs(p.x) < .135f && p.y > -.10f && p.y < .16f && p.z < -.14f && p.z > -.295f;
+                    inside |= Mathf.Abs(p.x) < .135f && p.y > .027f && p.y < .249f && p.z < -.14f && p.z > -.295f;
                 }
                 if (inside) hits++;
                 bodyMesh.sharedMesh.GetVertices(verts);
                 Matrix4x4 toFace = face.worldToLocalMatrix * world;
                 for (int j = 0; j < legs[0].start; j++)
-                    if (rest[j].y >= .34f)
+                    if (rest[j].y >= .4009f)
                         faceDrift = Mathf.Max(faceDrift, (toFace.MultiplyPoint3x4(verts[j]) - rest[j]).magnitude);
                 for (int i = 0; i < legs.Length; i++)
                 {
@@ -2252,6 +2266,8 @@ namespace ZombieSurvivor.Editor
                 View("portrait", .36f, new Vector3(.38f, .12f, .75f));
                 View("pack", .19f, new Vector3(.42f, .25f, -1.10f));
                 View("profile", -.17f, new Vector3(1.45f, .28f, .85f));
+                View("front", -.17f, new Vector3(0f, 0f, 1.92f));
+                View("side", -.17f, new Vector3(1.92f, 0f, 0f));
             }
             finally { camera.transform.SetPositionAndRotation(previous.position, previous.rotation); }
 
