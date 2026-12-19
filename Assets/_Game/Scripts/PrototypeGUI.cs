@@ -113,10 +113,10 @@ namespace ZombieSurvivor
                 return indicatorBadge;
             }
         }
-        private static GUIStyle Action => action ??= MakeStyle(13, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
-        private static GUIStyle SelectedAction => selectedAction ??= MakeStyle(13, FontStyle.Bold, Accent, TextAnchor.MiddleCenter);
-        private static GUIStyle CompactAction => compactAction ??= MakeStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleCenter);
-        private static GUIStyle Shortcut => shortcutStyle ??= MakeStyle(7, FontStyle.Normal, new Color(.84f, .91f, .95f), TextAnchor.MiddleCenter);
+        private static GUIStyle Action => action ??= HudStyle(13, FontStyle.Bold, TextColor);
+        private static GUIStyle SelectedAction => selectedAction ??= HudStyle(13, FontStyle.Bold, Accent);
+        private static GUIStyle CompactAction => compactAction ??= HudStyle(8, FontStyle.Bold, TextColor);
+        private static GUIStyle Shortcut => shortcutStyle ??= HudStyle(9, FontStyle.Normal, new Color(.84f, .91f, .95f));
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
             bool wordWrap = false)
@@ -162,8 +162,10 @@ namespace ZombieSurvivor
             if (Event.current.type != EventType.Repaint) return;
             var matrix = GUI.matrix;
             Vector2 delta = end - start;
-            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg, start);
-            Fill(new Rect(start.x, start.y - thickness * .5f, delta.magnitude, thickness), color);
+            // Position the segment in logical coordinates before applying the screen scale.
+            var rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(delta.y, delta.x) * Mathf.Rad2Deg);
+            GUI.matrix = matrix * Matrix4x4.TRS(start, rotation, Vector3.one);
+            Fill(new Rect(0f, -thickness * .5f, delta.magnitude, thickness), color);
             GUI.matrix = matrix;
         }
 
@@ -237,10 +239,11 @@ namespace ZombieSurvivor
                 GUI.Label(rect, text, label);
                 return;
             }
-            float nameHeight = compact ? 10f : 15f;
-            float top = rect.center.y - (nameHeight + 9f) * .5f;
+            float nameHeight = Mathf.Ceil(label.lineHeight) + 2f;
+            float shortcutHeight = Mathf.Ceil(Shortcut.lineHeight) + 2f;
+            float top = rect.center.y - (nameHeight + shortcutHeight) * .5f;
             GUI.Label(new Rect(rect.x, top, rect.width, nameHeight), text, label);
-            GUI.Label(new Rect(rect.x, top + nameHeight, rect.width, 9f), shortcut, Shortcut);
+            GUI.Label(new Rect(rect.x, top + nameHeight, rect.width, shortcutHeight), shortcut, Shortcut);
         }
     }
 }
