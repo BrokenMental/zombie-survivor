@@ -7,10 +7,15 @@ namespace ZombieSurvivor
     public readonly struct PrototypeGUI : IDisposable
     {
         private readonly Matrix4x4 previous;
+        private readonly Rect previousArea;
+        private static Rect drawingArea;
         private static GUIStyle heading;
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
         private static GUIStyle hudDetail;
+        private static GUIStyle vitalName;
+        private static GUIStyle vitalValue;
+        private static GUIStyle clock;
         private static GUIStyle helpKey;
         private static GUIStyle helpAction;
         private static GUIStyle hudAction;
@@ -37,7 +42,15 @@ namespace ZombieSurvivor
         private static readonly Color Border = new Color(.36f, .47f, .55f, .44f);
         private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .58f);
         private static readonly Color TextColor = new Color(.94f, .97f, 1f);
-        private static Rect Safe => Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+        private static Rect Safe
+        {
+            get
+            {
+                if (drawingArea.width > 0f) return drawingArea;
+                Rect area = Screen.safeArea;
+                return area.width > 0f ? area : new Rect(0, 0, Screen.width, Screen.height);
+            }
+        }
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
         public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
@@ -78,8 +91,12 @@ namespace ZombieSurvivor
         public static Rect FlashlightStrengthButton => new Rect(DecoyButton.x, FlashlightButton.yMin - 36f, DecoyButton.width, 32f);
         public static Rect DecoyButton => new Rect(Width - 200f, UtilityBottom - 46f, 84f, 38f);
         public static Rect StatusPanel => new Rect(16, 10, Width - 32, 34);
-        public static Rect StatusClock => new Rect(InventoryButton.xMin - 36f, StatusPanel.y, 32f, StatusPanel.height);
-        public static Rect SkyTimeline => Rect.MinMaxRect(StatusPanel.x + 237f, StatusPanel.y,
+        internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
+            Mathf.Clamp(Width - 304f, 176f, 211f), StatusPanel.height);
+        internal static Rect WeatherPanel => Rect.MinMaxRect(VitalsPanel.xMax + 5f, StatusPanel.y,
+            InventoryButton.xMin - 4f, StatusPanel.yMax);
+        public static Rect StatusClock => new Rect(WeatherPanel.xMax - 42f, StatusPanel.y, 38f, StatusPanel.height);
+        public static Rect SkyTimeline => Rect.MinMaxRect(WeatherPanel.x + 72f, StatusPanel.y,
             StatusClock.xMin - 5f, StatusPanel.yMax);
         public static float SkyMarkerX(float elapsed)
         {
@@ -94,15 +111,25 @@ namespace ZombieSurvivor
         public PrototypeGUI(bool apply = true)
         {
             previous = GUI.matrix;
+            // Match every control to the matrix for this pass. Input outside the pass reads the live area.
+            previousArea = drawingArea;
+            drawingArea = Safe;
             GUI.matrix = Matrix4x4.TRS(new Vector3(Safe.x, Screen.height - Safe.yMax, 0), Quaternion.identity, new Vector3(Scale, Scale, 1));
         }
         public static Vector2 FromScreen(Vector2 point) => new Vector2((point.x - Safe.x) / Scale, (Safe.yMax - point.y) / Scale);
-        public void Dispose() => GUI.matrix = previous;
+        public void Dispose()
+        {
+            drawingArea = previousArea;
+            GUI.matrix = previous;
+        }
 
         internal static GUIStyle Heading => heading ??= MakeStyle(18, FontStyle.Bold, TextColor);
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
         internal static GUIStyle HudDetail => hudDetail ??= HudStyle(9, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle VitalName => vitalName ??= HudStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle VitalValue => vitalValue ??= HudStyle(8, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
+        internal static GUIStyle Clock => clock ??= HudStyle(10, FontStyle.Bold, TextColor);
         internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold, Accent, TextAnchor.MiddleRight);
         internal static GUIStyle HelpAction => helpAction ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
 
@@ -223,10 +250,7 @@ namespace ZombieSurvivor
         internal static void HudFrame(Rect rect, bool accent)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Color background = accent ? new Color(.035f, .16f, .18f, .86f) : new Color(.035f, .075f, .115f, .82f);
-            float radius = Mathf.Min(6f, rect.height * .25f);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, background, 0f, radius);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, accent ? AccentBorder : Border, 1f, radius);
+            HudPaint.Panel(rect, accent);
         }
 
         internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null, string status = null)

@@ -116,7 +116,9 @@ namespace ZombieSurvivor
                 rect.yMax - rect.height * (point.y - view.y) / view.height);
             marker.x = Mathf.Clamp(marker.x, rect.x + 9, rect.xMax - 9);
             marker.y = Mathf.Clamp(marker.y, rect.y + 9, rect.yMax - 9);
-            PrototypeGUI.Fill(new Rect(marker.x - 3f, marker.y - 3f, 6f, 6f), Color.white);
+            HudPaint.Dot(marker, 12f, new Color(.22f, .95f, .82f, .25f));
+            HudPaint.Dot(marker, 7f, HudPaint.Mint);
+            HudPaint.Dot(marker, 4f, Color.white);
         }
 
         private void DrawMarker(Rect rect, Rect view, Vector3 worldPosition, Color color, float size)
@@ -125,7 +127,7 @@ namespace ZombieSurvivor
             if (map.x < view.x || map.x > view.xMax || map.y < view.y || map.y > view.yMax) return;
             float x = rect.x + rect.width * (map.x - view.x) / view.width;
             float y = rect.yMax - rect.height * (map.y - view.y) / view.height;
-            PrototypeGUI.Fill(new Rect(x - size * .5f, y - size * .5f, size, size), color);
+            HudPaint.Dot(new Vector2(x, y), size, color);
         }
 
         public void Dispose() => UnityEngine.Object.Destroy(texture);

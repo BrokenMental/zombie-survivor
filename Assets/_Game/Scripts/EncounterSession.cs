@@ -11,8 +11,6 @@ namespace ZombieSurvivor
         public const float SurvivalDuration = 180;
         public static Vector2 InitialSize => ArenaDistrict.SizeFor(ArenaDistrict.Theme.SeasidePromenade);
         private static readonly Color HealthTrack = new Color(.13f, .18f, .24f, .80f);
-        private static readonly Color HealthFill = new Color(.98f, .40f, .43f);
-        private static readonly Color StaminaFill = new Color(.93f, .75f, .32f);
         public PlayerController Player;
         public Camera ArenaCamera;
         public Light Sun;
@@ -111,6 +109,10 @@ namespace ZombieSurvivor
         private int hudHp = -1;
         private int hudMaxHp = -1;
         private int hudTime = -1;
+        private int hudStamina = -1;
+        private float damageTrailStart;
+        private float damageTrailTime;
+        private string hudStaminaText;
         private Texture2D hudSkyIcons;
         private string hudWeatherText = string.Empty;
         private string hudHealthText = string.Empty;
@@ -355,6 +357,7 @@ namespace ZombieSurvivor
             CleanupBiteVignette(destroyVictim: true);
             explorationMap?.Dispose();
             weaponSwitchDisplay.Dispose();
+            HudPaint.Release();
         }
 
         private void OnEnable() => SetAudioPaused(false);
@@ -464,6 +467,9 @@ namespace ZombieSurvivor
             Player.FaceTravel(Vector3.forward);
             if (followCamera != null) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
+            hudHp = -1;
+            hudTime = -1;
+            damageTrailStart = 0f;
             playerHit.Reset();
             explorationMap.Reset(GroundBounds, district, start);
             Player.enabled = play;
@@ -1786,7 +1792,6 @@ namespace ZombieSurvivor
         {
             const float width = 28f;
             const float height = 6f;
-            var previousColor = GUI.color;
             Vector3 cameraPos = ArenaCamera.transform.position;
             for (int i = 0; i < activeEnemies.Count; i++)
             {
@@ -1801,13 +1806,9 @@ namespace ZombieSurvivor
                 if (ArenaCover.Blocks(cameraPos, head)) continue;
 
                 var bar = new Rect(point.x - width / 2f, point.y - height, width, height);
-                GUI.color = HealthTrack;
-                GUI.DrawTexture(bar, Texture2D.whiteTexture);
-                GUI.color = HealthFill;
                 float fraction = (float)enemy.Health.Current / enemy.Health.Maximum;
-                GUI.DrawTexture(new Rect(bar.x + 1, bar.y + 1, (width - 2) * fraction, height - 2), Texture2D.whiteTexture);
+                HudPaint.Meter(bar, fraction, HudPaint.Coral);
             }
-            GUI.color = previousColor;
         }
 
         private void DrawHUD()
@@ -1842,12 +1843,24 @@ namespace ZombieSurvivor
             int currentHp = PlayerHealth.Current;
             int maxHp = PlayerHealth.Maximum;
             int elapsedSec = Mathf.FloorToInt(Elapsed);
-            if (currentHp != hudHp || maxHp != hudMaxHp || elapsedSec != hudTime)
+            if (currentHp != hudHp || maxHp != hudMaxHp)
             {
+                // Keep the solid fill exact. Only the lost portion lingers, on the combat clock.
+                damageTrailStart = currentHp < hudHp && maxHp == hudMaxHp ? (float)hudHp / maxHp : 0f;
+                damageTrailTime = Time.time;
                 hudHp = currentHp;
                 hudMaxHp = maxHp;
+                hudHealthText = $"{currentHp}/{maxHp}";
+            }
+            int stamina = Mathf.CeilToInt(100f * Player.Stamina / PlayerController.MaxStamina);
+            if (hudStamina != stamina)
+            {
+                hudStamina = stamina;
+                hudStaminaText = $"{stamina}%";
+            }
+            if (elapsedSec != hudTime)
+            {
                 hudTime = elapsedSec;
-                hudHealthText = $"체력 {currentHp}/{maxHp}";
                 hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
                 string weather = CurrentTheme switch
                 {
@@ -2122,30 +2135,35 @@ namespace ZombieSurvivor
 
         private void DrawStatus(int currentHp, int maxHp)
         {
-            Rect panel = PrototypeGUI.StatusPanel;
-            panel.xMax = PrototypeGUI.InventoryButton.xMin - 4f;
+            if (Event.current.type != EventType.Repaint) return;
+            Rect panel = PrototypeGUI.VitalsPanel;
             PrototypeGUI.HudFrame(panel, false);
-            const float labelHeight = 16f;
-            float center = panel.center.y;
-            float textTop = center - labelHeight * .5f;
-            GUI.Label(new Rect(panel.x + 9, textTop - 4, 68, labelHeight), hudHealthText, PrototypeGUI.HudDetail);
-            var healthBar = new Rect(panel.x + 9, center + 5f, 68, 3);
-            healthBar.position += Audio.HeartbeatShake;
-            PrototypeGUI.Fill(healthBar, HealthTrack);
-            healthBar.width *= (float)currentHp / maxHp;
-            PrototypeGUI.Fill(healthBar, HealthFill);
-            GUI.Label(new Rect(panel.x + 87, textTop - 4, 68, labelHeight), "스태미나", PrototypeGUI.HudDetail);
-            var staminaBar = new Rect(panel.x + 87, center + 5f, 68, 3);
-            PrototypeGUI.Fill(staminaBar, HealthTrack);
-            staminaBar.width *= Player.Stamina / PlayerController.MaxStamina;
-            PrototypeGUI.Fill(staminaBar, Player.StaminaExhausted ? HealthFill : StaminaFill);
+            float health = (float)currentHp / maxHp;
+            float progress = Mathf.InverseLerp(.12f, .60f, Time.time - damageTrailTime);
+            float trail = Mathf.SmoothStep(damageTrailStart, health, progress);
+            DrawVital(panel, true, "체력", hudHealthText, health, trail, health <= .25f);
+            DrawVital(panel, false, Player.StaminaExhausted ? "소진" : "스태미나", hudStaminaText,
+                Player.Stamina / PlayerController.MaxStamina, 0f, Player.StaminaExhausted);
 
-            Color divider = new Color(.66f, .83f, .87f, .30f);
-            PrototypeGUI.Fill(new Rect(panel.x + 165, center - 8, 1, 16), divider);
-
-            GUI.Label(new Rect(panel.x + 170, textTop, 66, labelHeight), hudWeatherText, PrototypeGUI.HudDetail);
-            GUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.HudDetail);
+            Rect weather = PrototypeGUI.WeatherPanel;
+            PrototypeGUI.HudFrame(weather, false);
+            GUI.Label(new Rect(weather.x + 8f, weather.y, 64f, weather.height), hudWeatherText, PrototypeGUI.HudDetail);
+            GUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.Clock);
             DrawSkyTimeline();
+        }
+
+        private void DrawVital(Rect panel, bool health, string label, string value, float fraction, float trail, bool warning)
+        {
+            float y = panel.center.y + (health ? -7f : 7f);
+            var bar = new Rect(panel.x + 59f, y - 2.5f, panel.width - 109f, 5f);
+            if (health) bar.position += Audio.HeartbeatShake;
+            float pulse = warning && IsRunning ? .5f + .5f * Mathf.Sin(Time.time * 7f) : 0f;
+            HudPaint.Vital(bar, new Vector2(panel.x + 12f, y), health, fraction, trail, warning, pulse);
+            GUI.Label(new Rect(panel.x + 21f, y - 7f, 36f, 14f), label, PrototypeGUI.VitalName);
+            Color before = GUI.color;
+            if (warning) GUI.color = health ? HudPaint.Coral : HudPaint.Amber;
+            GUI.Label(new Rect(panel.xMax - 44f, y - 7f, 36f, 14f), value, PrototypeGUI.VitalValue);
+            GUI.color = before;
         }
 
         private void DrawSkyTimeline()
@@ -2161,6 +2179,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Fill(new Rect(timeline.x, center + 7f, timeline.width, 1f), new Color(.66f, .83f, .87f, .27f));
             PrototypeGUI.Fill(new Rect(timeline.x, center + 7f, position + iconSize * .5f - timeline.x, 1f),
                 new Color(.41f, .90f, .81f, .71f));
+            HudPaint.Dot(new Vector2(position + iconSize * .5f, center + 7.5f), 3f, HudPaint.Mint);
 
             float phase = PlayerVision.TimeIconPhase(Elapsed);
             int first = Mathf.FloorToInt(phase);
@@ -2311,9 +2330,7 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(panel.x + 12f, panel.y + 8f, panel.width - 24f, 18f),
                 "좀비에게 붙잡혔습니다!", PrototypeGUI.SmallHeading);
             Rect bar = new Rect(panel.x + 14f, panel.y + 30f, panel.width - 28f, 12f);
-            PrototypeGUI.Fill(bar, HealthTrack);
-            PrototypeGUI.Fill(new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * Mathf.Clamp01(GrabStruggle), bar.height - 2f),
-                Color.Lerp(new Color(.95f, .42f, .24f), PrototypeGUI.Accent, GrabStruggle));
+            HudPaint.Meter(bar, GrabStruggle, Color.Lerp(new Color(.95f, .42f, .24f), PrototypeGUI.Accent, GrabStruggle));
             float pulse = StrugglePulse * 3f;
             Rect animatedBtn = new Rect(btn.x - pulse, btn.y - pulse * .5f, btn.width + pulse * 2f, btn.height + pulse);
             PrototypeGUI.HudFrame(animatedBtn, true);
@@ -2836,8 +2853,7 @@ namespace ZombieSurvivor
             const float w = 34f;
             const float h = 5f;
             var bar = new Rect(point.x - w * .5f, point.y - h, w, h);
-            PrototypeGUI.Fill(bar, HealthTrack);
-            PrototypeGUI.Fill(new Rect(bar.x + 1f, bar.y + 1f, (w - 2f) * Mathf.Clamp01(fraction), h - 2f), fill);
+            HudPaint.Meter(bar, fraction, fill);
         }
 
         private void DrawDialogueBox(float width, float height, string speaker, string line, bool showControls)

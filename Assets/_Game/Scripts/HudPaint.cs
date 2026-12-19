@@ -1,0 +1,148 @@
+using System;
+using UnityEngine;
+
+namespace ZombieSurvivor
+{
+    // Small shared textures for IMGUI. Only the destination rectangles change during play.
+    internal static class HudPaint
+    {
+        private static Texture2D glass, activeGlass, life, energy, exhausted, heart, bolt, halo;
+        internal static readonly Color Coral = new Color32(255, 112, 128, 255);
+        internal static readonly Color Mint = new Color32(98, 239, 208, 255);
+        internal static readonly Color Amber = new Color32(255, 192, 94, 255);
+        private static readonly Color Rim = new Color32(183, 217, 242, 65);
+        private static readonly Color ActiveRim = new Color32(111, 242, 215, 170);
+        private static readonly Color Track = new Color32(54, 74, 92, 240);
+        private static readonly Color AfterHit = new Color32(255, 196, 162, 224);
+
+        private static Texture2D Create(string name, int width, int height, Func<float, float, Color> sample)
+        {
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
+            {
+                name = name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear,
+                hideFlags = HideFlags.HideAndDontSave
+            };
+            var pixels = new Color32[width * height];
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                    pixels[y * width + x] = sample((x + .5f) / width, 1f - (y + .5f) / height);
+            texture.SetPixels32(pixels);
+            texture.Apply(false, true);
+            return texture;
+        }
+
+        private static Texture2D Surface(string name, Color top, Color bottom) =>
+            Create(name, 2, 32, (_, y) => Color.Lerp(top, bottom, y));
+
+        private static Texture2D Ribbon(string name, Color start, Color end) =>
+            Create(name, 64, 12, (x, y) =>
+            {
+                Color tint = Color.Lerp(start, end, x);
+                tint = Color.Lerp(tint, Color.black, .15f * y * y);
+                return Color.Lerp(tint, Color.white, .31f * Mathf.Clamp01(1f - y * 2.8f));
+            });
+
+        private static void Prepare()
+        {
+            if (glass != null) return;
+            glass = Surface("HUD slate", new Color32(31, 49, 67, 228), new Color32(8, 17, 30, 238));
+            activeGlass = Surface("HUD selected", new Color32(26, 93, 99, 230), new Color32(9, 43, 56, 238));
+            life = Ribbon("Health", new Color32(235, 46, 99, 255), new Color32(255, 143, 114, 255));
+            energy = Ribbon("Stamina", new Color32(13, 173, 189, 255), new Color32(119, 250, 194, 255));
+            exhausted = Ribbon("Exhaustion", new Color32(249, 116, 53, 255), Amber);
+            halo = Create("Meter light", 64, 16, (x, y) =>
+            {
+                float edge = Mathf.Clamp01(Mathf.Min(x, 1f - x) * 12f);
+                float light = Mathf.Max(0f, 1f - 2f * Mathf.Abs(y - .5f));
+                return new Color(1f, 1f, 1f, edge * light * light * .34f);
+            });
+            heart = Create("Heart", 48, 48, (x, y) =>
+            {
+                // Two circular lobes meet tangent sides down to the point.
+                float dx = Mathf.Abs(x - .5f);
+                float distance = y < dx + .11f
+                    ? new Vector2(dx - .21f, y - .32f).magnitude - .27f
+                    : (dx + y - .912f) * .7071f;
+                return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - distance * 44f));
+            });
+            bolt = Create("Bolt", 48, 48, (x, y) =>
+            {
+                float upper = Mathf.Max(Mathf.Max(.66f - x - .91f * y, x + .32f * y - .75f), y - .57f);
+                float lower = Mathf.Max(Mathf.Max(.57f - x - .32f * y, x + .91f * y - 1.25f), .43f - y);
+                return new Color(1f, 1f, 1f, Mathf.Clamp01(.5f - Mathf.Min(upper, lower) * 36f));
+            });
+        }
+
+        internal static void Release()
+        {
+            UnityEngine.Object.Destroy(glass);
+            UnityEngine.Object.Destroy(activeGlass);
+            UnityEngine.Object.Destroy(life);
+            UnityEngine.Object.Destroy(energy);
+            UnityEngine.Object.Destroy(exhausted);
+            UnityEngine.Object.Destroy(halo);
+            UnityEngine.Object.Destroy(heart);
+            UnityEngine.Object.Destroy(bolt);
+            glass = activeGlass = life = energy = exhausted = heart = bolt = halo = null;
+        }
+
+        private static void Round(Rect rect, Color tint, float radius, Texture texture = null, float border = 0f)
+        {
+            if (rect.width <= 0f) return;
+            GUI.DrawTexture(rect, texture ?? Texture2D.whiteTexture, ScaleMode.StretchToFill, true,
+                0f, tint, border, Mathf.Min(radius, rect.width * .5f));
+        }
+
+        internal static void Panel(Rect rect, bool active)
+        {
+            Prepare();
+            float radius = Mathf.Min(8f, rect.height * .32f);
+            var shadow = rect;
+            shadow.y += 1.5f;
+            Round(shadow, new Color(0f, .02f, .06f, .21f), radius);
+            Round(rect, Color.white, radius, active ? activeGlass : glass);
+            Round(rect, active ? ActiveRim : Rim, radius, border: .65f);
+        }
+
+        internal static void Vital(Rect bar, Vector2 icon, bool health, float fraction,
+            float trail, bool warning, float pulse)
+        {
+            Color tint = health ? Coral : warning ? Amber : Mint;
+            float size = 11f + pulse * 1.5f;
+            Round(new Rect(icon.x - size * .5f, icon.y - size * .5f, size, size),
+                Color.Lerp(tint, Color.white, pulse * .45f), 0f, health ? heart : bolt);
+            float radius = bar.height * .5f;
+            Round(bar, Track, radius);
+            var fill = bar;
+            if (trail > fraction)
+            {
+                fill.width *= trail;
+                Round(fill, AfterHit, radius);
+            }
+            fill.width = bar.width * Mathf.Clamp01(fraction);
+            if (fill.width > 0f)
+            {
+                Round(new Rect(fill.x - 4f, fill.y - 4f, fill.width + 8f, fill.height + 8f), tint, 0f, halo);
+                Round(fill, Color.white, radius, health ? life : warning ? exhausted : energy);
+            }
+            for (int i = 1; i <= 3; i++)
+                PrototypeGUI.Fill(new Rect(bar.x + bar.width * i * .25f, bar.y + 1f, .7f, bar.height - 1f),
+                    new Color(.025f, .06f, .12f, .36f));
+        }
+
+        internal static void Dot(Vector2 center, float diameter, Color tint)
+        {
+            float radius = diameter * .5f;
+            Round(new Rect(center.x - radius, center.y - radius, diameter, diameter), tint, radius);
+        }
+
+        internal static void Meter(Rect rect, float fraction, Color tint)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            float radius = rect.height * .5f;
+            Round(rect, new Color(.025f, .05f, .09f, .88f), radius);
+            rect = new Rect(rect.x + 1, rect.y + 1, (rect.width - 2f) * Mathf.Clamp01(fraction), rect.height - 2f);
+            Round(rect, tint, radius - 1f);
+        }
+    }
+}
