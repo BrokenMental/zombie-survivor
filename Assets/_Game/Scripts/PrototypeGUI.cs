@@ -13,7 +13,7 @@ namespace ZombieSurvivor
         private static GUIStyle hudDetail;
         private static GUIStyle hudAction;
         private static GUIStyle hudLongAction;
-        private static GUIStyle hudShortcut;
+        private static GUIStyle hudStatus;
         private static readonly GUIContent HudContent = new GUIContent();
         private static GUIStyle selectedAction;
         private static GUIStyle action;
@@ -50,7 +50,10 @@ namespace ZombieSurvivor
         private static Rect BottomInteraction(int fromRight)
         {
             float right = SingleRowControls ? CrouchButton.xMin : SwitchButton.xMin;
-            return new Rect(right - 112f * (fromRight + 1), SwitchButton.yMax - 44f, 104f, 44f);
+            float x = right - 112f * (fromRight + 1);
+            if (!SingleRowControls && !Application.isMobilePlatform && fromRight == 1)
+                x = Mathf.Min(x, Width * .5f - 146f);
+            return new Rect(x, SwitchButton.yMax - 44f, 104f, 44f);
         }
 
         private static Rect ActionButton(int fromRight)
@@ -116,7 +119,7 @@ namespace ZombieSurvivor
         private static GUIStyle Action => action ??= HudStyle(13, FontStyle.Bold, TextColor);
         private static GUIStyle SelectedAction => selectedAction ??= HudStyle(13, FontStyle.Bold, Accent);
         private static GUIStyle CompactAction => compactAction ??= HudStyle(8, FontStyle.Bold, TextColor);
-        private static GUIStyle Shortcut => shortcutStyle ??= HudStyle(9, FontStyle.Normal, new Color(.84f, .91f, .95f));
+        internal static GUIStyle Shortcut => shortcutStyle ??= HudStyle(5, FontStyle.Normal, new Color(.84f, .91f, .95f));
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
             bool wordWrap = false)
@@ -211,7 +214,7 @@ namespace ZombieSurvivor
             GUI.DrawTexture(rect, Texture2D.whiteTexture, ScaleMode.StretchToFill, true, 0f, accent ? AccentBorder : Border, 1f, radius);
         }
 
-        internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null)
+        internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null, string status = null)
         {
             if (Event.current.type != EventType.Repaint) return;
             HudFrame(rect, accent);
@@ -220,15 +223,17 @@ namespace ZombieSurvivor
             var label = hudAction;
             if (text.Length > 4 && label.CalcSize(HudContent).x > rect.width - 6f)
                 label = hudLongAction ??= HudStyle(9, FontStyle.Bold, TextColor);
-            if (string.IsNullOrEmpty(shortcut))
+            if (string.IsNullOrEmpty(shortcut) && string.IsNullOrEmpty(status))
             {
                 GUI.Label(rect, HudContent, label);
                 return;
             }
-            hudShortcut ??= HudStyle(9, FontStyle.Normal, new Color(.78f, .90f, .94f));
-            float top = rect.center.y - 14f;
+            bool showStatus = !string.IsNullOrEmpty(status);
+            var detail = showStatus ? (hudStatus ??= HudStyle(9, FontStyle.Normal, new Color(.78f, .90f, .94f))) : Shortcut;
+            float height = showStatus ? 12f : 8f;
+            float top = rect.center.y - (16f + height) * .5f;
             GUI.Label(new Rect(rect.x, top, rect.width, 16f), HudContent, label);
-            GUI.Label(new Rect(rect.x, top + 16f, rect.width, 12f), shortcut, hudShortcut);
+            GUI.Label(new Rect(rect.x, top + 16f, rect.width, height), showStatus ? status : shortcut, detail);
         }
 
         internal static void ControlLabel(Rect rect, string text, bool compact, string shortcut)

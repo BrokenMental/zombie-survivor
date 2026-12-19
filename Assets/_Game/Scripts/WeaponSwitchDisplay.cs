@@ -65,7 +65,10 @@ namespace ZombieSurvivor
             float footer = button.yMax - 17f;
             GUI.Label(new Rect(button.x + 6f, footer, 39f, 15f), WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon)), name);
             if (count > 1)
-                GUI.Label(new Rect(button.x + 46f, footer, 66f, 15f), "교체 " + PrototypeGUI.SpaceKeyLabel, PrototypeGUI.HudDetail);
+            {
+                GUI.Label(new Rect(button.x + 46f, footer, 22f, 15f), "교체", PrototypeGUI.HudDetail);
+                GUI.Label(new Rect(button.x + 68f, footer, 36f, 15f), PrototypeGUI.SpaceKeyLabel, PrototypeGUI.Shortcut);
+            }
         }
 
         private void ArrangeIcons(Rect button, int count)

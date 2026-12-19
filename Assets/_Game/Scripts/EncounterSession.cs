@@ -116,7 +116,7 @@ namespace ZombieSurvivor
         private string hudHealthText = string.Empty;
         private string hudTimeText = string.Empty;
         private int hudRollTenths = -1;
-        private string hudRollHint = PrototypeGUI.ControlKeyLabel;
+        private string hudRollStatus;
         private readonly WeaponSwitchDisplay weaponSwitchDisplay = new WeaponSwitchDisplay();
         private string pickupNotice;
         private float pickupNoticeUntil;
@@ -913,6 +913,17 @@ namespace ZombieSurvivor
             float size = focused ? 12f : 7f;
             const float border = 1f;
             var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
+            if (focused)
+            {
+                // Keep the target key visible just above the row that would cover it.
+                if (rect.Overlaps(PrototypeGUI.SwitchButton)
+                    || (keyLabel == "F" && rect.Overlaps(PrototypeGUI.InteractionButton))
+                    || (keyLabel == "G" && rect.Overlaps(PrototypeGUI.PickupButton)))
+                    rect.y = PrototypeGUI.SwitchButton.yMin - size - 2f;
+                if (rect.Overlaps(PrototypeGUI.CrouchButton) || rect.Overlaps(PrototypeGUI.JumpButton)
+                    || rect.Overlaps(PrototypeGUI.SprintButton) || rect.Overlaps(PrototypeGUI.RollButton))
+                    rect.y = PrototypeGUI.CrouchButton.yMin - size - 2f;
+            }
             Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f);
             frame.a = focused ? .65f : .44f;
             if (focused)
@@ -1889,9 +1900,9 @@ namespace ZombieSurvivor
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
-                    hudRollHint = rollTenths > 0 ? $"{rollTenths * .1f:F1}초" : PrototypeGUI.ControlKeyLabel;
+                    hudRollStatus = rollTenths > 0 ? $"{rollTenths * .1f:F1}초" : null;
                 }
-                PrototypeGUI.HudControl(PrototypeGUI.RollButton, "구르기", shortcut: hudRollHint);
+                PrototypeGUI.HudControl(PrototypeGUI.RollButton, "구르기", shortcut: PrototypeGUI.ControlKeyLabel, status: hudRollStatus);
                 if (Vision.CanToggleFlashlight || (Vision.HasFlashlight && Vision.IsNight))
                 {
                     int pct = Mathf.CeilToInt(Vision.Battery);
@@ -2095,7 +2106,10 @@ namespace ZombieSurvivor
             PrototypeGUI.ControlFrame(mini, false);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false, district, PowerOn, RescuePoint);
-            PrototypeGUI.Control(new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15), "지도 M", compact: true);
+            var map = new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15);
+            PrototypeGUI.ControlFrame(map, false);
+            PrototypeGUI.ControlLabel(new Rect(map.x, map.y, 26, map.height), "지도", true, null);
+            GUI.Label(new Rect(map.x + 24, map.y, 10, map.height), "M", PrototypeGUI.Shortcut);
         }
 
         private void DrawStatus(int currentHp, int maxHp)
