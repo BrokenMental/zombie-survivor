@@ -30,6 +30,7 @@ namespace ZombieSurvivor
         public bool ShowCombatDiagnostics => rangeOverlay != null && rangeOverlay.DiagnosticsVisible;
         public SessionState State { get; private set; }
         public bool IntroPlaying { get; private set; }
+        public bool WaitingForQuakeReaction { get; private set; }
         public bool IsBiteVignettePlaying => biteVignetteActive;
         public bool IsCinematicPlaying => IntroPlaying || biteVignetteActive;
         public bool SettingsOpen { get; private set; }
@@ -182,8 +183,21 @@ namespace ZombieSurvivor
         private GUIStyle openingText;
         private const float LightsOnDuration = 2.2f;
         private float quakeElapsed, lightsOnRemaining;
-        private float OpeningBrightness => State == SessionState.Ready ? 0f
-            : Mathf.SmoothStep(1f, 0f, lightsOnRemaining / LightsOnDuration);
+        private float OpeningBrightness
+        {
+            get
+            {
+                if (State == SessionState.Ready) return 0f;
+                if (lightsOnRemaining <= 0f) return 1f;
+                // The blackout overlay and the bedside lamp follow the same two attempts to turn on.
+                float t = LightsOnDuration - lightsOnRemaining;
+                if (t < .30f) return Mathf.SmoothStep(0f, .32f, t / .30f);
+                if (t < .50f) return Mathf.SmoothStep(.32f, .06f, (t - .30f) / .20f);
+                if (t < .84f) return Mathf.SmoothStep(.06f, .54f, (t - .50f) / .34f);
+                if (t < 1.06f) return Mathf.SmoothStep(.54f, .20f, (t - .84f) / .22f);
+                return Mathf.SmoothStep(.20f, 1f, (t - 1.06f) / (LightsOnDuration - 1.06f));
+            }
+        }
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
         private string rescueHudText;
@@ -385,6 +399,12 @@ namespace ZombieSurvivor
 
         public void Restart() => ResetEncounter(true, false);
         public void StartNewEscape() => ResetEncounter(true, CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
+        private void ContinueAfterQuake()
+        {
+            StartNewEscape();
+            if (IntroPlaying) lightsOnRemaining = LightsOnDuration;
+        }
+
         public void SkipIntro()
         {
             if (!IntroPlaying) return;
@@ -465,6 +485,7 @@ namespace ZombieSurvivor
             nextBiteRouteSearch = FirstMapBiteEventAt;
             leftStartingHotel = false;
             nextGrabAllowedAt = 0f;
+            WaitingForQuakeReaction = false;
             quakeElapsed = lightsOnRemaining = 0f;
             introStep = 0;
             introStepElapsed = 0f;
@@ -526,11 +547,17 @@ namespace ZombieSurvivor
             bool enter = keyboard != null && keyboard.enterKey.wasPressedThisFrame;
             if (State == SessionState.Ready)
             {
+                if (WaitingForQuakeReaction)
+                {
+                    if (enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))
+                        ContinueAfterQuake();
+                    return;
+                }
                 quakeElapsed += Time.deltaTime;
                 if (enter || quakeElapsed >= Audio.QuakeDuration + .2f)
                 {
-                    StartNewEscape();
-                    if (!enter && IntroPlaying) lightsOnRemaining = LightsOnDuration;
+                    Audio.StopEncounter();
+                    WaitingForQuakeReaction = true;
                 }
                 return;
             }
@@ -1724,7 +1751,7 @@ namespace ZombieSurvivor
             if (State == SessionState.Ready || lightsOnRemaining > 0f)
             {
                 PrototypeGUI.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 1f - OpeningBrightness));
-                if (!SettingsOpen) return;
+                if (!SettingsOpen && !WaitingForQuakeReaction) return;
             }
             playerHit.Draw();
             using (new PrototypeGUI(true))
@@ -1773,6 +1800,11 @@ namespace ZombieSurvivor
             if (SettingsOpen)
             {
                 DrawSettings(width, height);
+                return;
+            }
+            if (WaitingForQuakeReaction)
+            {
+                DrawDialogueBox(width, height, "주인공", "....?!", showControls: true);
                 return;
             }
             if (MapOpen)
@@ -2793,17 +2825,20 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(left + 22f, top + 7f, boxWidth - (showControls ? 96f : 34f), 20f),
                 string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.SmallHeading);
             openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
-            GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)), line, openingText);
+            GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)),
+                line, WaitingForQuakeReaction ? PrototypeGUI.Heading : openingText);
             if (!showControls) return;
             GUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f),
                 "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
-            if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 30f, 62f, 22f), "건너뛰기", compact: true))
+            if (!WaitingForQuakeReaction && PrototypeGUI.Button(
+                new Rect(left + boxWidth - 74f, top + boxHeight - 30f, 62f, 22f), "건너뛰기", compact: true))
             {
                 SkipIntro();
                 return;
             }
-            if (GUI.Button(boxRect, GUIContent.none, GUIStyle.none))
-                AdvanceIntroStep();
+            if (!GUI.Button(boxRect, GUIContent.none, GUIStyle.none)) return;
+            if (WaitingForQuakeReaction) ContinueAfterQuake();
+            else AdvanceIntroStep();
         }
 
         private void DrawBeaconMarker()

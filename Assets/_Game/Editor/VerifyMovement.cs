@@ -137,11 +137,21 @@ namespace ZombieSurvivor.Editor
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
             yield return VerifyAudioSettings(session);
             var randomBeforeIntro = Random.state;
+            if (!session.WaitingForQuakeReaction)
+            {
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+            }
+            Check(session.WaitingForQuakeReaction && !player.enabled, "the reaction holds the player in darkness");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
             Check(session.IsRunning && player.enabled && session.IntroPlaying && player.IsResting,
                 "Enter starts the bed-TV-phone opening intro");
+            yield return new WaitForSeconds(2.3f);
             yield return VerifyIntroWeapon(session, introWeapon);
             Random.state = randomBeforeIntro;
             session.StartNewEscape();

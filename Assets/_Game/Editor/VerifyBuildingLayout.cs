@@ -1620,15 +1620,36 @@ namespace ZombieSurvivor.Editor
                 "the earthquake starts with the room light off");
             session.OpenSettings();
             yield return new WaitForSeconds(4.2f);
-            Check(session.State == EncounterSession.SessionState.Ready, "settings hold the earthquake");
+            Check(session.State == EncounterSession.SessionState.Ready && !session.WaitingForQuakeReaction,
+                "settings hold the earthquake");
             session.CloseSettings();
             yield return new WaitForSeconds(quake.length - .25f);
-            Check(!RoomLamp().enabled && !session.IntroPlaying, "lights stay off until the rumble ends");
-            yield return new WaitForSeconds(1.3f);
+            Check(!RoomLamp().enabled && !session.WaitingForQuakeReaction && !session.IntroPlaying,
+                "the room and dialogue stay dark until the rumble ends");
+            yield return new WaitForSeconds(.4f);
+            Check(session.WaitingForQuakeReaction && !RoomLamp().enabled, "the reaction appears in the dark");
+            yield return new WaitForSeconds(2.5f);
+            Check(session.WaitingForQuakeReaction && !session.Player.enabled && !session.IntroPlaying
+                && session.Elapsed == 0f && session.ActiveCount == 0 && !RoomLamp().enabled,
+                "the reaction waits for input without waking or advancing combat");
+            session.OpenSettings();
+            yield return PressEnter();
+            Check(session.WaitingForQuakeReaction && !RoomLamp().enabled, "settings do not advance the dialogue");
+            session.CloseSettings();
+            yield return PressKey(Key.Space);
+            Check(session.IntroPlaying && !session.WaitingForQuakeReaction, "Space starts the light transition");
             var lamp = RoomLamp();
+            yield return new WaitForSeconds(.25f);
+            float first = lamp.intensity;
+            yield return new WaitForSeconds(.18f);
+            float dip = lamp.intensity;
+            yield return new WaitForSeconds(.32f);
+            float second = lamp.intensity;
+            yield return new WaitForSeconds(.21f);
             float midway = lamp.intensity;
-            Check(session.IntroPlaying && lamp.enabled && midway > .5f && midway < 2f,
-                "the bedside shot fades in without start input");
+            Debug.Log($"Opening lamp peaks and dips {first:F3}, {dip:F3}, {second:F3}, {midway:F3}");
+            Check(lamp.enabled && first > dip + .4f && second > first && second > midway + .5f
+                && midway > dip && session.Player.IsResting, "two distinct flickers precede waking");
             session.OpenSettings();
             // PlayerVision applies the last Update's brightness in LateUpdate.
             yield return null;
@@ -1642,9 +1663,15 @@ namespace ZombieSurvivor.Editor
             session.ReturnToTitle();
             yield return null;
             yield return null;
-            Check(!RoomLamp().enabled, "starting over resets the light");
+            Check(!RoomLamp().enabled && !session.WaitingForQuakeReaction, "starting over resets the opening");
             yield return PressEnter();
-            Check(session.IntroPlaying, "Enter skips the earthquake and fade");
+            Check(session.WaitingForQuakeReaction && !RoomLamp().enabled, "Enter skips only the earthquake");
+            yield return PressEnter();
+            Check(session.IntroPlaying && !session.WaitingForQuakeReaction, "Enter continues the reaction");
+            yield return PressEnter();
+            yield return null;
+            Check(RoomLamp().enabled && RoomLamp().intensity > 2f && session.Player.IsResting,
+                "a separate Enter skips only the light transition");
         }
 
         private IEnumerator InspectWakeUp(EncounterSession session, PlayerController player)
@@ -1887,9 +1914,11 @@ namespace ZombieSurvivor.Editor
             Check(frames >= 185 && clipped == 0, "sleeves and hands clear the torso during the full stretch");
         }
 
-        private IEnumerator PressEnter()
+        private IEnumerator PressEnter() => PressKey(Key.Enter);
+
+        private IEnumerator PressKey(Key key)
         {
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(key));
             yield return null;
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
