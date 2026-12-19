@@ -188,6 +188,7 @@ namespace ZombieSurvivor
         internal Quaternion StanceRotation => stanceRotation;
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
+        internal bool IsMoving { get; private set; }
         public float Stamina { get; private set; } = MaxStamina;
         internal bool StaminaExhausted { get; private set; }
         public float RollCooldownRemaining { get; private set; }
@@ -280,6 +281,7 @@ namespace ZombieSurvivor
 
         public void ResetMovement()
         {
+            IsMoving = false;
             touchId = -1;
             sprintTouchId = -1;
             sprintMouseHeld = false;
@@ -1294,6 +1296,7 @@ namespace ZombieSurvivor
 
         private void Update()
         {
+            IsMoving = false;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             canTurnInPlace = false;
@@ -1518,6 +1521,7 @@ namespace ZombieSurvivor
             }
             transform.position = nextPosition;
             Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
+            IsMoving = direction.sqrMagnitude > .01f && Vector3.Dot(travel, direction) > .001f;
             UpdateStamina(dt, IsSprinting && IsGrounded && Vector3.Dot(travel, direction.normalized) > .1f * dt);
 
             if (bodyModel != null)

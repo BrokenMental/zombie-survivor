@@ -1550,6 +1550,7 @@ namespace ZombieSurvivor.Editor
             var session = FindAnyObjectByType<EncounterSession>();
             var player = session.Player;
             var cam = Camera.main;
+            yield return InspectEarthquake(session);
             session.StartNewEscape();
             yield return InspectWakeUp(session, player);
             foreach (float age in new[] { .75f, 2f })
@@ -1598,6 +1599,43 @@ namespace ZombieSurvivor.Editor
 
             Debug.Log(failed ? "Intro phone verification failed" : "Intro phone verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator InspectEarthquake(EncounterSession session)
+        {
+            Light RoomLamp() => FindObjectsByType<Light>()
+                .First(lamp => lamp.name == "Fixed room light"
+                    && (lamp.transform.position - session.CurrentBuilding.CeilingCenter).sqrMagnitude < .001f);
+            yield return new WaitForSeconds(.25f);
+            Check(session.State == EncounterSession.SessionState.Ready && !RoomLamp().enabled,
+                "the earthquake starts with the room light off");
+            session.OpenSettings();
+            yield return new WaitForSeconds(3f);
+            Check(session.State == EncounterSession.SessionState.Ready, "settings hold the earthquake");
+            session.CloseSettings();
+            yield return new WaitForSeconds(2.35f);
+            Check(!RoomLamp().enabled && !session.IntroPlaying, "lights stay off until the rumble ends");
+            yield return new WaitForSeconds(1.3f);
+            var lamp = RoomLamp();
+            float midway = lamp.intensity;
+            Check(session.IntroPlaying && lamp.enabled && midway > .5f && midway < 2f,
+                "the bedside shot fades in without start input");
+            session.OpenSettings();
+            // PlayerVision applies the last Update's brightness in LateUpdate.
+            yield return null;
+            float paused = lamp.intensity;
+            for (int i = 0; i < 12; i++) yield return null;
+            Check(Mathf.Approximately(lamp.intensity, paused), "settings freeze the light transition");
+            session.CloseSettings();
+            yield return new WaitForSeconds(1.3f);
+            Check(lamp.intensity > midway && session.Player.IsResting && session.Elapsed == 0f
+                && session.ActiveCount == 0, "the room lights up before waking with combat stopped");
+            session.ReturnToTitle();
+            yield return null;
+            yield return null;
+            Check(!RoomLamp().enabled, "starting over resets the light");
+            yield return PressEnter();
+            Check(session.IntroPlaying, "Enter skips the earthquake and fade");
         }
 
         private IEnumerator InspectWakeUp(EncounterSession session, PlayerController player)

@@ -30,7 +30,8 @@ namespace ZombieSurvivor.Editor
         [MenuItem(Menu + "1", true), MenuItem(Menu + "2", true),
          MenuItem(Menu + "3", true), MenuItem(Menu + "4", true)]
         private static bool Ready() => Application.isPlaying &&
-            UnityEngine.Object.FindAnyObjectByType<EncounterSession>() is { State: EncounterSession.SessionState.Ready, SettingsOpen: false };
+            UnityEngine.Object.FindAnyObjectByType<EncounterSession>() is { SettingsOpen: false } game
+            && (game.State == EncounterSession.SessionState.Ready || game.IntroPlaying);
 
         internal static NightWalk Begin(int trial)
         {

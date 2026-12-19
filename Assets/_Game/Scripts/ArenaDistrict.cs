@@ -421,11 +421,11 @@ namespace ZombieSurvivor
                 Reset(true);
             }
 
-            internal void UpdateLamp(float night)
+            internal void UpdateLamp(float night, float brightness = 1f)
             {
-                bool on = IsOn;
+                bool on = IsOn && brightness > 0f;
                 if (ceilingLamp.enabled != on) ceilingLamp.enabled = on;
-                if (on) ceilingLamp.intensity = Mathf.Lerp(2.4f, 3.8f, night);
+                if (on) ceilingLamp.intensity = Mathf.Lerp(2.4f, 3.8f, night) * brightness;
             }
 
             internal bool ContainsPlanar(Vector3 point)
@@ -454,9 +454,10 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void UpdateRoomLamps(float night)
+        internal void UpdateRoomLamps(float night, float openingBrightness)
         {
-            foreach (var room in buildingLights) room.UpdateLamp(night);
+            foreach (var room in buildingLights)
+                room.UpdateLamp(night, room == startingRoomLight ? openingBrightness : 1f);
         }
 
         public enum VerticalAccessKind { Stairs, Escalator, Ladder, Elevator }

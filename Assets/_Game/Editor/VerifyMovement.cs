@@ -118,9 +118,9 @@ namespace ZombieSurvivor.Editor
                 bool hits = floor.Raycast(new Ray(new Vector3(0, 4, z), Vector3.down), out var hit, 8);
                 Check(hits && Mathf.Abs(hit.point.y) < .001f, "arena ground has the same height at front, center and back");
             }
-            Check(session.State == EncounterSession.SessionState.Ready && !player.enabled && session.ActiveCount == 0, "title waits for start");
+            Check(session.State == EncounterSession.SessionState.Ready && !player.enabled && session.ActiveCount == 0, "earthquake blocks movement and spawns");
             var introWeapon = session.Weapons.GunVisual.GetComponentInChildren<MeshRenderer>();
-            Check(introWeapon.forceRenderingOff, "the survivor is unarmed behind the opening prompt");
+            Check(introWeapon.forceRenderingOff, "the survivor is unarmed during the earthquake");
             Check(!weaponRange.enabled && !zombieSight.enabled, "range markers are hidden at the title");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Escape));
             yield return null;

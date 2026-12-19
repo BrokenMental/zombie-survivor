@@ -74,7 +74,7 @@ namespace ZombieSurvivor
             }
             return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.6f, 1.65f, Mathf.Sqrt(nearest)));
         }
-        internal void UpdateRoomLamps(float night) => district?.UpdateRoomLamps(night);
+        internal void UpdateRoomLamps(float night) => district?.UpdateRoomLamps(night, OpeningBrightness);
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => district != null ? district.Destination : GroundBounds.center;
         internal float StreetHeight(Vector3 position) => district != null ? district.StreetHeight(position) : GroundBounds.max.y;
@@ -179,11 +179,10 @@ namespace ZombieSurvivor
             ("주인공", "통화권 이탈...? 이럴 수가!", 2.5f)
         };
         private GUIStyle openingText;
-        private const float OpeningPanelWidth = 416f;
-        private const string OpeningStory = "지진 직후 해안 리조트 5층 객실에서 깨어났습니다. 1층 로비로 내려가 대사관 구조 지점까지 탈출하세요.";
-        private const string OpeningControls = "터치: 왼쪽은 이동, 오른쪽은 시점 조절\n이동 WASD / 방향키 · 시점 Q/E\n열기 F · 줍기 G · 아이템 I · 손전등 L · 지도 M\n앉기 C · 점프 X · 구르기 "
-            + PrototypeGUI.ControlKeyLabel + " · 달리기 " + PrototypeGUI.ShiftKeyLabel
-            + "\n무기 교체 " + PrototypeGUI.SpaceKeyLabel + " · 설정 " + PrototypeGUI.EscapeKeyLabel;
+        private const float LightsOnDuration = 2.2f;
+        private float quakeElapsed, lightsOnRemaining;
+        private float OpeningBrightness => State == SessionState.Ready ? 0f
+            : Mathf.SmoothStep(1f, 0f, lightsOnRemaining / LightsOnDuration);
         private int shownRescueDistance = -1;
         private string shownRescueDirection;
         private string rescueHudText;
@@ -222,8 +221,8 @@ namespace ZombieSurvivor
             {
                 resumeTimeScale = Time.timeScale;
                 Time.timeScale = 0;
-                SetAudioPaused(true);
             }
+            SetAudioPaused(true);
         }
 
         public void CloseSettings()
@@ -235,8 +234,8 @@ namespace ZombieSurvivor
             if (State == SessionState.Playing)
             {
                 Time.timeScale = resumeTimeScale;
-                SetAudioPaused(false);
             }
+            SetAudioPaused(false);
             SettingsOpen = false;
         }
 
@@ -389,6 +388,7 @@ namespace ZombieSurvivor
         {
             if (!IntroPlaying) return;
             IntroPlaying = false;
+            lightsOnRemaining = 0f;
             district?.SetTvOn(false);
             if (followCamera != null) followCamera.ClearCinematicShot();
             if (Player != null)
@@ -464,6 +464,7 @@ namespace ZombieSurvivor
             nextBiteRouteSearch = FirstMapBiteEventAt;
             leftStartingHotel = false;
             nextGrabAllowedAt = 0f;
+            quakeElapsed = lightsOnRemaining = 0f;
             introStep = 0;
             introStepElapsed = 0f;
             bool lieInBed = district != null && district.StartingBed.HasValue
@@ -472,7 +473,7 @@ namespace ZombieSurvivor
             {
                 Player.StartLyingInBed(district.StartingBed.Value);
                 if (followCamera != null) followCamera.SnapToTarget();
-                district.SetTvOn(true);
+                district.SetTvOn(false);
                 IntroPlaying = play && playIntro;
                 if (IntroPlaying) ApplyIntroBeatChoreography();
             }
@@ -521,23 +522,34 @@ namespace ZombieSurvivor
                 ReadSettingsInput();
                 return;
             }
+            bool enter = keyboard != null && keyboard.enterKey.wasPressedThisFrame;
+            if (State == SessionState.Ready)
+            {
+                quakeElapsed += Time.deltaTime;
+                if (enter || quakeElapsed >= BattleAudio.QuakeDuration + .2f)
+                {
+                    StartNewEscape();
+                    if (!enter && IntroPlaying) lightsOnRemaining = LightsOnDuration;
+                }
+                return;
+            }
             if (!IsRunning)
             {
-                if (keyboard != null)
-                {
-                    if (State == SessionState.Ready && keyboard.enterKey.wasPressedThisFrame) StartNewEscape();
-                    else if (CanAdvance && keyboard.enterKey.wasPressedThisFrame) AdvanceToNextMap();
-                    else if (State != SessionState.Ready && keyboard.rKey.wasPressedThisFrame) Restart();
-                }
+                if (CanAdvance && enter) AdvanceToNextMap();
+                else if (keyboard != null && keyboard.rKey.wasPressedThisFrame) Restart();
                 return;
             }
             if (IntroPlaying)
             {
+                if (lightsOnRemaining > 0f)
+                {
+                    lightsOnRemaining = enter ? 0f : Mathf.Max(0f, lightsOnRemaining - Time.deltaTime);
+                    return;
+                }
                 introStepElapsed += Time.deltaTime;
                 UpdateIntroBeat();
                 UpdateIntroCamera();
-                bool advanceKey = keyboard != null && (keyboard.enterKey.wasPressedThisFrame || keyboard.spaceKey.wasPressedThisFrame);
-                if (advanceKey) AdvanceIntroStep();
+                if (enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)) AdvanceIntroStep();
                 return;
             }
             if (biteVignetteActive)
@@ -1706,6 +1718,11 @@ namespace ZombieSurvivor
         private void OnGUI()
         {
             if (PlayerHealth == null) return;
+            if (State == SessionState.Ready || lightsOnRemaining > 0f)
+            {
+                PrototypeGUI.Fill(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, 1f - OpeningBrightness));
+                if (!SettingsOpen) return;
+            }
             playerHit.Draw();
             using (new PrototypeGUI(true))
             {
@@ -1765,11 +1782,6 @@ namespace ZombieSurvivor
                 DrawInventory(width, height);
                 return;
             }
-            if (State == SessionState.Ready)
-            {
-                DrawOpening(width, height);
-                return;
-            }
             int currentHp = PlayerHealth.Current;
             int maxHp = PlayerHealth.Maximum;
             int elapsedSec = Mathf.FloorToInt(Elapsed);
@@ -1809,13 +1821,16 @@ namespace ZombieSurvivor
                     string location = !leftStartingHotel && hotelFloor > 0
                         ? (hotelFloor > 1 ? $"호텔 {hotelFloor}층\n계단으로 1층 로비 이동" : "호텔 1층 로비\n출입구를 통해 거리로 이동")
                         : district.TowerFloorLabel(position);
+                    float top = PrototypeGUI.SettingsButton.yMax + (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 55f : 6f);
                     if (location != null)
                     {
                         float left = width - 173f;
-                        float top = PrototypeGUI.SettingsButton.yMax + (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 53f : 6f);
                         PrototypeGUI.HudFrame(new Rect(left, top, 165f, 39f), false);
                         GUI.Label(new Rect(left + 7f, top + 3f, 154f, 35f), location, PrototypeGUI.Caption);
+                        top += 44f;
                     }
+                    if (Player.IsMoving && !IsPlayerGrabbed && Time.time >= dialogueUntil)
+                        DrawMovementHelp(width - 173f, top);
                 }
                 if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
                     DrawBeaconMarker();
@@ -1888,7 +1903,7 @@ namespace ZombieSurvivor
                 GUI.Label(new Rect(left + 18f, top + 34f, 240f, 21f), $"생존 {Elapsed:F1}초   처치 {Kills}마리", PrototypeGUI.Caption);
                 if (CanAdvance && PrototypeGUI.Button(new Rect(left + 18f, top + 61f, 244f, 35f), "다음 구역", true, shortcut: PrototypeGUI.EnterKeyLabel)) AdvanceToNextMap();
                 if (PrototypeGUI.Button(new Rect(left + 18f, top + 104f, 244f, 39f), "다시 시작", shortcut: "R")) Restart();
-                if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "시작 화면")) ReturnToTitle();
+                if (PrototypeGUI.Button(new Rect(left + 18f, top + 151f, 244f, 39f), "처음부터")) ReturnToTitle();
             }
         }
 
@@ -2113,23 +2128,42 @@ namespace ZombieSurvivor
             GUI.DrawTextureWithTexCoords(rect, hudSkyIcons, new Rect(index * tile, 0f, tile, 1f), true);
         }
 
-        private void DrawOpening(float width, float height)
+        private static readonly (string left, string right)[] KeyboardHelp =
         {
-            const float contentWidth = OpeningPanelWidth - 40f;
-            float left = (width - OpeningPanelWidth) * .5f;
-            openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
-            float panelHeight = FitOpeningHelp(openingText, height, out float storyHeight, out float controlsHeight);
-            float top = (height - panelHeight) * .5f;
-            float y = top + 44f;
-            PrototypeGUI.Panel(new Rect(left, top, OpeningPanelWidth, panelHeight), true);
-            GUI.Label(new Rect(left + 20f, top + 9f, contentWidth, 29f), "좀비 서바이버", PrototypeGUI.Heading);
-            GUI.Label(new Rect(left + 20f, y, contentWidth, storyHeight + 2f), OpeningStory, openingText);
-            y += storyHeight + 13f;
-            GUI.Label(new Rect(left + 20f, y, contentWidth, 20f), "조작법", PrototypeGUI.SmallHeading);
-            y += 22f;
-            GUI.Label(new Rect(left + 20f, y, contentWidth, controlsHeight + 2f), OpeningControls, openingText);
-            y += controlsHeight + 16f;
-            if (PrototypeGUI.Button(new Rect(left + 20f, y, contentWidth, 38f), "탈출 시작", true, shortcut: PrototypeGUI.EnterKeyLabel)) StartNewEscape();
+            ("WASD  이동", "Q/E  시점"),
+            ("Shift  달리기", "Ctrl  구르기"),
+            ("F  열기 · 사용", "G  줍기"),
+            ("X  점프", "C  앉기"),
+            ("Space  무기 교체", "M  지도"),
+            ("I  아이템", "L  손전등")
+        };
+
+        private static readonly (string left, string right)[] TouchHelp =
+        {
+            ("왼쪽 드래그", "이동"),
+            ("오른쪽 드래그", "시점 조절"),
+            ("달리기 누르기", "이동 중 달리기"),
+            ("가까이서 열기", "물건 찾기"),
+            ("바라보고 줍기", "물건 획득")
+        };
+
+        private void DrawMovementHelp(float left, float top)
+        {
+            var help = Application.isMobilePlatform ? TouchHelp : KeyboardHelp;
+            float bottom = Vision.HasFlashlight ? PrototypeGUI.FlashlightMountButton.yMin
+                : DecoyCount > 0 ? PrototypeGUI.DecoyButton.yMin : PrototypeGUI.RollButton.yMin;
+            const float rowHeight = 14f;
+            int rows = Mathf.Min(help.Length, Mathf.FloorToInt((bottom - top - 30f) / rowHeight));
+            if (rows < 1) return;
+            PrototypeGUI.HudFrame(new Rect(left, top, 165f, 25f + rows * rowHeight), false);
+            GUI.Label(new Rect(left + 7f, top + 2f, 144f, 18f), "조작법", PrototypeGUI.HudDetail);
+            PrototypeGUI.Fill(new Rect(left + 8f, top + 19f, 149f, 1f), PrototypeGUI.Accent);
+            for (int i = 0; i < rows; i++)
+            {
+                float y = top + 22f + i * rowHeight;
+                GUI.Label(new Rect(left + 8f, y, 82f, rowHeight), help[i].left, PrototypeGUI.HudDetail);
+                GUI.Label(new Rect(left + 92f, y, 70f, rowHeight), help[i].right, PrototypeGUI.HudDetail);
+            }
         }
 
         internal bool TryStartGrab(EnemyController enemy)
@@ -2766,7 +2800,6 @@ namespace ZombieSurvivor
             GUI.Label(new Rect(left + 22f, top + 7f, boxWidth - (showControls ? 96f : 34f), 20f),
                 string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.SmallHeading);
             openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
-            openingText.fontSize = 12;
             GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)), line, openingText);
             if (!showControls) return;
             GUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f),
@@ -2778,19 +2811,6 @@ namespace ZombieSurvivor
             }
             if (GUI.Button(boxRect, GUIContent.none, GUIStyle.none))
                 AdvanceIntroStep();
-        }
-
-        internal static float FitOpeningHelp(GUIStyle text, float height, out float storyHeight, out float controlsHeight)
-        {
-            const float contentWidth = OpeningPanelWidth - 40f;
-            for (int size = 12; ; size--)
-            {
-                text.fontSize = size;
-                storyHeight = text.CalcHeight(new GUIContent(OpeningStory), contentWidth);
-                controlsHeight = text.CalcHeight(new GUIContent(OpeningControls), contentWidth);
-                float panelHeight = 147f + storyHeight + controlsHeight;
-                if (panelHeight <= height - 16f || size == 9) return panelHeight;
-            }
         }
 
         private void DrawBeaconMarker()
