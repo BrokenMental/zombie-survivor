@@ -473,7 +473,11 @@ namespace ZombieSurvivor
                     freeRight = Vector3.Lerp(freeRight, new Vector3(.16f, -.39f, .31f), player.SitBlend);
                     freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.16f, -.39f, .31f), player.SitBlend);
                 }
-                if (player.LieBlend > .001f)
+                if (player.IsWakingUp)
+                {
+                    torsoPitch = player.WakePitch;
+                }
+                else if (player.LieBlend > .001f)
                 {
                     torsoPitch = -90f * player.LieBlend;
                     Vector3 braceRight = new Vector3(.28f, -.44f, -.22f);

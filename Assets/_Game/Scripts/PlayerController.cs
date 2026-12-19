@@ -129,6 +129,10 @@ namespace ZombieSurvivor
         private float cinematicArmStarted = float.NegativeInfinity;
         private float bedLyingElapsed;
         private GameObject bedShoesVisual;
+        private ArenaModels.WakeUpRig wakeRig;
+        private float wakeAge;
+        internal bool IsWakingUp { get; private set; }
+        internal float WakePitch => wakeRig.Pitch;
         private Transform phoneVisual;
         private MeshRenderer phoneRenderer;
         private Transform faceOverlay;
@@ -261,6 +265,8 @@ namespace ZombieSurvivor
             if (travelerMaterial != null) Destroy(travelerMaterial);
             Arms?.Dispose();
             travelerRig?.Dispose();
+            if (wakeRig != null) Destroy(wakeRig.Mesh);
+            if (bedShoesVisual != null) Destroy(bedShoesVisual);
             move.Dispose();
         }
 
@@ -294,6 +300,7 @@ namespace ZombieSurvivor
             walkPhase = 0;
             ArmSwing = 0f;
             furniture?.Blanket?.SetBlend(0f);
+            IsWakingUp = false;
             furniture = null;
             restPhase = RestPhase.None;
             restProgress = 0f;
@@ -914,6 +921,12 @@ namespace ZombieSurvivor
         internal bool TryGetCinematicArmPose(out Vector3 rightHandLocal, out Vector3 leftHandLocal, out float yawn)
         {
             yawn = 0f;
+            if (IsWakingUp)
+            {
+                rightHandLocal = wakeRig.RightHand;
+                leftHandLocal = wakeRig.LeftHand;
+                return true;
+            }
             float age = Mathf.Max(0f, Time.time - cinematicArmStarted);
             if (cinematicArmMode == CinematicArmMode.TvReach && age < .84f)
             {
@@ -1079,8 +1092,52 @@ namespace ZombieSurvivor
             transform.SetPositionAndRotation(spot.Position, Quaternion.LookRotation(spot.Forward));
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             UpdateBedPose(1f);
-            SetBedShoesVisible(true, spot.StandPoint, Quaternion.LookRotation(spot.Forward));
+            SetBedShoesVisible(true, ArenaModels.WakeUpRig.ShoeOrigin(spot), Quaternion.LookRotation(spot.EdgeForward));
             SetFaceExpression(ArenaModels.FaceExpression.Sleeping);
+        }
+
+        internal void BeginWakeUp()
+        {
+            if (!furniture.HasValue || !TryStandUp() || bodyModel == null) return;
+            wakeRig ??= new ArenaModels.WakeUpRig();
+            IsWakingUp = true;
+            wakeAge = 0f;
+            SetBedShoesVisible(false, default, Quaternion.identity);
+            UpdateWakeUp(0f);
+        }
+
+        private void UpdateWakeUp(float dt)
+        {
+            wakeAge += dt;
+            if (wakeAge >= ArenaModels.WakeUpRig.Duration)
+            {
+                FinishWakeUp();
+                return;
+            }
+            wakeRig.Pose(transform, furniture.Value, wakeAge);
+            LieBlend = Mathf.Clamp01(-WakePitch / 90f);
+            bodyModel.sharedMesh = wakeRig.Mesh;
+        }
+
+        internal void FinishWakeUp()
+        {
+            if (!furniture.HasValue || !TryStandUp()) return;
+            furniture.Value.Blanket?.FoldDown(1f, 1f);
+            CompleteStandUp();
+            SyncFaceOverlay();
+        }
+
+        private void CompleteStandUp()
+        {
+            IsWakingUp = false;
+            transform.SetPositionAndRotation(restExitPoint, Quaternion.LookRotation(TravelFacing));
+            if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+            if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
+            furniture = null;
+            restPhase = RestPhase.None;
+            restProgress = SitBlend = LieBlend = BedMountBlend = 0f;
+            bedLyingElapsed = 0f;
+            SetBedShoesVisible(false, default, Quaternion.identity);
         }
 
         internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
@@ -1124,6 +1181,11 @@ namespace ZombieSurvivor
 
         private void UpdateRestTransition(float dt, Vector3 moveDirection)
         {
+            if (IsWakingUp)
+            {
+                UpdateWakeUp(dt);
+                return;
+            }
             if (restPhase == RestPhase.Resting && moveDirection.sqrMagnitude > .01f) TryStandUp();
             var spot = furniture.Value;
             if (restPhase == RestPhase.Entering)
@@ -1144,17 +1206,8 @@ namespace ZombieSurvivor
                 restProgress = Mathf.Max(0f, restProgress - dt / duration);
                 if (restProgress <= 0f)
                 {
-                    transform.SetPositionAndRotation(restExitPoint, Quaternion.LookRotation(TravelFacing));
-                    if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                    if (bodyModel != null) bodyModel.sharedMesh = ArenaModels.Survivor;
                     spot.Blanket?.SetBlend(0f);
-                    furniture = null;
-                    restPhase = RestPhase.None;
-                    SitBlend = 0f;
-                    LieBlend = 0f;
-                    BedMountBlend = 0f;
-                    bedLyingElapsed = 0f;
-                    SetBedShoesVisible(false, default, Quaternion.identity);
+                    CompleteStandUp();
                     return;
                 }
             }
@@ -1617,7 +1670,11 @@ namespace ZombieSurvivor
             Vector3 hip = Vector3.down * .36f;
             Vector3 offset = Vector3.zero;
             Quaternion rot = Quaternion.identity;
-            if (LieBlend > .001f)
+            if (IsWakingUp)
+            {
+                rot = Quaternion.Euler(WakePitch, 0f, 0f);
+            }
+            else if (LieBlend > .001f)
             {
                 rot = Quaternion.Euler(-90f * LieBlend, 0f, 0f);
             }

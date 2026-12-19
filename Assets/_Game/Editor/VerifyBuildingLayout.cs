@@ -1512,10 +1512,20 @@ namespace ZombieSurvivor.Editor
         }
     }
 
+    [DefaultExecutionOrder(30000)]
     public sealed class IntroPhoneProbe : MonoBehaviour
     {
         private bool failed;
         private Keyboard keyboard;
+        private string wakeShot;
+
+        // Match the rendered pose, including the face overlay and the camera's LateUpdate.
+        private void LateUpdate()
+        {
+            if (wakeShot == null) return;
+            SaveFrame(Camera.main, wakeShot, 960, 540);
+            wakeShot = null;
+        }
 
         private void OnEnable() => Application.logMessageReceived += ObserveLog;
         private void OnDisable() => Application.logMessageReceived -= ObserveLog;
@@ -1538,6 +1548,8 @@ namespace ZombieSurvivor.Editor
             var session = FindAnyObjectByType<EncounterSession>();
             var player = session.Player;
             var cam = Camera.main;
+            session.StartNewEscape();
+            yield return InspectWakeUp(session, player);
             foreach (float age in new[] { .75f, 2f })
             {
                 session.StartNewEscape();
@@ -1557,25 +1569,25 @@ namespace ZombieSurvivor.Editor
             Check(session.IntroPlaying && !(bool)answeredProp.GetValue(player), "intro step 3 begins phone draw before answering");
 
             yield return new WaitForSeconds(.65f); // ~0.90s into DrawAndAnswer (pocket grip)
-            SavePortrait(cam, "phone-1-pocket");
+            SaveFrame(cam, "phone-1-pocket");
 
             yield return new WaitForSeconds(.55f); // ~1.45s (drawing out of pocket)
-            SavePortrait(cam, "phone-2-draw");
+            SaveFrame(cam, "phone-2-draw");
 
             yield return new WaitForSeconds(.45f); // ~1.90s (lifting to ear)
-            SavePortrait(cam, "phone-3-lift");
+            SaveFrame(cam, "phone-3-lift");
 
             yield return new WaitForSeconds(.45f); // ~2.35s (holding at ear)
             Check((bool)answeredProp.GetValue(player), "phone reaches ear and marks call answered");
-            SavePortrait(cam, "phone-4-ear");
+            SaveFrame(cam, "phone-4-ear");
 
             // Advance to intro step 4 (LookAtScreen after call disconnects).
             yield return PressEnter();
             yield return new WaitForSeconds(.28f);
-            SavePortrait(cam, "phone-5-lower");
+            SaveFrame(cam, "phone-5-lower");
 
             yield return new WaitForSeconds(.50f);
-            SavePortrait(cam, "phone-6-screen");
+            SaveFrame(cam, "phone-6-screen");
 
             // Complete intro and confirm clean exit.
             yield return PressEnter();
@@ -1586,11 +1598,50 @@ namespace ZombieSurvivor.Editor
             EditorApplication.Exit(failed ? 1 : 0);
         }
 
+        private IEnumerator InspectWakeUp(EncounterSession session, PlayerController player)
+        {
+            var blanket = GameObject.Find("Bed blanket").GetComponent<MeshFilter>().sharedMesh;
+            float covered = blanket.bounds.max.z;
+            var shots = new Queue<float>(new[] { .4f, 1.25f, 1.75f, 2.6f, 3.4f, 3.94f, 4.4f, 4.82f, 5.35f, 5.9f, 6.12f, 6.4f, 6.75f });
+            var body = player.BodyVisual.GetComponent<MeshFilter>();
+            float floor = GameObject.Find("House bed").transform.position.y;
+            float start = Time.time;
+            while (shots.Count > 0)
+            {
+                yield return null;
+                if (Time.time - start < shots.Peek()) continue;
+                float time = shots.Dequeue();
+                Check(player.IsResting && session.Elapsed == 0f, "wake-up holds movement and the wave timer");
+                if (time >= 2.6f)
+                    Check(blanket.bounds.max.z < covered - 1f, "the blanket clears the knees before the turn");
+                if (time >= 1.25f && time <= 5.9f)
+                {
+                    float sole = player.BodyVisual.TransformPoint(body.sharedMesh.bounds.min).y;
+                    Check(Mathf.Abs(sole - floor) < .05f, $"a boot stays on the floor at {time:F2}s");
+                }
+                wakeShot = $"wake-{Mathf.RoundToInt(time * 100):000}";
+            }
+            yield return new WaitForSeconds(.2f);
+            Check(!player.IsResting && session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
+                "leaving the bed removes loose shoes before the stretch");
+            session.StartNewEscape();
+            yield return new WaitForSeconds(4f);
+            session.SkipIntro();
+            Check(!player.IsResting && !session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
+                "skipping during the shoe change leaves no loose shoes");
+            session.StartNewEscape();
+            Check(Mathf.Approximately(blanket.bounds.max.z, covered) && GameObject.Find("Taken-off shoes") != null,
+                "restarting covers the sleeper and restores the loose shoes");
+            yield return new WaitForSeconds(1.4f);
+            yield return PressEnter();
+            Check(!player.IsResting && session.IntroPlaying, "advancing during the blanket pull reaches the TV beat");
+        }
+
         private IEnumerator InspectEarlyAdvance(PlayerController player, Camera camera, float age)
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var started = typeof(PlayerController).GetField("cinematicArmStarted", flags);
-            float timeout = Time.time + 5f;
+            float timeout = Time.time + 10f;
             var mode = typeof(PlayerController).GetField("cinematicArmMode", flags);
             while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
             while (Time.time - (float)started.GetValue(player) < age && Time.time < timeout) yield return null;
@@ -1618,7 +1669,7 @@ namespace ZombieSurvivor.Editor
                 jump = Mathf.Max(jump, Mathf.Max(Vector3.Distance(a, r), Vector3.Distance(b, l)));
                 r = a;
                 l = b;
-                if (frame is 2 or 12 or 25 or 45) SavePortrait(camera, $"tv-{age * 100:F0}-{frame}");
+                if (frame is 2 or 12 or 25 or 45) SaveFrame(camera, $"tv-{age * 100:F0}-{frame}");
             }
             Debug.Log($"TV advance age={age} peakWristStep={jump:F3} switchFrame={turnedOn} clipped={clipped}");
             Check(clipped == 0, "TV reach clears the jacket");
@@ -1648,7 +1699,7 @@ namespace ZombieSurvivor.Editor
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var started = typeof(PlayerController).GetField("cinematicArmStarted", flags);
             var mode = typeof(PlayerController).GetField("cinematicArmMode", flags);
-            float timeout = Time.time + 5f;
+            float timeout = Time.time + 10f;
             while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
             Check(Time.time < timeout, "the player starts stretching after leaving bed");
             var mesh = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
@@ -1661,7 +1712,7 @@ namespace ZombieSurvivor.Editor
                 yield return null;
                 mesh.GetVertices(vertices);
                 frames++;
-                // Measure the whole arm in the same portrait aspect used by SavePortrait.
+                // Measure the whole arm in the same portrait aspect used by SaveFrame.
                 var toView = camera.transform.worldToLocalMatrix * player.BodyVisual.localToWorldMatrix;
                 float width = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f) * 480f / 854f;
                 foreach (Vector3 vertex in vertices)
@@ -1674,11 +1725,11 @@ namespace ZombieSurvivor.Editor
                 if (InsideJacket(vertices)) clipped++;
                 if (shots.Count == 0 || Time.time - start < shots.Peek()) continue;
                 string label = $"stretch-{Mathf.RoundToInt(shots.Dequeue() * 100)}";
-                SavePortrait(camera, label);
+                SaveFrame(camera, label);
                 var previous = new Pose(camera.transform.position, camera.transform.rotation);
                 camera.transform.position = player.BodyVisual.TransformPoint(new Vector3(1.65f, .37f, .7f));
                 camera.transform.LookAt(player.BodyVisual.TransformPoint(Vector3.up * .2f));
-                SavePortrait(camera, label + "-side");
+                SaveFrame(camera, label + "-side");
                 camera.transform.SetPositionAndRotation(previous.position, previous.rotation);
             }
             Debug.Log($"Stretch frames={frames} jacket penetration={clipped} cropped={cropped}");
@@ -1700,19 +1751,19 @@ namespace ZombieSurvivor.Editor
             if (!condition) Debug.LogError("Intro phone verification: " + message);
         }
 
-        private static void SavePortrait(Camera camera, string name)
+        private static void SaveFrame(Camera camera, string name, int width = 480, int height = 854)
         {
             string directory = System.Environment.GetEnvironmentVariable("SURVIVOR_LAYOUT_CAPTURES");
             if (string.IsNullOrEmpty(directory)) return;
             Directory.CreateDirectory(directory);
-            var target = RenderTexture.GetTemporary(480, 854, 24);
+            var target = RenderTexture.GetTemporary(width, height, 24);
             var previous = RenderTexture.active;
             var previousTarget = camera.targetTexture;
-            var image = new Texture2D(480, 854, TextureFormat.RGB24, false);
+            var image = new Texture2D(width, height, TextureFormat.RGB24, false);
             camera.targetTexture = target;
             camera.Render();
             RenderTexture.active = target;
-            image.ReadPixels(new Rect(0, 0, 480, 854), 0, 0);
+            image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
             image.Apply();
             File.WriteAllBytes(Path.Combine(directory, name + ".png"), image.EncodeToPNG());
             camera.targetTexture = previousTarget;

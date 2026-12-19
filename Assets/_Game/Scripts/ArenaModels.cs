@@ -341,10 +341,8 @@ namespace ZombieSurvivor
             return mesh;
         }
 
-        private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false,
-            bool recordStandingLegs = false, float crouch = 0f, bool surprised = false)
+        private static void AddTravelerTorso(ModelBuilder model, bool lying)
         {
-            var model = new ModelBuilder();
             model.Profile(Vector3.zero, Paint.Jacket, TravelerJacketRoundness, 32, true, TravelerJacket);
             // Soft rounded collar framing the neck base.
             model.Profile(Vector3.zero, Paint.DeepGreen, .95f,
@@ -400,7 +398,13 @@ namespace ZombieSurvivor
                 model.JacketDetail(Paint.Boots, .011f, (side * .117f, .082f, .024f), (side * .119f, .095f, .024f));
                 model.JacketDetail(Paint.Rust, .010f, (side * .117f, .047f, .021f), (side * .117f, .077f, .021f));
             }
+        }
 
+        private static Mesh CreateSurvivor(float swing = 0, float lift = 0, float sitBlend = 0f, bool lying = false,
+            bool recordStandingLegs = false, float crouch = 0f, bool surprised = false)
+        {
+            var model = new ModelBuilder();
+            AddTravelerTorso(model, lying);
             if (crouch > 0f)
             {
                 Vector3 hip = Vector3.down * .36f;
@@ -2699,6 +2703,7 @@ namespace ZombieSurvivor
             private readonly Vector3[] vertices = new Vector3[Columns * Rows];
             internal Mesh Mesh { get; }
             private float currentBlend;
+            private float foldProgress;
 
             internal BedBlanket()
             {
@@ -2742,9 +2747,35 @@ namespace ZombieSurvivor
 
             internal void SetBlend(float blend)
             {
-                if (Mathf.Approximately(blend, currentBlend) || Mesh == null) return;
+                if (Mesh == null || (foldProgress == 0f && Mathf.Approximately(blend, currentBlend))) return;
+                foldProgress = 0f;
                 currentBlend = blend;
                 for (int i = 0; i < vertices.Length; i++) vertices[i] = Vector3.Lerp(flat[i], tucked[i], blend);
+                Upload();
+            }
+
+            internal void FoldDown(float pull, float settle)
+            {
+                if (Mesh == null || (foldProgress == 1f && settle >= 1f)) return;
+                // Anchor the foot end. The loose leading edge rises, then gathers into pleats.
+                currentBlend = 1f;
+                foldProgress = (pull + settle) * .5f;
+                for (int i = 0; i < vertices.Length; i++)
+                {
+                    float v = (i / Columns) / (float)(Rows - 1);
+                    Vector3 point = tucked[i];
+                    float travel = Mathf.Clamp01(pull - .13f * Mathf.Abs(point.x) * Mathf.Sin(pull * Mathf.PI));
+                    point.z -= 1.36f * v * travel;
+                    float pleat = .075f * (1f + Mathf.Sin(5f * Mathf.PI * v + point.x));
+                    float lifted = .26f * v * Mathf.Sin(travel * Mathf.PI);
+                    point.y = Mathf.Lerp(point.y, flat[i].y + pleat * v, settle) + lifted;
+                    vertices[i] = point;
+                }
+                Upload();
+            }
+
+            private void Upload()
+            {
                 Mesh.vertices = vertices;
                 Mesh.RecalculateNormals();
                 Mesh.RecalculateBounds();

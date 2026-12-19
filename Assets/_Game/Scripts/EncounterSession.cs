@@ -169,6 +169,7 @@ namespace ZombieSurvivor
         private int introStep;
         private float introStepElapsed;
         private bool introWakeTriggered, introYawnTriggered, introYawnFinished;
+        private float introYawnStart;
         private static readonly (string speaker, string line, float duration)[] IntroLines =
         {
             ("주인공", "으음… 잘 잤다… (하품하며 기지개를 켠다) 잠깐, 오늘 뉴스 좀 볼까?", 4.3f),
@@ -395,7 +396,7 @@ namespace ZombieSurvivor
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
-                if (Player.IsResting) Player.TryStandUp();
+                if (Player.IsResting) Player.FinishWakeUp();
             }
         }
         public void ReturnToTitle()
@@ -426,6 +427,7 @@ namespace ZombieSurvivor
             {
                 district.SetTheme(CurrentTheme, Weapons);
                 district.ResetWeaponContainers();
+                district.StartingBed?.Blanket?.SetBlend(0f);
                 RefreshGround();
                 district.SelectRoute(play && !playIntro);
             }
@@ -2571,7 +2573,7 @@ namespace ZombieSurvivor
             else if (introStep == 1)
             {
                 // Turn the TV ON after stretching and watch the breaking news broadcast.
-                if (Player.IsResting) Player.TryStandUp();
+                if (Player.IsResting) Player.FinishWakeUp();
                 Player.FaceTravel(Vector3.back);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
@@ -2623,16 +2625,17 @@ namespace ZombieSurvivor
                 {
                     introWakeTriggered = true;
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
-                    if (Player.IsResting) Player.TryStandUp();
+                    Player.BeginWakeUp();
                 }
                 if (introWakeTriggered && !introYawnTriggered && !Player.IsResting)
                 {
                     introYawnTriggered = true;
+                    introYawnStart = introStepElapsed;
                     Player.FaceTravel(Vector3.back);
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Yawning);
                     Player.SetCinematicArmMode(PlayerController.CinematicArmMode.YawnAndStretch);
                 }
-                if (introYawnTriggered && !introYawnFinished && introStepElapsed >= 2.85f)
+                if (introYawnTriggered && !introYawnFinished && introStepElapsed - introYawnStart >= 1.65f)
                 {
                     introYawnFinished = true;
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
@@ -2646,8 +2649,16 @@ namespace ZombieSurvivor
             if (introStep == 0)
             {
                 Vector3 p = Player.transform.position;
-                Vector3 closeWake = p + new Vector3(1.55f, .96f, -2.05f);
-                followCamera.SetCinematicShot(closeWake, p + Vector3.up * .26f, snap: introStepElapsed == 0f,
+                float seated = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.65f, 3.4f, introStepElapsed));
+                float stand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(5.88f, 6.8f, introStepElapsed));
+                // Keep the seated shot inside the room as the player steps towards the camera.
+                Vector3 edge = district.StartingBed?.EdgePosition ?? p;
+                Vector3 bedside = Vector3.Lerp(p + new Vector3(1.85f, 1.38f, -1.44f),
+                    edge + new Vector3(2.88f, .55f, -.62f), seated);
+                Vector3 closeWake = Vector3.Lerp(bedside, p + new Vector3(1.55f, .96f, -2.05f), stand);
+                Vector3 aim = Vector3.Lerp(Vector3.down * .14f, new Vector3(.25f, -.44f, 0f), seated);
+                Vector3 focus = p + Vector3.Lerp(aim, Vector3.up * .26f, stand);
+                followCamera.SetCinematicShot(closeWake, focus, snap: introStepElapsed == 0f,
                     fieldOfView: 55f);
             }
             else if (introStep == 1)
@@ -2737,6 +2748,12 @@ namespace ZombieSurvivor
                 : Mathf.Min(width - 290f, 360f);
             float boxHeight = showControls ? 112f : 72f;
             float left = (width - boxWidth) * .5f;
+            bool besideBed = showControls && introStep == 0 && width >= 600f;
+            if (besideBed)
+            {
+                boxWidth = 226f;
+                left = width - boxWidth - 12f;
+            }
             float top = showControls ? height - boxHeight - 20f
                 : tall ? Mathf.Max(252f, PrototypeGUI.FlashlightMountButton.yMin - boxHeight - 12f)
                 : 14f;
@@ -2750,7 +2767,8 @@ namespace ZombieSurvivor
             openingText.fontSize = 12;
             GUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)), line, openingText);
             if (!showControls) return;
-            GUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f), "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
+            GUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f),
+                besideBed ? "클릭 · Enter / Space" : "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
             if (PrototypeGUI.Button(new Rect(left + boxWidth - 74f, top + boxHeight - 30f, 62f, 22f), "건너뛰기", compact: true))
             {
                 SkipIntro();
