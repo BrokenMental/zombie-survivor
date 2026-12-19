@@ -925,6 +925,7 @@ namespace ZombieSurvivor
                     || rect.Overlaps(PrototypeGUI.SprintButton) || rect.Overlaps(PrototypeGUI.RollButton))
                     rect.y = PrototypeGUI.CrouchButton.yMin - size - 2f;
             }
+            if (rect.Overlaps(PrototypeGUI.MiniMap)) return;
             Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f);
             frame.a = focused ? .65f : .44f;
             if (focused)
@@ -2112,9 +2113,7 @@ namespace ZombieSurvivor
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
                 Player.transform.position, false, district, PowerOn, RescuePoint);
             var map = new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15);
-            PrototypeGUI.ControlFrame(map, false);
-            PrototypeGUI.ControlLabel(new Rect(map.x, map.y, 26, map.height), "지도", true, null);
-            GUI.Label(new Rect(map.x + 24, map.y, 10, map.height), "M", PrototypeGUI.Shortcut);
+            PrototypeGUI.Control(map, "지도", compact: true, shortcut: "M");
         }
 
         private void DrawStatus(int currentHp, int maxHp)

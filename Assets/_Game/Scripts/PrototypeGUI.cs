@@ -119,7 +119,16 @@ namespace ZombieSurvivor
         private static GUIStyle Action => action ??= HudStyle(13, FontStyle.Bold, TextColor);
         private static GUIStyle SelectedAction => selectedAction ??= HudStyle(13, FontStyle.Bold, Accent);
         private static GUIStyle CompactAction => compactAction ??= HudStyle(8, FontStyle.Bold, TextColor);
-        internal static GUIStyle Shortcut => shortcutStyle ??= HudStyle(5, FontStyle.Normal, new Color(.84f, .91f, .95f));
+        internal static void ShortcutHint(Rect button, string key)
+        {
+            if (Event.current.type != EventType.Repaint || Application.isMobilePlatform
+                || string.IsNullOrEmpty(key) || !button.Contains(Event.current.mousePosition)) return;
+            shortcutStyle ??= HudStyle(5, FontStyle.Normal, new Color(.81f, .90f, .93f), TextAnchor.MiddleRight);
+            // Keep the main label stationary. Short map controls have room beside it.
+            bool inline = button.height < 24f;
+            float y = inline ? button.center.y - 4f : button.yMax - 11f;
+            GUI.Label(new Rect(button.x, y, button.width - (inline ? 3f : 6f), 8f), key, shortcutStyle);
+        }
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
             bool wordWrap = false)
@@ -223,32 +232,22 @@ namespace ZombieSurvivor
             var label = hudAction;
             if (text.Length > 4 && label.CalcSize(HudContent).x > rect.width - 6f)
                 label = hudLongAction ??= HudStyle(9, FontStyle.Bold, TextColor);
-            if (string.IsNullOrEmpty(shortcut) && string.IsNullOrEmpty(status))
+            if (string.IsNullOrEmpty(status))
             {
                 GUI.Label(rect, HudContent, label);
+                ShortcutHint(rect, shortcut);
                 return;
             }
-            bool showStatus = !string.IsNullOrEmpty(status);
-            var detail = showStatus ? (hudStatus ??= HudStyle(9, FontStyle.Normal, new Color(.78f, .90f, .94f))) : Shortcut;
-            float height = showStatus ? 12f : 8f;
-            float top = rect.center.y - (16f + height) * .5f;
-            GUI.Label(new Rect(rect.x, top, rect.width, 16f), HudContent, label);
-            GUI.Label(new Rect(rect.x, top + 16f, rect.width, height), showStatus ? status : shortcut, detail);
+
+            hudStatus ??= HudStyle(9, FontStyle.Normal, new Color(.78f, .90f, .94f));
+            GUI.Label(new Rect(rect.x, rect.center.y - 14f, rect.width, 16f), HudContent, label);
+            GUI.Label(new Rect(rect.x, rect.center.y + 2f, rect.width, 12f), status, hudStatus);
         }
 
-        internal static void ControlLabel(Rect rect, string text, bool compact, string shortcut)
+        private static void ControlLabel(Rect rect, string text, bool compact, string shortcut)
         {
-            GUIStyle label = compact ? CompactAction : Action;
-            if (string.IsNullOrEmpty(shortcut))
-            {
-                GUI.Label(rect, text, label);
-                return;
-            }
-            float nameHeight = Mathf.Ceil(label.lineHeight) + 2f;
-            float shortcutHeight = Mathf.Ceil(Shortcut.lineHeight) + 2f;
-            float top = rect.center.y - (nameHeight + shortcutHeight) * .5f;
-            GUI.Label(new Rect(rect.x, top, rect.width, nameHeight), text, label);
-            GUI.Label(new Rect(rect.x, top + nameHeight, rect.width, shortcutHeight), shortcut, Shortcut);
+            GUI.Label(rect, text, compact ? CompactAction : Action);
+            ShortcutHint(rect, shortcut);
         }
     }
 }

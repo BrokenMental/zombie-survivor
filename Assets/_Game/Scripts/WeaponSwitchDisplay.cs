@@ -67,7 +67,7 @@ namespace ZombieSurvivor
             if (count > 1)
             {
                 GUI.Label(new Rect(button.x + 46f, footer, 22f, 15f), "교체", PrototypeGUI.HudDetail);
-                GUI.Label(new Rect(button.x + 68f, footer, 36f, 15f), PrototypeGUI.SpaceKeyLabel, PrototypeGUI.Shortcut);
+                PrototypeGUI.ShortcutHint(button, PrototypeGUI.SpaceKeyLabel);
             }
         }
 
