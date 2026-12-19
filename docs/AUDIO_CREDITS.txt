@@ -1,0 +1,46 @@
+Zombie Survivor - Audio credits / 음원 출처
+
+The opening earthquake includes the following two works by Mike Koenig
+from SoundBible, licensed under Creative Commons Attribution 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+
+Earthquake - Mike Koenig
+https://soundbible.com/1131-Earthquake.html
+Earthquake Tremors - Mike Koenig
+https://soundbible.com/179-Earthquake-Tremors.html
+
+Changes to both works: excerpts, speed and pitch changes, frequency filtering,
+volume envelopes, mixing with additional recordings and stereo mastering.
+두 음원 모두 일부를 발췌하고 재생 속도, 음높이, 주파수, 음량을 조절해
+다른 녹음과 혼합한 뒤 스테레오로 편집했습니다.
+
+Additional recordings from Freesound under CC0 1.0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Opening earthquake / 지진
+Earthquake rumble - betostado99
+https://freesound.org/people/betostado99/sounds/719551/
+Earthquake.mp3 - AngelMourvaldi
+https://freesound.org/people/AngelMourvaldi/sounds/546911/
+wood creaks deep door or ship hull close slow.flac - kyles
+https://freesound.org/people/kyles/sounds/452104/
+
+Score and coastal ambience / 배경음악과 파도
+A3.wav - smoseson
+https://freesound.org/people/smoseson/sounds/48024/
+Distant waves breaking on the shore - apintofmild
+https://freesound.org/people/apintofmild/sounds/866070/
+
+Player and zombie voices / 피격 신음과 좀비 소리
+Voice_AdultMale_PainGrunts_01.wav, 17.wav and 13.wav - MrFossy
+https://freesound.org/people/MrFossy/sounds/547203/
+https://freesound.org/people/MrFossy/sounds/547196/
+https://freesound.org/people/MrFossy/sounds/547192/
+Zombie idle sounds - Mr_Maple2678
+https://freesound.org/people/Mr_Maple2678/sounds/847400/
+Zombie Growl 01 - Ezcah
+https://freesound.org/people/Ezcah/sounds/204821/
+
+Footsteps / 발걸음 (CC0 1.0)
+sturmankin - https://freesound.org/people/sturmankin/sounds/272259/
+Joseph Sardin - https://bigsoundbank.com/footsteps-shoe-on-concrete-s0514.html

@@ -14,6 +14,8 @@ namespace ZombieSurvivor
         private readonly GameObject root;
         private readonly AudioSource music;
         private readonly AudioSource earthquake;
+        private readonly AudioSource seashore;
+        private float shoreTarget;
         internal float QuakeDuration => earthquake.clip != null ? earthquake.clip.length : 0f;
         private readonly AudioSource tension;
         private readonly AudioSource heart;
@@ -76,6 +78,7 @@ namespace ZombieSurvivor
             music = CreateSource("Ambient score", Load("Ambient"), loop: true);
             earthquake = CreateSource("Opening earthquake", Load("Earthquake"));
             earthquake.volume = .68f;
+            seashore = CreateSource("Seashore", Load("Seashore"), loop: true);
             tension = CreateSource("Tension score", Load("Tension"), loop: true);
             heart = CreateSource("Heartbeat", Load("Heartbeat"), loop: true);
             playerHit = CreateSource("Player hurt", abdomenHit);
@@ -164,11 +167,21 @@ namespace ZombieSurvivor
             double start = AudioSettings.dspTime + .06;
             if (music.clip != null) music.PlayScheduled(start);
             if (tension.clip != null) tension.PlayScheduled(start);
+            if (OnCoast && seashore.clip != null)
+            {
+                seashore.volume = shoreTarget = ShoreLevel;
+                seashore.PlayScheduled(start);
+            }
         }
+
+        private bool OnCoast => session.CurrentTheme == ArenaDistrict.Theme.SeasidePromenade;
+        private float ShoreLevel => session.CurrentBuilding == null ? .12f : .028f;
 
         internal void StopEncounter()
         {
             earthquake.Stop();
+            seashore.Stop();
+            seashore.volume = shoreTarget = 0f;
             music.Stop();
             tension.Stop();
             StopHeartbeat();
@@ -182,6 +195,7 @@ namespace ZombieSurvivor
         internal void SetPaused(bool paused)
         {
             Pause(earthquake, paused);
+            Pause(seashore, paused);
             Pause(music, paused);
             Pause(tension, paused);
             Pause(heart, paused);
@@ -203,6 +217,7 @@ namespace ZombieSurvivor
             {
                 nextSurvey = Time.time + SurveyInterval;
                 SurveyEnemies();
+                if (OnCoast) shoreTarget = ShoreLevel;
             }
             if (Time.time >= recoverAt)
             {
@@ -211,6 +226,7 @@ namespace ZombieSurvivor
                 if (progress >= 1f) recoverAt = float.PositiveInfinity;
             }
             float dt = Time.deltaTime;
+            if (OnCoast) seashore.volume = Mathf.MoveTowards(seashore.volume, shoreTarget, dt * .095f);
             if (heartbeatActive)
             {
                 heart.volume = Mathf.MoveTowards(heart.volume, .48f * heartTarget, dt * .6f);

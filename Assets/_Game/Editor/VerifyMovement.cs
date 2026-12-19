@@ -2317,6 +2317,13 @@ namespace ZombieSurvivor.Editor
             var audioRoot = session.transform.Find("Battle audio");
             var score = audioRoot.Find("Ambient score").GetComponent<AudioSource>();
             var tension = audioRoot.Find("Tension score").GetComponent<AudioSource>();
+            var shore = audioRoot.Find("Seashore").GetComponent<AudioSource>();
+            var quake = audioRoot.Find("Opening earthquake").GetComponent<AudioSource>();
+            Check(shore.clip != null && shore.loop && shore.clip.channels == 2 && shore.volume > 0f,
+                "coastal ambience starts as a stereo loop");
+            Check(shore.clip != score.clip && quake.clip != null && quake.clip.channels == 2
+                && Mathf.Abs(quake.clip.length - 3.8f) < .001f && !quake.loop,
+                "the opening earthquake preserves the reaction timing");
             var heart = audioRoot.Find("Heartbeat").GetComponent<AudioSource>();
             var hurt = audioRoot.Find("Player hurt").GetComponent<AudioSource>();
             Check(score.clip != null && tension.clip != null && score.loop && tension.loop
@@ -2364,10 +2371,13 @@ namespace ZombieSurvivor.Editor
                 "the health bar moves in time with both transients in the heartbeat sample");
 
             bool wasPlaying = heart.isPlaying;
+            bool shoreWasPlaying = shore.isPlaying;
             session.OpenSettings();
             yield return null;
+            Check(!shore.isPlaying, "settings pause the waves");
             Check(!heart.isPlaying && Mathf.Approximately(heart.volume, nearVolume), "settings pause the heartbeat and its mix");
             session.CloseSettings();
+            if (shoreWasPlaying) Check(shore.isPlaying, "closing settings resumes the waves");
             if (wasPlaying) Check(heart.isPlaying, "closing settings resumes the heartbeat");
             var cover = new GameObject("Heartbeat sight blocker", typeof(BoxCollider));
             cover.layer = LayerMask.NameToLayer("ArenaCover");

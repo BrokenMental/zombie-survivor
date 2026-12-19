@@ -17,9 +17,15 @@
 5. Project 창에서 [`Assets/_Game/Scenes/Arena.unity`](../Assets/_Game/Scenes/Arena.unity)를 연다. Play를 누르면 지진음이 자동으로 시작된다. 검은 화면에 `....?!`가 뜨면 대사창을 클릭하거나 Enter·Space로 넘긴다. WASD/방향키로 이동하며 Shift를 누른 동안 달린다. X로 점프, Ctrl로 구르기, Space로 무기를 교체한다. Q/E 또는 마우스 오른쪽 드래그로 시점을 조절한다. 모바일은 왼쪽 드래그로 이동하고, 이동 중 오른쪽의 달리기 버튼을 누르면 달린다. 오른쪽 빈 공간 드래그로 시점을 조절한다.
 6. 도입 중에도 Esc로 설정을 연다. 전투 중에는 상단 설정 또는 Esc를 눌러 일시정지한다. 설정에서 ‘3인칭 · 자유 회전’, ‘3인칭 · 방향 추적’, ‘1인칭’, ‘위에서 보기 · 24도’를 선택한다. ‘계속하기’ 또는 Esc로 돌아오며 카메라 선택은 다시 실행해도 유지된다.
 
+## 게임 음원과 배포
+
+도입 지진음은 지면 진동과 가구·목재 떨림을 섞은 3.8초 녹음 편집본이다. [기존 합성 도구](../tools/build_earthquake.py)는 비교용 파일만 `reviews/Earthquake-synthetic.wav`에 쓴다. 배경음악과 추격 리듬은 실제 파일 기준 80 BPM, 4/4박자 8마디로 맞췄다. 해안의 파도는 별도 22초 반복이다. 인물 신음과 좀비 연기 녹음을 편집해 기존 부위별 피격과 좀비의 위치 음향에 연결했다.
+
+[출처 파일](AUDIO_CREDITS.txt)에 녹음별 제작자, 원본과 라이선스 링크, 변경 내용을 기록했다. Windows 빌드 시 [AudioCredits.cs](../Assets/_Game/Editor/AudioCredits.cs)가 실행 파일 옆에 이 파일을 복사한다. 배포 시 함께 포함한다. 다른 플랫폼은 배포 전에 출처 표시 방법을 별도로 확인한다.
+
 ## Windows 음원 시안 검토
 
-2026-12-20에 확인한 웹 사용 경로다. 게임 실행 시 Google 로그인이나 네트워크 연결은 필요하지 않다.
+2026-12-20에 검토한 Google 웹 시안 제작 경로다. 현재 게임에는 이 서비스의 음원을 사용하지 않았다. 게임 실행 시 Google 로그인이나 네트워크 연결은 필요하지 않다.
 
 - **배경음악**. [Google Flow Music 무료 플랜](https://www.flowmusic.app/pricing)은 [Google 계정 로그인](https://support.google.com/flow/answer/17083868?hl=ko) 후 일일 충전 크레딧으로 곡을 만들고 WAV·MP3·M4A로 내려받을 수 있다. 먼저 WAV로 [다운로드](https://support.google.com/flow/answer/17084348?hl=ko)한다. 현재 Ambient와 Tension은 24초씩 반복되므로 4/4박자 100 BPM 시안은 10마디가 24초다. 실제 길이와 박자를 측정하고 반복 경계를 확인한다.
 - **지진 효과음**. Google Flow의 [Mondo Sónico](https://flow.google.com/shared/tool/3bc30441-f559-4ab8-a1b7-6e7046613ad2)는 [배경 소리와 효과음을 따로 내보내는 도구](https://blog.google/innovation-and-ai/models-and-research/google-labs/six-new-tools-built-by-creatives/)다. [기존 도구 사용](https://support.google.com/flow/answer/17104535?hl=ko)은 구독 없이 가능하다. 생성 전 [Flow 크레딧](https://support.google.com/flow/answer/16526234?hl=ko) 잔액과 차감 안내, 필요한 입력을 확인한다. 이 도구의 실제 생성 비용과 출력 형식은 계정에서 확인해야 한다.

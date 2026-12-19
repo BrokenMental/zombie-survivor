@@ -1,4 +1,4 @@
-"""Render the original room 501 earthquake cue with the Python standard library."""
+"""Render the retired synthetic cue for comparison, outside the game assets."""
 import math
 import random
 import struct
@@ -7,7 +7,7 @@ from pathlib import Path
 
 RATE = 44100
 COUNT = round(3.8 * RATE)
-OUTPUT = Path(__file__).resolve().parents[1] / "Assets/_Game/Resources/BattleAudio/Earthquake.wav"
+OUTPUT = Path(__file__).resolve().parents[1] / "reviews/Earthquake-synthetic.wav"
 
 
 def band(rng, hz, q):
@@ -92,6 +92,7 @@ def render():
 
 if __name__ == "__main__":
     channels = render()
+    OUTPUT.parent.mkdir(exist_ok=True)
     with wave.open(str(OUTPUT), "wb") as audio:
         audio.setparams((2, 2, RATE, COUNT, "NONE", ""))
         pack = struct.Struct("<hh").pack
