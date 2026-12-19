@@ -1518,10 +1518,12 @@ namespace ZombieSurvivor.Editor
         private bool failed;
         private Keyboard keyboard;
         private string wakeShot;
+        private System.Action inspectGrip;
 
         // Match the rendered pose, including the face overlay and the camera's LateUpdate.
         private void LateUpdate()
         {
+            inspectGrip?.Invoke();
             if (wakeShot == null) return;
             SaveFrame(Camera.main, wakeShot, 960, 540);
             wakeShot = null;
@@ -1600,28 +1602,126 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator InspectWakeUp(EncounterSession session, PlayerController player)
         {
-            var blanket = GameObject.Find("Bed blanket").GetComponent<MeshFilter>().sharedMesh;
+            var cover = GameObject.Find("Bed blanket").GetComponent<MeshFilter>();
+            var blanket = cover.sharedMesh;
             float covered = blanket.bounds.max.z;
-            var shots = new Queue<float>(new[] { .4f, 1.25f, 1.75f, 2.6f, 3.4f, 3.94f, 4.4f, 4.82f, 5.35f, 5.9f, 6.12f, 6.4f, 6.75f });
+            var shots = new Queue<float>(new[] { .4f, 1.25f, 1.75f, 2.12f, 2.6f, 3f, 3.4f, 3.94f,
+                4.4f, 4.54f, 4.82f, 5.35f, 5.9f, 6.12f, 6.4f, 6.75f });
             var body = player.BodyVisual.GetComponent<MeshFilter>();
-            float floor = GameObject.Find("House bed").transform.position.y;
+            var bed = GameObject.Find("House bed").transform;
+            // Read the rendered trouser rings, not the targets used by the animation.
+            var field = typeof(PlayerController).GetField("wakeRig",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var vertices = new List<Vector3>();
+            (int leg, int sock, int boot, int end)[] parts = null;
+            float minThigh = 1f, maxThigh = 0f, minShin = 1f, maxShin = 0f;
+            float peakAnkleStep = 0f, minAnkle = 1f, maxSoleGap = 0f;
+            float toeClearance = float.MaxValue;
+            var cloth = new List<Vector3>();
+            var previous = new Vector3[2];
+            int frames = 0;
+            Vector3 Ring(int first, int ring)
+            {
+                const int sides = 18;
+                Vector3 center = Vector3.zero;
+                for (int n = 0; n < sides; n++) center += vertices[first + ring * sides + n];
+                return center / sides;
+            }
+            void MeasureLegs()
+            {
+                if (body.sharedMesh.name != "Traveler (waking up)") return;
+                if (parts == null)
+                {
+                    object rig = field.GetValue(player);
+                    parts = ((int, int, int, int)[])rig.GetType().GetField("parts",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(rig);
+                }
+                frames++;
+                body.sharedMesh.GetVertices(vertices);
+                var toBed = bed.worldToLocalMatrix * player.BodyVisual.localToWorldMatrix;
+                float planted = float.MaxValue;
+                for (int side = 0; side < parts.Length; side++)
+                {
+                    var part = parts[side];
+                    // ModelBuilder.Trousers places rings at 28% of thigh, knee and 68% of calf.
+                    Vector3 knee = Ring(part.leg, 4);
+                    float thigh = Vector3.Distance(knee, Ring(part.leg, 2)) / .72f;
+                    float shin = Vector3.Distance(knee, Ring(part.leg, 6)) / .68f;
+                    minThigh = Mathf.Min(minThigh, thigh);
+                    maxThigh = Mathf.Max(maxThigh, thigh);
+                    minShin = Mathf.Min(minShin, shin);
+                    maxShin = Mathf.Max(maxShin, shin);
+                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (Ring(part.leg, 6) - knee) / .68f);
+                    if (frames == 1)
+                    {
+                        blanket.GetVertices(cloth);
+                        float toe = 0f;
+                        for (int n = part.sock; n < part.boot; n++)
+                            toe = Mathf.Max(toe, toBed.MultiplyPoint3x4(vertices[n]).y);
+                        foreach (Vector3 point in cloth)
+                            if (Mathf.Abs(point.x - ankle.x) < .075f && Mathf.Abs(point.z - ankle.z) < .09f)
+                                toeClearance = Mathf.Min(toeClearance, point.y - toe);
+                    }
+                    if (frames > 1) peakAnkleStep = Mathf.Max(peakAnkleStep, Vector3.Distance(previous[side], ankle));
+                    previous[side] = ankle;
+                    if (ankle.x < .99f) minAnkle = Mathf.Min(minAnkle, ankle.y);
+                    for (int n = part.boot; n < part.end; n++)
+                        planted = Mathf.Min(planted, toBed.MultiplyPoint3x4(vertices[n]).y);
+                }
+                maxSoleGap = Mathf.Max(maxSoleGap, Mathf.Abs(planted - .035f));
+            }
+            var arms = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>();
+            var hands = new List<Vector3>();
+            int gripFrames = 0;
+            float maxGripGap = 0f;
             float start = Time.time;
+            inspectGrip = () =>
+            {
+                float age = Time.time - start;
+                if (age < 1f || age > 1.75f) return;
+                gripFrames++;
+                arms.sharedMesh.GetVertices(hands);
+                blanket.GetVertices(cloth);
+                var toCloth = cover.transform.worldToLocalMatrix * arms.transform.localToWorldMatrix;
+                for (int side = 0; side < 2; side++)
+                {
+                    // The final two rows form the binding. The hand follows eight sleeve rings.
+                    const int columns = 41, sleeveVertices = 8 * 18;
+                    int grip = cloth.Count - 2 * columns + (side == 0 ? 15 : 25);
+                    float closest = float.MaxValue;
+                    for (int n = side * hands.Count / 2 + sleeveVertices; n < (side + 1) * hands.Count / 2; n++)
+                        closest = Mathf.Min(closest, (toCloth.MultiplyPoint3x4(hands[n]) - cloth[grip]).sqrMagnitude);
+                    maxGripGap = Mathf.Max(maxGripGap, Mathf.Sqrt(closest));
+                }
+            };
             while (shots.Count > 0)
             {
                 yield return null;
+                MeasureLegs();
                 if (Time.time - start < shots.Peek()) continue;
                 float time = shots.Dequeue();
                 Check(player.IsResting && session.Elapsed == 0f, "wake-up holds movement and the wave timer");
                 if (time >= 2.6f)
                     Check(blanket.bounds.max.z < covered - 1f, "the blanket clears the knees before the turn");
-                if (time >= 1.25f && time <= 5.9f)
-                {
-                    float sole = player.BodyVisual.TransformPoint(body.sharedMesh.bounds.min).y;
-                    Check(Mathf.Abs(sole - floor) < .05f, $"a boot stays on the floor at {time:F2}s");
-                }
                 wakeShot = $"wake-{Mathf.RoundToInt(time * 100):000}";
             }
-            yield return new WaitForSeconds(.2f);
+            while (player.IsResting && Time.time - start < 7f)
+            {
+                yield return null;
+                MeasureLegs();
+            }
+            inspectGrip = null;
+            Debug.Log($"Wake grip frames={gripFrames} largest gap={maxGripGap:F4}");
+            Check(gripFrames >= 44 && maxGripGap < .045f, "both hands follow the binding while pulling");
+            Debug.Log($"Wake legs frames={frames} thigh={minThigh:F5}..{maxThigh:F5} shin={minShin:F5}..{maxShin:F5}");
+            Debug.Log($"Wake contacts peakAnkleStep={peakAnkleStep:F4} minAnkleOverBed={minAnkle:F4} soleGap={maxSoleGap:F4}");
+            Debug.Log($"Wake sleeping toe clearance={toeClearance:F4}");
+            Check(toeClearance > .005f && toeClearance < .1f, "the sleeping traveler's socks stay under the blanket");
+            Check(frames >= 405 && maxThigh - minThigh < .001f && maxShin - minShin < .001f
+                && Mathf.Abs(maxThigh - .254f) < .001f && Mathf.Abs(maxShin - .2836f) < .001f,
+                "both leg segments retain their lengths throughout the wake-up");
+            Check(peakAnkleStep < .05f && minAnkle > .719f && maxSoleGap < .01f,
+                "ankles clear the mattress without jumping and at least one boot remains planted");
             Check(!player.IsResting && session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
                 "leaving the bed removes loose shoes before the stretch");
             session.StartNewEscape();
@@ -1630,8 +1730,8 @@ namespace ZombieSurvivor.Editor
             Check(!player.IsResting && !session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
                 "skipping during the shoe change leaves no loose shoes");
             session.StartNewEscape();
-            Check(Mathf.Approximately(blanket.bounds.max.z, covered) && GameObject.Find("Taken-off shoes") != null,
-                "restarting covers the sleeper and restores the loose shoes");
+            Check(Mathf.Approximately(blanket.bounds.max.z, covered) && body.sharedMesh.name == "Traveler (waking up)"
+                && GameObject.Find("Taken-off shoes") == null, "restarting restores the covered sleeper with one pair of boots");
             yield return new WaitForSeconds(1.4f);
             yield return PressEnter();
             Check(!player.IsResting && session.IntroPlaying, "advancing during the blanket pull reaches the TV beat");

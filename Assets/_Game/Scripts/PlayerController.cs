@@ -130,7 +130,6 @@ namespace ZombieSurvivor
         private float bedLyingElapsed;
         private GameObject bedShoesVisual;
         private ArenaModels.WakeUpRig wakeRig;
-        private float wakeAge;
         internal bool IsWakingUp { get; private set; }
         internal float WakePitch => wakeRig.Pitch;
         private Transform phoneVisual;
@@ -1101,20 +1100,19 @@ namespace ZombieSurvivor
             if (!furniture.HasValue || !TryStandUp() || bodyModel == null) return;
             wakeRig ??= new ArenaModels.WakeUpRig();
             IsWakingUp = true;
-            wakeAge = 0f;
             SetBedShoesVisible(false, default, Quaternion.identity);
             UpdateWakeUp(0f);
         }
 
-        private void UpdateWakeUp(float dt)
+        internal void UpdateWakeUp(float age)
         {
-            wakeAge += dt;
-            if (wakeAge >= ArenaModels.WakeUpRig.Duration)
+            if (!IsWakingUp) return;
+            if (age >= ArenaModels.WakeUpRig.Duration)
             {
                 FinishWakeUp();
                 return;
             }
-            wakeRig.Pose(transform, furniture.Value, wakeAge);
+            wakeRig.Pose(transform, furniture.Value, age);
             LieBlend = Mathf.Clamp01(-WakePitch / 90f);
             bodyModel.sharedMesh = wakeRig.Mesh;
         }
@@ -1181,11 +1179,7 @@ namespace ZombieSurvivor
 
         private void UpdateRestTransition(float dt, Vector3 moveDirection)
         {
-            if (IsWakingUp)
-            {
-                UpdateWakeUp(dt);
-                return;
-            }
+            if (IsWakingUp) return; // The opening beat owns the pose, including the initial sleep.
             if (restPhase == RestPhase.Resting && moveDirection.sqrMagnitude > .01f) TryStandUp();
             var spot = furniture.Value;
             if (restPhase == RestPhase.Entering)
@@ -1707,6 +1701,7 @@ namespace ZombieSurvivor
             }
             Quaternion head = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                 && bodyModel.sharedMesh == travelerRig.Mesh ? PhoneHeadRotation : Quaternion.identity;
+            if (IsWakingUp) head = wakeRig.Head;
             Vector3 headOffset = TravelerRig.PhoneHeadPivot - head * TravelerRig.PhoneHeadPivot;
             if (RollTuck > 0f)
             {

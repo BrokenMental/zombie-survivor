@@ -2568,6 +2568,7 @@ namespace ZombieSurvivor
                 district.SetTvOn(false);
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
+                Player.BeginWakeUp();
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Sleeping);
             }
             else if (introStep == 1)
@@ -2621,12 +2622,13 @@ namespace ZombieSurvivor
             }
             if (introStep == 0)
             {
-                if (!introWakeTriggered && introStepElapsed >= .55f)
+                const float wakeDelay = .55f;
+                if (!introWakeTriggered && introStepElapsed >= wakeDelay)
                 {
                     introWakeTriggered = true;
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
-                    Player.BeginWakeUp();
                 }
+                if (introWakeTriggered && Player.IsWakingUp) Player.UpdateWakeUp(introStepElapsed - wakeDelay);
                 if (introWakeTriggered && !introYawnTriggered && !Player.IsResting)
                 {
                     introYawnTriggered = true;

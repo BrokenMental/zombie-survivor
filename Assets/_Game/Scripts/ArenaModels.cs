@@ -2696,18 +2696,20 @@ namespace ZombieSurvivor
 
         internal sealed class BedBlanket
         {
-            private const int Columns = 17;
-            private const int Rows = 23;
+            private const int Columns = 41;
+            private const int Rows = 53;
+            private const int Hem = (Rows - 1) * Columns;
             private readonly Vector3[] flat = new Vector3[Columns * Rows];
             private readonly Vector3[] tucked = new Vector3[Columns * Rows];
-            private readonly Vector3[] vertices = new Vector3[Columns * Rows];
+            private const int Binding = Hem + 4 * Columns;
+            private readonly Vector3[] vertices = new Vector3[Binding + 2 * Columns];
             internal Mesh Mesh { get; }
             private float currentBlend;
             private float foldProgress;
 
             internal BedBlanket()
             {
-                var uv = new Vector2[flat.Length];
+                var uv = new Vector2[vertices.Length];
                 var triangles = new List<int>((Columns - 1) * (Rows - 1) * 6);
                 for (int row = 0; row < Rows; row++)
                 for (int column = 0; column < Columns; column++)
@@ -2715,19 +2717,31 @@ namespace ZombieSurvivor
                     int index = row * Columns + column;
                     float u = column / (float)(Columns - 1), v = row / (float)(Rows - 1);
                     float edge = Mathf.Abs(u * 2f - 1f);
-                    float edgeDrop = .085f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.95f, 1f, edge));
-                    float footDrop = .06f * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .035f, v)));
-                    float fold = .008f * Mathf.Sin(u * Mathf.PI * 7f + v * Mathf.PI * 2f);
+                    float edgeDrop = .092f * Mathf.Pow(Mathf.InverseLerp(.85f, 1f, edge), 2f);
+                    float footDrop = .075f * Mathf.Pow(Mathf.InverseLerp(.09f, 0f, v), 2f);
+                    float fold = .007f * Mathf.Sin(34f * u + 7f * v) + .004f * Mathf.Sin(13f * u - 21f * v);
                     float x = Mathf.Lerp(-1.017f, 1.017f, u);
                     flat[index] = new Vector3(x, .774f - Mathf.Max(edgeDrop, footDrop) + fold, Mathf.Lerp(-1.58f, .785f, v));
                     float z = Mathf.Lerp(-1.58f, .55f, v);
                     float body = (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, .68f, edge)))
                         * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-1.0f, -.63f, z));
                     float lift = Mathf.Lerp(.30f, .34f, Mathf.InverseLerp(-.45f, .52f, z)) * body;
+                    // Leave slack over both sock tips without raising the entire duvet.
+                    float across = (Mathf.Abs(x) - .106f) / .133f;
+                    float along = (z + .24f) / .18f;
+                    lift += .061f * Mathf.Exp(-across * across - along * along);
                     tucked[index] = new Vector3(x, flat[index].y + lift, z);
                     uv[index] = TexturedSwatch(Paint.Denim, u, v);
+                }
 
-                    if (row == 0 || column == 0) continue;
+                // Use a separate UV strip for the light fabric binding along the turned edge.
+                for (int row = 1; row < Rows + 5; row++)
+                for (int column = 0; column < Columns; column++)
+                {
+                    int index = row * Columns + column;
+                    if (index >= Binding) uv[index] = PaletteSwatch(Paint.Bandage);
+                    else if (row >= Rows) uv[index] = TexturedSwatch(Paint.Denim, column / (float)(Columns - 1), .98f);
+                    if (column == 0 || row == Rows + 1 || row == Rows + 3) continue;
                     int a = index - Columns - 1;
                     triangles.Add(a);
                     triangles.Add(a + Columns);
@@ -2736,13 +2750,13 @@ namespace ZombieSurvivor
                     triangles.Add(index);
                     triangles.Add(a + 1);
                 }
-
                 Mesh = new Mesh { name = "501 blanket" };
                 Mesh.MarkDynamic();
-                Mesh.vertices = flat;
+                System.Array.Copy(flat, vertices, flat.Length);
+                Mesh.vertices = vertices;
                 Mesh.uv = uv;
                 Mesh.SetTriangles(triangles, 0);
-                Mesh.RecalculateNormals();
+                Upload();
             }
 
             internal void SetBlend(float blend)
@@ -2750,25 +2764,38 @@ namespace ZombieSurvivor
                 if (Mesh == null || (foldProgress == 0f && Mathf.Approximately(blend, currentBlend))) return;
                 foldProgress = 0f;
                 currentBlend = blend;
-                for (int i = 0; i < vertices.Length; i++) vertices[i] = Vector3.Lerp(flat[i], tucked[i], blend);
+                for (int i = 0; i < flat.Length; i++) vertices[i] = Vector3.Lerp(flat[i], tucked[i], blend);
                 Upload();
             }
+
+            internal Vector3 Grip(int hand) => vertices[Hem + (hand == 0 ? 25 : 15)];
 
             internal void FoldDown(float pull, float settle)
             {
                 if (Mesh == null || (foldProgress == 1f && settle >= 1f)) return;
-                // Anchor the foot end. The loose leading edge rises, then gathers into pleats.
                 currentBlend = 1f;
                 foldProgress = (pull + settle) * .5f;
-                for (int i = 0; i < vertices.Length; i++)
+                float toss = Mathf.Sin(pull * Mathf.PI);
+                for (int i = 0; i < flat.Length; i++)
                 {
                     float v = (i / Columns) / (float)(Rows - 1);
                     Vector3 point = tucked[i];
-                    float travel = Mathf.Clamp01(pull - .13f * Mathf.Abs(point.x) * Mathf.Sin(pull * Mathf.PI));
-                    point.z -= 1.36f * v * travel;
-                    float pleat = .075f * (1f + Mathf.Sin(5f * Mathf.PI * v + point.x));
-                    float lifted = .26f * v * Mathf.Sin(travel * Mathf.PI);
-                    point.y = Mathf.Lerp(point.y, flat[i].y + pleat * v, settle) + lifted;
+                    float x = point.x;
+                    // A pair of grip points leads the sides. A travelling crease piles up at the foot.
+                    float distance = Mathf.Abs(Mathf.Abs(x) - .254f);
+                    float grip = Mathf.Exp(-12f * distance * distance);
+                    float lag = .22f * (1f - grip) * toss;
+                    float travel = Mathf.Max(0f, pull - lag);
+                    float wave = v - (1f - .63f * pull);
+                    float crest = Mathf.Exp(-42f * wave * wave);
+                    float ripple = Mathf.Sin(13f * v + 4f * x + .6f * Mathf.Sin(7f * x));
+                    float fold = Mathf.Sin(18f * v + 2.3f * x + .85f * ripple);
+                    point.z -= v * (1.20f * travel + settle * (.012f * ripple + .055f * x + .03f * Mathf.Sin(6f * x)));
+                    point.x -= x * v * .067f * toss;
+                    float edge = Mathf.SmoothStep(1f, .05f, Mathf.InverseLerp(.82f, 1.02f, Mathf.Abs(x)));
+                    float ridge = edge * v * (.091f + .045f * fold + .027f * ripple + .009f * Mathf.Sin(27f * x + 12f * v));
+                    float lift = toss * (.16f * crest + .105f * grip * v * v + .04f * ripple * v);
+                    point.y = Mathf.Lerp(point.y + lift, flat[i].y + ridge, settle);
                     vertices[i] = point;
                 }
                 Upload();
@@ -2776,6 +2803,15 @@ namespace ZombieSurvivor
 
             private void Upload()
             {
+                for (int i = Hem; i < Hem + Columns; i++)
+                {
+                    vertices[i + Columns] = vertices[i] + new Vector3(0f, .006f, .016f);
+                    vertices[i + 2 * Columns] = vertices[i] + new Vector3(0f, -.012f, .024f);
+                    vertices[i + 3 * Columns] = vertices[i] + new Vector3(0f, -.033f, .009f);
+                    int seam = Binding + i - Hem;
+                    vertices[seam] = vertices[i + Columns];
+                    vertices[seam + Columns] = vertices[i + 2 * Columns];
+                }
                 Mesh.vertices = vertices;
                 Mesh.RecalculateNormals();
                 Mesh.RecalculateBounds();

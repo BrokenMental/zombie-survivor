@@ -13,9 +13,9 @@ namespace ZombieSurvivor
         private static readonly Vector3 RestHip = new(0f, -.37f, 0f);
         private static readonly Vector3 RestKnee = new(0f, -.62f, .045f);
         private static readonly Vector3 RestAnkle = new(0f, -.90f, 0f);
-        private static readonly float Thigh = Vector3.Distance(RestHip, RestKnee);
-        private static readonly float Shin = Vector3.Distance(RestKnee, RestAnkle);
-        private static readonly float MaxReach = Thigh + Shin - .002f;
+        internal static readonly float Thigh = Vector3.Distance(RestHip, RestKnee);
+        internal static readonly float Shin = Vector3.Distance(RestKnee, RestAnkle);
+        internal static readonly float MaxReach = Thigh + Shin - .002f;
         private readonly Vector3[] restVertices, restNormals, vertices, normals;
         private readonly Foot[] feet = { new(-.09f), new(.09f) };
         private readonly Transform body;
