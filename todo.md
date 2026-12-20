@@ -12,7 +12,9 @@
 
 ## 다음 작업
 
-- [x] [맨손 유리 타격과 난간 매달리기](todo_logs/todo_log_2026-12-21.md#맨손-유리-타격과-난간-매달리기)를 적용했다. 높은 창틀은 유리를 깬 뒤 F, 난간과 절벽은 F 또는 X로 매달린다. F로 복귀하고 X로 손을 놓는다. 최신 실행본은 `Builds/Windows-Ledges/ZombieSurvivor.exe`다.
+- [x] [지진 직후 501호의 소품 배치](todo_logs/todo_log_2026-12-21.md#지진-직후-501호의-소품-배치)를 바꿨다. 쓰러진 스탠드와 머그잔, 흩어진 엽서, 기울어진 액자는 배경이다. ‘밀기’가 뜨는 철제 캐비닛과 대형 바리케이드는 F로 민다. 최신 실행본은 `Builds/Windows-Aftershock/ZombieSurvivor.exe`다.
+
+- [x] [맨손 유리 타격과 난간 매달리기](todo_logs/todo_log_2026-12-21.md#맨손-유리-타격과-난간-매달리기)를 적용했다. 높은 창틀은 유리를 깬 뒤 F, 난간과 절벽은 F 또는 X로 매달린다. F로 복귀하고 X로 손을 놓는다. 해당 검증 당시 실행본은 `Builds/Windows-Ledges/ZombieSurvivor.exe`다.
 
 - [x] [창가 기지개와 리모컨 및 부위별 착용](todo_logs/todo_log_2026-12-21.md#창가-기지개와-리모컨-및-부위별-착용)을 적용했다. 대사는 한 글자씩 나오며 I에서 왼쪽 옷차림과 오른쪽 소지품을 확인한다. 해당 검증 당시 실행본은 `Builds/Windows-Wardrobe/ZombieSurvivor.exe`다. 현관 운동화는 일부 시점에서 가려진다.
 

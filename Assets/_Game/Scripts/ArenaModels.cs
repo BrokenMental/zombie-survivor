@@ -3924,26 +3924,96 @@ namespace ZombieSurvivor
             // Nightstand + table lamp on the west side of the bed (bed is at -5.65, 6.20)
             Furniture(new Vector3(-7.32f, .36f, 6.95f), new Vector3(.76f, .72f, .74f), Paint.Rust);
             model.SoftBox(-7.32f, .75f, 6.95f, .84f, .09f, .80f, Paint.OchreSkin, .045f, .024f);
-            model.Limb(new Vector3(-7.32f, .79f, 6.95f), new Vector3(-7.32f, 1.29f, 6.95f), .06f, Paint.Boots);
-            model.Profile(new Vector3(-7.32f, 0f, 6.95f), Paint.Ivory, 1f,
-                (1.13f, .210f, .210f, 0f), (1.15f, .208f, .208f, 0f),
-                (1.40f, .151f, .151f, 0f), (1.42f, .150f, .150f, 0f));
+            AddQuakeAftermath(model);
 
             // Traveler luggage rack & suitcase near west bedroom wall
             Furniture(new Vector3(-7.95f, .24f, 5.75f), new Vector3(.66f, .48f, 1.18f), Paint.Boots);
             model.Box(-7.95f, .64f, 5.75f, .48f, .34f, .86f, Paint.Denim, .065f, new Vector3(0f, 8f, 0f));
             model.Box(-7.70f, .65f, 5.75f, .07f, .08f, .30f, Paint.Silver, .012f);
 
-            // Framed seaside painting on the corridor wall above the TV
+            // Keep the frame, glass and print together on the remaining hook.
+            int picture = model.VertexCount;
             model.Box(-4.85f, 1.98f, 1.33f, .96f, .62f, .05f, Paint.Ivory, .02f);
             model.Box(-4.85f, 1.96f, 1.36f, .82f, .48f, .025f, Paint.Cyan, .015f);
-            model.Box(-4.83f, 1.88f, 1.38f, .64f, .12f, .015f, Paint.Rust, .008f, new Vector3(0f, 0f, -6f));
+            model.Box(-4.85f, 1.827f, 1.375f, .82f, .214f, .008f, Paint.Navy, .002f);
+            model.Pipe(new Vector3(-4.64f, 2.03f, 1.37f), new Vector3(-4.64f, 2.03f, 1.38f), .074f, Paint.Amber);
+            model.Box(-5.01f, 1.906f, 1.387f, .26f, .041f, .011f, Paint.Rust);
+            model.Box(-5.03f, 2.026f, 1.38f, .012f, .225f, .008f, Paint.Ink, .002f);
+            model.Box(-4.64f, 1.874f, 1.384f, .13f, .012f, .008f, Paint.Amber, .002f);
+            model.Box(-4.67f, 1.831f, 1.384f, .16f, .012f, .008f, Paint.Amber, .002f);
+            model.RotateFrom(picture, new Vector3(-4.85f, 2.28f, 1.33f), Quaternion.Euler(0f, 0f, -13f));
             return model.Build("Seafront hotel guest room");
 
             void Furniture(Vector3 center, Vector3 size, Paint paint)
             {
                 model.SoftBox(center.x, center.y, center.z, size.x, size.y, size.z, paint, .065f);
                 cover.Add(new Bounds(center, size));
+            }
+        }
+
+        private static void AddQuakeAftermath(ModelBuilder model)
+        {
+            // The quake occurs during blackout. Bake the settled props into the room mesh,
+            // leaving the doorway, foot collisions and pickup targets unchanged.
+            int lamp = model.VertexCount;
+            model.Profile(Vector3.zero, Paint.Boots, 1f, 24,
+                (0f, .13f, .13f, 0f), (.012f, .14f, .14f, 0f), (.032f, .136f, .136f, 0f),
+                (.052f, .08f, .08f, 0f), (.059f, .036f, .036f, 0f));
+            model.Pipe(Vector3.up * .05f, Vector3.up * .40f, .024f, Paint.Steel);
+            model.Pipe(Vector3.up * .085f, Vector3.up * .105f, .028f, Paint.Amber);
+            model.Profile(Vector3.zero, Paint.Ivory, 1f, 28,
+                (.34f, .21f, .21f, 0f), (.354f, .21f, .21f, 0f),
+                (.602f, .151f, .151f, 0f), (.615f, .15f, .15f, 0f));
+            model.Pipe(Vector3.up * .341f, Vector3.up * .355f, .212f, Paint.OchreSkin);
+            model.Pipe(Vector3.up * .605f, Vector3.up * .616f, .152f, Paint.OchreSkin);
+            model.Pipe(Vector3.up * .616f, Vector3.up * .617f, .139f, Paint.Boots);
+            model.PlaceFrom(lamp, new Vector3(-7.53f, .931f, 6.67f), Quaternion.Euler(0f, -60f, -78f), 1f);
+
+            // A sideways enamel mug, with its handle tilted up from the rug.
+            int mug = model.VertexCount;
+            model.Profile(Vector3.zero, Paint.Ivory, 1f, 24,
+                (0f, .071f, .071f, 0f), (.012f, .084f, .084f, 0f),
+                (.172f, .087f, .087f, 0f), (.18f, .086f, .086f, 0f));
+            model.Pipe(Vector3.up * .153f, Vector3.up * .172f, .088f, Paint.Navy);
+            model.Pipe(Vector3.up * .18f, Vector3.up * .181f, .076f, Paint.Ink);
+            Vector3 previous = new(-.079f, .035f, 0f);
+            for (int i = 1; i <= 10; i++)
+            {
+                float angle = i * Mathf.PI / 10f;
+                Vector3 next = new(-.079f - .065f * Mathf.Sin(angle), .092f - .057f * Mathf.Cos(angle), 0f);
+                Vector3 overlap = (next - previous).normalized * .003f;
+                model.Pipe(previous - overlap, next + overlap, .013f, Paint.Ivory);
+                previous = next;
+            }
+            model.PlaceFrom(mug, new Vector3(-3.52f, .115f, 6.76f), Quaternion.Euler(0f, 34f, -90f), 1f);
+
+            // Two trails of holiday postcards. Respect the different wood and rug heights.
+            Card(-3.48f, 6.38f, -28f, true);
+            Card(-2.89f, 6.43f, 19f, false);
+            Card(-3.91f, 7.06f, 37f, true);
+            Card(-4.38f, 7.34f, -16f, false);
+            Card(-3.74f, 4.62f, 14f, false);
+            Card(-4.02f, 4.28f, -33f, true);
+            Card(-3.47f, 4.10f, 31f, true);
+
+            void Card(float x, float z, float yaw, bool photo)
+            {
+                int first = model.VertexCount;
+                model.Box(0f, .002f, 0f, .276f, .004f, .183f, Paint.Ivory, .004f);
+                if (photo)
+                {
+                    model.Box(0f, .005f, .008f, .25f, .002f, .143f, Paint.Cyan);
+                    model.Box(0f, .007f, -.032f, .25f, .002f, .062f, Paint.Navy);
+                    model.Pipe(new Vector3(.062f, .006f, .038f), new Vector3(.062f, .008f, .038f), .024f, Paint.Amber);
+                }
+                else
+                {
+                    model.Box(.09f, .005f, .048f, .049f, .002f, .054f, Paint.Rust);
+                    for (int line = 0; line < 3; line++)
+                        model.Box(-.038f, .005f, .026f - .028f * line, .13f, .002f, .008f, Paint.Steel, .001f);
+                }
+                float floor = x > -3.10f ? .005f : .028f;
+                model.PlaceFrom(first, new Vector3(x, floor, z), Quaternion.Euler(0f, yaw, 0f), 1f);
             }
         }
 
