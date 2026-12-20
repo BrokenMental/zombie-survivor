@@ -93,6 +93,18 @@ namespace ZombieSurvivor
                 0f, tint, border, Mathf.Min(radius, rect.width * .5f));
         }
 
+        internal static void DialoguePanel(Rect rect, float footerTop)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Round(rect, new Color(.045f, .09f, .14f, .91f), 6f);
+            var footer = Rect.MinMaxRect(rect.xMin, footerTop, rect.xMax, rect.yMax);
+            Color shade = new Color(.02f, .045f, .08f, .95f);
+            Round(footer, shade, 6f);
+            PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, 6f), shade);
+            PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, .5f), new Color(.46f, .83f, .83f, .5f));
+            Round(rect, ActiveRim, 6f, border: .5f);
+        }
+
         internal static void Panel(Rect rect, bool active, bool highlight = false)
         {
             Prepare();

@@ -2896,22 +2896,30 @@ namespace ZombieSurvivor
                 : tall ? Mathf.Max(252f, PrototypeGUI.FlashlightMountButton.yMin - boxHeight - 12f)
                 : PrototypeGUI.StatusPanel.yMax + 6f;
             Rect boxRect = new Rect(left, top, boxWidth, boxHeight);
-            PrototypeGUI.Panel(boxRect, true);
+            float footerTop = boxRect.yMax - 30f;
+            if (showControls) HudPaint.DialoguePanel(boxRect, footerTop);
+            else PrototypeGUI.Panel(boxRect, true);
             bool isNarration = speaker == "나레이션";
             PrototypeGUI.Fill(new Rect(left + 12f, top + 9f, 4f, 16f), isNarration ? new Color(.95f, .78f, .32f) : PrototypeGUI.Accent);
-            PrototypeGUI.Label(new Rect(left + 22f, top + 7f, boxWidth - (showControls ? 96f : 34f), 20f),
+            PrototypeGUI.Label(new Rect(left + 22f, top + 7f, boxWidth - 34f, 20f),
                 string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.SmallHeading);
             openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
-            PrototypeGUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, boxHeight - (showControls ? 58f : 36f)),
+            float textBottom = (showControls ? footerTop : boxRect.yMax) - 7f;
+            PrototypeGUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, textBottom - top - 29f),
                 line, WaitingForQuakeReaction ? PrototypeGUI.Heading : openingText);
             if (!showControls) return;
-            PrototypeGUI.Label(new Rect(left + 14f, top + boxHeight - 24f, boxWidth - 96f, 18f),
-                "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.Caption);
-            if (!WaitingForQuakeReaction && PrototypeGUI.Button(
-                new Rect(left + boxWidth - 74f, top + boxHeight - 30f, 62f, 22f), "건너뛰기", compact: true))
+            var skip = new Rect(boxRect.xMax - 74f, footerTop + 4f, 62f, 22f);
+            PrototypeGUI.Label(new Rect(left + 16f, footerTop, boxWidth - 96f, boxRect.yMax - footerTop),
+                "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.DialogueHint);
+            if (!WaitingForQuakeReaction)
             {
-                SkipIntro();
-                return;
+                PrototypeGUI.ControlFrame(skip, skip.Contains(Event.current.mousePosition));
+                PrototypeGUI.Label(skip, "건너뛰기", PrototypeGUI.DialogueSkip);
+                if (GUI.Button(skip, GUIContent.none, GUIStyle.none))
+                {
+                    SkipIntro();
+                    return;
+                }
             }
             if (!GUI.Button(boxRect, GUIContent.none, GUIStyle.none)) return;
             if (WaitingForQuakeReaction) ContinueAfterQuake();
