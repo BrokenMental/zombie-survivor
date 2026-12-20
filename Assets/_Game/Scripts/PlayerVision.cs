@@ -93,8 +93,15 @@ namespace ZombieSurvivor
             _ => 2.4f
         };
         internal bool HoldingFlashlight => FlashlightOn && Mount == FlashlightMount.Hand;
-        internal Vector3 FlashlightGrip => PlayerController.TiltPoint(new Vector3(-.27f, -.08f, .36f)
-            + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend, session.Player.HitTilt);
+        internal Vector3 FlashlightGrip => FollowTorso(new Vector3(-.27f, -.08f, .36f)
+            + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend);
+
+        private Vector3 FollowTorso(Vector3 local)
+        {
+            var player = session.Player;
+            Pose gait = player.RunTorso;
+            return gait.position + PlayerController.TiltPoint(local, player.HitTilt * gait.rotation);
+        }
         internal MeshFilter VisibleFlashlight => flashlightRenderer != null && !flashlightRenderer.forceRenderingOff ? flashlightModel : null;
 
         public string TimeOfDay => session.Elapsed switch
@@ -306,7 +313,7 @@ namespace ZombieSurvivor
                     shift = prone ? Vector3.down * .44f : ArenaModels.CrouchTorsoOffset;
                 }
                 local = hip + shift + Quaternion.Euler(tilt, 0f, 0f) * (local - hip);
-                local = PlayerController.TiltPoint(local, player.HitTilt);
+                local = FollowTorso(local);
             }
             return player.BodyVisual.TransformPoint(local);
         }

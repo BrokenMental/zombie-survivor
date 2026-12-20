@@ -190,7 +190,8 @@ namespace ZombieSurvivor
         internal float ArmSwing { get; private set; }
         internal bool IsRolling => rollVisualRemaining > 0f && IsGrounded;
         internal float RunPoseWeight => useStandingRig && RollProgress == 0f && travelerRig != null ? travelerRig.RunWeight : 0f;
-        internal Pose RunTorso => RunPoseWeight > 0f ? travelerRig.RunTorso : Pose.identity;
+        internal Pose RunTorso => useStandingRig && RollProgress == 0f && travelerRig != null && bodyModel.sharedMesh == travelerRig.Mesh
+            ? travelerRig.RunTorso : Pose.identity;
         internal float RollTuck { get; private set; }
         internal float RollProgress => rollVisualRemaining > 0f ? 1f - rollVisualRemaining / (rollDuration + RollRecoveryDuration) : 0f;
         internal Quaternion StanceRotation => stanceRotation;
@@ -1568,7 +1569,7 @@ namespace ZombieSurvivor
                 float stepAngle = (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
                 float armTarget = onFoot
                     ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .085f
-                        : Mathf.Cos(stepAngle) * (IsSprinting ? .28f : .105f))
+                        : Mathf.Cos(stepAngle) * (IsSprinting ? .28f : .185f))
                     : 0f;
                 ArmSwing = Mathf.MoveTowards(ArmSwing, armTarget, dt * (IsSprinting ? 5f : 3.6f));
                 if (rollingTime <= 0f && !posingRoll && BodyVisual != null)
@@ -1724,11 +1725,11 @@ namespace ZombieSurvivor
                 rot = Quaternion.Euler(TravelerRig.RollTorsoPitch * RollTuck, 0f, 0f);
                 offset = Vector3.down * (.075f * RollTuck);
             }
-            else if (RunPoseWeight > .001f)
+            else if (useStandingRig)
             {
-                Pose run = RunTorso;
-                rot = run.rotation;
-                offset = run.position;
+                Pose gait = RunTorso;
+                rot = gait.rotation;
+                offset = gait.position;
             }
             Quaternion head = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                 && bodyModel.sharedMesh == travelerRig.Mesh ? PhoneHeadRotation : Quaternion.identity;

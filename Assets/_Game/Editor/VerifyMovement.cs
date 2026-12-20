@@ -1552,21 +1552,30 @@ namespace ZombieSurvivor.Editor
             const System.Reflection.BindingFlags instance = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var rig = typeof(PlayerController).GetField("travelerRig", instance).GetValue(player);
             var footPlanted = rig.GetType().GetProperty("FootPlanted", instance);
+            var torso = typeof(PlayerController).GetProperty("RunTorso", instance);
+            float minYaw = 0f, maxYaw = 0f, lowest = float.MaxValue, highest = float.MinValue;
             int contacts = 0;
             for (int frame = 0; frame < 60; frame++)
             {
                 yield return null;
                 if ((bool)footPlanted.GetValue(rig)) contacts++;
+                Pose chest = (Pose)torso.GetValue(player);
+                float yaw = Mathf.DeltaAngle(0f, chest.rotation.eulerAngles.y);
+                minYaw = Mathf.Min(minYaw, yaw);
+                maxYaw = Mathf.Max(maxYaw, yaw);
+                lowest = Mathf.Min(lowest, chest.position.y);
+                highest = Mathf.Max(highest, chest.position.y);
             }
             float walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
             Check(walk > 2.3f && walk < 2.9f && !player.IsSprinting, "ordinary keyboard movement walks calmly at 2.6 units per second");
             Check(contacts >= 3 && contacts <= 4, $"calm forward walking plants three to four steps per second (observed {contacts})");
+            Check(minYaw < -5f && maxYaw > 5f && highest - lowest > .025f,
+                "walking alternates the shoulders and lifts the torso over the supporting foot");
             InputSystem.QueueStateEvent(runKeyboard, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.22f);
             start = player.transform.position;
             started = Time.time;
             contacts = 0;
-            var torso = typeof(PlayerController).GetProperty("RunTorso", instance);
             float leftTurn = 0f, rightTurn = 0f;
             for (int frame = 0; frame < 40; frame++)
             {

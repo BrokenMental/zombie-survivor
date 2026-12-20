@@ -34,7 +34,7 @@ namespace ZombieSurvivor
         private readonly Vector3[] legWeights;
         private readonly float[] pelvisWeights;
         private readonly float[] torsoWeights;
-        private float runBlend, hipDrop, stopTime, turnTime, turnStart, turnEnd;
+        private float gaitBlend, runBlend, hipDrop, stopTime, turnTime, turnStart, turnEnd;
         private float previousTurnYaw, settledTime;
         private bool wasWalking;
         private bool needsStandingTorso;
@@ -100,7 +100,7 @@ namespace ZombieSurvivor
             Phase = .65f;
             FootPlanted = false;
             RunTorso = Pose.identity;
-            runBlend = hipDrop = stopTime = 0f;
+            gaitBlend = runBlend = hipDrop = stopTime = 0f;
             wasWalking = false;
             ResetTurn(yaw);
             Quaternion heading = Quaternion.Euler(0f, yaw, 0f);
@@ -138,6 +138,7 @@ namespace ZombieSurvivor
                     turningFoot = -1;
                 }
                 wasWalking = true;
+                gaitBlend = Mathf.MoveTowards(gaitBlend, 1f, dt * 8f);
                 runBlend = Mathf.MoveTowards(runBlend, sprinting ? 1f : 0f, dt * 5f);
                 Vector3 travelDirection = travel / distance;
                 Vector3 planar = Quaternion.Inverse(heading) * travelDirection;
@@ -145,7 +146,7 @@ namespace ZombieSurvivor
                 float forwardCycle = Mathf.Lerp(1.62f, 2.28f, runBlend);
                 float sideCycle = Mathf.Lerp(1.06f, 1.82f, runBlend);
                 float cycle = Mathf.Lerp(forwardCycle, sideCycle, lateral);
-                float stance = Mathf.Lerp(.58f, .40f, runBlend);
+                float stance = Mathf.Lerp(.54f, .40f, runBlend);
                 Phase = Mathf.Repeat(Phase + distance / cycle, 1f);
                 float walkBob = Mathf.Cos(Phase * Mathf.PI * 4f);
                 float airborne = stance < .5f
@@ -153,8 +154,8 @@ namespace ZombieSurvivor
                 float targetDrop = Mathf.Lerp(.056f + .016f * walkBob, .072f - airborne * .075f, runBlend);
                 hipDrop = Mathf.MoveTowards(hipDrop, targetDrop, dt * (runBlend > .01f ? 2.8f : 1.2f));
                 // Keep horizontal stride inside real thigh+shin reach so the boot never stretches and knees flex naturally.
-                float maxStride = Mathf.Lerp(Mathf.Lerp(.21f, .265f, runBlend), Mathf.Lerp(.14f, .19f, runBlend), lateral);
-                float swingLift = Mathf.Lerp(Mathf.Lerp(.135f, .245f, runBlend), Mathf.Lerp(.095f, .165f, runBlend), lateral);
+                float maxStride = Mathf.Lerp(Mathf.Lerp(.29f, .265f, runBlend), Mathf.Lerp(.14f, .19f, runBlend), lateral);
+                float swingLift = Mathf.Lerp(Mathf.Lerp(.105f, .245f, runBlend), Mathf.Lerp(.095f, .165f, runBlend), lateral);
                 float toeAngle = Mathf.Lerp(22f, 36f, runBlend);
                 float heelAngle = Mathf.Lerp(-12f, -16f, runBlend);
                 for (int i = 0; i < feet.Length; i++)
@@ -203,6 +204,7 @@ namespace ZombieSurvivor
             }
             else if (wasWalking || stopTime > 0f)
             {
+                gaitBlend = Mathf.MoveTowards(gaitBlend, 0f, dt / StopDuration);
                 runBlend = Mathf.MoveTowards(runBlend, 0f, dt / StopDuration);
                 if (wasWalking)
                 {
@@ -239,7 +241,7 @@ namespace ZombieSurvivor
                 if (stopTime <= 0f)
                 {
                     ResetTurn(yaw);
-                    runBlend = 0f;
+                    gaitBlend = runBlend = 0f;
                     RunTorso = Pose.identity;
                     return poses.Idle;
                 }
@@ -266,9 +268,12 @@ namespace ZombieSurvivor
         private void AnimateTorso(out Vector3 hips)
         {
             float stride = 2f * Mathf.PI * Phase;
-            float swing = Mathf.Cos(stride) * runBlend;
-            float shift = Mathf.Sin(stride) * runBlend;
-            hips = body.InverseTransformVector(Vector3.down * hipDrop) + Vector3.right * (.043f * shift);
+            float walk = Mathf.Max(0f, gaitBlend - runBlend);
+            float swing = Mathf.Cos(stride);
+            float shift = Mathf.Sin(stride);
+            // The left foot supports the first half-cycle. Shift weight over it at mid-stance.
+            hips = body.InverseTransformVector(Vector3.down * hipDrop)
+                + Vector3.right * ((.043f * runBlend - .035f * walk) * shift);
             // Forward lean moves the hip behind the root. Lower the pelvis only
             // as far as needed to reach the planted boot without lengthening a leg.
             if (wasWalking)
@@ -284,7 +289,7 @@ namespace ZombieSurvivor
                 hips += body.InverseTransformVector(Vector3.down * Mathf.Min(.09f, drop));
             }
             int torsoEnd = poses.Legs[0].start;
-            if (runBlend <= 0f)
+            if (gaitBlend <= 0f)
             {
                 RunTorso = Pose.identity;
                 for (int i = 0; i < torsoEnd; i++)
@@ -298,8 +303,11 @@ namespace ZombieSurvivor
             }
             // The chest turns against the advancing hip and moves the shoulders with it.
             needsStandingTorso = true;
-            RunTorso = new Pose(new Vector3(-.032f * shift, -.023f * Mathf.Cos(stride * 2f) * runBlend, .035f * runBlend),
-                Quaternion.Euler((5f + Mathf.Cos(2f * stride)) * runBlend, -15f * swing, -5f * shift));
+            float bob = Mathf.Cos(2f * stride);
+            RunTorso = new Pose(new Vector3(-shift * (.022f * walk + .032f * runBlend),
+                -(.030f + .020f * bob) * walk - .023f * bob * runBlend, .035f * runBlend),
+                Quaternion.Euler((5f + bob) * runBlend + .9f * bob * walk,
+                    -swing * (8f * walk + 15f * runBlend), shift * (1.7f * walk - 5f * runBlend)));
             Vector3 pivot = Pivot;
             for (int i = 0; i < torsoEnd; i++)
             {

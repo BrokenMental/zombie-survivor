@@ -373,7 +373,8 @@ namespace ZombieSurvivor
             float running = player.RunPoseWeight;
             Pose runTorso = player.RunTorso;
             Vector3 torsoPivot = TravelerRig.Pivot;
-            if (running > 0f)
+            bool movingTorso = runTorso.position != Vector3.zero || runTorso.rotation != Quaternion.identity;
+            if (movingTorso)
             {
                 float swing = player.ArmSwing;
                 if (melee)
@@ -466,8 +467,11 @@ namespace ZombieSurvivor
                 Vector3 freeLeft = new Vector3(-.25f, TravelerRig.WristY, .055f - swing);
                 float torsoPitch = 0f;
                 Vector3 torsoOffset = player.RestTorsoOffset;
-                if (running > 0f)
+                if (movingTorso)
                 {
+                    // Raise the wrist at each end of its arc to keep the elbow bent.
+                    freeRight.y += freeRight.z * freeRight.z;
+                    freeLeft.y += freeLeft.z * freeLeft.z;
                     Vector3 rightPump = new Vector3(.235f - swing * .19f, -.105f + swing * .66f, .17f + swing);
                     Vector3 leftPump = new Vector3(-.235f - swing * .19f, -.105f - swing * .66f, .17f - swing);
                     freeRight = torsoPivot + runTorso.position + runTorso.rotation * (Vector3.Lerp(freeRight, rightPump, running) - torsoPivot);
