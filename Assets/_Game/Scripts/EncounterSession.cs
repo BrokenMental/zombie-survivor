@@ -1328,7 +1328,6 @@ namespace ZombieSurvivor
                 if (Player.IsRidingElevator)
                 {
                     Player.TriggerElevatorFall();
-                    PlayerHealth.TakeDamage(25, Health.HitRegion.LowerBody);
                     ShowDialogue("주인공", "으악! 전력이 끊겼어— 엘리베이터가 떨어진다!", 3.2f);
                 }
                 else
@@ -2068,13 +2067,15 @@ namespace ZombieSurvivor
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
                 PrototypeGUI.HudControl(PrototypeGUI.JumpButton, Player.IsHanging ? "손 놓기" : "점프", shortcut: "X");
-                PrototypeGUI.HudControl(PrototypeGUI.SprintButton, "달리기", shortcut: PrototypeGUI.ShiftKeyLabel);
-                int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
+                float recovery = Player.FallRecoveryRemaining;
+                int rollTenths = Mathf.CeilToInt(Mathf.Max(recovery, Player.RollCooldownRemaining) * 10f);
                 if (rollTenths != hudRollTenths)
                 {
                     hudRollTenths = rollTenths;
                     hudRollStatus = rollTenths > 0 ? $"{rollTenths * .1f:F1}초" : null;
                 }
+                PrototypeGUI.HudControl(PrototypeGUI.SprintButton, "달리기", shortcut: PrototypeGUI.ShiftKeyLabel,
+                    status: recovery > 0f ? hudRollStatus : null);
                 PrototypeGUI.HudControl(PrototypeGUI.RollButton, "구르기", shortcut: PrototypeGUI.ControlKeyLabel, status: hudRollStatus);
                 if (Vision.CanToggleFlashlight || (Vision.HasFlashlight && Vision.IsNight))
                 {

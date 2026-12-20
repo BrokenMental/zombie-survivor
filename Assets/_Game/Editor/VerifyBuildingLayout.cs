@@ -955,6 +955,48 @@ namespace ZombieSurvivor.Editor
                 "missing the safe ground-level encounter does not hold back the ordinary wave");
         }
 
+        private IEnumerator VerifyFallRecovery(EncounterSession session)
+        {
+            // An unobstructed street intersection gives every drop the same landing height.
+            var street = new Vector3(0f, session.GroundBounds.max.y + 1f, 0f);
+            player.transform.position = street;
+            player.FaceTravel(Vector3.forward);
+            Camera.main.GetComponent<FollowCamera>().SnapToTarget();
+            player.RequestJump();
+            yield return new WaitForSeconds(1f);
+            Check(player.IsGrounded && session.PlayerHealth.Current == 100 && player.FallRecoveryRemaining == 0f,
+                "a level jump is safe");
+            player.transform.position = street + Vector3.up * 2.9f;
+            yield return new WaitForSeconds(.8f);
+            Check(player.IsGrounded && session.PlayerHealth.Current == 100 && player.FallRecoveryRemaining == 0f,
+                "a drop under three metres is safe");
+
+            player.transform.position = street + Vector3.up * 3f;
+            yield return new WaitForSeconds(.2f);
+            Check(session.PlayerHealth.TakeDamage(1) && !session.PlayerHealth.TakeDamage(1),
+                "ordinary contact immunity applies before landing");
+            yield return new WaitForSeconds(.55f);
+            Check(player.IsGrounded && session.PlayerHealth.Current == 84 && player.FallRecoveryRemaining > 2f,
+                "a three metre fall deals 15 even during contact immunity");
+            var start = player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift, Key.LeftCtrl));
+            yield return new WaitForSeconds(.5f);
+            float moved = Vector3.Distance(start, player.transform.position);
+            Check(moved > .5f && moved < 1f && !player.IsSprinting,
+                $"injured movement remains slow with sprint and roll input ({moved:F3}m)");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(2.6f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+            yield return new WaitForSeconds(.15f);
+            Check(player.FallRecoveryRemaining == 0f && player.IsSprinting, "sprinting resumes after recovery");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            player.transform.position = street + Vector3.up * 13f;
+            yield return new WaitForSeconds(1.5f);
+            Check(session.PlayerHealth.IsDead && session.State == EncounterSession.SessionState.Lost,
+                "lethal landing ends the encounter");
+        }
+
         private IEnumerator VerifyObstacleActions(EncounterSession session, ArenaDistrict district)
         {
             var follow = Camera.main.GetComponent<FollowCamera>();
@@ -1050,8 +1092,25 @@ namespace ZombieSurvivor.Editor
             Check(player.IsHanging && Vector3.Dot(player.TravelFacing, Vector3.back) > .99f,
                 $"balcony rail catches both hands at {player.transform.position}, from {deck}");
             SavePortrait(Camera.main, "ledge-balcony");
+            int beforeDrop = session.PlayerHealth.Current;
+            float releaseHeight = player.transform.position.y;
             player.RequestJump();
             Check(!player.IsTraversing && !player.IsGrounded, "release from balcony starts falling");
+            yield return new WaitForSeconds(1.6f);
+            float drop = releaseHeight - player.transform.position.y;
+            int lost = beforeDrop - session.PlayerHealth.Current;
+            Debug.Log($"Balcony fall {drop:F3}m, damage {lost}, recovery {player.FallRecoveryRemaining:F2}s");
+            Check(player.IsGrounded && drop > 10f && lost == Mathf.RoundToInt(15f + (drop - 3f) * 7f)
+                && player.FallRecoveryRemaining > 5f, "balcony fall injures once using the actual release height");
+            float remaining = player.FallRecoveryRemaining;
+            session.OpenSettings();
+            yield return new WaitForSecondsRealtime(.25f);
+            Check(Mathf.Approximately(remaining, player.FallRecoveryRemaining), "pause freezes landing recovery");
+            session.CloseSettings();
+            session.Restart();
+            yield return null;
+            Check(player.FallRecoveryRemaining == 0f && session.PlayerHealth.Current == 100, "restart clears fall injury");
+            yield return VerifyFallRecovery(session);
             session.Restart();
             yield return null;
             Check(!upper.IsBroken && !window.IsBroken && GlassBlocks() && !thick.IsBroken,

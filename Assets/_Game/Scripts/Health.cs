@@ -35,7 +35,16 @@ namespace ZombieSurvivor
 
         internal bool TakeDamage(int damage, HitRegion region)
         {
-            if (damage <= 0 || IsDead || Time.time < nextDamageTime) return false;
+            if (Time.time < nextDamageTime) return false;
+            return ApplyDamage(damage, region);
+        }
+
+        // Contact immunity suppresses repeated attacks, not a separate landing impact.
+        internal bool TakeFallDamage(int damage) => ApplyDamage(damage, HitRegion.LowerBody);
+
+        private bool ApplyDamage(int damage, HitRegion region)
+        {
+            if (damage <= 0 || IsDead) return false;
             Current = Mathf.Max(0, Current - damage);
             nextDamageTime = Time.time + invulnerability;
             LastHitRegion = region;

@@ -77,6 +77,10 @@ namespace ZombieSurvivor
         private bool rollRequested;
         private bool jumpRequested;
         private float verticalSpeed;
+        private float fallDistance;
+        private int elevatorDamagePaid;
+        public float FallRecoveryRemaining { get; private set; }
+        private float injurySpeed = 1f;
         private ArenaDistrict.RestSpot? furniture;
         private RestPhase restPhase;
         private float restProgress;
@@ -331,6 +335,9 @@ namespace ZombieSurvivor
             rollRequested = false;
             jumpRequested = false;
             verticalSpeed = 0;
+            fallDistance = FallRecoveryRemaining = 0f;
+            elevatorDamagePaid = 0;
+            injurySpeed = 1f;
             IsGrounded = true;
             rollRemaining = 0;
             rollVisualRemaining = RollTuck = 0f;
@@ -394,7 +401,7 @@ namespace ZombieSurvivor
 
         public void RequestRoll()
         {
-            if (IsTraversing) return;
+            if (IsTraversing || FallRecoveryRemaining > 0f) return;
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
@@ -561,7 +568,7 @@ namespace ZombieSurvivor
                     float slide = Vector3.Dot(moveDirection, tangent);
                     if (Mathf.Abs(slide) > .1f)
                     {
-                        Vector3 next = ArenaCover.Move(transform.position, tangent * (slide * WallCreepSpeed * dt), groundBounds, arena);
+                        Vector3 next = ArenaCover.Move(transform.position, tangent * (slide * WallCreepSpeed * injurySpeed * dt), groundBounds, arena);
                         if (ArenaCover.FindNearbyWall(next, -wallCoverNormal, .85f, out Vector3 newWall, out Vector3 newNormal)
                             && Vector3.Dot(newNormal, wallCoverNormal) > .8f)
                         {
@@ -1066,6 +1073,8 @@ namespace ZombieSurvivor
             ApplyFaceTexture(ArenaModels.FaceExpression.Normal);
             IsGrounded = false;
             verticalSpeed = -9f;
+            // Credit the initial elevator impact against any damage due on landing.
+            elevatorDamagePaid = health.TakeDamage(25, Health.HitRegion.LowerBody) ? 25 : 0;
             hitStarted = Time.time;
         }
 
@@ -1556,6 +1565,11 @@ namespace ZombieSurvivor
             if (dt <= 0) return;
             canTurnInPlace = false;
             useStandingRig = false;
+            if (FallRecoveryRemaining > 0f)
+            {
+                FallRecoveryRemaining = Mathf.Max(0f, FallRecoveryRemaining - dt);
+                if (FallRecoveryRemaining <= 0f) injurySpeed = 1f;
+            }
             RollCooldownRemaining = Mathf.Max(0, RollCooldownRemaining - dt);
             rollVisualRemaining = Mathf.Max(0f, rollVisualRemaining - dt);
             Vector2 input = move.ReadValue<Vector2>();
@@ -1746,12 +1760,13 @@ namespace ZombieSurvivor
             else transform.forward = TravelFacing;
 
             bool sprintKeyHeld = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
-            if (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld) IsCrouching = false;
+            bool wantsSprint = FallRecoveryRemaining <= 0f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
+            if (wantsSprint) IsCrouching = false;
             CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,
                 dt / CrouchTransitionDuration);
             IsSprinting = rollingTime <= 0 && !IsCrouching && !StaminaExhausted && direction.sqrMagnitude > .01f
-                && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
-            float moveSpeed = IsSprinting ? sprintSpeed : Mathf.Lerp(speed, CrouchSpeed, CrouchBlend);
+                && wantsSprint;
+            float moveSpeed = IsSprinting ? sprintSpeed : Mathf.Lerp(speed, CrouchSpeed, CrouchBlend) * injurySpeed;
             Vector3 recoilStep = Vector3.ClampMagnitude(recoilRemaining, RecoilSpeed * dt);
             recoilRemaining -= recoilStep;
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (moveSpeed * (dt - rollingTime)) + recoilStep;
@@ -1776,10 +1791,18 @@ namespace ZombieSurvivor
             if (rise <= 0)
             {
                 bool wasInAir = !IsGrounded;
+                float beforeFall = nextPosition.y;
                 float landingSpeed = -verticalSpeed;
                 ApplyVerticalMove(ref nextPosition, rise);
-                if (wasInAir && IsGrounded && landingSpeed > 4f)
-                    arena?.Audio?.PlayStep(BattleAudio.StepSound.Land);
+                // Count only free descent after stairs, scripted movement and collision clipping.
+                fallDistance += Mathf.Max(0f, beforeFall - nextPosition.y);
+                if (IsGrounded)
+                {
+                    if (wasInAir && landingSpeed > 4f) arena?.Audio?.PlayStep(BattleAudio.StepSound.Land);
+                    if (fallDistance >= 3f) ApplyFallImpact(fallDistance);
+                    fallDistance = 0f;
+                    elevatorDamagePaid = 0;
+                }
             }
             transform.position = nextPosition;
             Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
@@ -2036,6 +2059,20 @@ namespace ZombieSurvivor
             Vector3 shift = travel * new Vector3(.06f * shoulder, 0f, .13f * entry * (1f - turn));
             BodyVisual.SetLocalPositionAndRotation(shift + Vector3.up * height, rotation);
             visualYaw = yaw;
+        }
+
+        private void ApplyFallImpact(float distance)
+        {
+            if (arena == null || !arena.IsRunning || health == null || health.IsDead) return;
+            float severity = Mathf.InverseLerp(3f, 13f, distance);
+            int damage = Mathf.Max(0, Mathf.RoundToInt(15f + (distance - 3f) * 7f) - elevatorDamagePaid);
+            if (damage > 0) health.TakeFallDamage(damage);
+            if (health.IsDead) return;
+
+            IsSprinting = false;
+            injurySpeed = Mathf.Min(injurySpeed, Mathf.Lerp(.6f, .35f, severity));
+            FallRecoveryRemaining = Mathf.Max(FallRecoveryRemaining, Mathf.Lerp(3f, 8f, severity));
+            arena.ShowInteractionTooltip($"낙하 피해 {damage} · {FallRecoveryRemaining:F1}초간 이동 둔화");
         }
 
         private void ApplyVerticalMove(ref Vector3 position, float displacement)
