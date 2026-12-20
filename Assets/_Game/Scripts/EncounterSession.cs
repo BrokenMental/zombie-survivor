@@ -2899,13 +2899,11 @@ namespace ZombieSurvivor
             float footerTop = boxRect.yMax - 30f;
             if (showControls) HudPaint.DialoguePanel(boxRect, footerTop);
             else PrototypeGUI.Panel(boxRect, true);
-            bool isNarration = speaker == "나레이션";
-            PrototypeGUI.Fill(new Rect(left + 12f, top + 9f, 4f, 16f), isNarration ? new Color(.95f, .78f, .32f) : PrototypeGUI.Accent);
-            PrototypeGUI.Label(new Rect(left + 22f, top + 7f, boxWidth - 34f, 20f),
-                string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.SmallHeading);
+            var nameRect = new Rect(left + 14f, top + 7f, boxWidth - 28f, 16f);
+            PrototypeGUI.Label(nameRect, string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.DialogueSpeaker);
             openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
             float textBottom = (showControls ? footerTop : boxRect.yMax) - 7f;
-            PrototypeGUI.Label(new Rect(left + 14f, top + 29f, boxWidth - 28f, textBottom - top - 29f),
+            PrototypeGUI.Label(Rect.MinMaxRect(nameRect.xMin, nameRect.yMax + 2f, nameRect.xMax, textBottom),
                 line, WaitingForQuakeReaction ? PrototypeGUI.Heading : openingText);
             if (!showControls) return;
             var skip = new Rect(boxRect.xMax - 74f, footerTop + 4f, 62f, 22f);

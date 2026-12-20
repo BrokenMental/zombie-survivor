@@ -12,6 +12,7 @@ namespace ZombieSurvivor
         private static GUIStyle heading;
         private static GUIStyle smallHeading;
         private static GUIStyle caption;
+        private static GUIStyle dialogueSpeaker;
         private static GUIStyle dialogueHint;
         private static GUIStyle dialogueSkip;
         private static GUIStyle hudDetail;
@@ -159,6 +160,7 @@ namespace ZombieSurvivor
         internal static GUIStyle Heading => heading ??= MakeStyle(18, FontStyle.Bold, TextColor);
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
         internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
+        internal static GUIStyle DialogueSpeaker => dialogueSpeaker ??= MakeStyle(10, FontStyle.Bold, TextColor);
         internal static GUIStyle DialogueHint => dialogueHint ??= HudStyle(6, FontStyle.Normal,
             new Color(.72f, .81f, .86f), TextAnchor.MiddleLeft);
         internal static GUIStyle DialogueSkip => dialogueSkip ??= HudStyle(6, FontStyle.Bold, TextColor);
