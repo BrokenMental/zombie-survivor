@@ -10,8 +10,8 @@ namespace ZombieSurvivor
         internal static readonly Color Coral = new Color32(255, 112, 128, 255);
         internal static readonly Color Silver = new Color32(232, 235, 238, 255);
         internal static readonly Color Amber = new Color32(255, 192, 94, 255);
-        private static readonly Color Rim = new Color32(220, 224, 228, 65);
-        private static readonly Color ActiveRim = new Color32(240, 243, 246, 170);
+        private static readonly Color Rim = new Color32(220, 224, 228, 32);
+        private static readonly Color ActiveRim = new Color32(240, 243, 246, 105);
         private static readonly Color Track = new Color32(68, 71, 75, 240);
         private static readonly Color AfterHit = new Color32(255, 196, 162, 224);
 
@@ -75,8 +75,8 @@ namespace ZombieSurvivor
         private static void Prepare()
         {
             if (glass != null) return;
-            glass = Surface("HUD slate", new Color32(36, 39, 43, 160), new Color32(13, 15, 18, 191));
-            activeGlass = Surface("HUD selected", new Color32(86, 90, 94, 200), new Color32(36, 39, 43, 218));
+            glass = Surface("HUD slate", new Color32(26, 29, 32, 78), new Color32(10, 12, 15, 116));
+            activeGlass = Surface("HUD selected", new Color32(86, 90, 94, 124), new Color32(36, 39, 43, 148));
             life = Ribbon("Health", new Color32(235, 46, 99, 255), new Color32(255, 143, 114, 255));
             energy = Ribbon("Stamina", new Color32(154, 160, 167, 255), new Color32(244, 246, 248, 255));
             exhausted = Ribbon("Exhaustion", new Color32(249, 116, 53, 255), Amber);
@@ -126,22 +126,15 @@ namespace ZombieSurvivor
         internal static void DialoguePanel(Rect rect, float footerTop)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Round(rect, new Color(.095f, .105f, .115f, .91f), 6f);
-            var footer = Rect.MinMaxRect(rect.xMin, footerTop, rect.xMax, rect.yMax);
-            Color shade = new Color(.052f, .058f, .064f, .95f);
-            Round(footer, shade, 6f);
-            PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, 6f), shade);
-            PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, .5f), new Color(.82f, .84f, .86f, .5f));
-            Round(rect, ActiveRim, 6f, border: .5f);
+            Round(rect, new Color(.045f, .05f, .055f, .51f), 6f);
+            PrototypeGUI.Fill(new Rect(rect.x + 7f, footerTop, rect.width - 14f, .5f), Rim);
+            Round(rect, Rim, 6f, border: .5f);
         }
 
         internal static void Panel(Rect rect, bool active, bool highlight = false)
         {
             Prepare();
             float radius = Mathf.Min(6f, rect.height * .28f);
-            var shadow = rect;
-            shadow.y += 1.5f;
-            Round(shadow, new Color(0f, .02f, .06f, .045f), radius);
             Round(rect, Color.white, radius, active ? activeGlass : glass);
             Round(rect, active || highlight ? ActiveRim : Rim, radius, border: .5f);
         }

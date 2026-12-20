@@ -44,11 +44,11 @@ namespace ZombieSurvivor
         internal const string ControlKeyLabel = "Ctrl";
         internal const string ShiftKeyLabel = "Shift";
         internal const string SpaceKeyLabel = "Space";
-        internal static readonly Color Backdrop = new Color(.04f, .045f, .05f, .25f);
+        internal static readonly Color Backdrop = new Color(.04f, .045f, .05f, .14f);
         internal static readonly Color Accent = new Color(.93f, .94f, .95f);
-        private static readonly Color ControlSurface = new Color(.12f, .13f, .14f, .27f);
-        private static readonly Color ActiveSurface = new Color(.65f, .67f, .69f, .34f);
-        private static readonly Color Border = new Color(.56f, .58f, .60f, .44f);
+        private static readonly Color ControlSurface = new Color(.12f, .13f, .14f, .20f);
+        private static readonly Color ActiveSurface = new Color(.65f, .67f, .69f, .27f);
+        private static readonly Color Border = new Color(.56f, .58f, .60f, .28f);
         private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .58f);
         private static readonly Color TextColor = new Color(.94f, .97f, 1f);
         private static Rect Safe
@@ -203,7 +203,7 @@ namespace ZombieSurvivor
             if (Event.current.type != EventType.Repaint || Application.isMobilePlatform || string.IsNullOrEmpty(key)) return;
             shortcutStyle ??= HudStyle(4, FontStyle.Normal, new Color(.84f, .85f, .86f), TextAnchor.MiddleRight);
             float top = button.height <= 15f ? button.center.y - 3f : button.y + (button.height >= 24f ? 2f : .5f);
-            GUI.Label(new Rect(button.x, top, button.width - 4f, 6f), key, shortcutStyle);
+            Label(new Rect(button.x, top, button.width - 4f, 6f), key, shortcutStyle);
         }
 
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
@@ -333,7 +333,7 @@ namespace ZombieSurvivor
             HudFrame(rect, true);
             float inset = Mathf.Max(2f, (rect.width - PromptWidth(text, key)) * .5f + 3f);
             var badge = new Rect(rect.x + inset, rect.center.y - 5f, 10f, 10f);
-            Fill(badge, new Color(.01f, .05f, .09f, .78f));
+            Fill(badge, new Color(.01f, .05f, .09f, .45f));
             Label(badge, key, IndicatorBadge);
             var caption = Rect.MinMaxRect(badge.xMax + 3f, rect.y, rect.xMax - 2f, rect.yMax);
             Label(caption, text, PromptText(key));
@@ -360,7 +360,7 @@ namespace ZombieSurvivor
 
             hudStatus ??= HudStyle(7, FontStyle.Normal, new Color(.89f, .90f, .91f));
             ShadowLabel(new Rect(rect.x, rect.center.y - 11f, rect.width, 12f), HudContent, label);
-            GUI.Label(new Rect(rect.x, rect.center.y + 1f, rect.width, 10f), status, hudStatus);
+            Label(new Rect(rect.x, rect.center.y + 1f, rect.width, 10f), status, hudStatus);
         }
 
         internal static void Label(Rect rect, string text, GUIStyle label)

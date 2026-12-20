@@ -2148,7 +2148,6 @@ namespace ZombieSurvivor
             float panelHeight = Mathf.Max(266f, 142f + visibleRows * rowHeight);
             var panel = new Rect((width - panelWidth) * .5f, (height - panelHeight) * .5f, panelWidth, panelHeight);
             PrototypeGUI.Fill(new Rect(0f, 0f, width, height), PrototypeGUI.Backdrop);
-            PrototypeGUI.Fill(panel, new Color(.065f, .07f, .075f, .76f));
             PrototypeGUI.Panel(panel, true);
             float top = panel.y + 12f;
             float gearWidth = Mathf.Clamp(panelWidth * .28f, 136f, 156f);

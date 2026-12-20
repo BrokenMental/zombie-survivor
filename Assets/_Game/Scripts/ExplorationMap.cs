@@ -243,7 +243,7 @@ namespace ZombieSurvivor
                     Mathf.Clamp(point.y - h * .5f, 0, 1 - h), w, h);
             }
             Color previousColor = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, full ? .76f : .46f);
+            GUI.color = new Color(1f, 1f, 1f, full ? .65f : .34f);
             GUI.DrawTextureWithTexCoords(rect, texture, region, true);
             GUI.color = previousColor;
 
