@@ -1097,6 +1097,9 @@ namespace ZombieSurvivor
         }
 
         internal const float ExteriorStairLandingLength = 2.0f;
+        internal const float ExteriorStairApproach = .85f;
+        internal const int StoreySteps = 18;
+        internal static int ExteriorSteps(float height) => Mathf.CeilToInt(height / .19f);
         internal const float StairWallOffset = 1f;
         internal const float RoofOverhang = .145f;
         private const float StairWallHalf = HotelStairOpening + .25f;
@@ -1105,7 +1108,7 @@ namespace ZombieSurvivor
         internal static Mesh Staircase(float height, float run, float roofSide)
         {
             var model = new ModelBuilder();
-            int steps = Mathf.CeilToInt(height / .19f);
+            int steps = ExteriorSteps(height);
             float stepH = height / steps;
             float stepD = run / steps;
             for (int i = 0; i < steps; i++)
@@ -3751,7 +3754,7 @@ namespace ZombieSurvivor
         internal static Mesh StoreyStairs(float height)
         {
             var model = new ModelBuilder();
-            const int steps = 18;
+            const int steps = StoreySteps;
             float halfRun = HotelStairOpening;
             float tread = 2f * halfRun / steps;
             float rise = height / steps;

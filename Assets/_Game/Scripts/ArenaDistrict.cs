@@ -470,12 +470,38 @@ namespace ZombieSurvivor
             public float Duration { get; }
             public bool IsBrokenLadder => Kind == VerticalAccessKind.Ladder && LadderGap != Vector2.zero;
             public bool IsExteriorStair => Kind == VerticalAccessKind.Stairs && LowerStorey == 0;
+            internal float TreadDepth { get; }
+            private readonly float firstEdge, stepHeight, uphill;
+            private readonly int stepCount;
             internal int LowerStorey { get; }
             private readonly bool leadsToRoof;
             private readonly Vector3 bottomControl;
             private readonly Vector3 topControl;
             private readonly Vector3 ladderOutward;
             internal Vector2 LadderGap { get; }
+
+            // Use the same tread boundaries as the procedural stair mesh. The
+            // capsule starts rising before the center of a boot reaches a step.
+            internal bool SupportsFeet(Vector3 root)
+            {
+                if (Kind != VerticalAccessKind.Stairs || Mathf.Abs(root.x - BottomPoint.x) > .7f) return false;
+                float distance = (root.z - firstEdge) * uphill;
+                return distance >= -.52f && distance <= TreadDepth * stepCount + .42f
+                    && Mathf.Abs(root.y - 1f - FloorY(root.z, true)) < .55f;
+            }
+
+            internal float FloorY(float z, bool smooth)
+            {
+                float step = (z - firstEdge) * uphill / TreadDepth;
+                float level = smooth ? step + .5f : Mathf.Floor(step) + 1f;
+                return BottomPoint.y - 1.025f + Mathf.Clamp(level, 0f, stepCount) * stepHeight;
+            }
+
+            internal float TreadCenter(float z)
+            {
+                float step = Mathf.Floor((z - firstEdge) * uphill / TreadDepth);
+                return step < 0f || step >= stepCount ? z : firstEdge + uphill * ((step + .5f) * TreadDepth);
+            }
 
             internal VerticalAccess(VerticalAccessKind kind, Vector3 bottomPoint, Vector3 topPoint, int lowerStorey = 0,
                 bool leadsToRoof = false, Vector3 bottomControl = default, Vector3 topControl = default,
@@ -485,6 +511,18 @@ namespace ZombieSurvivor
                 BottomPoint = bottomPoint;
                 TopPoint = topPoint;
                 LowerStorey = lowerStorey;
+                if (kind == VerticalAccessKind.Stairs)
+                {
+                    float rise = topPoint.y - bottomPoint.y;
+                    uphill = Mathf.Sign(topPoint.z - bottomPoint.z);
+                    firstEdge = IsExteriorStair ? bottomPoint.z + uphill * ArenaModels.ExteriorStairApproach
+                        : (bottomPoint.z + topPoint.z) * .5f - uphill * ArenaModels.HotelStairOpening;
+                    stepCount = IsExteriorStair ? ArenaModels.ExteriorSteps(rise) : ArenaModels.StoreySteps;
+                    float run = IsExteriorStair ? Mathf.Abs(topPoint.z - firstEdge) - ArenaModels.ExteriorStairLandingLength * .5f
+                        : 2f * ArenaModels.HotelStairOpening;
+                    TreadDepth = run / stepCount;
+                    stepHeight = rise / stepCount;
+                }
                 this.leadsToRoof = leadsToRoof;
                 this.bottomControl = bottomControl;
                 this.topControl = topControl;
@@ -2380,7 +2418,7 @@ namespace ZombieSurvivor
             stairs.layer = coverLayer;
             stairs.AddComponent<MeshCollider>().sharedMesh = mesh;
 
-            var bottom = origin + new Vector3(0f, 1.025f, -direction * .85f);
+            var bottom = origin + new Vector3(0f, 1.025f, -direction * ArenaModels.ExteriorStairApproach);
             var top = position + new Vector3(wallX - 1.1f, size.y + 1.025f, landingZ);
             verticalAccesses.Add(new VerticalAccess(VerticalAccessKind.Stairs, bottom, top));
         }

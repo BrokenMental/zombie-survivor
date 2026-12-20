@@ -123,7 +123,8 @@ namespace ZombieSurvivor
             }
         }
 
-        internal Mesh Advance(Vector3 root, Vector3 travel, float yaw, bool sprinting, bool canTurn, float dt)
+        internal Mesh Advance(Vector3 root, Vector3 travel, float yaw, bool sprinting, bool canTurn, float dt,
+            ArenaDistrict.VerticalAccess stairs = null)
         {
             posingPhone = false;
             Quaternion heading = Quaternion.Euler(0f, yaw, 0f);
@@ -146,7 +147,13 @@ namespace ZombieSurvivor
                 float forwardCycle = Mathf.Lerp(1.62f, 2.28f, runBlend);
                 float sideCycle = Mathf.Lerp(1.06f, 1.82f, runBlend);
                 float cycle = Mathf.Lerp(forwardCycle, sideCycle, lateral);
-                float stance = Mathf.Lerp(.54f, .40f, runBlend);
+                // At sprint speed a long support phase drags the heel past leg reach.
+                float stance = Mathf.Lerp(.54f, .28f, runBlend);
+                if (stairs != null)
+                {
+                    cycle = 4f * stairs.TreadDepth;
+                    stance = .46f;
+                }
                 Phase = Mathf.Repeat(Phase + distance / cycle, 1f);
                 float walkBob = Mathf.Cos(Phase * Mathf.PI * 4f);
                 float airborne = stance < .5f
@@ -154,25 +161,32 @@ namespace ZombieSurvivor
                 float targetDrop = Mathf.Lerp(.056f + .016f * walkBob, .072f - airborne * .075f, runBlend);
                 hipDrop = Mathf.MoveTowards(hipDrop, targetDrop, dt * (runBlend > .01f ? 2.8f : 1.2f));
                 // Keep horizontal stride inside real thigh+shin reach so the boot never stretches and knees flex naturally.
-                float maxStride = Mathf.Lerp(Mathf.Lerp(.29f, .265f, runBlend), Mathf.Lerp(.14f, .19f, runBlend), lateral);
+                float maxStride = Mathf.Lerp(Mathf.Lerp(.29f, .265f, runBlend), Mathf.Lerp(.18f, .19f, runBlend), lateral);
                 float swingLift = Mathf.Lerp(Mathf.Lerp(.105f, .245f, runBlend), Mathf.Lerp(.095f, .165f, runBlend), lateral);
                 float toeAngle = Mathf.Lerp(22f, 36f, runBlend);
                 float heelAngle = Mathf.Lerp(-12f, -16f, runBlend);
                 for (int i = 0; i < feet.Length; i++)
                 {
                     var foot = feet[i];
+                    Vector3 previous = foot.Position;
+                    float previousYaw = foot.Yaw;
+                    bool wasPlanted = !foot.Swinging && Mathf.Abs(foot.Pitch) < .1f;
                     float phase = Mathf.Repeat(Phase + i * .5f, 1f);
                     Vector3 baseFoot = root + heading * (RestAnkle + foot.RestOffset * (1f + .26f * lateral));
                     Vector3 frontFoot = baseFoot + travelDirection * maxStride;
                     Vector3 backFoot = baseFoot - travelDirection * maxStride;
-                    if (phase >= stance)
+                    float liftCurve = 0f;
+                    if (stairs != null)
+                    {
+                        PlaceOnStairs(foot, stairs, baseFoot, travelDirection, cycle, phase, stance, yaw);
+                    }
+                    else if (phase >= stance)
                     {
                         float t = Mathf.InverseLerp(stance, 1f, phase);
                         float weight = Mathf.SmoothStep(0f, 1f, t);
                         // Peak knee lift slightly before mid-swing for a natural pass-through fold.
-                        float liftCurve = Mathf.Sin(Mathf.Pow(t, .82f) * Mathf.PI);
+                        liftCurve = Mathf.Sin(Mathf.Pow(t, .82f) * Mathf.PI);
                         foot.Position = Vector3.Lerp(backFoot, frontFoot, weight);
-                        foot.Position.y = baseFoot.y + liftCurve * swingLift;
                         foot.Pitch = Mathf.SmoothStep(toeAngle, heelAngle, t);
                         foot.Yaw = Mathf.LerpAngle(foot.Yaw, yaw, Mathf.Min(1f, dt * 16f));
                         foot.Swinging = true;
@@ -183,21 +197,43 @@ namespace ZombieSurvivor
                         float s = phase / stance;
                         // Cancel root travel during flat contact; keep heel strike and
                         // toe-off inside the leg's available reach.
-                        float offset = Mathf.Clamp((.46f - s) * cycle * stance, -maxStride, maxStride);
+                        float offset = Mathf.Clamp((.5f - s) * cycle * stance, -maxStride, maxStride);
                         foot.Position = baseFoot + travelDirection * offset;
                         float heelSettle = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .22f, s));
                         float toePush = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.70f, 1f, s));
                         foot.Pitch = heelSettle * heelAngle + toePush * toeAngle;
                         foot.Yaw = yaw;
+                        if (wasPlanted && s >= .22f && s <= .70f && Mathf.Abs(previous.y - baseFoot.y) < .012f)
+                        {
+                            // Keep the sole fixed through a change in heading until
+                            // the hip has moved beyond the planted leg's reach.
+                            Vector3 planted = Vector3.ProjectOnPlane(previous - baseFoot, Vector3.up);
+                            foot.Position = baseFoot + Vector3.ClampMagnitude(planted, maxStride);
+                            foot.Yaw = previousYaw;
+                        }
                         foot.Swinging = false;
                     }
+                    // A new camera-relative direction can reverse the target in a
+                    // single frame. Pivot the boot gradually instead of teleporting.
+                    float limit = (foot.Swinging ? 3f : 1.3f) * distance;
+                    Vector3 shift = Vector3.ProjectOnPlane(foot.Position - previous, Vector3.up);
+                    if (shift.sqrMagnitude > limit * limit)
+                    {
+                        foot.Position += shift.normalized * limit - shift;
+                        if (stairs == null)
+                            foot.Position.y += Mathf.Min(.06f, shift.magnitude - limit);
+                    }
+                    foot.Yaw = Mathf.MoveTowardsAngle(previousYaw, foot.Yaw, 540f * dt);
+                    if (stairs != null) continue;
                     // Hiker's outsole has a bevel. Either the bottom or the outer lip
                     // can be the lowest point as the ankle rotates (build_traveler.py).
                     float angle = Mathf.Abs(foot.Pitch) * Mathf.Deg2Rad;
                     float edge = (foot.Pitch > 0f ? .198f : .062f) * BootLengthScale;
                     float clearance = Mathf.Max(edge * Mathf.Sin(angle) + .096f * Mathf.Cos(angle),
                         (edge + .014f * BootLengthScale) * Mathf.Sin(angle) + .092f * Mathf.Cos(angle)) - .096f;
-                    foot.Position.y = Mathf.Max(foot.Position.y, baseFoot.y + clearance);
+                    // Start the swing at the rolled sole height. Taking the maximum
+                    // of the two heights would drag the toe until the lift caught up.
+                    foot.Position.y += Mathf.Lerp(clearance, swingLift, liftCurve);
                 }
                 Mesh.name = Mathf.Abs(planar.x) > Mathf.Abs(planar.z) ? "Traveler (sidestep)"
                     : planar.z < 0f ? "Traveler (backstep)" : sprinting ? "Traveler (run)" : "Traveler (walk)";
@@ -263,6 +299,27 @@ namespace ZombieSurvivor
             }
             UploadPose();
             return Mesh;
+        }
+
+        private void PlaceOnStairs(Foot foot, ArenaDistrict.VerticalAccess stairs, Vector3 origin,
+            Vector3 direction, float cycle, float phase, float stance, float yaw)
+        {
+            // Choose a tread at mid-stance. Subtracting the distance already
+            // travelled keeps that target fixed as the body passes over it.
+            Vector3 plant = origin + direction * ((stance * .5f - phase) * cycle);
+            Vector3 next = plant + direction * cycle;
+            float toe = Mathf.Cos(yaw * Mathf.Deg2Rad) * .05f;
+            plant.z = stairs.TreadCenter(plant.z) - toe;
+            next.z = stairs.TreadCenter(next.z) - toe;
+            plant.y = stairs.FloorY(plant.z + toe, false) + 1f + RestAnkle.y;
+            next.y = stairs.FloorY(next.z + toe, false) + 1f + RestAnkle.y;
+            if (foot.Swinging && phase < stance) FootPlanted = true;
+            foot.Swinging = phase >= stance;
+            foot.Yaw = yaw;
+            foot.Pitch = 0f;
+            float t = Mathf.InverseLerp(stance, 1f, phase);
+            foot.Position = Vector3.Lerp(plant, next, Mathf.SmoothStep(0f, 1f, t));
+            foot.Position.y += .21f * Mathf.Sin(Mathf.PI * t);
         }
 
         private void AnimateTorso(out Vector3 hips)

@@ -1664,8 +1664,16 @@ namespace ZombieSurvivor
                 SyncFaceOverlay();
                 return;
             }
-            Mesh pose = travelerRig.Advance(transform.position, gaitTravel, renderedYaw, IsSprinting,
-                canTurnInPlace, Time.deltaTime);
+            Vector3 rigRoot = transform.position;
+            var stairs = arena != null ? arena.StairAt(rigRoot) : null;
+            if (stairs != null)
+            {
+                // Only lower the rendered body. Movement and combat use the capsule.
+                rigRoot.y = stairs.FloorY(rigRoot.z, gaitTravel.sqrMagnitude > .000001f) + 1f;
+                BodyVisual.localPosition = Vector3.up * (rigRoot.y - transform.position.y);
+            }
+            Mesh pose = travelerRig.Advance(rigRoot, gaitTravel, renderedYaw, IsSprinting,
+                canTurnInPlace, Time.deltaTime, stairs);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
             SyncFaceOverlay();
             if (avatarRig != null && avatarRig.IsValid)

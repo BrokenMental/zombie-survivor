@@ -1211,6 +1211,15 @@ namespace ZombieSurvivor
                 ShowDialogue("주인공", armed ? $"무기를 든 좀비가 {prop.DisplayName}을(를) 부쉈어!" : $"강력한 좀비가 {prop.DisplayName}을(를) 부숴버렸어!", 2.8f);
         }
 
+        internal ArenaDistrict.VerticalAccess StairAt(Vector3 root)
+        {
+            if (district == null) return null;
+            var accesses = district.VerticalAccesses;
+            for (int i = 0; i < accesses.Count; i++)
+                if (accesses[i].SupportsFeet(root)) return accesses[i];
+            return null;
+        }
+
         internal bool TryFindStairClimb(Vector3 zombiePos, float targetY, out Vector3 landing)
         {
             landing = default;

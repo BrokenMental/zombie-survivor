@@ -1217,10 +1217,32 @@ namespace ZombieSurvivor.Editor
             var yaw = typeof(FollowCamera).GetField("yaw", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             float initial = (float)yaw.GetValue(follow);
             float distance = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude;
+            bool checkFeet = orbit == null && Mathf.Abs(target.y - player.transform.position.y) > 1f;
+            int samples = 0, supported = 0;
+            var body = player.BodyVisual.GetComponent<MeshFilter>();
+            var vertices = new List<Vector3>();
             int frames = 0;
             float deadline = Time.time + seconds;
             while (Time.time < deadline && Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude > .17f)
             {
+                if (checkFeet)
+                {
+                    float fraction = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude / distance;
+                    if (fraction > .18f && fraction < .82f)
+                    {
+                        samples++;
+                        body.sharedMesh.GetVertices(vertices);
+                        Vector3 left = Vector3.up * 100f, right = left;
+                        foreach (Vector3 vertex in vertices)
+                        {
+                            if (vertex.y > -.45f) continue;
+                            Vector3 point = body.transform.TransformPoint(vertex);
+                            if (vertex.x < 0f && point.y < left.y) left = point;
+                            if (vertex.x >= 0f && point.y < right.y) right = point;
+                        }
+                        if (OnTread(left) || OnTread(right)) supported++;
+                    }
+                }
                 if (orbit != null)
                 {
                     Vector3 delta = target - player.transform.position;
@@ -1238,8 +1260,14 @@ namespace ZombieSurvivor.Editor
                 yield return null;
             }
             if (orbit != null) Debug.Log($"Orbit {orbit} frames={frames} target={target} actual={player.transform.position}");
+            if (checkFeet) Check(samples > 0 && supported * 2 > samples,
+                $"a boot stays within 3 cm of the stair surface on most frames ({supported}/{samples})");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return null;
+
+            bool OnTread(Vector3 sole) =>
+                Physics.Raycast(sole + Vector3.up * .15f, Vector3.down, out var hit, .3f, cover, QueryTriggerInteraction.Ignore)
+                && Mathf.Abs(sole.y - hit.point.y) < .03f;
         }
 
         private bool Clear(Vector3 start, Vector3 direction, float distance) =>
