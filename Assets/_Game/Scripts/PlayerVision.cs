@@ -292,7 +292,7 @@ namespace ZombieSurvivor
             var local = Mount switch
             {
                 FlashlightMount.Head => new Vector3(0f, .565f, .118f),
-                FlashlightMount.Shoulder => new Vector3(-.184f, .21f, .093f),
+                FlashlightMount.Shoulder => new Vector3(-.160f, .21f, .089f),
                 _ => FlashlightGrip
             };
             if (Mount != FlashlightMount.Hand)

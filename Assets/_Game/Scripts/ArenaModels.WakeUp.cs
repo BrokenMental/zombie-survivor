@@ -164,7 +164,7 @@ namespace ZombieSurvivor
                     wrist = Vector3.Lerp(wrist, onKnee, release);
                     wrist.x += side * .064f * Mathf.Sin(release * Mathf.PI);
                     wrist = Vector3.Lerp(wrist, ankle + new Vector3(side * .08f, .096f, 0f), dip);
-                    wrist = Vector3.Lerp(wrist, new Vector3(side * .25f, TravelerRig.WristY, .055f), rise);
+                    wrist = Vector3.Lerp(wrist, new Vector3(side * TravelerRig.RestWristX, TravelerRig.WristY, .055f), rise);
                     Vector3 shoulder = Hip + torso * new Vector3(side * .192f, .568f, 0f);
                     return shoulder + Vector3.ClampMagnitude(wrist - shoulder, .60f);
                 }

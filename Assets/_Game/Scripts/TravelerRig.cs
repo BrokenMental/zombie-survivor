@@ -14,11 +14,11 @@ namespace ZombieSurvivor
         internal const float HipY = -.190f, KneeY = -.535f, ShoulderY = .290f;
         internal const float CrotchY = -.258f, WaistY = -.007f, CrownY = .617f;
         internal const float BootLengthScale = .84f;
-        internal const float HeadScale = .78f, ArmLength = .531f, WristY = -.224f;
+        internal const float HeadScale = .78f, ArmLength = .531f, WristY = -.224f, RestWristX = .216f;
         internal static readonly Vector3 Pivot = Vector3.up * (HipY + .01f);
         internal static readonly Vector3 SeatOffset = Vector3.down * (.37f + HipY);
         internal static readonly Vector3 ProneOffset = SeatOffset + Vector3.down * .44f;
-        internal static readonly Vector3 Shoulder = new(.185f, ShoulderY, 0f);
+        internal static readonly Vector3 Shoulder = new(.175f, ShoulderY, 0f);
         internal static readonly Vector3 RestHip = new(0f, HipY, 0f);
         internal static readonly Vector3 RestKnee = new(0f, KneeY, .045f);
         internal static Vector3 HeadPoint(Vector3 p) => Vector3.up * CrownY + (p - Vector3.up * CrownY) * HeadScale;

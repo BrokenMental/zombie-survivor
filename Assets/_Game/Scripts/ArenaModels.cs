@@ -366,7 +366,7 @@ namespace ZombieSurvivor
                 (.306f, .047f, .047f, -.005f), (.320f, .046f, .046f, -.005f));
             // Smooth waist & hips (wide enough to fully enclose both thigh sockets without seam gaps).
             model.Profile(Vector3.zero, Paint.Denim, .95f, 24, true,
-                (-.431f, .061f, .056f, .009f), (-.405f, .138f, .082f, .008f),
+                (-.420f, .066f, .047f, 0f), (-.405f, .138f, .082f, .008f),
                 (-.379f, .160f, .093f, .005f), (-.352f, .167f, .105f, .002f), (-.308f, .164f, .113f, .002f),
                 (-.258f, .154f, .110f, .002f));
             // Smooth belt band.
@@ -4031,6 +4031,18 @@ namespace ZombieSurvivor
                 for (int i = first; i < end; i++)
                 {
                     Vector3 p = vertices[i];
+                    // Fit lapels, pockets and straps with the jacket. Keep the neck and pack rigid.
+                    float chest = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-.14f, .126f, p.y))
+                        * Mathf.InverseLerp(.310f, .242f, p.y) * Mathf.InverseLerp(-.19f, -.13f, p.z);
+                    p.x *= 1f - .13f * chest;
+                    p.z *= 1f - .05f * chest;
+                    // Ease the front of the jeans into the thighs without changing the seat.
+                    if (p.y < -.308f && p.z > .06f)
+                    {
+                        float blend = Mathf.InverseLerp(-.308f, -.379f, p.y);
+                        float center = Mathf.InverseLerp(.115f, 0f, Mathf.Abs(p.x));
+                        p.z -= blend * Mathf.SmoothStep(0f, .017f, center);
+                    }
                     p.y = p.y switch
                     {
                         <= -.37f => Mathf.Lerp(TravelerRig.CrotchY, TravelerRig.HipY, Mathf.InverseLerp(-.431f, -.37f, p.y)),

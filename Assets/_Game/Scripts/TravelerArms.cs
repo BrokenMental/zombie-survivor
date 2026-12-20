@@ -10,8 +10,8 @@ namespace ZombieSurvivor
         private const int CuffStart = 15;
         private static readonly float[] SleeveRadii =
         {
-            .071f, .080f, .077f, .070f, .065f, .062f, .058f, .061f, .056f, .055f,
-            .053f, .049f, .045f, .047f, .041f, .041f, .042f, .036f, .030f
+            .060f, .067f, .063f, .059f, .056f, .054f, .052f, .055f, .052f, .051f,
+            .050f, .047f, .044f, .047f, .041f, .041f, .042f, .036f, .030f
         };
         internal static int SleeveVertexCount => SleeveRadii.Length * Sides;
         private static readonly Vector2[] Circle = BuildCircle();
@@ -101,7 +101,7 @@ namespace ZombieSurvivor
             mesh.SetTriangles(indices, 0, false);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
             Filter.sharedMesh = mesh;
-            Pose(new Vector3(.25f, TravelerRig.WristY, .055f), new Vector3(-.25f, TravelerRig.WristY, .055f), 0f, true);
+            Pose(new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f), new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f), 0f, true);
         }
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
@@ -140,7 +140,7 @@ namespace ZombieSurvivor
             Vector3 socket = shoulder + torso * new Vector3(-side * .069f, -.009f, .004f);
             Vector3 reach = wrist - shoulder;
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
-            Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .39f, -.38f, -.86f),
+            Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .30f, -.38f, -.86f),
                 new Vector3(.53f, -.75f, Mathf.Lerp(-.65f, .22f, Mathf.InverseLerp(-.18f, .16f, wrist.y))), phoneGrip);
             if (yawn > 0f)
                 pole = Vector3.Lerp(pole, torso * new Vector3(.52f, -.85f, .18f), yawn);
@@ -161,11 +161,11 @@ namespace ZombieSurvivor
             int shoulderStart = start;
             WriteRing(socket, outward, frame, 0, ref start);
             WriteRing(shoulder + upper * .020f - outward * .008f, cap, frame, 1, ref start);
-            WriteRing(shoulder + upper * .050f + outward * .011f, Vector3.Slerp(cap, upper, .49f),
+            WriteRing(shoulder + upper * .050f + outward * .004f, Vector3.Slerp(cap, upper, .49f),
                 frame, 2, ref start);
-            WriteRing(shoulder + upper * .095f + outward * .018f, Vector3.Slerp(cap, upper, .80f),
+            WriteRing(shoulder + upper * .095f + outward * .006f, Vector3.Slerp(cap, upper, .80f),
                 frame, 3, ref start, .02f);
-            WriteRing(Vector3.Lerp(shoulder, elbow, .56f) + outward * .016f, upper, frame, 4, ref start, .10f);
+            WriteRing(Vector3.Lerp(shoulder, elbow, .56f) + outward * .008f, upper, frame, 4, ref start, .10f);
             WriteRing(Vector3.Lerp(shoulder, elbow, .74f), upper, frame, 5, ref start, .12f);
             ShapeShoulder(shoulderStart, shoulder, torso, hip, torsoOffset, side);
             WriteRing(elbow - upper * .046f, Vector3.Slerp(upper, axis, .38f), frame, 6, ref start, -.08f);
@@ -220,9 +220,9 @@ namespace ZombieSurvivor
                 Vector3 p = hip + inverse * (positions[i] - hip - offset);
                 if (p.y > .33f || p.y < -.11f) continue;
                 float height = Mathf.InverseLerp(TravelerRig.WaistY, .26f, p.y);
-                float depth = (p.z - .005f) / Mathf.Lerp(.116f, .128f, height);
+                float depth = (p.z - .005f) / Mathf.Lerp(.116f, .122f, height);
                 if (Mathf.Abs(depth) >= 1f) continue;
-                float surface = Mathf.Lerp(.155f, .208f, height) * Mathf.Sqrt(1f - depth * depth);
+                float surface = Mathf.Lerp(.155f, .181f, height) * Mathf.Sqrt(1f - depth * depth);
                 float gap = side * p.x - surface;
                 if (gap >= .016f || gap < -.12f) continue;
                 float lift = gap < -.016f ? -gap : (.016f - gap) * (.016f - gap) / .064f;

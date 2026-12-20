@@ -958,8 +958,8 @@ namespace ZombieSurvivor
                 float raised = Mathf.InverseLerp(-.14f, .68f, tvLeftStart.y);
                 yawn = tvYawnStart * (1f - press);
                 Vector3 reach = Arc(tvRightStart, tvWrist, new Vector3(.048f, 0f, .065f), press);
-                rightHandLocal = Arc(reach, new Vector3(.25f, TravelerRig.WristY, .055f), new Vector3(.05f, 0f, .08f), release);
-                leftHandLocal = Arc(tvLeftStart, new Vector3(-.25f, TravelerRig.WristY, .055f),
+                rightHandLocal = Arc(reach, new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f), new Vector3(.05f, 0f, .08f), release);
+                leftHandLocal = Arc(tvLeftStart, new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f),
                     new Vector3(-.26f, 0f, .20f) * raised, lower);
                 return true;
             }
@@ -979,7 +979,7 @@ namespace ZombieSurvivor
 
             Vector3 Wrist(float side, Vector3 mouthOrHip)
             {
-                Vector3 rest = new(side * .25f, TravelerRig.WristY, .055f);
+                Vector3 rest = new(side * TravelerRig.RestWristX, TravelerRig.WristY, .055f);
                 Vector3 high = new(side * .36f, .743f + arch, .056f);
                 // Sweep forward before folding the right forearm, then open both
                 // arms out to the sides so neither wrist passes near its shoulder.

@@ -463,8 +463,8 @@ namespace ZombieSurvivor
             if (player.Arms != null)
             {
                 float swing = player.ArmSwing;
-                Vector3 freeRight = new Vector3(.25f, TravelerRig.WristY, .055f + swing);
-                Vector3 freeLeft = new Vector3(-.25f, TravelerRig.WristY, .055f - swing);
+                Vector3 freeRight = new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f + swing);
+                Vector3 freeLeft = new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f - swing);
                 float torsoPitch = 0f;
                 Vector3 torsoOffset = player.RestTorsoOffset;
                 if (movingTorso)
