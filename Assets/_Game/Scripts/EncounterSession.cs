@@ -174,13 +174,13 @@ namespace ZombieSurvivor
         private int introStep;
         private float introStepElapsed;
         private bool introWakeTriggered, introYawnTriggered, introYawnFinished;
-        private float introYawnStart;
+        private float introYawnStart, windowLookStart;
         // The wake-up has no dialogue. News starts when the TV switches on.
         private static readonly (string speaker, string line)[] IntroLines =
         {
             default,
             ("TV 뉴스 속보", "긴급 속보입니다. 지진 이후 해안 일대에 좀비가 나타났습니다.\n해안에 계신 분들은 즉시 대피하십시—"),
-            ("주인공", "저기 보이는 해안은 이 호텔 앞인데… 밖으로 나갈 수 있을까?"),
+            ("주인공", "헉 저긴 여기 주변 아닌가?"),
             ("휴대폰 · 대사관", "여보세요? 대사관 구조팀입니다. 구조 부두로 오십—"),
             ("주인공", "여보세요? 어느 부두요?")
         };
@@ -418,6 +418,7 @@ namespace ZombieSurvivor
             if (!IntroPlaying) return;
             IntroPlaying = false;
             lightsOnRemaining = 0f;
+            if (district != null && district.SuitePhone != null) district.SuitePhone.gameObject.SetActive(false);
             district?.SetTvOn(false);
             if (Player != null)
             {
@@ -482,7 +483,9 @@ namespace ZombieSurvivor
             Elapsed = 0;
             Kills = 0;
             if (!keepInventory) inventory.Reset();
-            Player.SetBackpack(inventory.HasBag);
+            Player.SetOutfit(inventory.HasBag, inventory.HasProgress(InventoryItem.Outfit));
+            if (district != null && district.SuitePhone != null)
+                district.SuitePhone.gameObject.SetActive(CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
             nextGeneratorNoise = 0f;
             nextSpawn = Waves.At(0).spawnInterval;
             nextShelterChange = 0;
@@ -1164,7 +1167,8 @@ namespace ZombieSurvivor
         {
             if (inventory.TryCollect(item))
             {
-                if (item == InventoryItem.Bag) Player.SetBackpack(inventory.HasBag);
+                if (item is InventoryItem.Bag or InventoryItem.Outfit)
+                    Player.SetOutfit(inventory.HasBag, inventory.HasProgress(InventoryItem.Outfit));
                 return true;
             }
             ShowInteractionTooltip("아이템 칸이 가득 찼습니다.");
@@ -2744,7 +2748,7 @@ namespace ZombieSurvivor
 
         private void AdvanceIntroStep()
         {
-            if (WaitingForPhoneAnswer) return;
+            if (WaitingForPhoneAnswer || (introStep == 1 && !district.TvIsOn)) return;
             introStep++;
             introStepElapsed = 0f;
             if (introStep >= IntroLines.Length)
@@ -2761,6 +2765,7 @@ namespace ZombieSurvivor
             if (introStep == 0)
             {
                 // Start asleep in bed with TV turned OFF.
+                windowLookStart = -1f;
                 introWakeTriggered = introYawnTriggered = introYawnFinished = false;
                 district.SetTvOn(false);
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
@@ -2790,18 +2795,14 @@ namespace ZombieSurvivor
             else if (introStep == 3)
             {
                 if (Player.IsResting) Player.TryStandUp();
-                Player.FaceTravel(Vector3.back);
                 Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
-                Audio.PlayPhoneRing(Player.transform.position);
-                Player.SetPhonePose(PlayerController.PhonePoseMode.DrawAndAnswer);
+                Audio.PlayPhoneRing(district.SuitePhone.position);
+                Player.AnswerDeskPhone(district.SuitePhone);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
             }
             else if (introStep == 4)
             {
-                if (Player.IsResting) Player.TryStandUp();
-                Player.FaceTravel(Vector3.back);
-                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
-                Player.SetPhonePose(PlayerController.PhonePoseMode.LookAtScreen);
+                // Keep the same grip through the traveler's reply.
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Surprised);
                 Audio.PlaySwitchClick(Player.transform.position);
             }
@@ -2828,6 +2829,12 @@ namespace ZombieSurvivor
                 if (introWakeTriggered && Player.IsWakingUp) Player.UpdateWakeUp(introStepElapsed - wakeDelay);
                 if (introWakeTriggered && !introYawnTriggered && !Player.IsResting)
                 {
+                    if (windowLookStart < 0f) windowLookStart = introStepElapsed;
+                    float age = introStepElapsed - windowLookStart;
+                    // The glazed balcony is north of the bed.
+                    float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.28f, 1.96f, age));
+                    Player.FaceTravel(Quaternion.Euler(0f, 180f * turn, 0f) * Vector3.forward);
+                    if (age < 1.96f) return;
                     introYawnTriggered = true;
                     introYawnStart = introStepElapsed;
                     Player.FaceTravel(Vector3.back);
@@ -2880,10 +2887,11 @@ namespace ZombieSurvivor
             else if (introStep == 3)
             {
                 Vector3 p = Player.transform.position;
-                Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
-                Vector3 right = Vector3.Cross(Vector3.up, front);
-                followCamera.SetCinematicShot(p + front * 1.42f + right * .72f + Vector3.up * .31f,
-                    p + right * .10f + Vector3.up * .105f);
+                Vector3 desk = district.SuitePhone.position;
+                float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.55f, 2.7f, introStepElapsed));
+                Vector3 eye = Vector3.Lerp(desk + new Vector3(.20f, .89f, -1.44f), p + new Vector3(1.18f, .42f, -.81f), lift);
+                followCamera.SetCinematicShot(eye, Vector3.Lerp(desk + new Vector3(-.22f, .14f, .10f),
+                    p + new Vector3(.08f, .32f, -.06f), lift), snap: introStepElapsed == 0f);
             }
             else if (introStep == 4)
             {

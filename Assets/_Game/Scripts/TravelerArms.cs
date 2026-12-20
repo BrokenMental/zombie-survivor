@@ -13,6 +13,12 @@ namespace ZombieSurvivor
             .060f, .067f, .063f, .059f, .056f, .054f, .052f, .055f, .052f, .051f,
             .050f, .047f, .044f, .047f, .041f, .041f, .042f, .036f, .030f
         };
+        private static readonly float[] BareArmRadii =
+        {
+            .059f, .065f, .061f, .056f, .053f, .048f, .043f, .044f, .046f, .047f,
+            .044f, .038f, .035f, .033f, .031f, .031f, .030f, .028f, .028f
+        };
+        private bool bareArms;
         internal static int SleeveVertexCount => SleeveRadii.Length * Sides;
         private static readonly Vector2[] Circle = BuildCircle();
         private readonly Mesh mesh;
@@ -97,11 +103,26 @@ namespace ZombieSurvivor
             positions = new Vector3[palette.Count];
             normals = new Vector3[palette.Count];
             mesh.vertices = positions;
+            sleevePalette = palette.ToArray();
             mesh.SetUVs(0, palette);
             mesh.SetTriangles(indices, 0, false);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 3.2f);
             Filter.sharedMesh = mesh;
             Pose(new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f), new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f), 0f, true);
+        }
+
+        private readonly Vector2[] sleevePalette;
+
+        internal void SetSleepwear(bool enabled)
+        {
+            bareArms = enabled;
+            previousRight = Vector3.positiveInfinity;
+            if (!enabled) { mesh.uv = sleevePalette; return; }
+            var uv = (Vector2[])sleevePalette.Clone();
+            for (int arm = 0; arm < 2; arm++)
+                for (int i = 0; i < SleeveVertexCount; i++)
+                    uv[arm * armVertexCount + i] = ArenaModels.BareArmUv;
+            mesh.uv = uv;
         }
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
@@ -222,7 +243,7 @@ namespace ZombieSurvivor
                 float height = Mathf.InverseLerp(TravelerRig.WaistY, .26f, p.y);
                 float depth = (p.z - .005f) / Mathf.Lerp(.116f, .122f, height);
                 if (Mathf.Abs(depth) >= 1f) continue;
-                float surface = Mathf.Lerp(.155f, .181f, height) * Mathf.Sqrt(1f - depth * depth);
+                float surface = Mathf.Lerp(.155f, bareArms ? .206f : .181f, height) * Mathf.Sqrt(1f - depth * depth);
                 float gap = side * p.x - surface;
                 if (gap >= .016f || gap < -.12f) continue;
                 float lift = gap < -.016f ? -gap : (.016f - gap) * (.016f - gap) / .064f;
@@ -238,9 +259,9 @@ namespace ZombieSurvivor
             foreach (Vector2 point in Circle)
             {
                 Vector3 normal = point.x * frame + point.y * across;
-                float fold = ring is 6 or 8 or 12 or 13 ? .008f * point.x : 0f;
-                positions[start] = center + normal * SleeveRadii[ring] + tangent * fold;
-                normals[start++] = (normal + tangent * slope).normalized;
+                float fold = !bareArms && (ring is 6 or 8 or 12 or 13) ? .008f * point.x : 0f;
+                positions[start] = center + normal * (bareArms ? BareArmRadii : SleeveRadii)[ring] + tangent * fold;
+                normals[start++] = (normal + tangent * (bareArms ? slope * .32f : slope)).normalized;
             }
         }
 

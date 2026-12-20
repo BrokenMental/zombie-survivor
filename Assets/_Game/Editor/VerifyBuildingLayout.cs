@@ -251,19 +251,25 @@ namespace ZombieSurvivor.Editor
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door starts closed");
             yield return PressFAt(roomDoorFrom, Vector3.forward);
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "facing away from Room 501 door does not open it");
-            yield return PressFAt(roomDoorFrom, Vector3.back);
+            yield return PressFAt(roomDoorFrom + Vector3.back * .82f, Vector3.back);
             var suiteDoor = district.BuildingDoors.OrderBy(d => (d.Target - roomDoorFrom).sqrMagnitude).First();
             Check(suiteDoor.IsMoving && !Clear(roomDoorFrom, Vector3.back, 1.55f), "the swinging door still blocks the initial approach");
-            player.transform.position += Vector3.forward * .32f;
-            yield return new WaitForSeconds(.8f);
+            yield return new WaitForSeconds(.9f);
             Check(!suiteDoor.IsMoving && Clear(roomDoorFrom, Vector3.back, 1.55f), "Room 501 door opens with F when facing it");
 
+            yield return WalkThrough(suiteDoor.Target, Vector3.back);
+            player.transform.position = suiteDoor.Target + Vector3.back * 1.83f;
+            yield return new WaitForSeconds(.9f);
+            Check(suiteDoor.IsClosed, "suite relocks once the player clears the swing");
             Vector3 bathDoorFrom = suiteOrigin + new Vector3(-5.40f, 1.03f, 2.50f);
             Check(!Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door starts closed");
-            yield return PressFAt(bathDoorFrom, Vector3.left);
-            player.transform.position += Vector3.right * .65f;
+            yield return PressFAt(bathDoorFrom + Vector3.left * .27f, Vector3.left);
             yield return new WaitForSeconds(.85f);
             Check(Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door opens with F");
+
+            var bathDoor = district.BuildingDoors.OrderBy(d => (d.Target - bathDoorFrom).sqrMagnitude).First();
+            yield return WalkThrough(bathDoor.Target, Vector3.left);
+            yield return WalkThrough(bathDoor.Target, Vector3.right);
 
             const float westBalconyX = -3.55f;
             Vector3 suiteBalconyFrom = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
@@ -495,7 +501,13 @@ namespace ZombieSurvivor.Editor
                     if (i == 25) SavePortrait(Camera.main, $"door-{label}-{mode}");
                     if (i == 50 && door != null && heading == Vector3.back)
                     {
+                        // The outward leaf must wait while the player is still in its arc.
                         yield return new WaitForSeconds(.85f);
+                        Check(door.IsMoving, "the suite door cannot close through the traveler");
+                        player.transform.position = threshold + Vector3.back * 1.83f;
+                        yield return new WaitForSeconds(.9f);
+                        player.transform.position = threshold + Vector3.back;
+                        yield return null;
                         Check(door.IsClosed && !Clear(player.transform.position, Vector3.forward, 1.4f),
                             "the locked suite door still blocks movement while the camera follows the player");
                         SavePortrait(Camera.main, "door-suite-locked");
@@ -1144,6 +1156,25 @@ namespace ZombieSurvivor.Editor
             yield return null;
         }
 
+        private IEnumerator WalkThrough(Vector3 threshold, Vector3 direction)
+        {
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.position = threshold - direction * .75f;
+            player.FaceTravel(direction);
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            float deadline = Time.time + 1.3f;
+            while (Time.time < deadline && Vector3.Dot(player.transform.position - threshold, direction) < .56f)
+                yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Check(Vector3.Dot(player.transform.position - threshold, direction) > .50f,
+                $"walking through door {threshold} toward {direction}, ended at {player.transform.position}");
+        }
+
         private IEnumerator Traverse(Vector3 entry, Vector3 exit)
         {
             var follow = Camera.main.GetComponent<FollowCamera>();
@@ -1694,31 +1725,44 @@ namespace ZombieSurvivor.Editor
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Check(session.IntroPlaying && !(bool)answeredProp.GetValue(player), "intro step 3 begins phone draw before answering");
 
-            yield return new WaitForSeconds(.65f); // ~0.90s into DrawAndAnswer (pocket grip)
-            SaveFrame(cam, "phone-1-pocket");
-
-            yield return new WaitForSeconds(.55f); // ~1.45s (drawing out of pocket)
-            SaveFrame(cam, "phone-2-draw");
-
-            yield return new WaitForSeconds(.45f); // ~1.90s (lifting to ear)
-            SaveFrame(cam, "phone-3-lift");
-
-            yield return new WaitForSeconds(.45f); // ~2.35s (holding at ear)
+            var desk = GameObject.Find("501 Smartphone");
+            var phone = player.BodyVisual.Find("Intro Smartphone").GetComponent<MeshRenderer>();
+            Check(desk != null && !phone.enabled, "ring starts on the desk");
+            yield return new WaitForSeconds(.65f);
+            SaveFrame(cam, "phone-1-ring", 960, 540);
+            yield return new WaitForSeconds(.68f);
+            Check(desk.activeSelf && !phone.enabled, "phone stays on desk until contact");
+            SaveFrame(cam, "phone-2-grip", 960, 540);
+            yield return new WaitForSeconds(.45f);
+            Check(!desk.activeSelf && phone.enabled, "only the phone in hand is visible");
+            SaveFrame(cam, "phone-3-lift", 960, 540);
+            yield return new WaitForSeconds(.8f);
             Check((bool)answeredProp.GetValue(player), "phone reaches ear and marks call answered");
-            SaveFrame(cam, "phone-4-ear");
-
-            // Advance to intro step 4 (LookAtScreen after call disconnects).
+            SaveFrame(cam, "phone-4-ear", 960, 540);
+            Vector3 ear = phone.transform.localPosition;
             yield return PressEnter();
-            yield return new WaitForSeconds(.28f);
-            SaveFrame(cam, "phone-5-lower");
-
-            yield return new WaitForSeconds(.50f);
-            SaveFrame(cam, "phone-6-screen");
+            yield return new WaitForSeconds(.78f);
+            Check(phone.enabled && (phone.transform.localPosition - ear).sqrMagnitude < .0001f,
+                "phone stays at ear throughout reply");
+            SaveFrame(cam, "phone-5-reply", 960, 540);
 
             // Complete intro and confirm clean exit.
             yield return PressEnter();
             yield return new WaitForSeconds(.2f);
-            Check(!session.IntroPlaying, "advancing past LookAtScreen ends the intro cleanly");
+            Check(!session.IntroPlaying, "advancing past reply ends the intro cleanly");
+            var outfit = GameObject.Find("Loot - 외출복");
+            var body = player.BodyVisual.GetComponent<MeshFilter>();
+            var sleepwear = body.sharedMesh;
+            player.transform.position = outfit.transform.position + new Vector3(0f, 1.02f, .66f);
+            player.FaceTravel(Vector3.back);
+            Physics.SyncTransforms();
+            yield return null;
+            yield return PressKey(Key.G);
+            Check(!outfit.activeSelf && body.sharedMesh != sleepwear, "G picks up and equips the outfit");
+            session.StartNewEscape();
+            session.SkipIntro();
+            yield return null;
+            Check(outfit.activeSelf && desk.activeSelf == false && !phone.enabled, "skip restores loose clothing and clears the phone");
 
             Debug.Log(failed ? "Intro phone verification failed" : "Intro phone verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
@@ -1935,7 +1979,7 @@ namespace ZombieSurvivor.Editor
         {
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var started = typeof(PlayerController).GetField("cinematicArmStarted", flags);
-            float timeout = Time.time + 10f;
+            float timeout = Time.time + 14f;
             var mode = typeof(PlayerController).GetField("cinematicArmMode", flags);
             while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
             while (Time.time - (float)started.GetValue(player) < age && Time.time < timeout) yield return null;
@@ -1993,7 +2037,7 @@ namespace ZombieSurvivor.Editor
             const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var started = typeof(PlayerController).GetField("cinematicArmStarted", flags);
             var mode = typeof(PlayerController).GetField("cinematicArmMode", flags);
-            float timeout = Time.time + 10f;
+            float timeout = Time.time + 14f;
             while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
             Check(Time.time < timeout, "the player starts stretching after leaving bed");
             var mesh = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;

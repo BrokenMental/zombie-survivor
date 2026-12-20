@@ -113,9 +113,9 @@ namespace ZombieSurvivor
         private Vector3[] ladderRoute;
         private float ladderDistance, ladderMinimum, ladderMaximum, ladderLength;
         internal enum PhonePoseMode { None, DrawAndAnswer, LookAtScreen }
-        private const float PhoneDrawStart = 1.15f;
-        private const float PhoneLiftStart = 1.65f;
-        private const float PhoneAnswerTime = 2.15f;
+        private const float PhoneDrawStart = 1.68f;
+        private const float PhoneLiftStart = 2.10f;
+        private const float PhoneAnswerTime = 2.64f;
         private static readonly Pose PhonePocket = new(new Vector3(.215f, -.092f, .088f),
             Quaternion.LookRotation(new Vector3(-1f, .08f, .12f), new Vector3(0f, -.48f, 1f)));
         private static readonly Pose PhoneAtEar = new(new Vector3(.108f, .456f, .017f),
@@ -288,11 +288,14 @@ namespace ZombieSurvivor
             if (IsHiding) ExitHide();
         }
 
-        internal void SetBackpack(bool equipped)
+        internal void SetOutfit(bool hasBag, bool dressed)
         {
-            var next = equipped ? ArenaModels.Equipped : ArenaModels.Unpacked;
+            var next = dressed
+                ? (hasBag ? ArenaModels.Equipped : ArenaModels.Unpacked)
+                : (hasBag ? ArenaModels.UndressedWithPack : ArenaModels.Undressed);
             if (poses == next) return;
             poses = next;
+            Arms?.SetSleepwear(!dressed);
             if (bodyModel == null) return;
 
             travelerRig?.Dispose();
@@ -354,6 +357,7 @@ namespace ZombieSurvivor
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
+            deskPhone = null;
             cinematicArmMode = CinematicArmMode.None;
             cinematicArmStarted = float.NegativeInfinity;
             bedLyingElapsed = 0f;
@@ -885,6 +889,7 @@ namespace ZombieSurvivor
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
+            deskPhone = null;
             cinematicArmMode = CinematicArmMode.None;
             cinematicArmStarted = float.NegativeInfinity;
             bedLyingElapsed = 0f;
@@ -995,8 +1000,36 @@ namespace ZombieSurvivor
                 Vector3.Lerp(from, to, t) + offset * (4f * t * (1f - t));
         }
 
+        private Transform deskPhone;
+        private Vector3 approachStart;
+        private Quaternion approachFacing;
+
+        internal void AnswerDeskPhone(Transform phone)
+        {
+            deskPhone = phone;
+            approachStart = transform.position;
+            approachFacing = transform.rotation;
+            SetPhonePose(PhonePoseMode.DrawAndAnswer);
+        }
+
+        private void ApproachDesk()
+        {
+            float t = PhonePhase(PhonePoseAge, .27f, 1.08f);
+            Vector3 end = deskPhone.position + new Vector3(-.53f, 0f, .27f);
+            end.y = approachStart.y;
+            Vector3 next = Vector3.Lerp(approachStart, end, t);
+            Vector3 step = next - transform.position;
+            transform.position = next;
+            FaceTravel(Quaternion.Slerp(approachFacing, Quaternion.LookRotation(Vector3.right),
+                PhonePhase(PhonePoseAge, .08f, .61f)) * Vector3.forward);
+            bodyModel.sharedMesh = PhonePoseAge < 1.18f
+                ? travelerRig.Advance(next, step, transform.eulerAngles.y, false, false, Time.deltaTime)
+                : travelerRig.LookAtPhone(PhoneHeadRotation);
+        }
+
         internal void SetPhonePose(PhonePoseMode mode)
         {
+            if (mode != PhonePoseMode.DrawAndAnswer) deskPhone = null;
             lowerPhoneFromEar = mode == PhonePoseMode.LookAtScreen && HasAnsweredPhone;
             phonePoseMode = mode;
             phonePoseStarted = Time.time;
@@ -1010,6 +1043,11 @@ namespace ZombieSurvivor
         {
             get
             {
+                if (deskPhone != null)
+                {
+                    float tilt = PhonePhase(PhonePoseAge, 1.18f, 1.51f) * (1f - PhonePhase(PhonePoseAge, 1.73f, 2.38f));
+                    return Quaternion.Euler(30f * tilt, 18f * tilt, 0f);
+                }
                 float look = PhonePhase(PhonePoseAge, PhoneLookDuration * .24f, PhoneLookDuration);
                 return Quaternion.Euler(24f * look, 17f * look, 0f);
             }
@@ -1028,20 +1066,20 @@ namespace ZombieSurvivor
             {
                 Pose lifted = new(new Vector3(.234f, .093f, .205f),
                     Quaternion.LookRotation(new Vector3(-.9f, .28f, -.32f), Vector3.up));
+                Pose desk = new(BodyVisual.InverseTransformPoint(deskPhone.position),
+                    Quaternion.Inverse(BodyVisual.rotation) * deskPhone.rotation);
                 if (age < PhoneDrawStart)
                 {
-                    float reach = PhonePhase(age, 0f, .36f);
-                    grip = PhonePhase(age, .54f, PhoneDrawStart);
-                    float search = PhonePhase(age, .26f, .50f) * (1f - grip);
-                    Vector3 pocketWrist = PhonePocket.position + PhonePocket.rotation * ArenaModels.PhoneGripWrist;
-                    wrist = Vector3.Lerp(restingWrist, pocketWrist, reach)
-                        + new Vector3(.014f, Mathf.Sin(age * 16f) * .016f, Mathf.Sin(age * 11f) * .011f) * search;
-                    phone = PhonePocket;
+                    float reach = PhonePhase(age, .94f, 1.60f);
+                    grip = PhonePhase(age, 1.48f, PhoneDrawStart);
+                    wrist = Vector3.Lerp(restingWrist, desk.position + desk.rotation * ArenaModels.PhoneGripWrist, reach)
+                        + Vector3.up * (.12f * Mathf.Sin(Mathf.PI * reach));
+                    phone = desk;
                     return true;
                 }
 
                 phone = age < PhoneLiftStart
-                    ? MovePhone(PhonePocket, new Vector3(.224f, -.032f, .101f), lifted,
+                    ? MovePhone(desk, new Vector3(.24f, .05f, .43f), lifted,
                         PhonePhase(age, PhoneDrawStart, PhoneLiftStart))
                     : MovePhone(lifted, new Vector3(.242f, .336f, .155f), PhoneAtEar,
                         PhonePhase(age, PhoneLiftStart, PhoneAnswerTime));
@@ -1074,6 +1112,8 @@ namespace ZombieSurvivor
             if (phoneVisual == null || phoneRenderer == null) return;
             phoneRenderer.enabled = phone.HasValue && PhonePoseAge >=
                 (phonePoseMode == PhonePoseMode.DrawAndAnswer ? PhoneDrawStart : lowerPhoneFromEar ? 0f : .16f);
+            if (deskPhone != null && phoneRenderer.enabled && deskPhone.gameObject.activeSelf)
+                deskPhone.gameObject.SetActive(false);
             if (phone.HasValue)
                 phoneVisual.SetLocalPositionAndRotation(phone.Value.position, phone.Value.rotation);
         }
@@ -1400,7 +1440,8 @@ namespace ZombieSurvivor
                 if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
                 else if (bodyModel != null)
                 {
-                    bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
+                    if (deskPhone != null) ApproachDesk();
+                    else bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                         ? travelerRig.LookAtPhone(PhoneHeadRotation)
                         : poses.Idle;
                     SyncFaceOverlay();
@@ -1739,7 +1780,7 @@ namespace ZombieSurvivor
                 rot = gait.rotation;
                 offset = gait.position;
             }
-            Quaternion head = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
+            Quaternion head = phonePoseMode != PhonePoseMode.None && travelerRig != null
                 && bodyModel.sharedMesh == travelerRig.Mesh ? PhoneHeadRotation : Quaternion.identity;
             if (IsWakingUp) head = wakeRig.Head;
             Vector3 headOffset = TravelerRig.PhoneHeadPivot - head * TravelerRig.PhoneHeadPivot;

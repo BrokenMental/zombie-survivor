@@ -19,7 +19,7 @@ namespace ZombieSurvivor
 
             internal WakeUpRig()
             {
-                var model = new ModelBuilder();
+                var model = new ModelBuilder { Sleepwear = true };
                 AddTravelerTorso(model, wearPack: false);
                 for (int i = 0; i < 2; i++)
                 {

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace ZombieSurvivor
 {
-    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag }
+    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit }
 
     internal sealed class SurvivorInventory
     {
@@ -23,6 +23,7 @@ namespace ZombieSurvivor
                 case InventoryItem.Bag:
                     bags++;
                     return true;
+                case InventoryItem.Outfit:
                 case InventoryItem.RoomKey:
                     if (!progress.Contains(item)) progress.Add(item);
                     return true;
@@ -57,6 +58,7 @@ namespace ZombieSurvivor
             InventoryItem.Battery => "건전지",
             InventoryItem.Medkit => "응급 키트",
             InventoryItem.Decoy => "소음 유인기",
+            InventoryItem.Outfit => "외출복",
             InventoryItem.Cloth => "천 조각",
             InventoryItem.Brochure => "호텔 안내 책자",
             InventoryItem.RoomKey => "501호 객실 키",

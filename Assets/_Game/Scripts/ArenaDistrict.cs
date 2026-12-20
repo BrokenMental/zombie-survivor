@@ -114,6 +114,7 @@ namespace ZombieSurvivor
         private Texture2D tvScreenOff;
         private bool tvRequestedOn;
         internal Vector3 TvScreenCenter { get; private set; }
+        internal Transform SuitePhone { get; private set; }
         internal Vector3 TvButtonTarget { get; private set; }
         internal bool HasTelevision => tvRenderer != null;
         internal bool HasTvPower => HasLightingPower(true);
@@ -1392,10 +1393,14 @@ namespace ZombieSurvivor
                 drawer.localRotation = Quaternion.identity;
                 AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
                     decoyMesh, InventoryItem.Decoy);
+                SuitePhone = Place(desk.transform, ArenaModels.Smartphone(),
+                    desk.transform.TransformPoint(new Vector3(.58f, .956f, .31f)), name: "501 Smartphone").transform;
+                SuitePhone.rotation = Quaternion.Euler(90f, 90f, 0f);
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)), suite);
                 PlaceLooseSupply(suite, desk.transform.TransformPoint(new Vector3(.35f, .96f, -.13f)), InventoryItem.RoomKey);
                 PlaceLooseSupply(suite, desk.transform.TransformPoint(new Vector3(.07f, .96f, .05f)), InventoryItem.Brochure);
                 PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.04f, 0f, 7.05f), InventoryItem.Bag);
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.04f, .012f, 5.65f), InventoryItem.Outfit);
                 PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.26f, 0f, 4.85f), InventoryItem.Cloth);
                 Transform lobby = hotelFloors[0];
                 PlaceLooseSupply(lobby, lobby.position + new Vector3(-2.90f, .37f, 2.15f), InventoryItem.Bag);
