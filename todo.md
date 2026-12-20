@@ -12,7 +12,9 @@
 
 ## 다음 작업
 
-- [x] [침대 가장자리에서 방 둘러보기](todo_logs/todo_log_2026-12-21.md#침대-가장자리에서-방-둘러보기)를 추가했다. 앉아서 방을 살핀 뒤 “엥? 뭐가 이렇게 어질러져있지?”를 넘기면 일어나 창문을 향한다. 최신 실행본은 `Builds/Windows-Bedside/ZombieSurvivor.exe`다.
+- [x] [높이에 따른 원경 표시](todo_logs/todo_log_2026-12-21.md#높이에-따른-원경-표시)를 적용했다. 1·3인칭 지상 130유닛에서 호텔 5층 290유닛까지 늘어난다. 최신 실행본은 `Builds/Windows-Horizon/ZombieSurvivor.exe`다.
+
+- [x] [침대 가장자리에서 방 둘러보기](todo_logs/todo_log_2026-12-21.md#침대-가장자리에서-방-둘러보기)를 추가했다. 앉아서 방을 살핀 뒤 “엥? 뭐가 이렇게 어질러져있지?”를 넘기면 일어나 창문을 향한다. 당시 실행본은 `Builds/Windows-Bedside/ZombieSurvivor.exe`다.
 
 - [x] [지진 직후 501호의 소품 배치](todo_logs/todo_log_2026-12-21.md#지진-직후-501호의-소품-배치)를 바꿨다. 쓰러진 스탠드와 머그잔, 흩어진 엽서, 기울어진 액자는 배경이다. ‘밀기’가 뜨는 철제 캐비닛과 대형 바리케이드는 F로 민다. 해당 검증 당시 실행본은 `Builds/Windows-Aftershock/ZombieSurvivor.exe`다.
 

@@ -145,7 +145,17 @@ namespace ZombieSurvivor
             view.orthographicSize = 15f;
             view.fieldOfView = Mode == CameraMode.FirstPerson ? 73f : FieldOfView;
             view.nearClipPlane = Mode == CameraMode.FirstPerson ? .035f : .12f;
-            view.farClipPlane = view.orthographic ? 230f : 130f;
+            UpdateDrawDistance();
+        }
+
+        private void UpdateDrawDistance()
+        {
+            // Use the player's height, independent of camera boom collisions and pitch.
+            float ground = Session != null ? Session.GroundBounds.max.y : 0f;
+            float height = target != null ? target.position.y - ground : 0f;
+            float rise = Mathf.InverseLerp(2.5f, 1f + 4f * ArenaModels.HotelStoreyHeight, height);
+            float distance = view.orthographic ? 230f : Mathf.SmoothStep(130f, 290f, rise);
+            if (!Mathf.Approximately(view.farClipPlane, distance)) view.farClipPlane = distance;
         }
 
         private void Update()
@@ -216,6 +226,7 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            UpdateDrawDistance();
             if (cinematicActive)
             {
                 SetCutaway(null);
