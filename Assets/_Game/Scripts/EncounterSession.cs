@@ -712,6 +712,7 @@ namespace ZombieSurvivor
             ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
             ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) FindInteraction()
         {
+            if (Player.IsHanging) return ("올라가기", null, null, null, null, null, null, null, null, false);
             if (Player.IsTraversing) return default;
             if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null, null, false);
             if (Player.IsHiding || district == null) return default;
@@ -769,7 +770,9 @@ namespace ZombieSurvivor
                 Vector3 surface = Vector3.MoveTowards(target, eye, .12f);
                 if (!IsLookingAtTarget(surface) || ArenaCover.Blocks(eye, surface)) continue;
                 bestDistance = distance;
-                nearest = (window.Prompt, null, null, null, null, window, null, null, null, false);
+                bool drop = window.IsBroken && ArenaCover.HasDrop(window.VaultDestination(position)
+                    + target - window.Target - Vector3.up, Ground);
+                nearest = (drop ? "매달리기" : window.Prompt, null, null, null, null, window, null, null, null, false);
             }
             foreach (var door in district.BuildingDoors)
             {
@@ -800,6 +803,8 @@ namespace ZombieSurvivor
             Vector3 tvButton = district.TvButtonTarget;
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
+            if (nearest.prompt == null && Player.CanHang(Player.TravelFacing))
+                nearest.prompt = "매달리기";
             return nearest;
         }
 
@@ -827,7 +832,7 @@ namespace ZombieSurvivor
 
         private (string prompt, ArenaDistrict.PickableItem item) FindPickup()
         {
-            if (Player.IsResting || district == null) return default;
+            if (Player.IsResting || Player.IsUsingObstacle || district == null) return default;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
@@ -1078,7 +1083,9 @@ namespace ZombieSurvivor
 
         private void Interact()
         {
-            if (!IsRunning || Player.IsTraversing || lastInteractionFrame == Time.frameCount) return;
+            if (!IsRunning || lastInteractionFrame == Time.frameCount) return;
+            if (Player.IsHanging) Player.PullUp();
+            if (Player.IsTraversing) return;
             lastInteractionFrame = Time.frameCount;
             if (Player.IsResting)
             {
@@ -1136,7 +1143,6 @@ namespace ZombieSurvivor
                 {
                     if (!Player.TryVaultWindow(window)) ShowVaultBlocked();
                 }
-                else if (Weapons == null || Weapons.IsUnarmed) ShowInteractionTooltip("유리창을 깨려면 무기를 장착하세요.");
                 else if (!Player.TryStrikeWindow(window)) ShowInteractionTooltip("창 가까이에서 유리를 향해 시도하세요.");
             }
             else if (interaction.door != null)
@@ -1168,6 +1174,7 @@ namespace ZombieSurvivor
             {
                 PushProp(interaction.prop);
             }
+            else if (interaction.prompt != null) Player.TryHang(Player.TravelFacing);
         }
 
         private bool PressPoweredControl(Vector3 button, bool hasPower)
@@ -2039,7 +2046,7 @@ namespace ZombieSurvivor
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
-                PrototypeGUI.HudControl(PrototypeGUI.JumpButton, "점프", shortcut: "X");
+                PrototypeGUI.HudControl(PrototypeGUI.JumpButton, Player.IsHanging ? "손 놓기" : "점프", shortcut: "X");
                 PrototypeGUI.HudControl(PrototypeGUI.SprintButton, "달리기", shortcut: PrototypeGUI.ShiftKeyLabel);
                 int rollTenths = Player.RollCooldownRemaining > 0 ? Mathf.CeilToInt(Player.RollCooldownRemaining * 10f) : 0;
                 if (rollTenths != hudRollTenths)

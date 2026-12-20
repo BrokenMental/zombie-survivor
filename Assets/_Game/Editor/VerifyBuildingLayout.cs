@@ -976,9 +976,17 @@ namespace ZombieSurvivor.Editor
                 "the projecting sill uses the visible frame for collision");
             Check(window.Prompt == "유리창 깨기" && session.Weapons.IsUnarmed, "intact window offers a weapon strike");
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
-            Check(!player.IsTraversing && !window.IsBroken && GlassBlocks(), "bare hands cannot strike glass");
+            Check(player.IsTraversing && !window.IsBroken && GlassBlocks(), "bare fist winds up");
+            yield return new WaitForSeconds(.24f);
+            SavePortrait(Camera.main, "fist-hit");
+            yield return new WaitForSeconds(.55f);
+            SavePortrait(Camera.main, "fist-hurt");
+            Check(player.IsTraversing && GlassBlocks(), "the other hand supports the sore fist");
+            yield return new WaitForSeconds(.9f);
+            Check(!player.IsTraversing && !window.IsBroken, "bare hands recover without breaking glass");
             Check(session.Weapons.TryAcquire(session.Weapons.Club), "acquire a club without equipping it");
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            yield return new WaitForSeconds(1.65f);
             Check(!player.IsTraversing && !window.IsBroken && GlassBlocks(), "owning an unequipped weapon is insufficient");
             session.Weapons.SwitchWeapon();
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
@@ -1023,11 +1031,84 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.60f);
             Check(upper.IsBroken && upper.Prompt == "창틀 넘기", "upper storey glazing can break independently");
             yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
-            Check(!player.IsTraversing, "no vault into open air");
+            yield return new WaitForSeconds(1.16f);
+            Check(player.IsHanging && !player.IsGrounded && player.transform.position.z > upper.Target.z,
+                $"upper window catches the sill, at {player.transform.position}, target {upper.Target}");
+            SavePortrait(Camera.main, "ledge-window");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(1.18f);
+            Check(player.IsGrounded && !player.IsTraversing && Vector3.Distance(player.transform.position, upper.InsidePoint) < .15f,
+                "climbing through the window returns to support");
+
+            var room = GameObject.Find("Seaview Resort - Floor 5").transform.position;
+            Vector3 deck = room + new Vector3(-3.55f, 1.025f, GameObject.Find("Seaview Resort - Floor 5")
+                .GetComponents<BoxCollider>().Max(box => box.bounds.max.z) - room.z - .69f);
+            yield return PressFAt(deck, Vector3.forward);
+            yield return new WaitForSeconds(1.18f);
+            Check(player.IsHanging && Vector3.Dot(player.TravelFacing, Vector3.back) > .99f,
+                $"balcony rail catches both hands at {player.transform.position}, from {deck}");
+            SavePortrait(Camera.main, "ledge-balcony");
+            player.RequestJump();
+            Check(!player.IsTraversing && !player.IsGrounded, "release from balcony starts falling");
             session.Restart();
             yield return null;
             Check(!upper.IsBroken && !window.IsBroken && GlassBlocks() && !thick.IsBroken,
                 "restart restores normal, reinforced and upper storey glass");
+
+            var stairs = district.VerticalAccesses.First(access => access.IsExteriorStair);
+            Vector3 landing = new(stairs.BottomPoint.x, stairs.TopPoint.y, stairs.TopPoint.z);
+            yield return PressFAt(landing, Vector3.right);
+            yield return new WaitForSeconds(1.16f);
+            Check(player.IsHanging, $"exterior stair handrail at {landing}");
+            SavePortrait(Camera.main, "ledge-stair");
+            session.Restart();
+            yield return null;
+            Check(!player.IsHanging && !player.IsTraversing, "restart clears a held rail");
+
+            Vector3 slope = Vector3.Lerp(stairs.BottomPoint, landing, .57f);
+            slope.y += 1f;
+            player.transform.position = slope;
+            Physics.SyncTransforms();
+            yield return new WaitForSeconds(.62f);
+            player.FaceTravel(Vector3.right);
+            player.RequestJump();
+            yield return new WaitForSeconds(1.18f);
+            Check(player.IsHanging, $"sloping rail catches a jump at {slope}, actual {player.transform.position}");
+            SavePortrait(Camera.main, "ledge-slope");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(1.2f);
+            Check(player.IsGrounded && !player.IsTraversing && Mathf.Abs(player.transform.position.x - slope.x) < .1f,
+                "climb returns to the supporting stair treads");
+            session.Restart();
+            yield return null;
+
+            var cliff = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            cliff.name = "Test cliff";
+            cliff.layer = LayerMask.NameToLayer("ArenaCover");
+            cliff.transform.position = new Vector3(17.2f, 24f, 0f);
+            cliff.transform.localScale = Vector3.one * 4f;
+            Vector3 top = cliff.transform.position + new Vector3(0f, 3.025f, 1.42f);
+            yield return PressFAt(top, Vector3.forward);
+            yield return new WaitForSeconds(1.17f);
+            Check(player.IsHanging && player.transform.position.y < top.y - 1.4f, "bare cliff edge supports hanging");
+            SavePortrait(Camera.main, "ledge-cliff");
+            var occupied = new GameObject("Blocked return", typeof(BoxCollider));
+            occupied.layer = cliff.layer;
+            occupied.transform.position = top;
+            Physics.SyncTransforms();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            Check(player.IsHanging, "blocked climb stays on the edge");
+            Destroy(occupied);
+            Destroy(cliff);
+            session.Restart();
+            yield return null;
 
             var barrier = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
                 .First(box => box.name.StartsWith("Movable") && box.size.x > 1.9f && box.size.y < 1.2f);

@@ -274,12 +274,19 @@ namespace ZombieSurvivor
                 ResetBoom();
                 SetCutaway(null);
                 // Keep the camera boom inside the same opening as the player during a vault.
-                Vector3 forward = player.TravelFacing;
+                Vector3 forward = player.OnLedge ? -player.LedgeOut : player.TravelFacing;
                 Vector3 side = Vector3.Cross(Vector3.up, forward);
                 Vector3 pivot = target.position + Vector3.up * (player.IsVaultingObstacle ? .04f : .43f);
-                float shoulder = player.IsVaultingObstacle ? .24f : .60f;
+                if (player.OnLedge) pivot = target.position + Vector3.up * .04f;
+                float shoulder = player.OnLedge ? 1.48f : player.IsVaultingObstacle ? .24f : .60f;
+                if (player.PunchingGlass)
+                {
+                    pivot = target.position + Vector3.up * .21f;
+                    shoulder = 1.55f;
+                }
+                float back = player.PunchingGlass ? .32f : 2.08f;
                 Vector3 cameraPosition = ArenaCover.CameraPosition(pivot,
-                    pivot - forward * 2.08f + side * shoulder + Vector3.up * .34f);
+                    pivot - forward * back + side * shoulder + Vector3.up * .34f);
                 Vector3 subject = pivot + forward * .34f;
                 transform.SetPositionAndRotation(cameraPosition, Quaternion.LookRotation(subject - cameraPosition));
                 return;

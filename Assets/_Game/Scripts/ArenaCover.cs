@@ -68,6 +68,51 @@ namespace ZombieSurvivor
                 offset / distance, distance, Mask, QueryTriggerInteraction.Ignore);
         }
 
+        // Resolve the actual top of a parapet, a balcony bar or a stair handrail.
+        // A second probe below the feet also works on unguarded rock and roof edges.
+        internal static bool TryFindLedge(Vector3 position, Vector3 heading, out Vector3 hold, out Vector3 outward)
+        {
+            hold = outward = default;
+            Vector3 foot = position - Vector3.up;
+            const QueryTriggerInteraction ignore = QueryTriggerInteraction.Ignore;
+            if (Physics.Raycast(foot + Vector3.up * 1.025f, heading, out var front, 1.18f, Mask, ignore)
+                || Physics.Raycast(foot + Vector3.up * .56f, heading, out front, 1.18f, Mask, ignore)
+                || Physics.SphereCast(foot + Vector3.up * .76f, .16f, heading, out front, 1.18f, Mask, ignore))
+            {
+                outward = Vector3.ProjectOnPlane(-front.normal, Vector3.up).normalized;
+                if (Vector3.Dot(outward, heading) < .77f) return false;
+                Vector3 probe = front.point + outward * .035f;
+                probe.y = foot.y + 1.32f;
+                // A round, sloping handrail can be thinner than the post below it.
+                if (!Physics.Raycast(probe, Vector3.down, out var top, .92f, Mask, ignore)
+                    || top.normal.y < .45f)
+                {
+                    if (!Physics.SphereCast(probe, .045f, Vector3.down, out top, .92f, Mask, ignore)
+                        || top.normal.y < .4f) return false;
+                }
+                hold = top.point + Vector3.up * .025f;
+                return true;
+            }
+
+            // Cast back towards the supporting face, never across a map boundary.
+            Vector3 beyond = foot + heading * 1.04f - Vector3.up * .09f;
+            if (!Physics.Raycast(beyond, -heading, out var edge, 1.06f, Mask, ignore)) return false;
+            outward = Vector3.ProjectOnPlane(edge.normal, Vector3.up).normalized;
+            if (Vector3.Dot(outward, heading) < .77f) return false;
+            if (!Physics.Raycast(edge.point - outward * .08f + Vector3.up * .35f, Vector3.down,
+                out var lip, .52f, Mask, ignore) || lip.normal.y < .72f) return false;
+            hold = edge.point;
+            hold.y = lip.point.y + .025f;
+            return true;
+        }
+
+        internal static bool HasDrop(Vector3 position, Collider ground)
+        {
+            Ray down = new(position + Vector3.up * .12f, Vector3.down);
+            return !Physics.Raycast(down, 1.17f, Mask, QueryTriggerInteraction.Ignore)
+                && (ground == null || !ground.Raycast(down, out _, 1.17f));
+        }
+
         internal static bool TryFindLowObstacle(Vector3 position, Vector3 heading, out Vector3 near,
             out Vector3 far, out Vector3 hold)
         {

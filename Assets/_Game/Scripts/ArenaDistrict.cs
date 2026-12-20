@@ -517,6 +517,21 @@ namespace ZombieSurvivor
                 return BottomPoint.y - 1.025f + Mathf.Clamp(level, 0f, stepCount) * stepHeight;
             }
 
+            internal bool TryOuterRail(float z, out Vector3 hold, out float slope)
+            {
+                float run = TreadDepth * stepCount;
+                float distance = (z - firstEdge) * uphill;
+                hold = default;
+                slope = 0f;
+                if (!IsExteriorStair || distance < 0f || distance > run) return false;
+                // The exterior flights are always on the east wall. The handrail is
+                // continuous even though the standing capsule follows discrete steps.
+                slope = uphill * (TopPoint.y - BottomPoint.y) / run;
+                hold = new Vector3(BottomPoint.x + ArenaModels.StairRailX,
+                    BottomPoint.y - 1.025f + (z - firstEdge) * slope + ArenaModels.StairRailHeight + .035f, z);
+                return true;
+            }
+
             internal float TreadCenter(float z)
             {
                 float step = Mathf.Floor((z - firstEdge) * uphill / TreadDepth);

@@ -1169,6 +1169,8 @@ namespace ZombieSurvivor
         }
 
         internal const float ExteriorStairLandingLength = 2.0f;
+        internal const float StairRailX = .80f;
+        internal const float StairRailHeight = .86f;
         internal const float ExteriorStairApproach = .85f;
         internal const int StoreySteps = 18;
         internal static int ExteriorSteps(float height) => Mathf.CeilToInt(height / .19f);
@@ -1193,10 +1195,10 @@ namespace ZombieSurvivor
             }
             for (int side = -1; side <= 1; side += 2)
             {
-                float x = side * .80f;
+                float x = side * StairRailX;
                 if (side != roofSide)
                     model.Limb(new Vector3(x, .22f, 0f), new Vector3(x, height + .22f, run), .16f, Paint.Steel);
-                model.Pipe(new Vector3(x, .86f, 0f), new Vector3(x, height + .86f, run), .035f, Paint.Boots);
+                model.Pipe(new Vector3(x, StairRailHeight, 0f), new Vector3(x, height + StairRailHeight, run), .035f, Paint.Boots);
                 int posts = Mathf.CeilToInt(run / .78f);
                 for (int i = 0; i <= posts; i++)
                 {

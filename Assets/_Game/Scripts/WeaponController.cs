@@ -219,7 +219,7 @@ namespace ZombieSurvivor
         }
         public void SwitchWeapon()
         {
-            if (!Session.IsRunning || SlotCount < 2) return;
+            if (!Session.IsRunning || Session.Player.IsUsingObstacle || SlotCount < 2) return;
             ActiveSlot = NextSlot;
             SwitchSequence++;
             CancelClubSwing();
@@ -591,6 +591,7 @@ namespace ZombieSurvivor
                 }
                 else if (player.TryGetObstacleHands(out Vector3 obstacleRight, out Vector3 obstacleLeft))
                 {
+                    grasp = player.ObstacleGrasp;
                     finalRight = obstacleRight;
                     finalLeft = obstacleLeft;
                     if (player.IsStrikingWindow && !fists)

@@ -28,6 +28,13 @@ namespace ZombieSurvivor
         private const float HideTransitionDuration = .34f;
         private const float ReachDuration = .30f;
         private const float WindowImpactTime = .28f;
+        private const float HandRecoveryTime = 1.58f;
+        private bool bareStrike;
+        private float HandPain => bareStrike && IsStrikingWindow
+            ? Phase(strikeElapsed, .33f, .63f) * (1f - Phase(strikeElapsed, 1.20f, HandRecoveryTime)) : 0f;
+        internal Vector2 ObstacleGrasp => IsStrikingWindow && bareStrike
+            ? new Vector2(1f - .85f * Phase(strikeElapsed, .34f, .48f), .55f * HandPain)
+            : IsHanging ? Vector2.one * .68f : Vector2.zero;
         private const float WindowStrikeDuration = .53f;
         private const float VaultDuration = .74f;
         private const float RecoilSpeed = 5.5f;
@@ -151,7 +158,7 @@ namespace ZombieSurvivor
         private (Renderer renderer, UnityEngine.Rendering.ShadowCastingMode mode)[] shadowCasters;
         private bool indoorShadows;
         public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder || IsUsingObstacle;
-        internal bool IsUsingObstacle => strikeWindow != null || IsVaultingObstacle;
+        internal bool IsUsingObstacle => strikeWindow != null || IsVaultingObstacle || ledgeActive;
         internal bool IsVaultingObstacle => vaultElapsed >= 0f;
         internal float VaultTuck => Phase(vaultElapsed, .08f, .28f) * (1f - Phase(vaultElapsed, .49f, VaultDuration));
         internal bool IsClimbingLadder => climbingLadder != null;
@@ -358,6 +365,7 @@ namespace ZombieSurvivor
             ladderRoute = null;
             traversalIsElevator = false;
             strikeWindow = null;
+            ledgeActive = pullingUp = false;
             vaultElapsed = -1f;
             faceExpression = ArenaModels.FaceExpression.Normal;
             phonePoseMode = PhonePoseMode.None;
@@ -398,6 +406,13 @@ namespace ZombieSurvivor
 
         public void RequestJump()
         {
+            if (IsHanging)
+            {
+                ledgeActive = false;
+                if (BodyVisual != null) BodyVisual.localPosition = Vector3.zero;
+                verticalSpeed = -1f;
+                return;
+            }
             if (IsClimbingLadder)
             {
                 Vector3 away = -climbingLadder.LadderFacing;
@@ -620,7 +635,7 @@ namespace ZombieSurvivor
 
         internal bool TryStrikeWindow(ArenaDistrict.BuildingWindow window)
         {
-            if (!CanStartObstacle || window.IsBroken || arena.Weapons == null || arena.Weapons.IsUnarmed) return false;
+            if (!CanStartObstacle || window.IsBroken || arena.Weapons == null) return false;
             Vector3 position = transform.position;
             Vector3 target = window.ApproachTarget(position);
             Vector3 inward = (window.InsidePoint - window.OutsidePoint).normalized;
@@ -630,6 +645,7 @@ namespace ZombieSurvivor
             Vector3 step = new Vector3(target.x, position.y, target.z) - facing * (outside ? .74f : .95f);
             if (facing == Vector3.zero || Vector3.Distance(position, step) > 1.4f
                 || !ArenaCover.CanTraverse(position, step) || !HasWindowStrikeAccess(step, target, facing)) return false;
+            bareStrike = arena.Weapons.IsUnarmed;
             strikeWindow = window;
             strikeTarget = target;
             strikeStart = position;
@@ -650,8 +666,118 @@ namespace ZombieSurvivor
             Vector3 near = target - heading * .76f;
             Vector3 far = target + heading * .76f;
             Vector3 hold = target - Vector3.up * (window.Height * .5f - .03f);
-            return Vector3.Distance(from, new Vector3(near.x, from.y, near.z)) <= .95f
-                && TryStartVault(near, far, destination, hold);
+            if (Vector3.Distance(from, new Vector3(near.x, from.y, near.z)) > .95f) return false;
+            if (ArenaCover.HasDrop(destination - Vector3.up, arena.Ground))
+                return BeginHang(hold + heading * .045f, heading, true);
+            return TryStartVault(near, far, destination, hold);
+        }
+
+        private const float HangDuration = 1.06f;
+        private bool ledgeActive, pullingUp;
+        private float ledgeTime;
+        private Vector3 ledgeStart, ledgeNear, ledgeFar, ledgeEnd, ledgeHold, ledgeOut;
+        public bool IsHanging => ledgeActive && !pullingUp && ledgeTime >= HangDuration;
+        internal bool OnLedge => ledgeActive;
+        internal bool PunchingGlass => IsStrikingWindow && bareStrike;
+        internal Vector3 LedgeOut => ledgeOut;
+
+        private float ledgeSlope;
+
+        internal bool CanHang(Vector3 heading) => FindLedge(heading, out var hold, out var outward, out var slope)
+            && PlanHang(hold, outward, false, slope, out _, out _, out _);
+
+        internal bool TryHang(Vector3 heading) => FindLedge(heading, out var hold, out var outward, out var slope)
+            && BeginHang(hold, outward, false, slope);
+
+        private bool FindLedge(Vector3 heading, out Vector3 hold, out Vector3 outward, out float slope)
+        {
+            hold = outward = default;
+            slope = 0f;
+            Vector3 pos = transform.position;
+            if (!CanStartObstacle || pos.y <= arena.StreetHeight(pos) + 1.3f) return false;
+            if (heading.x >= .77f && arena.StairAt(pos) is { IsExteriorStair: true } stairs
+                && stairs.TryOuterRail(pos.z, out hold, out slope))
+            {
+                outward = Vector3.right;
+                return true;
+            }
+            return ArenaCover.TryFindLedge(pos, heading, out hold, out outward);
+        }
+
+        private bool PlanHang(Vector3 hold, Vector3 outward, bool window, float slope,
+            out Vector3 near, out Vector3 far, out Vector3 end)
+        {
+            Vector3 start = transform.position;
+            float crest = .45f + Mathf.Abs(slope) * .21f;
+            near = hold - outward * (window ? .805f : .46f) + Vector3.up * crest;
+            // The outer lip may project beyond the grip. Clear it with the full movement capsule.
+            end = hold + outward * .62f - Vector3.up * .665f;
+            for (int i = 0; i < 4 && ArenaCover.Occupies(end); i++) end += outward * .06f;
+            far = end + Vector3.up * (.665f + crest);
+            Vector3 footprint = new(end.x, groundBounds.center.y, end.z);
+            if (!groundBounds.Contains(footprint) || end.y - 1f < arena.StreetHeight(end)
+                || ArenaCover.Occupies(end) || arena.IsVaultLandingOccupied(end)) return false;
+            if (!window && !ArenaCover.HasDrop(new Vector3(end.x, start.y - 1f, end.z), arena.Ground)) return false;
+            // At a bare cliff the player lowers from standing instead of diving into the slab.
+            if (hold.y < start.y - .76f) near.y = start.y;
+            return ArenaCover.CanVault(start, near) && ArenaCover.CanVault(near, far)
+                && ArenaCover.CanVault(far, end);
+        }
+
+        private bool BeginHang(Vector3 hold, Vector3 outward, bool window, float slope = 0f)
+        {
+            if (!PlanHang(hold, outward, window, slope, out ledgeNear, out ledgeFar, out ledgeEnd)) return false;
+            ledgeStart = transform.position;
+            ledgeHold = hold;
+            ledgeSlope = slope;
+            ledgeOut = outward;
+            ledgeTime = 0f;
+            ledgeActive = true;
+            pullingUp = IsGrounded = false;
+            PrepareObstaclePose(outward);
+            return true;
+        }
+
+        internal void PullUp()
+        {
+            if (!IsHanging) return;
+            // Restore the original capsule height. On stairs it can rest across two treads.
+            ArenaCover.MoveVertically(ledgeStart, -.16f, arena.StreetHeight(ledgeStart) + 1f, out bool supported);
+            if (!supported || ArenaCover.Occupies(ledgeStart) || arena.IsVaultLandingOccupied(ledgeStart))
+            {
+                arena.ShowVaultBlocked();
+                return;
+            }
+            pullingUp = true;
+        }
+
+        private void UpdateLedge(float dt)
+        {
+            if (IsHanging) return;
+            float t = Mathf.Clamp(ledgeTime + (pullingUp ? -dt : dt), 0f, HangDuration);
+            Vector3 next = t < .30f ? Vector3.Lerp(ledgeStart, ledgeNear, Phase(t, 0f, .30f))
+                : t < .70f ? Vector3.Lerp(ledgeNear, ledgeFar, Phase(t, .30f, .70f))
+                : Vector3.Lerp(ledgeFar, ledgeEnd, Phase(t, .70f, HangDuration));
+            if (!ArenaCover.CanVault(transform.position, next) || arena.IsVaultLandingOccupied(next)
+                || (t <= 0f && ArenaCover.Occupies(next)))
+            {
+                // Reverse towards the last safe endpoint. At either end keep the original state.
+                if (ledgeTime <= 0f)
+                {
+                    ledgeActive = false;
+                    IsGrounded = true;
+                }
+                else pullingUp = !pullingUp;
+                arena.ShowVaultBlocked();
+                return;
+            }
+            ledgeTime = t;
+            transform.position = next;
+            FaceTravel(Quaternion.AngleAxis(180f * Phase(t, .29f, .77f), Vector3.up) * ledgeOut);
+            if (t > 0f) return;
+            ledgeActive = pullingUp = false;
+            if (BodyVisual != null) BodyVisual.localPosition = Vector3.zero;
+            IsGrounded = true;
         }
 
         private bool TryVaultLowObstacle(Vector3 heading)
@@ -706,8 +832,11 @@ namespace ZombieSurvivor
             transform.position = step;
             if (previous < WindowImpactTime && strikeElapsed >= WindowImpactTime
                 && HasWindowStrikeAccess(step, strikeTarget, TravelFacing))
-                arena.StrikeWindowAtContact(strikeWindow);
-            if (strikeElapsed >= WindowStrikeDuration) strikeWindow = null;
+            {
+                if (bareStrike) arena.ShowDialogue("주인공", "아야! 맨손으론 안 되겠어.", 2f);
+                else arena.StrikeWindowAtContact(strikeWindow);
+            }
+            if (strikeElapsed >= (bareStrike ? HandRecoveryTime : WindowStrikeDuration)) strikeWindow = null;
         }
 
         private static bool HasWindowStrikeAccess(Vector3 step, Vector3 target, Vector3 facing) =>
@@ -736,8 +865,40 @@ namespace ZombieSurvivor
             right = left = default;
             if (!IsUsingObstacle || BodyVisual == null) return false;
             Vector3 guard = new(.20f, .05f, .24f);
+            if (ledgeActive)
+            {
+                Vector3 grip = BodyVisual.InverseTransformPoint(ledgeHold);
+                grip -= new Vector3(0f, .062f, .052f) * Phase(ledgeTime, .70f, HangDuration);
+                float reach = Phase(ledgeTime, 0f, .30f);
+                Vector3 Wrist(float side)
+                {
+                    Vector3 shoulder = new(side * TravelerRig.Shoulder.x, TravelerRig.ShoulderY, 0f);
+                    float spread = ledgeSlope == 0f ? .23f : .165f;
+                    Vector3 delta = grip + new Vector3(1f, ledgeSlope, 0f) * (spread * side) - shoulder;
+                    return shoulder + Vector3.ClampMagnitude(delta, TravelerRig.ArmLength);
+                }
+                right = Vector3.Lerp(guard, Wrist(1f), reach);
+                left = Vector3.Lerp(new Vector3(-.2f, .05f, .24f), Wrist(-1f), reach);
+                return true;
+            }
             if (strikeWindow != null)
             {
+                if (bareStrike)
+                {
+                    float flinch = Phase(strikeElapsed, WindowImpactTime, .43f);
+                    float shake = .038f * Mathf.Sin(34f * (strikeElapsed - .43f)) * flinch * (1f - HandPain);
+                    Vector3 fist = BodyVisual.InverseTransformPoint(strikeTarget - TravelFacing * .115f);
+                    fist.y = Mathf.Clamp(fist.y, .17f, .39f);
+                    right = Vector3.Lerp(guard, new Vector3(.29f, .24f, .03f), Phase(strikeElapsed, 0f, .19f));
+                    right = Vector3.Lerp(right, fist, Phase(strikeElapsed, .19f, WindowImpactTime));
+                    right = Vector3.Lerp(right, new Vector3(.19f, .19f + shake, .32f), flinch);
+                    right = Vector3.Lerp(right, new Vector3(.102f, .14f, .41f), HandPain);
+                    left = Vector3.Lerp(new Vector3(-.20f, .11f, .22f), right + new Vector3(-.077f, -.068f, -.012f), HandPain);
+                    float release = Phase(strikeElapsed, 1.24f, HandRecoveryTime);
+                    right = Vector3.Lerp(right, guard, release);
+                    left = Vector3.Lerp(left, new Vector3(-.2f, .05f, .24f), release);
+                    return true;
+                }
                 Vector3 drawBack = new(.28f, .27f, -.09f);
                 Vector3 impact = BodyVisual.InverseTransformPoint(strikeTarget - TravelFacing * .27f);
                 right = Vector3.Lerp(guard, drawBack, Phase(strikeElapsed, 0f, .16f));
@@ -1488,6 +1649,11 @@ namespace ZombieSurvivor
                 MoveOnLadder(input.y, dt);
                 return;
             }
+            if (ledgeActive)
+            {
+                if (arena.IsRunning) UpdateLedge(dt);
+                return;
+            }
             if (strikeWindow != null)
             {
                 if (arena.IsRunning) UpdateWindowStrike(dt);
@@ -1549,7 +1715,7 @@ namespace ZombieSurvivor
                 jumpRequested = false;
                 rollRequested = false;
                 Vector3 heading = direction.sqrMagnitude > .01f ? direction.normalized : TravelFacing;
-                if (TryVaultLowObstacle(heading)) return;
+                if (TryHang(heading) || TryVaultLowObstacle(heading)) return;
                 IsGrounded = false;
                 verticalSpeed = JumpSpeed;
             }
@@ -1711,8 +1877,32 @@ namespace ZombieSurvivor
             if (IsUsingObstacle)
             {
                 visualYaw = yaw;
+                if (ledgeActive && travelerRig != null)
+                {
+                    float lift = Phase(ledgeTime, 0f, .28f);
+                    float lower = Phase(ledgeTime, .72f, HangDuration);
+                    float clearance = Vector3.Dot(ledgeEnd - ledgeHold, ledgeOut);
+                    BodyVisual.localPosition = Vector3.forward * ((clearance - .41f) * lower)
+                        - Vector3.up * (.09f * lift * (1f - lower));
+                    BodyVisual.localRotation = Quaternion.Euler(29f * lift * (1f - lower), 0f, 0f);
+                    bodyModel.sharedMesh = travelerRig.Vault(lift * (1f - .87f * lower), Phase(ledgeTime, .3f, .7f));
+                    SyncFaceOverlay();
+                    return;
+                }
                 float tuck = VaultTuck;
-                BodyVisual.localRotation = Quaternion.Euler(strikeWindow != null ? 4f : Mathf.Lerp(8f, 44f, tuck), 0f, 0f);
+                if (IsStrikingWindow && bareStrike && travelerRig != null)
+                {
+                    float punch = Phase(strikeElapsed, .17f, WindowImpactTime) * (1f - Phase(strikeElapsed, .29f, .43f));
+                    float recoil = Phase(strikeElapsed, .28f, .39f) * (1f - Phase(strikeElapsed, .39f, .57f));
+                    useStandingRig = true;
+                    BodyVisual.localRotation = Quaternion.identity;
+                    Quaternion turn = Quaternion.Euler(23f * punch - 11f * recoil + 18f * HandPain,
+                        17f * Phase(strikeElapsed, 0f, .16f) * (1f - Phase(strikeElapsed, .16f, .27f)) - 26f * punch, -6f * HandPain);
+                    bodyModel.sharedMesh = travelerRig.StrikeGlass(turn);
+                    SyncFaceOverlay();
+                    return;
+                }
+                else BodyVisual.localRotation = Quaternion.Euler(strikeWindow != null ? 4f : Mathf.Lerp(8f, 44f, tuck), 0f, 0f);
                 if (bodyModel != null && travelerRig != null)
                 {
                     if (vaultElapsed >= 0f) bodyModel.sharedMesh = travelerRig.Vault(tuck, Phase(vaultElapsed, .27f, .47f));

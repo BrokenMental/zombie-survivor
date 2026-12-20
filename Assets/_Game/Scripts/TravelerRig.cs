@@ -365,6 +365,24 @@ namespace ZombieSurvivor
                 -(.030f + .020f * bob) * walk - .023f * bob * runBlend, .035f * runBlend),
                 Quaternion.Euler((5f + bob) * runBlend + .9f * bob * walk,
                     -swing * (8f * walk + 15f * runBlend), shift * (1.7f * walk - 5f * runBlend)));
+            BendTorso(hips, torsoEnd);
+        }
+
+        internal Mesh StrikeGlass(Quaternion turn)
+        {
+            posingPhone = false;
+            needsStandingTorso = true;
+            RunTorso = new Pose(Vector3.zero, turn);
+            int torsoEnd = poses.Legs[0].start;
+            Array.Copy(restVertices, torsoEnd, vertices, torsoEnd, vertices.Length - torsoEnd);
+            Array.Copy(restNormals, torsoEnd, normals, torsoEnd, normals.Length - torsoEnd);
+            BendTorso(Vector3.zero, torsoEnd);
+            UploadPose();
+            return Mesh;
+        }
+
+        private void BendTorso(Vector3 hips, int torsoEnd)
+        {
             Vector3 pivot = Pivot;
             for (int i = 0; i < torsoEnd; i++)
             {
