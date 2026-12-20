@@ -692,7 +692,8 @@ namespace ZombieSurvivor.Editor
                 && objective.xMin > PrototypeGUI.MiniMap.xMax, "objective clears the map and status row");
             Check(PrototypeGUI.FlashlightMountButton.yMin - objective.yMax >= 12 * 10 + 18,
                 "all twelve tutorial rows fit above the flashlight");
-            Check(PrototypeGUI.CrouchButton.height == 24 && PrototypeGUI.InteractionButton.width == 68
+            Check(PrototypeGUI.CrouchButton.height == 24 && PrototypeGUI.InteractionButton.width == 84
+                && PrototypeGUI.PickupButton.width == 84
                 && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,
                 "compact PC buttons keep the two equipment columns separate");
 
@@ -714,7 +715,7 @@ namespace ZombieSurvivor.Editor
             Rect clock = PrototypeGUI.StatusClock;
             Rect items = PrototypeGUI.InventoryButton;
             Rect settings = PrototypeGUI.SettingsButton;
-            Check(panel.height == 26f && panel.xMin < track.xMin && track.xMax < clock.xMin
+            Check(panel.height == (Application.isMobilePlatform ? 26f : 18f) && panel.xMin < track.xMin && track.xMax < clock.xMin
                 && clock.xMax < items.xMin && items.xMax < settings.xMin && settings.xMax == panel.xMax
                 && items.yMin == panel.yMin && settings.yMin == panel.yMin
                 && items.yMax == panel.yMax && settings.yMax == panel.yMax
@@ -795,7 +796,7 @@ namespace ZombieSurvivor.Editor
                 "open and pickup sit beside weapon switching at the safe bottom edge");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
-                && PrototypeGUI.MiniMapSize <= 128f
+                && PrototypeGUI.MiniMapSize <= 110f
                 && PrototypeGUI.MapCloseButton.yMax <= PrototypeGUI.Height,
                 "the smaller minimap clears Jump and the map close control stays inside the safe area");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.M));

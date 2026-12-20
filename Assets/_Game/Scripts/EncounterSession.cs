@@ -114,7 +114,6 @@ namespace ZombieSurvivor
         private float damageTrailTime;
         private string hudStaminaText;
         private Texture2D hudSkyIcons;
-        private string hudWeatherText = string.Empty;
         private string hudHealthText = string.Empty;
         private bool showHealthTip;
         private float vitalTipUntil;
@@ -847,6 +846,7 @@ namespace ZombieSurvivor
             if (IntroPlaying || district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
+            pickupHint = default;
             const float itemMarkerRangeSq = 1.80f * 1.80f;
             const float interactMarkerRangeSq = 1.55f * 1.55f;
 
@@ -856,7 +856,7 @@ namespace ZombieSurvivor
                 Vector3 target = pickable.Target;
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > itemMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
-                DrawWorldIndicator(target + Vector3.up * .20f, pickup.item == pickable, "G");
+                DrawWorldIndicator(target + Vector3.up * .20f, pickup.item == pickable, "G", pickup.prompt);
             }
             foreach (var container in district.WeaponContainers)
             {
@@ -864,7 +864,7 @@ namespace ZombieSurvivor
                 Vector3 target = container.Target;
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
-                DrawWorldIndicator(target + Vector3.up * .24f, interaction.container == container, "F");
+                DrawWorldIndicator(target + Vector3.up * .24f, interaction.container == container, "F", interaction.prompt);
             }
             foreach (var rest in district.RestSpots)
             {
@@ -872,19 +872,19 @@ namespace ZombieSurvivor
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
                 bool focused = interaction.rest.HasValue && interaction.rest.Value.Furniture == rest.Furniture;
-                DrawWorldIndicator(target + Vector3.up * .32f, focused, "F");
+                DrawWorldIndicator(target + Vector3.up * .32f, focused, "F", interaction.prompt);
             }
             foreach (var door in district.BuildingDoors)
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
                 if ((door.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(door.Target + Vector3.up * .12f, interaction.door == door, "F");
+                DrawWorldIndicator(door.Target + Vector3.up * .12f, interaction.door == door, "F", interaction.prompt);
             }
             foreach (var window in district.BuildingWindows)
             {
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
                 if ((window.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(window.Target, interaction.window == window, "F");
+                DrawWorldIndicator(window.Target, interaction.window == window, "F", interaction.prompt);
             }
             foreach (var access in district.VerticalAccesses)
             {
@@ -893,34 +893,36 @@ namespace ZombieSurvivor
                 Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 if ((entry - position).sqrMagnitude > interactMarkerRangeSq || (hasButton && ArenaCover.Blocks(eye, entry))) continue;
-                DrawWorldIndicator(hasButton ? entry : entry + Vector3.up * .18f, interaction.vertical == access, "F");
+                DrawWorldIndicator(hasButton ? entry : entry + Vector3.up * .18f, interaction.vertical == access, "F", interaction.prompt);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null
                 && (room.Target - position).sqrMagnitude <= interactMarkerRangeSq
                 && !ArenaCover.Blocks(eye, room.Target))
             {
-                DrawWorldIndicator(room.Target, interaction.light == room, "F");
+                DrawWorldIndicator(room.Target, interaction.light == room, "F", interaction.prompt);
             }
             Vector3 tvButton = district.TvButtonTarget;
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= interactMarkerRangeSq && !ArenaCover.Blocks(eye, tvButton))
-                DrawWorldIndicator(tvButton, interaction.television, "F");
+                DrawWorldIndicator(tvButton, interaction.television, "F", interaction.prompt);
             foreach (var generator in district.PowerGenerators)
             {
                 Vector3 target = generator.ButtonTarget;
                 if (generator.IsRunning || Mathf.Abs(target.y - position.y) > 1.5f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
-                DrawWorldIndicator(target, interaction.generator == generator, "F");
+                DrawWorldIndicator(target, interaction.generator == generator, "F", interaction.prompt);
             }
             foreach (var prop in district.MovableProps)
             {
                 if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
                 if ((prop.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(prop.Target + Vector3.up * .22f, interaction.prop == prop, "F");
+                DrawWorldIndicator(prop.Target + Vector3.up * .22f, interaction.prop == prop, "F", interaction.prompt);
             }
         }
 
-        private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel)
+        private Rect pickupHint;
+
+        private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel, string prompt)
         {
             if (ArenaCamera == null) return;
             Vector3 projected = ArenaCamera.WorldToScreenPoint(worldPoint);
@@ -939,6 +941,18 @@ namespace ZombieSurvivor
                 if (rect.Overlaps(PrototypeGUI.CrouchButton) || rect.Overlaps(PrototypeGUI.JumpButton)
                     || rect.Overlaps(PrototypeGUI.SprintButton) || rect.Overlaps(PrototypeGUI.RollButton))
                     rect.y = PrototypeGUI.CrouchButton.yMin - size - 2f;
+            }
+            if (focused && !Application.isMobilePlatform && !string.IsNullOrEmpty(prompt))
+            {
+                float width = PrototypeGUI.PromptWidth(prompt);
+                var hint = new Rect(Mathf.Clamp(screen.x - width * .5f, 4f, PrototypeGUI.Width - width - 4f),
+                    Mathf.Min(screen.y - 17f, rect.yMax - 15f), width, 14f);
+                if (hint.Overlaps(pickupHint)) hint.y = pickupHint.yMin - hint.height - 2f;
+                if (hint.yMin <= PrototypeGUI.StatusPanel.yMax || hint.Overlaps(PrototypeGUI.MiniMap)
+                    || hint.Overlaps(PrototypeGUI.ObjectivePanel) || hint.yMax > PrototypeGUI.Height - 4f) return;
+                PrototypeGUI.PromptControl(hint, keyLabel, prompt);
+                if (keyLabel == "G") pickupHint = hint;
+                return;
             }
             if (rect.Overlaps(PrototypeGUI.MiniMap)) return;
             Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f);
@@ -1484,7 +1498,7 @@ namespace ZombieSurvivor
             Rect vitals = PrototypeGUI.VitalsPanel;
             if (vitals.Contains(point))
             {
-                bool health = point.y < vitals.center.y;
+                bool health = point.x < vitals.center.x;
                 vitalTipUntil = health == showHealthTip && Time.unscaledTime < vitalTipUntil
                     ? 0f : Time.unscaledTime + 2.4f;
                 showHealthTip = health;
@@ -1890,13 +1904,6 @@ namespace ZombieSurvivor
                 hudTimeText = $"{elapsedSec / 60:00}:{elapsedSec % 60:00}";
                 int remaining = Mathf.Max(0, Mathf.CeilToInt(SurvivalDuration) - elapsedSec);
                 objectiveTimer = remaining == 0 ? "구조 가능" : $"남은 시간  {remaining / 60:00}:{remaining % 60:00}";
-                string weather = CurrentTheme switch
-                {
-                    ArenaDistrict.Theme.HarborMarket => "흐림",
-                    ArenaDistrict.Theme.BotanicalGarden => "약한 비",
-                    _ => "맑음"
-                };
-                hudWeatherText = $"{Vision.TimeOfDay} · {weather}";
             }
             DrawStatus(currentHp, maxHp);
             if (IsRunning && biteVignetteActive)
@@ -1956,11 +1963,12 @@ namespace ZombieSurvivor
                 {
                     var interaction = FindInteraction();
                     if (interaction.prompt != null)
-                        PrototypeGUI.HudControl(PrototypeGUI.InteractionButton, interaction.prompt, true, shortcut: "F");
+                        PrototypeGUI.PromptControl(PrototypeGUI.InteractionButton, "F", interaction.prompt);
                     var pickup = FindPickup();
-                    if (pickup.prompt != null)
-                        PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickup.prompt, pickup.item != null,
-                            shortcut: pickup.item != null ? "G" : null);
+                    if (pickup.item != null && pickup.prompt != null)
+                        PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
+                    else if (pickup.prompt != null)
+                        PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickup.prompt);
                     else if (Time.time < pickupNoticeUntil)
                         PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickupNotice);
                     DrawNearbyIndicators(interaction, pickup);
@@ -2163,14 +2171,15 @@ namespace ZombieSurvivor
             float health = (float)currentHp / maxHp;
             float progress = Mathf.InverseLerp(.12f, .60f, Time.time - damageTrailTime);
             float trail = Mathf.SmoothStep(damageTrailStart, health, progress);
-            DrawVital(panel, true, hudHealthText, health, trail, health <= .25f);
-            DrawVital(panel, false, hudStaminaText,
+            var half = new Rect(panel.x, panel.y, panel.width * .5f, panel.height);
+            DrawVital(half, true, hudHealthText, health, trail, health <= .25f);
+            half.x = panel.center.x;
+            DrawVital(half, false, hudStaminaText,
                 Player.Stamina / PlayerController.MaxStamina, 0f, Player.StaminaExhausted);
 
             Rect weather = PrototypeGUI.WeatherPanel;
             PrototypeGUI.HudFrame(weather, false);
-            PrototypeGUI.Label(new Rect(weather.x + 7f, weather.y, 54f, weather.height), hudWeatherText, PrototypeGUI.Weather);
-            PrototypeGUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.Clock);
+            PrototypeGUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.StatusText);
             DrawSkyIcons();
         }
 
@@ -2188,7 +2197,7 @@ namespace ZombieSurvivor
 
         private void DrawVital(Rect panel, bool health, string value, float fraction, float trail, bool warning)
         {
-            float y = panel.center.y + (health ? -5.5f : 5.5f);
+            float y = panel.center.y;
             var bar = new Rect(panel.x + 20f, y - 2f, panel.width - 63f, 4f);
             if (health) bar.position += Audio.HeartbeatShake;
             float pulse = warning && IsRunning ? .5f + .5f * Mathf.Sin(Time.time * 7f) : 0f;
@@ -2940,15 +2949,7 @@ namespace ZombieSurvivor
         {
             Rect panel = PrototypeGUI.ObjectivePanel;
             PrototypeGUI.HudFrame(panel, false);
-            var center = new Vector2(panel.x + 11f, panel.y + 10f);
-            Vector2 dx = Vector2.right * 4f, dy = Vector2.up * 4f;
-            PrototypeGUI.Segment(center - dx, center - dy, HudPaint.Amber, 1f);
-            PrototypeGUI.Segment(center - dy, center + dx, HudPaint.Amber, 1f);
-            PrototypeGUI.Segment(center + dx, center + dy, HudPaint.Amber, 1f);
-            PrototypeGUI.Segment(center + dy, center - dx, HudPaint.Amber, 1f);
-            PrototypeGUI.Fill(new Rect(center.x - 1f, center.y - 1f, 2f, 2f), HudPaint.Amber);
-            PrototypeGUI.Label(new Rect(panel.x + 20f, panel.y + 4f, 44f, 12f), "현재 목표", PrototypeGUI.ObjectiveTitle);
-
+            PrototypeGUI.Label(new Rect(panel.x + 8f, panel.y + 4f, 44f, 12f), "현재 목표", PrototypeGUI.ObjectiveTitle);
             var context = new Rect(panel.x + 64f, panel.y + 4f, panel.width - 72f, 12f);
             var task = new Rect(panel.x + 8f, panel.y + 16f, panel.width - 16f, 16f);
             Vector3 position = Player.transform.position;

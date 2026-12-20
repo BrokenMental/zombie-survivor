@@ -21,7 +21,8 @@ namespace ZombieSurvivor
         private static GUIStyle objectiveTask;
         private static GUIStyle compactTask;
         private static GUIStyle vitalValue;
-        private static GUIStyle weather;
+        private static GUIStyle statusText;
+        private static GUIStyle promptText;
         private static GUIStyle clock;
         private static GUIStyle helpKey;
         private static GUIStyle helpAction;
@@ -77,7 +78,7 @@ namespace ZombieSurvivor
             if (Application.isMobilePlatform)
                 return new Rect(weapon.xMin - 112f * (fromRight + 1), weapon.yMax - 44f, 104f, 44f);
             // Leave the player's feet clear between interactions and movement controls.
-            return new Rect(16f + 72f * (1 - fromRight), weapon.yMax - 16f, 68f, 16f);
+            return new Rect(16f + 88f * (1 - fromRight), weapon.yMax - 16f, 84f, 16f);
         }
 
         private static Rect ActionButton(int fromRight)
@@ -91,8 +92,9 @@ namespace ZombieSurvivor
             return new Rect(right - width - fromRight * (width + 4f), top, width, weapon.height);
         }
         private static float UtilityBottom => SingleRowControls ? SwitchButton.yMin : RollButton.yMin;
-        public static Rect SettingsButton => new Rect(StatusPanel.xMax - 40f, StatusPanel.y, 40f, StatusPanel.height);
-        public static Rect InventoryButton => new Rect(SettingsButton.xMin - 44f, StatusPanel.y, 40f, StatusPanel.height);
+        private static float MenuWidth => Application.isMobilePlatform ? 40f : 34f;
+        public static Rect SettingsButton => new Rect(StatusPanel.xMax - MenuWidth, StatusPanel.y, MenuWidth, StatusPanel.height);
+        public static Rect InventoryButton => new Rect(SettingsButton.xMin - MenuWidth - 4f, StatusPanel.y, MenuWidth, StatusPanel.height);
         public static Rect FlashlightButton => Application.isMobilePlatform
             ? new Rect(Width - 112f, UtilityBottom - 46f, 96f, 38f)
             : new Rect(Width - 84f, UtilityBottom - 24f, 68f, 20f);
@@ -107,9 +109,9 @@ namespace ZombieSurvivor
         }
         public static Rect FlashlightMountButton => AboveUtility(FlashlightButton);
         public static Rect FlashlightStrengthButton => AboveUtility(DecoyButton);
-        public static Rect StatusPanel => new Rect(16, 8, Width - 32, 26);
+        public static Rect StatusPanel => new Rect(16, 8, Width - 32, Application.isMobilePlatform ? 26f : 18f);
         internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
-            Mathf.Clamp(Width - 354f, 126f, 152f), StatusPanel.height);
+            Mathf.Clamp(Width - 226f, 240f, 300f), StatusPanel.height);
         public static Rect ObjectivePanel => new Rect(StatusPanel.xMax - 134f, StatusPanel.yMax + 6f, 134f, 36f);
         internal static Rect WeatherPanel
         {
@@ -117,15 +119,15 @@ namespace ZombieSurvivor
             {
                 float left = VitalsPanel.xMax + 4f;
                 float right = InventoryButton.xMin - 4f;
-                float width = Mathf.Min(204f, right - left);
+                float width = Mathf.Min(106f, right - left);
                 return new Rect((left + right - width) * .5f, StatusPanel.y, width, StatusPanel.height);
             }
         }
-        public static Rect StatusClock => new Rect(WeatherPanel.xMax - 36f, StatusPanel.y, 32f, StatusPanel.height);
-        public static Rect SkyTimeline => Rect.MinMaxRect(WeatherPanel.x + 62f, StatusPanel.y,
+        public static Rect StatusClock => new Rect(WeatherPanel.xMax - 31f, StatusPanel.y, 27f, StatusPanel.height);
+        public static Rect SkyTimeline => Rect.MinMaxRect(WeatherPanel.x + 5f, StatusPanel.y,
             StatusClock.xMin - 4f, StatusPanel.yMax);
-        private const float SunSize = 18f;
-        private const float BadgeSize = 11f;
+        private const float SunSize = 13f;
+        private const float BadgeSize = 9f;
         private const float BadgeOverlap = 2f;
         public static float SkyMarkerX(float elapsed)
         {
@@ -138,7 +140,7 @@ namespace ZombieSurvivor
         public static Rect WeatherBadgeRect(Rect icon) => new Rect(icon.xMax - BadgeOverlap,
             icon.center.y - BadgeSize * .5f, BadgeSize, BadgeSize);
         internal static bool CompactMiniMap => Height < 460f;
-        public static float MiniMapSize => CompactMiniMap ? 80f : 128f;
+        public static float MiniMapSize => CompactMiniMap ? 68f : 110f;
         public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 6f, MiniMapSize + 8f, MiniMapSize + 8f);
         public static Rect MapCloseButton => new Rect(Width * .5f - 82, (Height + FullMapSize) * .5f + 7, 164, 32);
         public static float FullMapSize => Mathf.Min(Width - 24f, Height - 96f);
@@ -169,7 +171,7 @@ namespace ZombieSurvivor
         internal static GUIStyle ObjectiveContext => objectiveContext ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleRight);
         internal static GUIStyle ObjectiveTask => objectiveTask ??= HudStyle(10, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
         internal static GUIStyle VitalValue => vitalValue ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
-        internal static GUIStyle Weather => weather ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle StatusText => statusText ??= HudStyle(7, FontStyle.Bold, TextColor);
         internal static GUIStyle Clock => clock ??= HudStyle(8, FontStyle.Bold, TextColor);
         internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold, Accent, TextAnchor.MiddleRight);
         internal static GUIStyle HelpAction => helpAction ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
@@ -307,7 +309,32 @@ namespace ZombieSurvivor
         {
             if (Event.current.type != EventType.Repaint) return;
             HudFrame(rect, rect.Contains(Event.current.mousePosition));
-            ControlLabel(rect, text, true, shortcut);
+            Label(rect, text, StatusText);
+            ShortcutHint(rect, shortcut);
+        }
+
+        private static GUIStyle PromptText => promptText ??= HudStyle(6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
+
+        internal static float PromptWidth(string text)
+        {
+            HudContent.text = text;
+            return Mathf.Ceil(PromptText.CalcSize(HudContent).x) + 20f;
+        }
+
+        internal static void PromptControl(Rect rect, string key, string text)
+        {
+            if (Application.isMobilePlatform)
+            {
+                HudControl(rect, text, true);
+                return;
+            }
+            HudFrame(rect, true);
+            float inset = Mathf.Max(2f, (rect.width - PromptWidth(text)) * .5f + 3f);
+            var badge = new Rect(rect.x + inset, rect.center.y - 5f, 10f, 10f);
+            Fill(badge, new Color(.01f, .05f, .09f, .78f));
+            Label(badge, key, IndicatorBadge);
+            var caption = Rect.MinMaxRect(badge.xMax + 3f, rect.y, rect.xMax - 2f, rect.yMax);
+            Label(caption, text, PromptText);
         }
 
         internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null, string status = null)
