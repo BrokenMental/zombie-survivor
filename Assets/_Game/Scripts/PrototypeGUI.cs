@@ -44,11 +44,11 @@ namespace ZombieSurvivor
         internal const string ControlKeyLabel = "Ctrl";
         internal const string ShiftKeyLabel = "Shift";
         internal const string SpaceKeyLabel = "Space";
-        internal static readonly Color Backdrop = new Color(.027f, .043f, .067f, .25f);
-        internal static readonly Color Accent = new Color(.35f, .89f, .81f);
-        private static readonly Color ControlSurface = new Color(.064f, .108f, .150f, .16f);
-        private static readonly Color ActiveSurface = new Color(.060f, .183f, .200f, .23f);
-        private static readonly Color Border = new Color(.36f, .47f, .55f, .44f);
+        internal static readonly Color Backdrop = new Color(.04f, .045f, .05f, .25f);
+        internal static readonly Color Accent = new Color(.93f, .94f, .95f);
+        private static readonly Color ControlSurface = new Color(.12f, .13f, .14f, .27f);
+        private static readonly Color ActiveSurface = new Color(.65f, .67f, .69f, .34f);
+        private static readonly Color Border = new Color(.56f, .58f, .60f, .44f);
         private static readonly Color AccentBorder = new Color(Accent.r, Accent.g, Accent.b, .58f);
         private static readonly Color TextColor = new Color(.94f, .97f, 1f);
         private static Rect Safe
@@ -65,7 +65,7 @@ namespace ZombieSurvivor
         public static float Height => Safe.height / Scale;
         public static Rect SwitchButton => Application.isMobilePlatform
             ? new Rect(Width - 132, Height - 68, 116, 52)
-            : new Rect(Width - 71, Height - 40, 55, 24);
+            : new Rect(Width - 71, Height - 66, 55, 24);
         public static Rect RollButton => ActionButton(0);
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
@@ -78,10 +78,7 @@ namespace ZombieSurvivor
             Rect weapon = SwitchButton;
             if (Application.isMobilePlatform)
                 return new Rect(weapon.xMin - 112f * (fromRight + 1), weapon.yMax - 44f, 104f, 44f);
-            // Stack the left controls on narrow PC windows to leave the walking path clear.
-            if (!SingleRowControls)
-                return new Rect(16f, weapon.yMax - 16f - 20f * fromRight, 84f, 16f);
-            return new Rect(16f + 88f * (1 - fromRight), weapon.yMax - 16f, 84f, 16f);
+            return new Rect(Width * .5f - 42f, Height - 49f - 19f * fromRight, 84f, 16f);
         }
 
         private static Rect ActionButton(int fromRight)
@@ -115,7 +112,7 @@ namespace ZombieSurvivor
         public static Rect StatusPanel => new Rect(16, 8, Width - 32, Application.isMobilePlatform ? 26f : 18f);
         internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
             Mathf.Clamp(Width - 226f, 240f, 300f), StatusPanel.height);
-        public static Rect ObjectivePanel => new Rect(StatusPanel.xMax - 134f, StatusPanel.yMax + 6f, 134f, 36f);
+        public static Rect ObjectivePanel => new Rect(Width * .5f - 67f, Height - (Application.isMobilePlatform ? 192f : 69f), 134f, 36f);
         internal static Rect WeatherPanel
         {
             get
@@ -164,10 +161,10 @@ namespace ZombieSurvivor
 
         internal static GUIStyle Heading => heading ??= MakeStyle(18, FontStyle.Bold, TextColor);
         internal static GUIStyle SmallHeading => smallHeading ??= MakeStyle(14, FontStyle.Bold, TextColor);
-        internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.70f, .77f, .83f));
+        internal static GUIStyle Caption => caption ??= MakeStyle(12, FontStyle.Normal, new Color(.77f, .78f, .79f));
         internal static GUIStyle DialogueSpeaker => dialogueSpeaker ??= MakeStyle(10, FontStyle.Bold, TextColor);
         internal static GUIStyle DialogueHint => dialogueHint ??= HudStyle(6, FontStyle.Normal,
-            new Color(.72f, .81f, .86f), TextAnchor.MiddleLeft);
+            new Color(.81f, .82f, .83f), TextAnchor.MiddleLeft);
         internal static GUIStyle DialogueSkip => dialogueSkip ??= HudStyle(6, FontStyle.Bold, TextColor);
         internal static GUIStyle HudDetail => hudDetail ??= HudStyle(9, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
         internal static GUIStyle ObjectiveTitle => objectiveTitle ??= HudStyle(7, FontStyle.Bold, HudPaint.Amber, TextAnchor.MiddleLeft);
@@ -204,7 +201,7 @@ namespace ZombieSurvivor
         internal static void ShortcutHint(Rect button, string key)
         {
             if (Event.current.type != EventType.Repaint || Application.isMobilePlatform || string.IsNullOrEmpty(key)) return;
-            shortcutStyle ??= HudStyle(4, FontStyle.Normal, new Color(.73f, .87f, .91f), TextAnchor.MiddleRight);
+            shortcutStyle ??= HudStyle(4, FontStyle.Normal, new Color(.84f, .85f, .86f), TextAnchor.MiddleRight);
             float top = button.height <= 15f ? button.center.y - 3f : button.y + (button.height >= 24f ? 2f : .5f);
             GUI.Label(new Rect(button.x, top, button.width - 4f, 6f), key, shortcutStyle);
         }
@@ -361,7 +358,7 @@ namespace ZombieSurvivor
                 return;
             }
 
-            hudStatus ??= HudStyle(7, FontStyle.Normal, new Color(.78f, .90f, .94f));
+            hudStatus ??= HudStyle(7, FontStyle.Normal, new Color(.89f, .90f, .91f));
             ShadowLabel(new Rect(rect.x, rect.center.y - 11f, rect.width, 12f), HudContent, label);
             GUI.Label(new Rect(rect.x, rect.center.y + 1f, rect.width, 10f), status, hudStatus);
         }

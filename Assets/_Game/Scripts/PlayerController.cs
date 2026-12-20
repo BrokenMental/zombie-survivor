@@ -1620,9 +1620,9 @@ namespace ZombieSurvivor
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 direction = Vector3.ClampMagnitude(input.x * right + input.y * forward, 1f);
             var keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestRoll();
             if (keyboard != null && (keyboard.leftCtrlKey.wasPressedThisFrame || keyboard.rightCtrlKey.wasPressedThisFrame))
-                RequestRoll();
-            if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestJump();
+                RequestJump();
             if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
             if (arena != null && arena.IsPlayerGrabbed)
             {

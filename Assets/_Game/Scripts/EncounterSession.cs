@@ -45,7 +45,7 @@ namespace ZombieSurvivor
         internal bool CoversInteractionControl(Vector2 point) =>
             InventoryOpen || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
             || (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
-            || (PickupControlRect.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
+            || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool PowerOn => district != null && district.AnyGeneratorRunning;
         public int DecoyCount => inventory.Count(InventoryItem.Decoy);
@@ -577,7 +577,6 @@ namespace ZombieSurvivor
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
             pickupNoticeUntil = 0f;
-            pickupHint = default;
             interactionTooltip = null;
             interactionTooltipUntil = 0f;
             dialogueSpeaker = null;
@@ -937,7 +936,6 @@ namespace ZombieSurvivor
                 ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) interaction,
             (string prompt, ArenaDistrict.PickableItem item) pickup)
         {
-            pickupHint = default;
             if (IntroPlaying || district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
@@ -950,7 +948,7 @@ namespace ZombieSurvivor
                 Vector3 target = pickable.Target;
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > itemMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
-                DrawWorldIndicator(target + Vector3.up * .20f, pickup.item == pickable, "G", pickup.prompt);
+                DrawWorldIndicator(target + Vector3.up * .20f, pickup.item == pickable);
             }
             foreach (var container in district.WeaponContainers)
             {
@@ -958,7 +956,7 @@ namespace ZombieSurvivor
                 Vector3 target = container.Target;
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
-                DrawWorldIndicator(target + Vector3.up * .24f, interaction.container == container, "F", interaction.prompt);
+                DrawWorldIndicator(target + Vector3.up * .24f, interaction.container == container);
             }
             foreach (var rest in district.RestSpots)
             {
@@ -966,20 +964,20 @@ namespace ZombieSurvivor
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
                 bool focused = interaction.rest.HasValue && interaction.rest.Value.Furniture == rest.Furniture;
-                DrawWorldIndicator(target + Vector3.up * .32f, focused, "F", interaction.prompt);
+                DrawWorldIndicator(target + Vector3.up * .32f, focused);
             }
             foreach (var door in district.BuildingDoors)
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
                 if ((door.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(door.Target + Vector3.up * .12f, interaction.door == door, "F", interaction.prompt);
+                DrawWorldIndicator(door.Target + Vector3.up * .12f, interaction.door == door);
             }
             foreach (var window in district.BuildingWindows)
             {
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
                 Vector3 target = window.ApproachTarget(position);
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(target, interaction.window == window, "F", interaction.prompt);
+                DrawWorldIndicator(target, interaction.window == window);
             }
             foreach (var access in district.VerticalAccesses)
             {
@@ -988,72 +986,34 @@ namespace ZombieSurvivor
                 Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 if ((entry - position).sqrMagnitude > interactMarkerRangeSq || (hasButton && ArenaCover.Blocks(eye, entry))) continue;
-                DrawWorldIndicator(hasButton ? entry : entry + Vector3.up * .18f, interaction.vertical == access, "F", interaction.prompt);
+                DrawWorldIndicator(hasButton ? entry : entry + Vector3.up * .18f, interaction.vertical == access);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null
                 && (room.Target - position).sqrMagnitude <= interactMarkerRangeSq
                 && !ArenaCover.Blocks(eye, room.Target))
             {
-                DrawWorldIndicator(room.Target, interaction.light == room, "F", interaction.prompt);
+                DrawWorldIndicator(room.Target, interaction.light == room);
             }
             Vector3 tvButton = district.TvButtonTarget;
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= interactMarkerRangeSq && !ArenaCover.Blocks(eye, tvButton))
-                DrawWorldIndicator(tvButton, interaction.television, "F", interaction.prompt);
+                DrawWorldIndicator(tvButton, interaction.television);
             foreach (var generator in district.PowerGenerators)
             {
                 Vector3 target = generator.ButtonTarget;
                 if (generator.IsRunning || Mathf.Abs(target.y - position.y) > 1.5f) continue;
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
-                DrawWorldIndicator(target, interaction.generator == generator, "F", interaction.prompt);
+                DrawWorldIndicator(target, interaction.generator == generator);
             }
             foreach (var prop in district.MovableProps)
             {
                 if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
                 if ((prop.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(prop.Target + Vector3.up * .22f, interaction.prop == prop, "F", interaction.prompt);
+                DrawWorldIndicator(prop.Target + Vector3.up * .22f, interaction.prop == prop);
             }
         }
 
-        private Rect pickupHint;
-        private Rect PickupControlRect => pickupHint.width > 0f ? pickupHint : PrototypeGUI.PickupButton;
-
-        private bool PlacePickupHint(ref Rect hint)
-        {
-            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson) return true;
-
-            // The animated mesh bounds include extra space for extended limbs.
-            // Project the body at both ends so the clearance follows camera pitch and zoom.
-            Vector3 root = Player.transform.position;
-            Vector3 side = ArenaCamera.transform.right * ArenaCover.BodyRadius;
-            Vector3 head = ArenaCamera.WorldToScreenPoint(root + Vector3.up * TravelerRig.CrownY + side);
-            Vector3 feet = ArenaCamera.WorldToScreenPoint(root - Vector3.up - side);
-            if (head.z <= 0f || feet.z <= 0f) return false;
-            Vector2 top = PrototypeGUI.FromScreen(head);
-            Vector2 bottom = PrototypeGUI.FromScreen(feet);
-            float center = PrototypeGUI.FromScreen(ArenaCamera.WorldToScreenPoint(root)).x;
-            float radius = Mathf.Max(top.x - center, center - bottom.x) + 3f;
-            var body = Rect.MinMaxRect(center - radius, top.y - 3f, center + radius, bottom.y + 3f);
-            if (!hint.Overlaps(body)) return true;
-
-            float left = body.xMin - hint.width;
-            float right = body.xMax;
-            bool preferLeft = hint.center.x <= center + 2f;
-            hint.x = preferLeft ? left : right;
-            if (FitsBesidePlayer(hint)) return true;
-            hint.x = preferLeft ? right : left;
-            return FitsBesidePlayer(hint);
-        }
-
-        private bool FitsBesidePlayer(Rect hint) =>
-            hint.xMin >= 4f && hint.xMax <= PrototypeGUI.Width - 4f
-            && !hint.Overlaps(PrototypeGUI.MiniMap) && !hint.Overlaps(PrototypeGUI.ObjectivePanel)
-            && (!ShowsMovementHelp || !hint.Overlaps(movementHelpRect))
-            && !hint.Overlaps(PrototypeGUI.InteractionButton) && !hint.Overlaps(PrototypeGUI.SwitchButton)
-            && !hint.Overlaps(PrototypeGUI.CrouchButton) && !hint.Overlaps(PrototypeGUI.JumpButton)
-            && !hint.Overlaps(PrototypeGUI.SprintButton) && !hint.Overlaps(PrototypeGUI.RollButton);
-
-        private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel, string prompt)
+        private void DrawWorldIndicator(Vector3 worldPoint, bool focused)
         {
             if (ArenaCamera == null || BehindPlayer(worldPoint)) return;
             Vector3 projected = ArenaCamera.WorldToScreenPoint(worldPoint);
@@ -1062,30 +1022,8 @@ namespace ZombieSurvivor
             float size = focused ? 10f : 7f;
             const float border = 1f;
             var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
-            if (focused)
-            {
-                // Keep the target key visible just above the row that would cover it.
-                if (rect.Overlaps(PrototypeGUI.SwitchButton)
-                    || (keyLabel == "F" && rect.Overlaps(PrototypeGUI.InteractionButton))
-                    || (keyLabel == "G" && rect.Overlaps(PrototypeGUI.PickupButton)))
-                    rect.y = PrototypeGUI.SwitchButton.yMin - size - 2f;
-                if (rect.Overlaps(PrototypeGUI.CrouchButton) || rect.Overlaps(PrototypeGUI.JumpButton)
-                    || rect.Overlaps(PrototypeGUI.SprintButton) || rect.Overlaps(PrototypeGUI.RollButton))
-                    rect.y = PrototypeGUI.CrouchButton.yMin - size - 2f;
-            }
-            if (focused && !Application.isMobilePlatform && !string.IsNullOrEmpty(prompt))
-            {
-                float width = PrototypeGUI.PromptWidth(prompt, keyLabel);
-                var hint = new Rect(Mathf.Clamp(screen.x - width * .5f, 4f, PrototypeGUI.Width - width - 4f),
-                    Mathf.Min(screen.y - 17f, rect.yMax - 15f), width, 14f);
-                if (hint.Overlaps(pickupHint)) hint.y = pickupHint.yMin - hint.height - 2f;
-                if (keyLabel == "G" && !PlacePickupHint(ref hint)) return;
-                if (hint.yMin <= PrototypeGUI.StatusPanel.yMax || hint.Overlaps(PrototypeGUI.MiniMap)
-                    || hint.Overlaps(PrototypeGUI.ObjectivePanel) || hint.yMax > PrototypeGUI.Height - 4f) return;
-                PrototypeGUI.PromptControl(hint, keyLabel, prompt);
-                if (keyLabel == "G") pickupHint = hint;
-                return;
-            }
+            if (rect.yMax > PrototypeGUI.ObjectivePanel.yMin && (rect.Overlaps(PrototypeGUI.ObjectivePanel)
+                || rect.yMax > PrototypeGUI.Height - 31f || rect.xMax > PrototypeGUI.CrouchButton.xMin)) return;
             if (rect.Overlaps(PrototypeGUI.MiniMap)) return;
             Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f);
             frame.a = focused ? .65f : .44f;
@@ -1096,10 +1034,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Fill(new Rect(rect.x, rect.yMax - border, rect.width, border), frame);
             PrototypeGUI.Fill(new Rect(rect.x, rect.y + border, border, rect.height - 2f * border), frame);
             PrototypeGUI.Fill(new Rect(rect.xMax - border, rect.y + border, border, rect.height - 2f * border), frame);
-            if (focused)
-                PrototypeGUI.Label(rect, keyLabel, PrototypeGUI.IndicatorBadge);
-            else
-                PrototypeGUI.Fill(new Rect(screen.x - .5f, screen.y - .5f, 1f, 1f), frame);
+            PrototypeGUI.Fill(new Rect(screen.x - .5f, screen.y - .5f, 1f, 1f), frame);
         }
 
         private void Interact()
@@ -1663,7 +1598,7 @@ namespace ZombieSurvivor
                 interactionPressFrame = Time.frameCount;
                 Interact();
             }
-            else if (PickupControlRect.Contains(point) && ShowsPickupControl)
+            else if (PrototypeGUI.PickupButton.Contains(point) && ShowsPickupControl)
             {
                 pickupPressFrame = Time.frameCount;
                 PickUp();
@@ -2047,18 +1982,6 @@ namespace ZombieSurvivor
             }
             if (IsRunning)
             {
-                if (district != null && Event.current.type == EventType.Repaint)
-                {
-                    DrawObjective();
-                    if (ShowsMovementHelp) DrawMovementHelp(PrototypeGUI.ObjectivePanel.yMax + 4f);
-                }
-                if (PowerOn && Player.transform.position.y >= 4.5f && Event.current.type == EventType.Repaint)
-                    DrawBeaconMarker();
-                if (Player.IsElevatorWaiting && Event.current.type == EventType.Repaint)
-                {
-                    PrototypeGUI.Panel(new Rect(width * .5f - 84f, height * .5f - 48f, 168f, 26f), true);
-                    PrototypeGUI.Label(new Rect(width * .5f - 78f, height * .5f - 45f, 156f, 20f), "엘리베이터 문 닫히는 중…", PrototypeGUI.Caption);
-                }
                 Rect settings = PrototypeGUI.SettingsButton;
                 PrototypeGUI.StatusControl(settings, "설정", PrototypeGUI.EscapeKeyLabel);
                 if (GUI.Button(settings, GUIContent.none, GUIStyle.none)) OpenSettings();
@@ -2066,7 +1989,7 @@ namespace ZombieSurvivor
                 DrawMiniMap();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
-                PrototypeGUI.HudControl(PrototypeGUI.JumpButton, Player.IsHanging ? "손 놓기" : "점프", shortcut: "X");
+                PrototypeGUI.HudControl(PrototypeGUI.JumpButton, Player.IsHanging ? "손 놓기" : "점프", shortcut: PrototypeGUI.ControlKeyLabel);
                 float recovery = Player.FallRecoveryRemaining;
                 int rollTenths = Mathf.CeilToInt(Mathf.Max(recovery, Player.RollCooldownRemaining) * 10f);
                 if (rollTenths != hudRollTenths)
@@ -2076,7 +1999,7 @@ namespace ZombieSurvivor
                 }
                 PrototypeGUI.HudControl(PrototypeGUI.SprintButton, "달리기", shortcut: PrototypeGUI.ShiftKeyLabel,
                     status: recovery > 0f ? hudRollStatus : null);
-                PrototypeGUI.HudControl(PrototypeGUI.RollButton, "구르기", shortcut: PrototypeGUI.ControlKeyLabel, status: hudRollStatus);
+                PrototypeGUI.HudControl(PrototypeGUI.RollButton, "구르기", shortcut: "X", status: hudRollStatus);
                 if (Vision.CanToggleFlashlight || (Vision.HasFlashlight && Vision.IsNight))
                 {
                     int pct = Mathf.CeilToInt(Vision.Battery);
@@ -2097,25 +2020,11 @@ namespace ZombieSurvivor
                 if (Weapons != null) weaponSwitchDisplay.Draw(PrototypeGUI.SwitchButton, Weapons);
                 if (Event.current.type == EventType.Repaint)
                 {
-                    var interaction = FindInteraction();
-                    if (interaction.prompt != null)
-                        PrototypeGUI.PromptControl(PrototypeGUI.InteractionButton, "F", interaction.prompt);
-                    var pickup = FindPickup();
-                    DrawNearbyIndicators(interaction, pickup);
-                    if (pickup.item != null)
-                    {
-                        if (pickupHint.width == 0f)
-                            PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
-                    }
-                    else if (Time.time < pickupNoticeUntil)
-                        PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickupNotice);
-                    if (!IsPlayerGrabbed) DrawInteractionNotice(width, height);
+                    if (!IsPlayerGrabbed) DrawBottomGuidance(width, height);
                 }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
                 if (IsPlayerGrabbed) DrawGrabPrompt(width, height);
-                if (Time.unscaledTime < vitalTipUntil && Event.current.type == EventType.Repaint)
-                    DrawVitalTip();
             }
             if (!IsRunning)
             {
@@ -2134,16 +2043,38 @@ namespace ZombieSurvivor
         private float EquipmentTop => Vision.HasFlashlight ? PrototypeGUI.FlashlightMountButton.yMin
             : DecoyCount > 0 ? PrototypeGUI.DecoyButton.yMin : PrototypeGUI.RollButton.yMin;
 
-        private void DrawInteractionNotice(float width, float height)
+        private void DrawBottomGuidance(float width, float height)
         {
-            bool tooltip = Time.time < interactionTooltipUntil;
-            if (!tooltip && (string.IsNullOrEmpty(timedDialogue.Visible) || Time.time >= dialogueUntil)) return;
-            if (!tooltip && (Application.isMobilePlatform || dialogueSpeaker != "나레이션"))
+            var interaction = FindInteraction();
+            var pickup = FindPickup();
+            DrawNearbyIndicators(interaction, pickup);
+            if (interaction.prompt != null)
+                PrototypeGUI.PromptControl(PrototypeGUI.InteractionButton, "F", interaction.prompt);
+            if (pickup.item != null)
+                PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
+            if (interaction.prompt == null && pickup.item == null && district != null && Player.IsGrounded) DrawObjective();
+            if (PowerOn && Player.transform.position.y >= 4.5f)
             {
-                DrawDialogueBox(width, height, dialogueSpeaker, timedDialogue.Visible, showControls: false);
-                return;
+                Vector3 beacon = ArenaCamera.WorldToScreenPoint(RescuePoint + Vector3.up * 13.5f);
+                if (beacon.z > 0f)
+                {
+                    Vector2 point = PrototypeGUI.FromScreen(beacon);
+                    if (point.y < PrototypeGUI.ObjectivePanel.yMin) HudPaint.Dot(point, 6f, HudPaint.Amber);
+                }
             }
-            PrototypeGUI.Tooltip(tooltip ? interactionTooltip : timedDialogue.Visible, Mathf.Min(166f, width - 32f), EquipmentTop - 4f);
+
+            // Short notices replace the key guide, keeping clickable actions available.
+            float bottom = height - (Application.isMobilePlatform ? 115f : 6f);
+            if (Time.unscaledTime < vitalTipUntil) DrawVitalTip(bottom);
+            else if (Time.time < interactionTooltipUntil) PrototypeGUI.Tooltip(interactionTooltip, 320f, bottom);
+            else if (Player.IsElevatorWaiting) PrototypeGUI.Tooltip("엘리베이터 문 닫히는 중…", 250f, bottom);
+            else if (Time.time < dialogueUntil && !string.IsNullOrEmpty(timedDialogue.Visible))
+            {
+                if (dialogueSpeaker == "나레이션") PrototypeGUI.Tooltip(timedDialogue.Visible, 340f, bottom);
+                else DrawDialogueBox(width, height, dialogueSpeaker, timedDialogue.Visible, showControls: false);
+            }
+            else if (Time.time < pickupNoticeUntil) PrototypeGUI.Tooltip(pickupNotice, 240f, bottom);
+            else if (ShowsMovementHelp) DrawMovementHelp(bottom);
         }
 
         private void LateUpdate()
@@ -2217,14 +2148,14 @@ namespace ZombieSurvivor
             float panelHeight = Mathf.Max(266f, 142f + visibleRows * rowHeight);
             var panel = new Rect((width - panelWidth) * .5f, (height - panelHeight) * .5f, panelWidth, panelHeight);
             PrototypeGUI.Fill(new Rect(0f, 0f, width, height), PrototypeGUI.Backdrop);
-            PrototypeGUI.Fill(panel, new Color(.025f, .055f, .09f, .76f));
+            PrototypeGUI.Fill(panel, new Color(.065f, .07f, .075f, .76f));
             PrototypeGUI.Panel(panel, true);
             float top = panel.y + 12f;
             float gearWidth = Mathf.Clamp(panelWidth * .28f, 136f, 156f);
             DrawClothing(panel.x + 12f, top, gearWidth);
             float left = panel.x + gearWidth + 34f;
             float right = panel.xMax - 12f;
-            PrototypeGUI.Fill(new Rect(left - 11f, top, 1f, panel.height - 24f), new Color(.42f, .65f, .71f, .35f));
+            PrototypeGUI.Fill(new Rect(left - 11f, top, 1f, panel.height - 24f), new Color(.67f, .68f, .70f, .35f));
             if (PrototypeGUI.Button(new Rect(left, top, 74f, 30f), "아이템", !showProgressItems, compact: true))
                 SelectInventoryTab(false);
             if (PrototypeGUI.Button(new Rect(left + 80f, top, 74f, 30f), "진행", showProgressItems, compact: true))
@@ -2367,14 +2298,14 @@ namespace ZombieSurvivor
             DrawSkyIcons();
         }
 
-        private void DrawVitalTip()
+        private void DrawVitalTip(float bottom)
         {
             string name = showHealthTip ? "체력" : Player.StaminaExhausted ? "스태미나 소진" : "스태미나";
-            Rect bar = PrototypeGUI.VitalsPanel;
-            float left = PrototypeGUI.MiniMap.xMax + 4f;
-            var tip = new Rect(left, bar.yMax + 6f, 22f + name.Length * 9f, 20f);
+            float size = 22f + name.Length * 9f;
+            float left = (PrototypeGUI.Width - size) * .5f;
+            var tip = new Rect(left, bottom - 20f, size, 20f);
             PrototypeGUI.HudFrame(tip, false);
-            Color tint = showHealthTip ? HudPaint.Coral : Player.StaminaExhausted ? HudPaint.Amber : HudPaint.Mint;
+            Color tint = showHealthTip ? HudPaint.Coral : Player.StaminaExhausted ? HudPaint.Amber : HudPaint.Silver;
             PrototypeGUI.Fill(new Rect(left + 7f, tip.y + 6f, 2f, 8f), tint);
             PrototypeGUI.Label(new Rect(left + 14f, tip.y, tip.width - 16f, tip.height), name, PrototypeGUI.HudDetail);
         }
@@ -2425,8 +2356,8 @@ namespace ZombieSurvivor
             ("WASD", "이동"),
             ("Q/E", "시점"),
             ("Shift", "달리기"),
-            ("Ctrl", "구르기"),
-            ("X", "점프"),
+            ("X", "구르기"),
+            ("Ctrl", "점프"),
             ("C", "앉기"),
             ("F", "열기 · 사용"),
             ("G", "줍기"),
@@ -2449,26 +2380,24 @@ namespace ZombieSurvivor
             (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteCompleted)
             || (Player.IsMoving && !IsPlayerGrabbed && Time.time >= dialogueUntil);
 
-        private Rect movementHelpRect;
-
-        private void DrawMovementHelp(float top)
+        private void DrawMovementHelp(float bottom)
         {
             bool touch = Application.isMobilePlatform;
             var help = touch ? TouchHelp : KeyboardHelp;
-            float bottom = EquipmentTop;
-            float width = touch ? 111f : 76f;
-            float left = PrototypeGUI.StatusPanel.xMax - width;
-            float keyWidth = touch ? 45f : 23f;
-            float rowHeight = Mathf.Clamp(Mathf.Floor((bottom - top - 14f) / help.Length), 9f, 10f);
-            int rows = Mathf.Min(help.Length, Mathf.FloorToInt((bottom - top - 14f) / rowHeight));
-            if (rows < 1) return;
-            movementHelpRect = new Rect(left, top, width, 10f + rows * rowHeight);
-            PrototypeGUI.HudFrame(movementHelpRect, false);
-            for (int i = 0; i < rows; i++)
+            int columns = touch ? 2 : 6;
+            float cell = Mathf.Min(touch ? 120f : 68f, (PrototypeGUI.Width - 20f) / columns);
+            float width = cell * columns;
+            float height = 4f + 10f * ((help.Length + columns - 1) / columns);
+            var panel = new Rect((PrototypeGUI.Width - width) * .5f, bottom - height, width, height);
+            PrototypeGUI.HudFrame(panel, false);
+            for (int i = 0; i < help.Length; i++)
             {
-                float y = top + 5f + i * rowHeight;
-                PrototypeGUI.Label(new Rect(left + 5f, y, keyWidth, rowHeight), help[i].input, PrototypeGUI.HelpKey);
-                PrototypeGUI.Label(new Rect(left + keyWidth + 11f, y, width - keyWidth - 15f, rowHeight), help[i].action, PrototypeGUI.HelpAction);
+                float x = panel.x + cell * (i % columns);
+                float y = panel.y + 2f + 10f * (i / columns);
+                float key = touch ? 48f : 24f;
+                PrototypeGUI.Label(new Rect(x, y, key, 10f), help[i].input, PrototypeGUI.HelpKey);
+                string action = Player.IsHanging && help[i].input == "Ctrl" ? "손 놓기" : help[i].action;
+                PrototypeGUI.Label(new Rect(x + key + 4f, y, cell - key - 5f, 10f), action, PrototypeGUI.HelpAction);
             }
         }
 
@@ -2535,9 +2464,8 @@ namespace ZombieSurvivor
 
         private static Rect GrabButtonRect(float width, float height)
         {
-            // Anchor the PC prompt above interactions, clear of the struggle and equipment.
             if (!Application.isMobilePlatform)
-                return new Rect(PrototypeGUI.PickupButton.x + 8f, PrototypeGUI.PickupButton.y - 43f, 116f, 30f);
+                return new Rect(width * .5f - 58f, height - 42f, 116f, 30f);
             float bw = Mathf.Min(210f, width - 48f);
             return new Rect((width - bw) * .5f, height - (height >= 520f ? 214f : 112f), bw, 44f);
         }
@@ -3112,15 +3040,23 @@ namespace ZombieSurvivor
 
         private void DrawDialogueBox(float width, float height, string speaker, string line, bool showControls)
         {
-            bool tall = height >= 520f;
-            float boxWidth = showControls ? Mathf.Min(width - 28f, 440f)
-                : tall || biteVignetteActive ? Mathf.Min(width - 28f, 420f)
-                : Mathf.Min(width - 310f, 360f);
-            float boxHeight = showControls ? 112f : boxWidth < 260f ? 90f : 72f;
+            if (!showControls && !biteVignetteActive && !Application.isMobilePlatform)
+            {
+                // Use the key guide's reserved space without covering the action buttons.
+                float span = Mathf.Min(width - 28f, 408f);
+                var strip = new Rect((width - span) * .5f, height - 30f, span, 24f);
+                PrototypeGUI.HudFrame(strip, false);
+                PrototypeGUI.Label(new Rect(strip.x + 3f, strip.y, 54f, strip.height), speaker, PrototypeGUI.DialogueSpeaker);
+                PrototypeGUI.Fill(new Rect(strip.x + 58f, strip.y + 5f, 1f, 14f), PrototypeGUI.Accent);
+                PrototypeGUI.Label(new Rect(strip.x + 66f, strip.y, span - 72f, strip.height), line, PrototypeGUI.HudDetail);
+                return;
+            }
+            float boxWidth = Mathf.Min(width - 28f, showControls ? 440f : 380f);
+            float boxHeight = showControls ? 112f : 66f;
             float left = (width - boxWidth) * .5f;
-            float top = showControls || biteVignetteActive ? height - boxHeight - 20f
-                : tall ? Mathf.Max(252f, PrototypeGUI.FlashlightMountButton.yMin - boxHeight - 12f)
-                : PrototypeGUI.StatusPanel.yMax + 6f;
+            float bottom = showControls || biteVignetteActive ? height - 20f
+                : PrototypeGUI.ObjectivePanel.yMin - 6f;
+            float top = bottom - boxHeight;
             Rect boxRect = new Rect(left, top, boxWidth, boxHeight);
             float footerTop = boxRect.yMax - 30f;
             if (showControls) HudPaint.DialoguePanel(boxRect, footerTop);
@@ -3151,19 +3087,6 @@ namespace ZombieSurvivor
             else AdvanceIntroStep();
         }
 
-        private void DrawBeaconMarker()
-        {
-            Vector3 beaconTop = RescuePoint + Vector3.up * 13.5f;
-            Vector3 screen = ArenaCamera.WorldToScreenPoint(beaconTop);
-            if (screen.z <= 0f) return;
-            Vector2 point = PrototypeGUI.FromScreen(screen);
-            point.x = Mathf.Clamp(point.x, 48f, PrototypeGUI.Width - 48f);
-            point.y = Mathf.Clamp(point.y, 44f, PrototypeGUI.Height - 90f);
-            int dist = Mathf.CeilToInt(Vector3.ProjectOnPlane(RescuePoint - Player.transform.position, Vector3.up).magnitude);
-            PrototypeGUI.Panel(new Rect(point.x - 58f, point.y - 13f, 116f, 24f), true);
-            PrototypeGUI.Label(new Rect(point.x - 54f, point.y - 11f, 108f, 20f), $"목적지 신호 · {dist}m", PrototypeGUI.Caption);
-        }
-
         private void DrawObjective()
         {
             Rect panel = PrototypeGUI.ObjectivePanel;
@@ -3186,7 +3109,12 @@ namespace ZombieSurvivor
                 return;
             }
 
-            PrototypeGUI.Label(context, objectiveTimer, PrototypeGUI.ObjectiveContext);
+            if (PowerOn && position.y >= 4.5f && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden)
+            {
+                int distance = Mathf.CeilToInt(Vector3.ProjectOnPlane(RescuePoint - position, Vector3.up).magnitude);
+                PrototypeGUI.Label(context, $"신호 {distance}m", PrototypeGUI.ObjectiveContext);
+            }
+            else PrototypeGUI.Label(context, objectiveTimer, PrototypeGUI.ObjectiveContext);
             if (CurrentTheme == ArenaDistrict.Theme.BotanicalGarden)
                 DrawRescueObjective(task);
             else
@@ -3196,7 +3124,7 @@ namespace ZombieSurvivor
             string tower = district.TowerFloorLabel(position);
             if (tower != null)
             {
-                var location = new Rect(panel.x - (Application.isMobilePlatform ? 35f : 0f), panel.yMax + 4f, 54f, 18f);
+                var location = new Rect(panel.center.x - 27f, panel.yMin - 20f, 54f, 18f);
                 PrototypeGUI.HudFrame(location, false);
                 PrototypeGUI.Label(location, tower, PrototypeGUI.Clock);
             }

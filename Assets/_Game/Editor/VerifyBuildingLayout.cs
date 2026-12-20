@@ -979,7 +979,7 @@ namespace ZombieSurvivor.Editor
             Check(player.IsGrounded && session.PlayerHealth.Current == 84 && player.FallRecoveryRemaining > 2f,
                 "a three metre fall deals 15 even during contact immunity");
             var start = player.transform.position;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift, Key.X));
             yield return new WaitForSeconds(.5f);
             float moved = Vector3.Distance(start, player.transform.position);
             Check(moved > .5f && moved < 1f && !player.IsSprinting,
@@ -1092,11 +1092,26 @@ namespace ZombieSurvivor.Editor
             Check(player.IsHanging && Vector3.Dot(player.TravelFacing, Vector3.back) > .99f,
                 $"balcony rail catches both hands at {player.transform.position}, from {deck}");
             SavePortrait(Camera.main, "ledge-balcony");
+            Vector3 hangingPosition = player.transform.position;
+            Quaternion initialView = follow.transform.rotation;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+            yield return new WaitForSeconds(.4f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Check(player.IsHanging && Vector3.Distance(hangingPosition, player.transform.position) < .001f
+                && Quaternion.Angle(initialView, follow.transform.rotation) > 25f,
+                "the camera turns independently while both hands stay on the rail");
             int beforeDrop = session.PlayerHealth.Current;
             float releaseHeight = player.transform.position.y;
-            player.RequestJump();
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.RightCtrl));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Check(!player.IsTraversing && !player.IsGrounded, "release from balcony starts falling");
-            yield return new WaitForSeconds(1.6f);
+            yield return new WaitForSeconds(.55f);
+            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Traveler (fall)",
+                "free descent uses the braced falling pose");
+            yield return new WaitForSeconds(1.05f);
             float drop = releaseHeight - player.transform.position.y;
             int lost = beforeDrop - session.PlayerHealth.Current;
             Debug.Log($"Balcony fall {drop:F3}m, damage {lost}, recovery {player.FallRecoveryRemaining:F2}s");
@@ -1191,7 +1206,7 @@ namespace ZombieSurvivor.Editor
             Physics.SyncTransforms();
             player.FaceTravel(Vector3.forward);
             yield return null;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return new WaitForSeconds(.22f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Check(!player.IsTraversing && !player.IsGrounded && player.transform.position.y > 1.55f,
@@ -1256,7 +1271,7 @@ namespace ZombieSurvivor.Editor
             {
                 var blocker = LandingBlocker(destination);
                 Physics.SyncTransforms();
-                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
                 yield return new WaitForSeconds(.15f);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 Check(!player.IsTraversing && player.IsGrounded, "blocked barricade landing prevents vaulting");
@@ -1264,7 +1279,7 @@ namespace ZombieSurvivor.Editor
                 yield return null;
             }
 
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return new WaitForSeconds(.36f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             Check(player.IsTraversing && !player.IsGrounded, $"jump input vaults the {label}");
@@ -1418,7 +1433,7 @@ namespace ZombieSurvivor.Editor
                 && lowerStop.y < ladder.TopPoint.y - 1f && Vector3.Distance(lowerStop, player.transform.position) < .04f,
                 "holding up stops below a broken ladder section");
             SavePortrait(Camera.main, "broken-exterior-ladder");
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return new WaitForSeconds(.14f);
             Vector3 jumping = player.transform.position;
             Check(!player.IsTraversing && !player.IsGrounded && jumping.y > lowerStop.y + .25f
@@ -1433,7 +1448,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.5f);
             Check(player.IsTraversing && upperStop.y > lowerStop.y + 1f && upperStop.y < ladder.TopPoint.y - .5f
                 && Vector3.Distance(upperStop, player.transform.position) < .04f, "holding down stops above the same gap");
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(1.6f);
@@ -2451,7 +2466,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.2f);
 
             // Jump mid-air
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return new WaitForSeconds(.18f);
             SavePortrait(cam, "motion-4-jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -2459,10 +2474,10 @@ namespace ZombieSurvivor.Editor
             while (!player.IsGrounded && Time.time < landingDeadline) yield return null;
 
             // Shoulder roll mid-tuck
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
             yield return AuditTraveler(cam, player, "roll", 14);
             if (player.IsSprinting || player.RollCooldownRemaining <= 0f)
-                Debug.LogError("Motion audit: Ctrl should start a roll without starting a sprint.");
+                Debug.LogError("Motion audit: X should start a roll without starting a sprint.");
             SavePortrait(cam, "motion-5-roll");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return AuditTraveler(cam, player, "rise", 40);

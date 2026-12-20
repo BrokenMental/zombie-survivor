@@ -8,7 +8,7 @@ namespace ZombieSurvivor
     internal sealed class ExplorationMap : IDisposable
     {
         private const int Size = 240;
-        private static readonly Color32 TrailColor = new Color32(130, 222, 207, 255);
+        private static readonly Color32 TrailColor = new Color32(192, 196, 200, 255);
         private Color32[] terrainPixels;
         private readonly List<Vector2> trail = new(256);
         private readonly bool[] visited = new bool[Size * Size];
@@ -78,7 +78,7 @@ namespace ZombieSurvivor
                         min.z + (y + .5f) / Size * ground.size.z);
                     Color terrain = district != null ? district.MapTerrainAt(world) : Color.gray;
                     float shade = Mathf.InverseLerp(.32f, .60f, terrain.grayscale);
-                    terrainPixels[y * Size + x] = Color.Lerp(new Color(.045f, .088f, .13f), new Color(.29f, .39f, .45f), shade);
+                    terrainPixels[y * Size + x] = Color.Lerp(new Color(.085f, .09f, .10f), new Color(.35f, .37f, .39f), shade);
                 }
             }
         }
@@ -271,8 +271,8 @@ namespace ZombieSurvivor
             {
                 player.x = Mathf.Clamp(player.x, rect.x + 5f, rect.xMax - 5f);
                 player.y = Mathf.Clamp(player.y, rect.y + 5f, rect.yMax - 5f);
-                HudPaint.Dot(player, 10f, new Color(.22f, .95f, .82f, .3f));
-                HudPaint.Dot(player, 6f, HudPaint.Mint);
+                HudPaint.Dot(player, 10f, new Color(.94f, .95f, .96f, .3f));
+                HudPaint.Dot(player, 6f, HudPaint.Silver);
                 HudPaint.Dot(player, 3f, Color.white);
             }
             if (full) DrawLegend(rect, legend);

@@ -12,7 +12,9 @@
 
 ## 다음 작업
 
-- [x] [실제 낙하 거리에 따른 피해와 일시적인 이동 제한](todo_logs/todo_log_2026-12-21.md#실제-낙하-거리에-따른-피해와-일시적인-이동-제한)을 적용했다. 3m부터 피해와 3~8초의 감속이 생긴다. 최신 실행본은 `Builds/Windows-Landing/ZombieSurvivor.exe`다.
+- [x] [낙하 자세와 매달린 시점 및 하단 안내](todo_logs/todo_log_2026-12-21.md#낙하-자세와-매달린-시점-및-하단-안내)를 적용했다. Ctrl 점프·손 놓기, X 구르기로 교환하고 은회색 테마로 변경했다. 최신 실행본은 `Builds/Windows-Silver/ZombieSurvivor.exe`다.
+
+- [x] [실제 낙하 거리에 따른 피해와 일시적인 이동 제한](todo_logs/todo_log_2026-12-21.md#실제-낙하-거리에-따른-피해와-일시적인-이동-제한)을 적용했다. 3m부터 피해와 3~8초의 감속이 생긴다. 당시 실행본은 `Builds/Windows-Landing/ZombieSurvivor.exe`다.
 
 - [x] [높이에 따른 원경 표시](todo_logs/todo_log_2026-12-21.md#높이에-따른-원경-표시)를 적용했다. 1·3인칭 지상 130유닛에서 호텔 5층 290유닛까지 늘어난다. 당시 실행본은 `Builds/Windows-Horizon/ZombieSurvivor.exe`다.
 

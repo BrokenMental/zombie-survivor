@@ -8,11 +8,11 @@ namespace ZombieSurvivor
     {
         private static Texture2D glass, activeGlass, life, energy, exhausted, heart, bolt, halo;
         internal static readonly Color Coral = new Color32(255, 112, 128, 255);
-        internal static readonly Color Mint = new Color32(98, 239, 208, 255);
+        internal static readonly Color Silver = new Color32(232, 235, 238, 255);
         internal static readonly Color Amber = new Color32(255, 192, 94, 255);
-        private static readonly Color Rim = new Color32(183, 217, 242, 65);
-        private static readonly Color ActiveRim = new Color32(111, 242, 215, 170);
-        private static readonly Color Track = new Color32(54, 74, 92, 240);
+        private static readonly Color Rim = new Color32(220, 224, 228, 65);
+        private static readonly Color ActiveRim = new Color32(240, 243, 246, 170);
+        private static readonly Color Track = new Color32(68, 71, 75, 240);
         private static readonly Color AfterHit = new Color32(255, 196, 162, 224);
 
         private static Texture2D Create(string name, int width, int height, Func<float, float, Color> sample)
@@ -57,7 +57,7 @@ namespace ZombieSurvivor
                 });
                 clothingIcons[piece] = texture;
             }
-            Color tint = worn ? Mint : owned ? Color.white : new Color(.52f, .60f, .68f);
+            Color tint = worn ? Silver : owned ? Color.white : new Color(.52f, .60f, .68f);
             GUI.DrawTexture(rect, texture, ScaleMode.StretchToFill, true, 0f, tint, 0f, 0f);
         }
 
@@ -75,10 +75,10 @@ namespace ZombieSurvivor
         private static void Prepare()
         {
             if (glass != null) return;
-            glass = Surface("HUD slate", new Color32(10, 31, 48, 95), new Color32(3, 11, 22, 142));
-            activeGlass = Surface("HUD selected", new Color32(9, 68, 81, 108), new Color32(3, 30, 46, 150));
+            glass = Surface("HUD slate", new Color32(36, 39, 43, 160), new Color32(13, 15, 18, 191));
+            activeGlass = Surface("HUD selected", new Color32(86, 90, 94, 200), new Color32(36, 39, 43, 218));
             life = Ribbon("Health", new Color32(235, 46, 99, 255), new Color32(255, 143, 114, 255));
-            energy = Ribbon("Stamina", new Color32(13, 173, 189, 255), new Color32(119, 250, 194, 255));
+            energy = Ribbon("Stamina", new Color32(154, 160, 167, 255), new Color32(244, 246, 248, 255));
             exhausted = Ribbon("Exhaustion", new Color32(249, 116, 53, 255), Amber);
             halo = Create("Meter light", 64, 16, (x, y) =>
             {
@@ -126,12 +126,12 @@ namespace ZombieSurvivor
         internal static void DialoguePanel(Rect rect, float footerTop)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Round(rect, new Color(.045f, .09f, .14f, .91f), 6f);
+            Round(rect, new Color(.095f, .105f, .115f, .91f), 6f);
             var footer = Rect.MinMaxRect(rect.xMin, footerTop, rect.xMax, rect.yMax);
-            Color shade = new Color(.02f, .045f, .08f, .95f);
+            Color shade = new Color(.052f, .058f, .064f, .95f);
             Round(footer, shade, 6f);
             PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, 6f), shade);
-            PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, .5f), new Color(.46f, .83f, .83f, .5f));
+            PrototypeGUI.Fill(new Rect(footer.x, footer.y, footer.width, .5f), new Color(.82f, .84f, .86f, .5f));
             Round(rect, ActiveRim, 6f, border: .5f);
         }
 
@@ -149,7 +149,7 @@ namespace ZombieSurvivor
         internal static void Vital(Rect bar, Vector2 icon, bool health, float fraction,
             float trail, bool warning, float pulse)
         {
-            Color tint = health ? Coral : warning ? Amber : Mint;
+            Color tint = health ? Coral : warning ? Amber : Silver;
             float size = 9f + pulse;
             Round(new Rect(icon.x - size * .5f, icon.y - size * .5f, size, size),
                 Color.Lerp(tint, Color.white, pulse * .45f), 0f, health ? heart : bolt);
@@ -185,7 +185,7 @@ namespace ZombieSurvivor
             {
                 case ExplorationMap.Icon.Power:
                     Round(new Rect(p.x - size * .43f, p.y - size * .43f, size * .86f, size * .86f),
-                        active ? Mint : Amber, 0f, bolt);
+                        active ? Silver : Amber, 0f, bolt);
                     break;
                 case ExplorationMap.Icon.Chest:
                     Part(-6, -5, 12, 10, Amber, 2);
@@ -195,7 +195,7 @@ namespace ZombieSurvivor
                     break;
                 case ExplorationMap.Icon.Destination:
                     Part(-5, -6, 2, 12, Color.white);
-                    Part(-3, -6, 8, 6, Mint, 1);
+                    Part(-3, -6, 8, 6, Silver, 1);
                     break;
                 case ExplorationMap.Icon.Wardrobe:
                     Part(-5, -6, 10, 12, new Color32(222, 170, 128, 255), 1);
@@ -220,7 +220,7 @@ namespace ZombieSurvivor
         {
             if (Event.current.type != EventType.Repaint) return;
             float radius = rect.height * .5f;
-            Round(rect, new Color(.025f, .05f, .09f, .88f), radius);
+            Round(rect, new Color(.065f, .07f, .075f, .88f), radius);
             rect = new Rect(rect.x + 1, rect.y + 1, (rect.width - 2f) * Mathf.Clamp01(fraction), rect.height - 2f);
             Round(rect, tint, radius - 1f);
         }

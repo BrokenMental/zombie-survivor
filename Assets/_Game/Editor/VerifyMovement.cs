@@ -688,10 +688,9 @@ namespace ZombieSurvivor.Editor
         private void VerifyTutorialHud(EncounterSession session)
         {
             Rect objective = PrototypeGUI.ObjectivePanel;
-            Check(objective.yMin > PrototypeGUI.SettingsButton.yMax && objective.xMax == PrototypeGUI.StatusPanel.xMax
-                && objective.xMin > PrototypeGUI.MiniMap.xMax, "objective clears the map and status row");
-            Check(PrototypeGUI.FlashlightMountButton.yMin - objective.yMax >= 12 * 10 + 18,
-                "all twelve tutorial rows fit above the flashlight");
+            Check(objective.yMin > PrototypeGUI.Height * .5f && Mathf.Abs(objective.center.x - PrototypeGUI.Width * .5f) < .1f
+                && !objective.Overlaps(PrototypeGUI.CrouchButton) && objective.yMax <= PrototypeGUI.Height - 30f,
+                "objective stays centered above the bottom guide and clear of actions");
             Check(PrototypeGUI.CrouchButton.height == 24 && PrototypeGUI.InteractionButton.width == 84
                 && PrototypeGUI.PickupButton.width == 84
                 && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,
@@ -791,11 +790,10 @@ namespace ZombieSurvivor.Editor
                         && PrototypeGUI.FlashlightButton.yMax < weapon.yMin
                     : roll.yMax < weapon.yMin && PrototypeGUI.FlashlightButton.yMax < roll.yMin,
                 "actions clear weapon and flashlight controls in both layouts");
-            Check(pickup.xMin >= 0f && open.xMax < weapon.xMin && open.yMax == weapon.yMax
-                && (PrototypeGUI.SingleRowControls || Application.isMobilePlatform
-                    ? pickup.xMax < open.xMin && pickup.yMax == weapon.yMax
-                    : pickup.xMin == open.xMin && pickup.yMax < open.yMin),
-                "open and pickup stay separate at the bottom left on wide and narrow windows");
+            Check(Application.isMobilePlatform ? pickup.xMax < open.xMin && open.xMax < weapon.xMin
+                : pickup.yMax < open.yMin && pickup.center.x == open.center.x && open.center.x == PrototypeGUI.Width * .5f
+                    && open.yMax < PrototypeGUI.Height - 30f,
+                "pickup and interaction buttons have separate hit areas");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
                 && PrototypeGUI.MiniMapSize <= 110f
@@ -2527,7 +2525,7 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.z > .9f && player.transform.position.z < 1.4f
                 && Vector3.Distance(player.transform.position, obstacle.transform.position) >= .96f,
                 "walking is stopped by the zombie body before the actors overlap");
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
             yield return new WaitForSeconds(.36f);
             Check(player.transform.position.z < 1.4f && Vector3.Distance(player.transform.position, obstacle.transform.position) >= .96f,
                 "rolling cannot cross the zombie body");
@@ -2578,12 +2576,12 @@ namespace ZombieSurvivor.Editor
             Check(player.transform.position.z < 1.22f && player.IsGrounded, "walking is blocked by a low obstacle");
 
             RestartInStreet(session);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return new WaitForSeconds(.25f);
-            Check(!player.IsGrounded && player.transform.position.y > 2f, "X starts an airborne jump");
+            Check(!player.IsGrounded && player.transform.position.y > 2f, "Ctrl starts an airborne jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(.08f);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return new WaitForSeconds(.42f);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.53f);
@@ -2604,7 +2602,7 @@ namespace ZombieSurvivor.Editor
         {
             RestartInStreet(session);
             player.transform.SetPositionAndRotation(new Vector3(-6, 1, 2), Quaternion.identity);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
             yield return new WaitForSeconds(.44f);
             Check(player.transform.position.z > 4f && player.transform.position.z < 4.6f,
                 "roll stops at the supply crate without tunneling");
@@ -2679,11 +2677,11 @@ namespace ZombieSurvivor.Editor
         {
             Vector3 start = player.transform.position;
             Vector3 screenUp = Vector3.ProjectOnPlane(camera.transform.forward, Vector3.up).normalized;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
             yield return null;
             yield return null;
             Check(player.RollCooldownRemaining > 0 && Quaternion.Angle(player.BodyVisual.localRotation, Quaternion.identity) > 0,
-                "Ctrl starts an animated roll");
+                "X starts an animated roll");
 
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.D));
             yield return null;
@@ -2712,7 +2710,7 @@ namespace ZombieSurvivor.Editor
             Check(Vector3.Angle(player.BodyVisual.up, Vector3.up) < 1f, "roll ends upright within the breathing motion");
 
             start = player.transform.position;
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
             yield return null;
             yield return null;
             Check(Vector3.Distance(player.transform.position, start) < .01f, "roll cooldown blocks repeats");
@@ -2724,7 +2722,7 @@ namespace ZombieSurvivor.Editor
             var view = camera.GetComponent<FollowCamera>();
             var previousMode = view.Mode;
             view.SetMode(FollowCamera.CameraMode.FirstPerson, false);
-            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.X));
             yield return new WaitForSeconds(.17f);
             Check(camera.transform.position.y < player.transform.position.y + .43f
                 && Mathf.Abs(camera.transform.right.y) < .01f, "first-person roll lowers the camera without spinning it");
