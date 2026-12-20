@@ -597,6 +597,7 @@ namespace ZombieSurvivor
                     AdvanceIntroStep();
                 return;
             }
+            district?.AdvanceInteractions(Time.deltaTime, this);
             if (biteVignetteActive)
             {
                 UpdateBiteVignette(Time.deltaTime);
@@ -969,7 +970,6 @@ namespace ZombieSurvivor
             {
                 interaction.container.SetOpen(!interaction.container.IsOpen);
                 Player.TriggerReach(interaction.container.Target);
-                if (interaction.container.ClosePrompt != null) Audio.PlayDoorThud(interaction.container.Target);
             }
             else if (interaction.rest.HasValue)
             {
@@ -1036,7 +1036,6 @@ namespace ZombieSurvivor
                 interaction.door.Toggle();
                 district.CloseStartingRoomAfterExit(Player.transform.position);
                 Player.TriggerReach(interaction.door.Target);
-                Audio.PlayDoorThud(interaction.door.Target);
             }
             else if (interaction.generator != null && interaction.generator.TryStart())
             {
@@ -1070,7 +1069,7 @@ namespace ZombieSurvivor
             Vector3 pushDir = Vector3.ProjectOnPlane(prop.Target - Player.transform.position, Vector3.up);
             if (pushDir.sqrMagnitude < .01f) pushDir = Player.TravelFacing;
             if (!prop.TryPush(pushDir, GroundBounds, out _, district)) return;
-            nextHoldPush = Time.time + .28f;
+            nextHoldPush = Time.time + prop.PushDuration;
             Player.TriggerReach(prop.Target);
             EmitNoise(prop.Target, prop.NoiseRange);
             Audio.PlayPropScrape(prop.Target, prop.Weight);
@@ -1103,7 +1102,7 @@ namespace ZombieSurvivor
             return false;
         }
 
-        private void ShowInteractionTooltip(string message)
+        internal void ShowInteractionTooltip(string message)
         {
             interactionTooltip = message;
             interactionTooltipUntil = Time.time + 2.6f;

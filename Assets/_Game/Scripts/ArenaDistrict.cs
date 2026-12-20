@@ -263,6 +263,7 @@ namespace ZombieSurvivor
             private readonly bool isDrawer;
             private readonly Vector3 closedLocalPos;
             private readonly float openDuration;
+            private readonly Vector3 lootPosition;
             private readonly float doorSwing;
             private bool openTarget;
             internal WeaponSettings Weapon { get; }
@@ -277,18 +278,20 @@ namespace ZombieSurvivor
             internal float OpenProgress { get; private set; }
 
             internal WeaponContainer(WeaponSettings weapon, GameObject item, Transform movingPart, bool isDrawer,
-                Vector3 target, string prompt, PickableItem lootItem, float doorSwing = 0f, string closePrompt = null)
+                Vector3 target, string prompt, PickableItem lootItem, float doorSwing = 0f, string closePrompt = null,
+                bool lightLid = false)
             {
                 Weapon = weapon;
                 this.movingPart = movingPart;
                 this.isDrawer = isDrawer;
                 this.doorSwing = doorSwing;
                 closedLocalPos = movingPart != null ? movingPart.localPosition : Vector3.zero;
-                openDuration = isDrawer ? .36f : .32f;
+                openDuration = doorSwing != 0f ? .62f : isDrawer ? .42f : lightLid ? .33f : .48f;
                 Target = item.transform.TransformPoint(target);
                 OpenPrompt = prompt;
                 ClosePrompt = closePrompt;
                 LootItem = lootItem;
+                if (lootItem?.Visual != null) lootPosition = lootItem.Visual.transform.localPosition;
                 ApplyAnimation();
             }
 
@@ -303,12 +306,13 @@ namespace ZombieSurvivor
                 }
             }
 
-            internal void Advance(float dt)
+            internal bool Advance(float dt)
             {
                 float goal = openTarget ? 1f : 0f;
-                if (Mathf.Approximately(OpenProgress, goal)) return;
+                if (OpenProgress == goal) return false;
                 OpenProgress = Mathf.MoveTowards(OpenProgress, goal, dt / openDuration);
                 ApplyAnimation();
+                return OpenProgress == goal;
             }
 
             private void ApplyAnimation()
@@ -320,7 +324,15 @@ namespace ZombieSurvivor
                     else if (doorSwing != 0f) movingPart.localRotation = Quaternion.Euler(0f, doorSwing * eased, 0f);
                     else movingPart.localRotation = Quaternion.Euler(-88f * eased, 0f, 0f);
                 }
-                LootItem?.SetState(openTarget && OpenProgress >= .18f, openTarget && OpenProgress >= .75f);
+                if (LootItem == null) return;
+                // Let the lid clear the contents before lifting them into pickup position.
+                if (!isDrawer && LootItem.Visual != null)
+                {
+                    float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.37f, .85f, OpenProgress));
+                    LootItem.Visual.transform.localPosition = lootPosition + Vector3.down * (.3f * (1f - lift));
+                }
+                LootItem.SetState(openTarget && OpenProgress >= (isDrawer ? .18f : .37f),
+                    openTarget && OpenProgress >= (isDrawer ? .75f : .85f));
             }
         }
 
@@ -649,17 +661,48 @@ namespace ZombieSurvivor
 
         internal enum RoomLock { None, OtherGuest, StartingRoom }
 
+        // Compare the next footprint with the current one so a panel can always move away
+        // from someone touching it. Only moving objects need to test nearby actors.
+        private static bool BlockedByActor(EncounterSession session, BoxCollider box, Vector3 position, Quaternion rotation)
+        {
+            Vector3 center = position + rotation * box.center;
+            Vector3 half = box.size * .5f;
+            Quaternion inverse = Quaternion.Inverse(rotation);
+            if (Blocks(session.Player.transform.position)) return true;
+            foreach (var enemy in session.ActiveEnemies)
+                if (Blocks(enemy.transform.position)) return true;
+            return false;
+
+            bool Blocks(Vector3 actor)
+            {
+                const float radius = ArenaCover.BodyRadius;
+                Vector3 d = actor - center;
+                if (Mathf.Abs(d.y) > half.y + .8f || d.sqrMagnitude > 25f) return false;
+                float next = DistanceSquared(inverse * d);
+                return next < radius * radius && next < DistanceSquared(box.transform.InverseTransformPoint(actor) - box.center);
+            }
+
+            float DistanceSquared(Vector3 local)
+            {
+                float x = Mathf.Max(0f, Mathf.Abs(local.x) - half.x);
+                float z = Mathf.Max(0f, Mathf.Abs(local.z) - half.z);
+                return x * x + z * z;
+            }
+        }
+
         public sealed class BuildingDoor
         {
             public const int MaxHealth = 45;
             public Vector3 Target { get; }
             public bool IsJammed { get; }
-            public bool IsClosed { get; private set; }
+            public bool IsClosed => !IsBroken && progress == 0f;
+            public bool IsMoving => !IsBroken && progress != goal;
+            internal bool Blocked { get; private set; }
             public bool IsBroken { get; private set; }
             public int Health { get; private set; } = MaxHealth;
-            public string Prompt => IsJammed ? "잔해에 막힌 문" : IsClosed ? openPrompt : closePrompt;
+            public string Prompt => IsJammed ? "잔해에 막힌 문" : goal == 0f ? openPrompt : closePrompt;
             private readonly Transform hinge;
-            private readonly Collider blocker;
+            private readonly BoxCollider blocker;
             private readonly Quaternion closedRotation;
             private readonly Quaternion openRotation;
             private readonly Vector3 closedLocalPosition;
@@ -670,9 +713,11 @@ namespace ZombieSurvivor
             private readonly string closePrompt;
             private readonly RoomLock roomLock;
             private bool closeOnExit;
-            internal Collider ClosedPanel => IsClosed && !IsBroken ? blocker : null;
+            private float progress, goal;
+            private readonly float duration;
+            internal Collider ClosedPanel => !IsBroken && progress < 1f ? blocker : null;
 
-            internal BuildingDoor(Vector3 target, Transform hinge, Collider blocker, Quaternion closedRotation, Quaternion openRotation,
+            internal BuildingDoor(Vector3 target, Transform hinge, BoxCollider blocker, Quaternion closedRotation, Quaternion openRotation,
                 bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기",
                 RoomLock roomLock = RoomLock.None)
             {
@@ -681,6 +726,7 @@ namespace ZombieSurvivor
                 this.blocker = blocker;
                 this.closedRotation = closedRotation;
                 this.openRotation = openRotation;
+                duration = Mathf.Clamp(.46f + blocker.size.x * .22f, .65f, 1.05f);
                 IsJammed = isJammed;
                 this.startsClosed = isJammed || startsClosed;
                 this.openPrompt = openPrompt;
@@ -689,7 +735,7 @@ namespace ZombieSurvivor
                 Reset();
             }
 
-            internal BuildingDoor(Vector3 target, Transform panel, Collider blocker, Vector3 closedLocalPosition,
+            internal BuildingDoor(Vector3 target, Transform panel, BoxCollider blocker, Vector3 closedLocalPosition,
                 Vector3 openLocalPosition, bool startsClosed, string openPrompt, string closePrompt, RoomLock roomLock = RoomLock.None)
             {
                 Target = target;
@@ -698,6 +744,7 @@ namespace ZombieSurvivor
                 this.closedLocalPosition = closedLocalPosition;
                 this.openLocalPosition = openLocalPosition;
                 isSliding = true;
+                duration = Mathf.Clamp(Vector3.Distance(closedLocalPosition, openLocalPosition) / 1.65f, .8f, 1.35f);
                 this.startsClosed = startsClosed;
                 this.openPrompt = openPrompt;
                 this.closePrompt = closePrompt;
@@ -708,14 +755,14 @@ namespace ZombieSurvivor
             internal string LockMessage(Vector3 playerPosition, bool hasRoomKey) => roomLock switch
             {
                 RoomLock.OtherGuest => "다른 투숙객의 객실이 잠겨 있습니다.",
-                RoomLock.StartingRoom when IsClosed && playerPosition.z <= Target.z && !hasRoomKey
+                RoomLock.StartingRoom when goal == 0f && playerPosition.z <= Target.z && !hasRoomKey
                     => "501호 객실 키가 필요합니다.",
                 _ => null
             };
 
             internal void CloseAfterExit(Vector3 playerPosition)
             {
-                if (IsClosed || IsBroken || Mathf.Abs(playerPosition.y - Target.y) > 1f) return;
+                if (goal == 0f || IsBroken || Mathf.Abs(playerPosition.y - Target.y) > 1f) return;
                 if (playerPosition.z > Target.z && Mathf.Abs(playerPosition.x - Target.x) < .8f)
                     closeOnExit = true;
                 if (closeOnExit && playerPosition.z <= Target.z - .55f) Toggle();
@@ -724,9 +771,24 @@ namespace ZombieSurvivor
             public void Toggle()
             {
                 if (IsBroken || IsJammed || roomLock == RoomLock.OtherGuest) return;
-                IsClosed = !IsClosed;
+                goal = 1f - goal;
+                Blocked = false;
                 closeOnExit = false;
-                ApplyState();
+            }
+
+            internal bool Advance(float dt, EncounterSession session)
+            {
+                if (!IsMoving) return false;
+                float next = Mathf.MoveTowards(progress, goal, dt / duration);
+                float t = Mathf.SmoothStep(0f, 1f, next);
+                Vector3 position = isSliding ? Vector3.Lerp(closedLocalPosition, openLocalPosition, t) : hinge.localPosition;
+                Quaternion rotation = isSliding ? hinge.localRotation : Quaternion.Slerp(closedRotation, openRotation, t);
+                var parent = hinge.parent;
+                Blocked = BlockedByActor(session, blocker, parent.TransformPoint(position), parent.rotation * rotation);
+                if (Blocked) return false;
+                progress = next;
+                hinge.SetLocalPositionAndRotation(position, rotation);
+                return true;
             }
 
             public bool Damage(int amount)
@@ -735,8 +797,7 @@ namespace ZombieSurvivor
                 Health = Mathf.Max(0, Health - amount);
                 if (Health > 0) return false;
                 IsBroken = true;
-                IsClosed = false;
-                ApplyState();
+                hinge.gameObject.SetActive(false);
                 return true;
             }
 
@@ -744,20 +805,12 @@ namespace ZombieSurvivor
             {
                 Health = MaxHealth;
                 IsBroken = false;
-                IsClosed = startsClosed;
+                progress = goal = startsClosed ? 0f : 1f;
+                Blocked = false;
                 closeOnExit = false;
-                ApplyState();
-            }
-
-            private void ApplyState()
-            {
-                if (hinge != null)
-                {
-                    hinge.gameObject.SetActive(!IsBroken);
-                    if (isSliding) hinge.localPosition = IsClosed ? closedLocalPosition : openLocalPosition;
-                    else hinge.localRotation = IsClosed ? closedRotation : openRotation;
-                }
-                if (blocker != null) blocker.enabled = IsClosed && !IsBroken;
+                hinge.gameObject.SetActive(true);
+                if (isSliding) hinge.localPosition = startsClosed ? closedLocalPosition : openLocalPosition;
+                else hinge.localRotation = startsClosed ? closedRotation : openRotation;
             }
         }
 
@@ -826,13 +879,16 @@ namespace ZombieSurvivor
             public string Prompt => $"{DisplayName} 밀기";
             private readonly Vector3 initialPosition;
             private readonly Vector3 halfExtents;
-            private readonly Collider blocker;
+            private readonly BoxCollider blocker;
             private readonly int coverMask;
             private readonly Renderer intactRenderer;
             private readonly GameObject brokenVisual;
+            private Vector3 pushFrom, pushTo;
+            private float pushProgress = 1f;
+            internal float PushDuration => Mathf.Lerp(.32f, .72f, Mathf.InverseLerp(1f, 3.2f, Weight));
 
             internal MovableProp(string displayName, float weight, int maxHealth, Transform transform,
-                Vector3 halfExtents, Collider blocker, int coverMask, GameObject brokenVisual)
+                Vector3 halfExtents, BoxCollider blocker, int coverMask, GameObject brokenVisual)
             {
                 DisplayName = displayName;
                 Weight = weight;
@@ -850,7 +906,7 @@ namespace ZombieSurvivor
             public bool TryPush(Vector3 direction, Bounds groundBounds, out float movedDistance, ArenaDistrict district = null)
             {
                 movedDistance = 0f;
-                if (IsBroken || Transform == null) return false;
+                if (IsBroken || Transform == null || pushProgress < 1f) return false;
                 Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
                 if (flat.sqrMagnitude < .01f) return false;
                 Vector3 dir = flat.normalized;
@@ -872,8 +928,23 @@ namespace ZombieSurvivor
                 if (movedDistance < .05f) return false;
                 if (district != null && Mathf.Abs(Transform.position.y - district.StreetHeight(Transform.position)) <= .05f)
                     next.y = district.StreetHeight(next);
+                pushFrom = Transform.position;
+                pushTo = next;
+                pushProgress = 0f;
+                return true;
+            }
+
+            internal bool Advance(float dt, EncounterSession session)
+            {
+                if (pushProgress >= 1f || IsBroken) return false;
+                pushProgress = Mathf.MoveTowards(pushProgress, 1f, dt / PushDuration);
+                Vector3 next = Vector3.Lerp(pushFrom, pushTo, Mathf.SmoothStep(0f, 1f, pushProgress));
+                if (BlockedByActor(session, blocker, next, Transform.rotation))
+                {
+                    pushProgress = 1f;
+                    return false;
+                }
                 Transform.position = next;
-                Physics.SyncTransforms();
                 return true;
             }
 
@@ -893,6 +964,7 @@ namespace ZombieSurvivor
             {
                 Health = MaxHealth;
                 IsBroken = false;
+                pushProgress = 1f;
                 if (Transform != null) Transform.position = initialPosition;
                 if (intactRenderer != null) intactRenderer.enabled = true;
                 if (brokenVisual != null) brokenVisual.SetActive(false);
@@ -1219,12 +1291,34 @@ namespace ZombieSurvivor
                 rescueBeacon.SetActive(visible);
         }
 
+        internal void AdvanceInteractions(float dt, EncounterSession session)
+        {
+            if (dt <= 0f) return;
+            bool moved = false;
+            foreach (var door in buildingDoors)
+            {
+                if (!door.IsMoving) continue;
+                bool wasBlocked = door.Blocked;
+                if (!door.Advance(dt, session))
+                {
+                    if (!wasBlocked && (door.Target - session.Player.transform.position).sqrMagnitude < InteractionReach * InteractionReach)
+                        session.ShowInteractionTooltip("문이 걸렸습니다. 문에서 한 걸음 물러나세요.");
+                    continue;
+                }
+                moved = true;
+                if (!door.IsMoving) session.Audio.PlayDoorThud(door.Target);
+            }
+            foreach (var prop in movableProps) moved |= prop.Advance(dt, session);
+            foreach (var container in weaponContainers)
+                if (container.Advance(dt) && container.ClosePrompt != null) session.Audio.PlayDoorThud(container.Target);
+            if (moved) Physics.SyncTransforms();
+        }
+
         private void Update()
         {
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             UpdateTvScreen(Time.time);
-            for (int i = 0; i < weaponContainers.Count; i++) weaponContainers[i].Advance(dt);
             if (fireSites.Count == 0) return;
             Camera cam = Camera.main;
             Vector3 camRight = cam != null ? cam.transform.right : Vector3.right;
@@ -1386,7 +1480,7 @@ namespace ZombieSurvivor
                 var item = Place(districtRoot, binBase, position, new Vector3(.87f, 1.05f, .78f), $"Street bin {index + 1}");
                 var lid = Place(item.transform, binLid, item.transform.TransformPoint(ArenaModels.ContainerLidHinge(false)),
                     name: $"Street bin {index + 1} lid").transform;
-                AddContainer(item, lid, false, "쓰레기통 열기", new Vector3(0f, 1.13f, .06f), firearms[index], weapons);
+                AddContainer(item, lid, false, "쓰레기통 열기", new Vector3(0f, 1.13f, .06f), firearms[index], weapons, lightLid: true);
             }
         }
 
@@ -1476,7 +1570,7 @@ namespace ZombieSurvivor
         }
 
         private void AddContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
-            WeaponSettings weapon, WeaponController weapons, float lootYaw = 35f)
+            WeaponSettings weapon, WeaponController weapons, float lootYaw = 35f, bool lightLid = false)
         {
             Transform lootParent = isDrawer ? movingPart : item.transform;
             PickableItem pickable = null;
@@ -1494,7 +1588,7 @@ namespace ZombieSurvivor
                 pickables.Add(pickable);
             }
             Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
-            weaponContainers.Add(new WeaponContainer(weapon, item, movingPart, isDrawer, interactTarget, prompt, pickable));
+            weaponContainers.Add(new WeaponContainer(weapon, item, movingPart, isDrawer, interactTarget, prompt, pickable, lightLid: lightLid));
         }
 
         private void PlaceClub(Vector3 position, WeaponController weapons)

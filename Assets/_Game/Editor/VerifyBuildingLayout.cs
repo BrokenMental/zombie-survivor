@@ -227,22 +227,29 @@ namespace ZombieSurvivor.Editor
 
             // Verify Room 501 enclosed room door, bathroom door, and openable sliding balcony window.
             Vector3 suiteOrigin = suite.transform.position;
-            Vector3 roomDoorFrom = suiteOrigin + new Vector3(-2.855f, 1.03f, 2.0f);
+            Vector3 roomDoorFrom = suiteOrigin + new Vector3(-2.855f, 1.03f, 2.68f);
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door starts closed");
             yield return PressFAt(roomDoorFrom, Vector3.forward);
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "facing away from Room 501 door does not open it");
             yield return PressFAt(roomDoorFrom, Vector3.back);
-            Check(Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door opens with F when facing it");
+            var suiteDoor = district.BuildingDoors.OrderBy(d => (d.Target - roomDoorFrom).sqrMagnitude).First();
+            Check(suiteDoor.IsMoving && !Clear(roomDoorFrom, Vector3.back, 1.55f), "the swinging door still blocks the initial approach");
+            player.transform.position += Vector3.forward * .32f;
+            yield return new WaitForSeconds(.8f);
+            Check(!suiteDoor.IsMoving && Clear(roomDoorFrom, Vector3.back, 1.55f), "Room 501 door opens with F when facing it");
 
             Vector3 bathDoorFrom = suiteOrigin + new Vector3(-5.40f, 1.03f, 2.50f);
             Check(!Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door starts closed");
             yield return PressFAt(bathDoorFrom, Vector3.left);
+            player.transform.position += Vector3.right * .65f;
+            yield return new WaitForSeconds(.85f);
             Check(Clear(bathDoorFrom, Vector3.left, 1.2f), "Room 501 bathroom door opens with F");
 
             const float westBalconyX = -3.55f;
             Vector3 suiteBalconyFrom = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
             Check(!Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window starts closed");
             yield return PressFAt(suiteBalconyFrom, Vector3.forward);
+            yield return new WaitForSeconds(1.1f);
             Check(Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window slides open with F");
             Vector3 suiteBalconyDeck = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
             Check(Physics.Raycast(suiteBalconyDeck, Vector3.down, out var suiteDeckHit, 1.25f, cover)
@@ -377,7 +384,6 @@ namespace ZombieSurvivor.Editor
                 "third-person restores the upper floor and rooftop props");
             // Start a fresh clock so the 60-second street encounter cannot interrupt the camera audit.
             session.Restart();
-            var suiteDoor = district.BuildingDoors.OrderBy(d => (d.Target - roomDoorFrom).sqrMagnitude).First();
             var lobbyExit = hotel + new Vector3(0f, 1.025f, hotelSize.z * .5f);
             var blocked = district.BuildingDoors.First(d => d.IsJammed);
             var shopDoor = district.BuildingDoors.Where(d => !d.IsClosed && Mathf.Abs(d.Target.x - blocked.Target.x) < .02f)
@@ -395,7 +401,12 @@ namespace ZombieSurvivor.Editor
             // Sample a repeatable crossing, a stop on the sill, and a reversal in each view.
             foreach (var mode in new[] { FollowCamera.CameraMode.Orbit, FollowCamera.CameraMode.FollowFacing })
             {
-                if (door != null && door.IsClosed) door.Toggle();
+                if (door != null && door.IsClosed)
+                {
+                    player.transform.position = threshold + Vector3.forward * 1.8f;
+                    door.Toggle();
+                    yield return new WaitForSeconds(.85f);
+                }
                 Vector3 heading = mode == FollowCamera.CameraMode.Orbit ? Vector3.forward : Vector3.back;
                 follow.SetMode(mode, false);
                 player.transform.SetPositionAndRotation(threshold - heading, Quaternion.LookRotation(heading));
@@ -419,6 +430,7 @@ namespace ZombieSurvivor.Editor
                     if (i == 25) SavePortrait(Camera.main, $"door-{label}-{mode}");
                     if (i == 50 && door != null && heading == Vector3.back)
                     {
+                        yield return new WaitForSeconds(.85f);
                         Check(door.IsClosed && !Clear(player.transform.position, Vector3.forward, 1.4f),
                             "the locked suite door still blocks movement while the camera follows the player");
                         SavePortrait(Camera.main, "door-suite-locked");
