@@ -31,6 +31,36 @@ namespace ZombieSurvivor
             return texture;
         }
 
+        private static readonly System.Collections.Generic.Dictionary<Clothing, Texture2D> clothingIcons = new();
+
+        internal static void ClothingIcon(Rect rect, Clothing piece, bool owned, bool worn)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            if (!clothingIcons.TryGetValue(piece, out var texture) || texture == null)
+            {
+                texture = Create(piece.ToString(), 64, 64, (x, y) =>
+                {
+                    float dx = Mathf.Abs(x - .5f);
+                    bool ink = piece switch
+                    {
+                        Clothing.Cap => (new Vector2(x - .43f, y - .60f).sqrMagnitude < .116f && y < .59f)
+                            || (x > .09f && x < .94f && y >= .63f && y < .73f),
+                        Clothing.Jacket => y > .13f && y < .89f && dx > .022f && dx > .23f - y
+                            && (dx < .23f || (dx < .33f + .12f * y && dx > .23f + .09f * y && y < .78f)),
+                        Clothing.Trousers => y > .1f && y < .9f && dx < .26f + .06f * y
+                            && dx > .13f * (y - .24f) && Mathf.Abs(y - .216f) > .02f,
+                        Clothing.Shoes => x > .08f && x < .92f && y < .81f &&
+                            ((y > .73f) || (y < .69f && y > Mathf.Clamp(.61f * x + .14f, .27f, .57f))),
+                        _ => false
+                    };
+                    return ink ? Color.white : Color.clear;
+                });
+                clothingIcons[piece] = texture;
+            }
+            Color tint = worn ? Mint : owned ? Color.white : new Color(.52f, .60f, .68f);
+            GUI.DrawTexture(rect, texture, ScaleMode.StretchToFill, true, 0f, tint, 0f, 0f);
+        }
+
         private static Texture2D Surface(string name, Color top, Color bottom) =>
             Create(name, 2, 32, (_, y) => Color.Lerp(top, bottom, y));
 

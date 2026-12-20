@@ -606,6 +606,7 @@ namespace ZombieSurvivor
                 {
                     finalRight = cinRight;
                     finalLeft = cinLeft;
+                    phoneGrip = player.RemoteGrip;
                 }
                 else if (player.TryGetPhoneHandPose(finalRight, out Vector3 phoneWrist, out Pose phonePose, out phoneGrip))
                 {
@@ -626,7 +627,7 @@ namespace ZombieSurvivor
                 }
                 player.UpdatePhoneVisual(phone);
                 player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || player.IsUsingObstacle,
-                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity, yawn, grasp);
+                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp);
             }
         }
 

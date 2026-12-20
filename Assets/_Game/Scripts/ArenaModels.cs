@@ -106,15 +106,20 @@ namespace ZombieSurvivor
         internal const float CrouchTorsoPitch = 22f;
         internal static readonly Vector3 CrouchTorsoOffset = new(0f, -.24f, .04f);
         internal const float HitDuration = .24f;
-        private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + 4, HitFrames];
+        private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + OutfitCount, HitFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
         internal enum FaceExpression { Normal, Surprised, Sleeping, Yawning, DockWorker }
         private static Mesh pistol, shotgun, smg, rifle, club, fists, flash, smartphone, travelerFaceShell, takenOffShoes;
         private static Texture2D travelerFaceNormal, travelerFaceSurprised, travelerFaceSleeping, travelerFaceYawning;
-        internal static readonly TravelerPoses Undressed = new(false, true);
-        internal static readonly TravelerPoses UndressedWithPack = new(true, true);
-        internal static readonly TravelerPoses Unpacked = new(false);
-        internal static readonly TravelerPoses Equipped = new(true);
+        // Four independent clothing slots and the backpack. Construct meshes only for worn combinations.
+        private const int OutfitCount = 32;
+        private static readonly TravelerPoses[] outfits = new TravelerPoses[OutfitCount];
+        internal static TravelerPoses Outfit(Clothing pieces, bool pack)
+        {
+            int index = (int)pieces * 2 + (pack ? 1 : 0);
+            return outfits[index] ??= new TravelerPoses(pieces, pack, index);
+        }
+
 
         internal static Mesh TravelerFaceShell => travelerFaceShell != null ? travelerFaceShell : travelerFaceShell = CreateTravelerFaceShell();
         internal static Mesh TakenOffShoes => takenOffShoes != null ? takenOffShoes : takenOffShoes = CreateTakenOffShoes();
@@ -156,22 +161,24 @@ namespace ZombieSurvivor
             private readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
             private Mesh idle, air, seated, lying, crouch, wallCover, prone;
 
-            private readonly bool sleepwear;
-            internal TravelerPoses(bool wearPack, bool sleepwear = false)
+            private readonly Clothing clothing;
+            private readonly int outfitIndex;
+            internal TravelerPoses(Clothing clothing, bool wearPack, int index)
             {
                 this.wearPack = wearPack;
-                this.sleepwear = sleepwear;
+                this.clothing = clothing;
+                outfitIndex = index;
             }
 
-            internal override Mesh Idle => idle != null ? idle : idle = CreateSurvivor(sleepwear, wearPack, standingLegs: Legs);
-            internal Mesh Air => air != null ? air : air = CreateSurvivor(sleepwear, wearPack, .72f, -.88f);
-            private Mesh Seated => seated != null ? seated : seated = CreateSurvivor(sleepwear, wearPack, sitBlend: 1f);
-            private Mesh Lying => lying != null ? lying : lying = CreateSurvivorBed(sleepwear, false, 1f, 0f);
-            internal Mesh Crouch => crouch != null ? crouch : crouch = CreateSurvivor(sleepwear, wearPack, crouch: 1f);
-            internal Mesh WallCover => wallCover != null ? wallCover : wallCover = CreateSurvivorWallCover(sleepwear, wearPack);
-            internal Mesh Prone => prone != null ? prone : prone = CreateSurvivorProne(sleepwear, wearPack);
+            internal override Mesh Idle => idle != null ? idle : idle = CreateSurvivor(clothing, wearPack, standingLegs: Legs);
+            internal Mesh Air => air != null ? air : air = CreateSurvivor(clothing, wearPack, .72f, -.88f);
+            private Mesh Seated => seated != null ? seated : seated = CreateSurvivor(clothing, wearPack, sitBlend: 1f);
+            private Mesh Lying => lying != null ? lying : lying = CreateSurvivorBed(clothing, false, 1f, 0f);
+            internal Mesh Crouch => crouch != null ? crouch : crouch = CreateSurvivor(clothing, wearPack, crouch: 1f);
+            internal Mesh WallCover => wallCover != null ? wallCover : wallCover = CreateSurvivorWallCover(clothing, wearPack);
+            internal Mesh Prone => prone != null ? prone : prone = CreateSurvivorProne(clothing, wearPack);
             internal Mesh Hit(float age, out Quaternion tilt) =>
-                HitPose(ZombieKinds + (wearPack ? 1 : 0) + (sleepwear ? 2 : 0), Idle, age, out tilt);
+                HitPose(ZombieKinds + outfitIndex, Idle, age, out tilt);
 
             internal Mesh SitPose(float blend)
             {
@@ -180,7 +187,7 @@ namespace ZombieSurvivor
                 if (blend >= .99f) return Seated;
                 int frame = Mathf.Clamp(Mathf.RoundToInt(blend * (SitFrames - 1)), 1, SitFrames - 2);
                 if (sitPoses[frame] != null) return sitPoses[frame];
-                return sitPoses[frame] = CreateSurvivor(sleepwear, wearPack, sitBlend: frame / (float)(SitFrames - 1));
+                return sitPoses[frame] = CreateSurvivor(clothing, wearPack, sitBlend: frame / (float)(SitFrames - 1));
             }
 
             internal Mesh BedPose(float progress, out float recline)
@@ -193,7 +200,7 @@ namespace ZombieSurvivor
                 if (frame == BedFrames - 1) return Lying;
                 if (bedPoses[frame] != null) return bedPoses[frame];
                 float kneeBend = p < .5f ? Mathf.SmoothStep(.65f, 1f, p * 2f) : Mathf.SmoothStep(1f, 0f, (p - .5f) * 2f);
-                return bedPoses[frame] = CreateSurvivorBed(sleepwear, wearPack, recline, kneeBend);
+                return bedPoses[frame] = CreateSurvivorBed(clothing, wearPack, recline, kneeBend);
             }
 
             internal Mesh CrouchPose(float blend, float distance, ref float phase)
@@ -204,14 +211,14 @@ namespace ZombieSurvivor
                     if (frameIndex == 0) return Idle;
                     if (frameIndex == CrouchFrames) return Crouch;
                     return crouchTransitions[frameIndex] != null ? crouchTransitions[frameIndex]
-                        : crouchTransitions[frameIndex] = CreateSurvivor(sleepwear, wearPack, crouch: blend);
+                        : crouchTransitions[frameIndex] = CreateSurvivor(clothing, wearPack, crouch: blend);
                 }
                 if (distance <= .001f) return Crouch;
                 phase = Mathf.Repeat(phase + distance / .95f, 1f);
                 int frame = Mathf.Min(CrouchWalkFrames - 1, (int)(phase * CrouchWalkFrames));
                 if (crouchWalkPoses[frame] != null) return crouchWalkPoses[frame];
                 float angle = frame * (2f * Mathf.PI / CrouchWalkFrames);
-                return crouchWalkPoses[frame] = CreateSurvivor(sleepwear, wearPack, Mathf.Sin(angle), Mathf.Cos(angle), crouch: 1f);
+                return crouchWalkPoses[frame] = CreateSurvivor(clothing, wearPack, Mathf.Sin(angle), Mathf.Cos(angle), crouch: 1f);
             }
         }
 
@@ -370,7 +377,7 @@ namespace ZombieSurvivor
 
         private static void AddTravelerTorso(ModelBuilder model, bool wearPack)
         {
-            if (model.Sleepwear)
+            if (model.BareChest)
                 model.Profile(Vector3.zero, Paint.TravelerSkin, 1f, 32,
                     (-.274f, .148f, .106f, 0f), (-.245f, .155f, .113f, 0f),
                     (-.148f, .145f, .105f, .003f), (-.054f, .158f, .109f, .004f),
@@ -392,7 +399,7 @@ namespace ZombieSurvivor
             // Smooth belt band.
             model.Profile(Vector3.zero, Paint.Boots, .94f,
                 (-.278f, .158f, .116f, 0f), (-.250f, .162f, .119f, 0f));
-            if (!model.Sleepwear)
+            if (!model.BareChest)
             {
                 model.JacketDetail(Paint.Bandage, .004f, (0f, .209f, .006f), (0f, .245f, .048f), (0f, .284f, .086f));
                 model.JacketDetail(Paint.DeepGreen, .004f, (0f, -.240f, .015f), (0f, -.096f, .013f),
@@ -422,7 +429,10 @@ namespace ZombieSurvivor
             int headStart = model.VertexCount;
             model.TravelerNeckAndHead();
             model.ShortHair();
-            model.TravelerPart("Waves", Vector3.zero);
+            if ((model.Worn & Clothing.Cap) != 0)
+                AddCap(model, new Vector3(0f, .516f, -.006f));
+            else
+                model.TravelerPart("Waves", Vector3.zero);
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Profile(new Vector3(side * .110f, .458f, .008f), Paint.TravelerSkin, 1f,
@@ -436,7 +446,7 @@ namespace ZombieSurvivor
             int detailsStart = model.VertexCount;
             for (int side = -1; side <= 1; side += 2)
             {
-                if (!model.Sleepwear)
+                if (!model.BareChest)
                 {
                     model.JacketDetail(Paint.DeepGreen, .006f, (side * .009f, .201f, .009f),
                         (side * .043f, .231f, .031f), (side * .078f, .265f, .034f), (side * .059f, .284f, .021f));
@@ -462,10 +472,10 @@ namespace ZombieSurvivor
             model.FitJacket(detailsStart, model.VertexCount);
         }
 
-        private static Mesh CreateSurvivor(bool sleepwear, bool wearPack, float swing = 0, float lift = 0, float sitBlend = 0f,
+        private static Mesh CreateSurvivor(Clothing clothing, bool wearPack, float swing = 0, float lift = 0, float sitBlend = 0f,
             (int start, int boot, int end)[] standingLegs = null, float crouch = 0f)
         {
-            var model = new ModelBuilder { Sleepwear = sleepwear };
+            var model = new ModelBuilder { Worn = clothing };
             AddTravelerTorso(model, wearPack);
             if (sitBlend > .001f)
                 model.ApplyPose(new Pose(TravelerRig.SeatOffset * sitBlend, Quaternion.identity));
@@ -513,17 +523,17 @@ namespace ZombieSurvivor
             return model.Build(name);
         }
 
-        private static Mesh TravelerTorso(bool sleepwear, bool wearPack)
+        private static Mesh TravelerTorso(Clothing clothing, bool wearPack)
         {
-            var model = new ModelBuilder { Sleepwear = sleepwear };
+            var model = new ModelBuilder { Worn = clothing };
             AddTravelerTorso(model, wearPack);
             return model.Build("Traveler torso");
         }
 
-        private static Mesh CreateSurvivorBed(bool sleepwear, bool wearPack, float recline, float kneeBend)
+        private static Mesh CreateSurvivorBed(Clothing clothing, bool wearPack, float recline, float kneeBend)
         {
-            Mesh upperSource = TravelerTorso(sleepwear, wearPack && recline < .35f);
-            var model = new ModelBuilder { Sleepwear = sleepwear };
+            Mesh upperSource = TravelerTorso(clothing, wearPack && recline < .35f);
+            var model = new ModelBuilder { Worn = clothing };
             Vector3 hipPivot = TravelerRig.Pivot;
             Quaternion torsoRot = Quaternion.Euler(-90f * recline, 0f, 0f);
             // Rounded pelvis bridge keeps the hip joint sealed while reclining.
@@ -543,13 +553,13 @@ namespace ZombieSurvivor
                 recline >= .99f ? "Traveler (lying)" : "Traveler (bed transition)");
         }
 
-        private static Mesh CreateSurvivorWallCover(bool sleepwear, bool wearPack)
+        private static Mesh CreateSurvivorWallCover(Clothing clothing, bool wearPack)
         {
-            Mesh source = TravelerTorso(sleepwear, wearPack);
+            Mesh source = TravelerTorso(clothing, wearPack);
             Vector3 hipPivot = TravelerRig.Pivot;
             Vector3 tuckOffset = new Vector3(0f, -.16f, -.08f);
             Quaternion pressBack = Quaternion.Euler(-7f, 0f, 0f);
-            var model = new ModelBuilder { Sleepwear = sleepwear };
+            var model = new ModelBuilder { Worn = clothing };
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * .13f;
@@ -562,13 +572,13 @@ namespace ZombieSurvivor
             return CombinePose(source, model.Build("Wall cover legs"), hipPivot, tuckOffset, pressBack, "Traveler (wall cover)");
         }
 
-        private static Mesh CreateSurvivorProne(bool sleepwear, bool wearPack)
+        private static Mesh CreateSurvivorProne(Clothing clothing, bool wearPack)
         {
-            Mesh source = TravelerTorso(sleepwear, wearPack);
+            Mesh source = TravelerTorso(clothing, wearPack);
             Vector3 hipPivot = TravelerRig.Pivot;
             Vector3 proneOffset = TravelerRig.ProneOffset;
             Quaternion faceDown = Quaternion.Euler(82f, 0f, 0f);
-            var model = new ModelBuilder { Sleepwear = sleepwear };
+            var model = new ModelBuilder { Worn = clothing };
             for (int side = -1; side <= 1; side += 2)
             {
                 float x = side * .125f;
@@ -577,7 +587,7 @@ namespace ZombieSurvivor
                 var knee = new Vector3(x, -.84f, -.39f);
                 var ankle = new Vector3(x, -.86f, -.74f);
                 model.Trousers(hip, knee, ankle);
-                model.TravelerPart("Hiker", new Vector3(x, -.85f, -.84f), Quaternion.Euler(0f, 180f, 0f));
+                AddTravelerBoot(model, new Vector3(x, -.85f, -.84f), Quaternion.Euler(0f, 180f, 0f));
             }
             return CombinePose(source, model.Build("Prone legs"), hipPivot, proneOffset, faceDown, "Traveler (prone)");
         }
@@ -799,6 +809,20 @@ namespace ZombieSurvivor
             return model.Build("Desk phone");
         }
 
+        internal static Mesh TvRemote()
+        {
+            var model = new ModelBuilder();
+            model.RoundedBox(0f, 0f, 0f, .063f, .023f, .187f, Paint.Ink, .010f);
+            model.RoundedBox(0f, .011f, 0f, .057f, .006f, .177f, Paint.Boots, .003f);
+            model.RoundedBox(-.014f, .016f, .067f, .016f, .006f, .016f, Paint.Rust, .003f);
+            model.RoundedBox(0f, .016f, .025f, .035f, .007f, .035f, Paint.Silver, .003f);
+            model.RoundedBox(0f, .020f, .025f, .017f, .004f, .017f, Paint.Navy, .002f);
+            for (int row = 0; row < 3; row++)
+                for (int col = -1; col <= 1; col++)
+                    model.RoundedBox(col * .016f, .016f, -.013f - row * .022f, .011f, .006f, .012f, Paint.Ivory, .003f);
+            return model.Build("TV remote");
+        }
+
         internal static Mesh Smartphone()
         {
             if (smartphone != null) return smartphone;
@@ -902,6 +926,19 @@ namespace ZombieSurvivor
             }
 
             static float Falloff(float x, float y) => Mathf.Exp(-x * x - y * y);
+        }
+
+        private static void AddCap(ModelBuilder model, Vector3 origin)
+        {
+            model.Profile(origin, Paint.Navy, 1f, 28,
+                (0f, .137f, .153f, -.003f), (.044f, .139f, .154f, -.003f),
+                (.091f, .120f, .132f, -.009f), (.128f, .076f, .091f, -.013f),
+                (.141f, .024f, .030f, -.016f));
+            model.Profile(origin, Paint.Rust, 1f, 28,
+                (.006f, .139f, .155f, -.003f), (.019f, .140f, .157f, -.003f));
+            model.RoundedBox(origin.x, origin.y + .008f, origin.z + .161f, .208f, .018f, .133f, Paint.Navy, .008f);
+            model.RoundedBox(origin.x, origin.y + .057f, origin.z + .145f, .054f, .034f, .009f, Paint.Amber, .004f);
+            model.RoundedBox(origin.x, origin.y + .143f, origin.z - .016f, .034f, .016f, .034f, Paint.Navy, .007f);
         }
 
         private static Mesh CreateTakenOffShoes()
@@ -1469,6 +1506,11 @@ namespace ZombieSurvivor
                     model.Box(.052f, .028f, 0f, .11f, .025f, .034f, Paint.Silver);
                     model.Box(.09f, .028f, .025f, .035f, .025f, .045f, Paint.Silver);
                     break;
+                case InventoryItem.Cap:
+                    AddCap(model, Vector3.zero);
+                    break;
+                case InventoryItem.Shoes:
+                    return CreateTakenOffShoes();
                 case InventoryItem.Outfit:
                     model.RoundedBox(0f, .047f, 0f, .44f, .09f, .33f, Paint.Denim, .033f);
                     model.RoundedBox(0f, .126f, 0f, .40f, .085f, .30f, Paint.Jacket, .031f);
@@ -1922,9 +1964,23 @@ namespace ZombieSurvivor
             return boot;
         }
 
-        private static void AddTravelerBoot(ModelBuilder model, Vector3 center)
+        private static void AddTravelerBoot(ModelBuilder model, Vector3 center, Quaternion? rotation = null)
         {
-            model.TravelerPart("Hiker", center);
+            if ((model.Worn & Clothing.Shoes) != 0)
+            {
+                model.TravelerPart("Hiker", center, rotation);
+                return;
+            }
+            var ankle = center + (rotation ?? Quaternion.identity) * new Vector3(0f, .031f, -.065f);
+            AddSock(model, ankle, rotation);
+        }
+
+        private static void AddSock(ModelBuilder model, Vector3 ankle, Quaternion? rotation = null)
+        {
+            int first = model.VertexCount;
+            model.RoundedBox(ankle.x, ankle.y - .047f, ankle.z + .052f, .105f, .106f, .212f, Paint.Ivory, .046f);
+            model.RoundedBox(ankle.x, ankle.y + .006f, ankle.z, .100f, .134f, .104f, Paint.Ivory, .039f);
+            if (rotation.HasValue) model.RotateFrom(first, ankle, rotation.Value);
         }
 
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide,
@@ -3991,7 +4047,8 @@ namespace ZombieSurvivor
 
         private sealed class ModelBuilder
         {
-            internal bool Sleepwear;
+            internal Clothing Worn = Clothing.Jacket | Clothing.Trousers | Clothing.Shoes;
+            internal bool BareChest => (Worn & Clothing.Jacket) == 0;
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly List<Vector2> uv = new List<Vector2>();
             private readonly List<int> triangles = new List<int>();
@@ -4675,7 +4732,7 @@ namespace ZombieSurvivor
                 void Ring(Vector3 center, Vector3 axis, float width, float depth)
                 {
                     int startRing = (vertices.Count - first) / sides;
-                    bool bare = Sleepwear && startRing >= 3;
+                    bool bare = (Worn & Clothing.Trousers) == 0 && startRing >= 3;
                     float taper = bare ? Mathf.Lerp(.94f, .79f, Mathf.InverseLerp(8, 13, startRing)) : 1f;
                     width *= scale * taper;
                     depth *= scale * taper;

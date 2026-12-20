@@ -127,7 +127,53 @@ namespace ZombieSurvivor
         private string interactionTooltip;
         private float interactionTooltipUntil;
         private string dialogueSpeaker;
-        private string dialogueLine;
+        // Split once per line so a composed character never appears in pieces.
+        private sealed class DialogueText
+        {
+            private string line;
+            private int[] starts;
+            private int shown;
+            private float elapsed;
+            private const float SecondsPerLetter = .045f;
+
+            internal string Visible { get; private set; }
+            internal bool Typing => starts != null && shown < starts.Length;
+            internal float Duration => (starts?.Length ?? 0) * SecondsPerLetter;
+
+            internal void Begin(string text)
+            {
+                line = text ?? string.Empty;
+                starts = System.Globalization.StringInfo.ParseCombiningCharacters(line);
+                elapsed = 0f;
+                shown = 0;
+                Visible = string.Empty;
+                Advance(0f);
+            }
+
+            internal void Advance(float dt)
+            {
+                if (!Typing) return;
+                elapsed += dt;
+                int count = Mathf.Min(starts.Length, 1 + Mathf.FloorToInt(elapsed / SecondsPerLetter));
+                if (count == shown) return;
+                shown = count;
+                Visible = Typing ? line.Substring(0, starts[count]) : line;
+            }
+
+            internal bool Complete()
+            {
+                if (!Typing) return false;
+                shown = starts.Length;
+                Visible = line;
+                return true;
+            }
+        }
+
+        private readonly DialogueText openingDialogue = new();
+        private readonly DialogueText timedDialogue = new();
+        private readonly DialogueText biteDialogue = new();
+        private int typedBiteStage = -1;
+        private bool introLineStarted;
         private float dialogueUntil;
         private bool lowBatteryWarned;
         private int lastInteractionFrame = -1;
@@ -409,6 +455,7 @@ namespace ZombieSurvivor
         public void StartNewEscape() => ResetEncounter(true, CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
         private void ContinueAfterQuake()
         {
+            if (openingDialogue.Complete()) return;
             StartNewEscape();
             if (IntroPlaying) lightsOnRemaining = LightsOnDuration;
         }
@@ -420,6 +467,7 @@ namespace ZombieSurvivor
             lightsOnRemaining = 0f;
             if (district != null && district.SuitePhone != null) district.SuitePhone.gameObject.SetActive(false);
             district?.SetTvOn(false);
+            district?.ReturnRemote();
             if (Player != null)
             {
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
@@ -458,6 +506,7 @@ namespace ZombieSurvivor
             {
                 district.SetTheme(CurrentTheme, Weapons);
                 district.ResetWeaponContainers();
+                district.ReturnRemote();
                 district.StartingBed?.Blanket?.SetBlend(0f);
                 RefreshGround();
                 district.SelectRoute(play && !playIntro);
@@ -483,7 +532,7 @@ namespace ZombieSurvivor
             Elapsed = 0;
             Kills = 0;
             if (!keepInventory) inventory.Reset();
-            Player.SetOutfit(inventory.HasBag, inventory.HasProgress(InventoryItem.Outfit));
+            Player.SetOutfit(inventory.HasBag, inventory.Worn);
             if (district != null && district.SuitePhone != null)
                 district.SuitePhone.gameObject.SetActive(CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
             nextGeneratorNoise = 0f;
@@ -529,7 +578,10 @@ namespace ZombieSurvivor
             interactionTooltip = null;
             interactionTooltipUntil = 0f;
             dialogueSpeaker = null;
-            dialogueLine = null;
+            timedDialogue.Begin(null);
+            openingDialogue.Begin(null);
+            introLineStarted = false;
+            typedBiteStage = -1;
             dialogueUntil = 0f;
             lowBatteryWarned = false;
         }
@@ -541,6 +593,9 @@ namespace ZombieSurvivor
             {
                 if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame))
                     CloseInventory();
+                else if (keyboard != null)
+                    for (int i = 0; i < ClothingSlots.Length; i++)
+                        if (keyboard[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) ToggleClothing(i);
                 return;
             }
             if (MapOpen)
@@ -567,6 +622,7 @@ namespace ZombieSurvivor
             {
                 if (WaitingForQuakeReaction)
                 {
+                    openingDialogue.Advance(Time.deltaTime);
                     if (enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))
                         ContinueAfterQuake();
                     return;
@@ -576,6 +632,7 @@ namespace ZombieSurvivor
                 {
                     Audio.StopEncounter();
                     WaitingForQuakeReaction = true;
+                    openingDialogue.Begin("....?!");
                 }
                 return;
             }
@@ -594,16 +651,24 @@ namespace ZombieSurvivor
                 }
                 introStepElapsed += Time.deltaTime;
                 UpdateIntroBeat();
+                if (!introLineStarted && IntroLineReady)
+                {
+                    openingDialogue.Begin(IntroLines[introStep].line);
+                    introLineStarted = true;
+                }
+                else if (introLineStarted) openingDialogue.Advance(Time.deltaTime);
                 UpdateIntroCamera();
                 bool stretchComplete = introStep == 0 && introYawnTriggered && introStepElapsed - introYawnStart >= 3.35f;
                 if (stretchComplete || enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))
                     AdvanceIntroStep();
                 return;
             }
+            if (Time.time < dialogueUntil) timedDialogue.Advance(Time.deltaTime);
             district?.AdvanceInteractions(Time.deltaTime, this);
             if (biteVignetteActive)
             {
                 UpdateBiteVignette(Time.deltaTime);
+                if (biteVignetteActive) UpdateBiteDialogue(Time.deltaTime);
                 if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
                     FinishBiteVignette();
                 return;
@@ -1134,8 +1199,8 @@ namespace ZombieSurvivor
         public void ShowDialogue(string speaker, string line, float duration = 2.8f)
         {
             dialogueSpeaker = speaker;
-            dialogueLine = line;
-            dialogueUntil = Time.time + Mathf.Max(1f, duration);
+            timedDialogue.Begin(line);
+            dialogueUntil = Time.time + Mathf.Max(duration, timedDialogue.Duration + 1.15f);
         }
 
         internal void StrikeWindowAtContact(ArenaDistrict.BuildingWindow window)
@@ -1167,8 +1232,8 @@ namespace ZombieSurvivor
         {
             if (inventory.TryCollect(item))
             {
-                if (item is InventoryItem.Bag or InventoryItem.Outfit)
-                    Player.SetOutfit(inventory.HasBag, inventory.HasProgress(InventoryItem.Outfit));
+                if (item is InventoryItem.Bag or InventoryItem.Outfit or InventoryItem.Cap or InventoryItem.Shoes)
+                    Player.SetOutfit(inventory.HasBag, inventory.Worn);
                 return true;
             }
             ShowInteractionTooltip("아이템 칸이 가득 찼습니다.");
@@ -1904,7 +1969,7 @@ namespace ZombieSurvivor
             }
             if (WaitingForQuakeReaction)
             {
-                DrawDialogueBox(width, height, "주인공", "....?!", showControls: true);
+                DrawDialogueBox(width, height, "주인공", openingDialogue.Visible, showControls: true);
                 return;
             }
             if (MapOpen)
@@ -2043,13 +2108,13 @@ namespace ZombieSurvivor
         private void DrawInteractionNotice(float width, float height)
         {
             bool tooltip = Time.time < interactionTooltipUntil;
-            if (!tooltip && (string.IsNullOrEmpty(dialogueLine) || Time.time >= dialogueUntil)) return;
+            if (!tooltip && (string.IsNullOrEmpty(timedDialogue.Visible) || Time.time >= dialogueUntil)) return;
             if (!tooltip && (Application.isMobilePlatform || dialogueSpeaker != "나레이션"))
             {
-                DrawDialogueBox(width, height, dialogueSpeaker, dialogueLine, showControls: false);
+                DrawDialogueBox(width, height, dialogueSpeaker, timedDialogue.Visible, showControls: false);
                 return;
             }
-            PrototypeGUI.Tooltip(tooltip ? interactionTooltip : dialogueLine, Mathf.Min(166f, width - 32f), EquipmentTop - 4f);
+            PrototypeGUI.Tooltip(tooltip ? interactionTooltip : timedDialogue.Visible, Mathf.Min(166f, width - 32f), EquipmentTop - 4f);
         }
 
         private void LateUpdate()
@@ -2065,6 +2130,49 @@ namespace ZombieSurvivor
                 district.UpdateStoreyCutaway(Player.transform.position, followCamera.Mode == FollowCamera.CameraMode.Overview);
         }
 
+        private static readonly (Clothing piece, string label, string name)[] ClothingSlots =
+        {
+            (Clothing.Cap, "모자", "야구 모자"),
+            (Clothing.Jacket, "상의", "재킷"),
+            (Clothing.Trousers, "하의", "긴바지"),
+            (Clothing.Shoes, "신발", "운동화")
+        };
+
+        private void ToggleClothing(int slot)
+        {
+            var (piece, _, name) = ClothingSlots[slot];
+            if (!inventory.Toggle(piece))
+            {
+                inventoryNotice = name + " 미획득";
+                return;
+            }
+            Player.SetOutfit(inventory.HasBag, inventory.Worn);
+            inventoryNotice = ((inventory.Worn & piece) == 0 ? "해제 · " : "착용 · ") + name;
+        }
+
+        private void DrawClothing(float left, float top, float width)
+        {
+            PrototypeGUI.Label(new Rect(left, top, width, 30f), "옷차림", PrototypeGUI.SmallHeading);
+            for (int i = 0; i < ClothingSlots.Length; i++)
+            {
+                var (piece, label, name) = ClothingSlots[i];
+                bool owned = (inventory.Owned & piece) != 0;
+                bool worn = (inventory.Worn & piece) != 0;
+                var cell = new Rect(left, top + 38f + i * 46f, width, 41f);
+                bool hover = owned && cell.Contains(Event.current.mousePosition);
+                PrototypeGUI.HudFrame(cell, worn || hover);
+                HudPaint.ClothingIcon(new Rect(left + 6f, cell.y + 8f, 24f, 24f), piece, owned, worn);
+                PrototypeGUI.Label(new Rect(left + 35f, cell.y + 4f, width - 38f, 16f), label, PrototypeGUI.ObjectiveTask);
+                PrototypeGUI.Label(new Rect(left + 35f, cell.y + 20f, width - 38f, 15f),
+                    owned ? name : "미획득", PrototypeGUI.HudDetail);
+                if (!owned) continue;
+                PrototypeGUI.Label(new Rect(cell.xMax - 44f, cell.y + 12f, 36f, 17f),
+                    hover ? (worn ? "해제" : "착용") : (worn ? "착용 중" : "보관"), PrototypeGUI.VitalValue);
+                if (GUI.Button(cell, GUIContent.none, GUIStyle.none)) ToggleClothing(i);
+            }
+            PrototypeGUI.Label(new Rect(left, top + 225f, width, 17f), "클릭 또는 1~4 · 착용/해제", PrototypeGUI.HudDetail);
+        }
+
         private void DrawInventory(float width, float height)
         {
             const float rowHeight = 46f;
@@ -2076,14 +2184,18 @@ namespace ZombieSurvivor
             inventoryPage = Mathf.Clamp(inventoryPage, 0, pageCount - 1);
             int firstSlot = inventoryPage * rowsPerPage * SurvivorInventory.Columns;
             int visibleRows = Mathf.Min(rowsPerPage, totalRows - inventoryPage * rowsPerPage);
-            float panelWidth = Mathf.Min(440f, width - 28f);
-            float panelHeight = 142f + visibleRows * rowHeight;
+            float panelWidth = Mathf.Min(572f, width - 20f);
+            float panelHeight = Mathf.Max(266f, 142f + visibleRows * rowHeight);
             var panel = new Rect((width - panelWidth) * .5f, (height - panelHeight) * .5f, panelWidth, panelHeight);
             PrototypeGUI.Fill(new Rect(0f, 0f, width, height), PrototypeGUI.Backdrop);
+            PrototypeGUI.Fill(panel, new Color(.025f, .055f, .09f, .76f));
             PrototypeGUI.Panel(panel, true);
-            float left = panel.x + 14f;
-            float right = panel.xMax - 14f;
             float top = panel.y + 12f;
+            float gearWidth = Mathf.Clamp(panelWidth * .28f, 136f, 156f);
+            DrawClothing(panel.x + 12f, top, gearWidth);
+            float left = panel.x + gearWidth + 34f;
+            float right = panel.xMax - 12f;
+            PrototypeGUI.Fill(new Rect(left - 11f, top, 1f, panel.height - 24f), new Color(.42f, .65f, .71f, .35f));
             if (PrototypeGUI.Button(new Rect(left, top, 74f, 30f), "아이템", !showProgressItems, compact: true))
                 SelectInventoryTab(false);
             if (PrototypeGUI.Button(new Rect(left + 80f, top, 74f, 30f), "진행", showProgressItems, compact: true))
@@ -2121,10 +2233,10 @@ namespace ZombieSurvivor
             float footer = panel.yMax - 63f;
             if (pageCount > 1)
             {
-                if (inventoryPage > 0 && PrototypeGUI.Button(new Rect(left, footer, 56f, 24f), "이전", compact: true))
+                if (inventoryPage > 0 && PrototypeGUI.Button(new Rect(left, footer, 43f, 24f), "이전", compact: true))
                     MoveInventoryPage(-1);
-                PrototypeGUI.Label(new Rect(left + 62f, footer + 3f, 50f, 20f), $"{inventoryPage + 1}/{pageCount}", PrototypeGUI.Caption);
-                if (inventoryPage + 1 < pageCount && PrototypeGUI.Button(new Rect(left + 108f, footer, 56f, 24f), "다음", compact: true))
+                PrototypeGUI.Label(new Rect(left + 48f, footer + 3f, 42f, 20f), $"{inventoryPage + 1}/{pageCount}", PrototypeGUI.Caption);
+                if (inventoryPage + 1 < pageCount && PrototypeGUI.Button(new Rect(left + 90f, footer, 43f, 24f), "다음", compact: true))
                     MoveInventoryPage(1);
             }
             if (!showProgressItems && selectedInventorySlot >= 0 && selectedInventorySlot < contents.Count)
@@ -2492,7 +2604,9 @@ namespace ZombieSurvivor
             biteRevealViewpoint = ArenaCamera.transform.position;
             biteVignetteElapsed = 0f;
             biteVignetteStage = 0;
-            dialogueLine = null;
+            timedDialogue.Begin(null);
+            typedBiteStage = -1;
+            UpdateBiteDialogue(0f);
             TraceEnemyArrival("vignette concealed entry", vignetteZombie);
             return true;
         }
@@ -2623,32 +2737,36 @@ namespace ZombieSurvivor
             FinishBiteVignette();
         }
 
+        private static readonly (string speaker, string text)[] BiteLines =
+        {
+            ("생존자", "살려주세요!! 제발 누가 좀 도와줘요—!"),
+            ("생존자", "으아악!! 놔— 물렸어…!"),
+            ("좀비", "캬악—!!"),
+            default,
+            ("긴급 재난문자 · 탈출 위치", "[대피 안내] 생존자 확인. 구조 지점으로 이동하십시오. 가까이서 확인한 장소만 지도에 표시됩니다.")
+        };
+
+        private void UpdateBiteDialogue(float dt)
+        {
+            if (typedBiteStage != biteVignetteStage)
+            {
+                typedBiteStage = biteVignetteStage;
+                biteDialogue.Begin(BiteLines[typedBiteStage].text);
+            }
+            // Leave time to read the evacuation message before the cinematic ends.
+            biteDialogue.Advance(biteVignetteStage == 4 ? dt * 1.7f : dt);
+        }
+
         private void DrawBiteVignetteOverlay(float width, float height)
         {
-            if (biteVignetteStage == 0)
+            if (biteVignetteStage == 4 && Event.current.type == EventType.Repaint)
             {
-                DrawDialogueBox(width, height, "생존자", "살려주세요!! 제발 누가 좀 도와줘요—!", showControls: false);
+                const float pillW = 240f;
+                PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 40f, pillW, 28f), true);
+                PrototypeGUI.Label(new Rect((width - pillW) * .5f + 12f, 44f, pillW - 24f, 20f), "긴급 재난문자 수신 · 대사관 구조팀", PrototypeGUI.Caption);
             }
-            else if (biteVignetteStage == 1)
-            {
-                DrawDialogueBox(width, height, "생존자", "으아악!! 놔— 물렸어…!", showControls: false);
-            }
-            else if (biteVignetteStage == 2)
-            {
-                DrawDialogueBox(width, height, "좀비", "캬악—!!", showControls: false);
-            }
-            else if (biteVignetteStage == 4)
-            {
-                if (Event.current.type == EventType.Repaint)
-                {
-                    float pillW = 240f;
-                    PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 40f, pillW, 28f), true);
-                    PrototypeGUI.Label(new Rect((width - pillW) * .5f + 12f, 44f, pillW - 24f, 20f), "긴급 재난문자 수신 · 대사관 구조팀", PrototypeGUI.Caption);
-                }
-                DrawDialogueBox(width, height, "긴급 재난문자 · 탈출 위치",
-                    "[대피 안내] 생존자 확인. 구조 지점으로 이동하십시오. 가까이서 확인한 장소만 지도에 표시됩니다.", showControls: false);
-            }
-            // Beat 4 (stage 3) intentionally shows no dialogue so only the protagonist's surprised expression speaks.
+            if (typedBiteStage == biteVignetteStage && biteVignetteStage != 3)
+                DrawDialogueBox(width, height, BiteLines[biteVignetteStage].speaker, biteDialogue.Visible, showControls: false);
             if (PrototypeGUI.Button(new Rect(width - 82f, 40f, 66f, 24f), "건너뛰기", compact: true))
                 FinishBiteVignette();
         }
@@ -2744,11 +2862,13 @@ namespace ZombieSurvivor
             vignetteZombie = null;
         }
 
-        private bool WaitingForPhoneAnswer => introStep == 3 && Player != null && !Player.HasAnsweredPhone;
+        private bool IntroLineReady => introStep > 0 && (introStep != 1 || district.TvIsOn)
+            && (introStep != 3 || Player.HasAnsweredPhone);
 
         private void AdvanceIntroStep()
         {
-            if (WaitingForPhoneAnswer || (introStep == 1 && !district.TvIsOn)) return;
+            if (introStep != 0 && (!introLineStarted || openingDialogue.Complete())) return;
+            introLineStarted = false;
             introStep++;
             introStepElapsed = 0f;
             if (introStep >= IntroLines.Length)
@@ -2777,10 +2897,9 @@ namespace ZombieSurvivor
             {
                 // Turn the TV ON after stretching and watch the breaking news broadcast.
                 if (Player.IsResting) Player.FinishWakeUp();
-                Player.FaceTravel(Vector3.back);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
-                Player.ReachForIntroTv(district.TvButtonTarget);
+                Player.ReachForIntroTv(district.Remote);
             }
             else if (introStep == 2)
             {
@@ -2788,7 +2907,8 @@ namespace ZombieSurvivor
                 district.SetTvOn(false);
                 if (Player.IsResting) Player.TryStandUp();
                 Player.FaceTravel(Vector3.back);
-                // Let the arm finish lowering if the news was advanced early.
+                district.ReturnRemote();
+                Player.SetCinematicArmMode(PlayerController.CinematicArmMode.None);
                 Player.SetPhonePose(PlayerController.PhonePoseMode.None);
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Surprised);
             }
@@ -2812,6 +2932,8 @@ namespace ZombieSurvivor
         private void UpdateIntroBeat()
         {
             if (district == null || Player == null) return;
+            if (introStep == 1)
+                Player.UpdateRemote(district.Remote, district.TvScreenCenter, introStepElapsed);
             if (introStep == 1 && introStepElapsed >= PlayerController.TvPressTime
                 && introStepElapsed - Time.deltaTime < PlayerController.TvPressTime)
             {
@@ -2830,14 +2952,10 @@ namespace ZombieSurvivor
                 if (introWakeTriggered && !introYawnTriggered && !Player.IsResting)
                 {
                     if (windowLookStart < 0f) windowLookStart = introStepElapsed;
-                    float age = introStepElapsed - windowLookStart;
-                    // The glazed balcony is north of the bed.
-                    float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.28f, 1.96f, age));
-                    Player.FaceTravel(Quaternion.Euler(0f, 180f * turn, 0f) * Vector3.forward);
-                    if (age < 1.96f) return;
+                    Player.FaceTravel(Vector3.forward);
+                    if (introStepElapsed - windowLookStart < .68f) return;
                     introYawnTriggered = true;
                     introYawnStart = introStepElapsed;
-                    Player.FaceTravel(Vector3.back);
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Yawning);
                     Player.SetCinematicArmMode(PlayerController.CinematicArmMode.YawnAndStretch);
                 }
@@ -2856,7 +2974,7 @@ namespace ZombieSurvivor
             {
                 Vector3 p = Player.transform.position;
                 float seated = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.65f, 3.4f, introStepElapsed));
-                float stand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(5.88f, 6.8f, introStepElapsed));
+                float stand = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(4.24f, 5.47f, introStepElapsed));
                 // Keep the seated shot inside the room as the player steps towards the camera.
                 Vector3 edge = district.StartingBed?.EdgePosition ?? p;
                 Vector3 bedside = Vector3.Lerp(p + new Vector3(1.85f, 1.38f, -1.44f),
@@ -2865,16 +2983,22 @@ namespace ZombieSurvivor
                 Vector3 aim = Vector3.Lerp(Vector3.down * .14f, new Vector3(.25f, -.44f, 0f), seated);
                 Vector3 focus = p + Vector3.Lerp(aim, Vector3.up * .26f, stand);
                 followCamera.SetCinematicShot(closeWake, focus, snap: introStepElapsed == 0f,
-                    fieldOfView: 55f);
+                    fieldOfView: 55f + 4f * stand);
             }
             else if (introStep == 1)
             {
                 Vector3 tv = district.TvScreenCenter;
                 Vector3 p = Player.transform.position;
-                float pan = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.35f, 1.55f, introStepElapsed));
-                Vector3 nearPlayer = p + new Vector3(1.55f, .96f, -2.05f);
-                followCamera.SetCinematicShot(Vector3.Lerp(nearPlayer, tv + new Vector3(0f, .10f, 2.35f), pan),
-                    Vector3.Lerp(p + Vector3.up * .26f, tv, pan), fieldOfView: Mathf.Lerp(55f, 48f, pan));
+                if (introStepElapsed >= PlayerController.TvPressTime)
+                {
+                    followCamera.SetCinematicShot(tv + new Vector3(0f, .10f, 2.35f), tv, snap: true);
+                    return;
+                }
+                float close = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.16f, .99f, introStepElapsed));
+                Vector3 nearPlayer = p + Vector3.Lerp(new Vector3(1.55f, .96f, -2.05f),
+                    new Vector3(-1.21f, .88f, -1.56f), close);
+                Vector3 focus = p + Vector3.Lerp(Vector3.up * .26f, new Vector3(-.28f, .012f, -.21f), close);
+                followCamera.SetCinematicShot(nearPlayer, focus, fieldOfView: Mathf.Lerp(59f, 48f, close));
             }
             else if (introStep == 2)
             {
@@ -2882,7 +3006,8 @@ namespace ZombieSurvivor
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.back;
                 float zoom = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .55f, introStepElapsed));
                 float distance = Mathf.Lerp(1.28f, .92f, zoom);
-                followCamera.SetCinematicShot(face + front * distance + Vector3.up * .03f, face - Vector3.up * .03f);
+                followCamera.SetCinematicShot(face + front * distance + Vector3.up * .03f, face - Vector3.up * .03f,
+                    snap: introStepElapsed == 0f);
             }
             else if (introStep == 3)
             {
@@ -2906,13 +3031,13 @@ namespace ZombieSurvivor
         private void DrawIntroOverlay(float width, float height)
         {
             var beat = IntroLines[introStep];
-            if (beat.line == null || (introStep == 1 && !district.TvIsOn) || WaitingForPhoneAnswer)
+            if (!introLineStarted)
             {
                 if (PrototypeGUI.Button(new Rect(width - 82f, 16f, 66f, 24f), "건너뛰기", compact: true))
                     SkipIntro();
                 return;
             }
-            DrawDialogueBox(width, height, beat.speaker, beat.line, showControls: true);
+            DrawDialogueBox(width, height, beat.speaker, openingDialogue.Visible, showControls: true);
         }
 
         private void DrawStructureHealthBars()
@@ -2966,7 +3091,8 @@ namespace ZombieSurvivor
             if (!showControls) return;
             var skip = new Rect(boxRect.xMax - 74f, footerTop + 4f, 62f, 22f);
             PrototypeGUI.Label(new Rect(left + 16f, footerTop, boxWidth - 96f, boxRect.yMax - footerTop),
-                "대사창 클릭 · Enter / Space로 계속", PrototypeGUI.DialogueHint);
+                openingDialogue.Typing ? "클릭 · Enter / Space로 전체 보기" : "대사창 클릭 · Enter / Space로 계속",
+                PrototypeGUI.DialogueHint);
             if (!WaitingForQuakeReaction)
             {
                 PrototypeGUI.ControlFrame(skip, skip.Contains(Event.current.mousePosition));

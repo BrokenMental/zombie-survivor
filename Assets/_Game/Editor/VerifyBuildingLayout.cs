@@ -1713,14 +1713,26 @@ namespace ZombieSurvivor.Editor
             var tv = typeof(ArenaDistrict).GetProperty("TvIsOn",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Check(!(bool)tv.GetValue(district), "the TV stays dark through the full stretch");
-            yield return new WaitForSeconds(.7f);
+            yield return new WaitForSeconds(3.96f);
             Check((bool)tv.GetValue(district), "the TV turns on after stretching without input");
-            // Advance from the news to the phone call.
-            for (int step = 1; step < 3; step++)
-            {
-                yield return PressEnter();
-                yield return new WaitForSeconds(.25f);
-            }
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            object dialogue = typeof(EncounterSession).GetField("openingDialogue", hidden).GetValue(session);
+            string Visible() => (string)dialogue.GetType().GetProperty("Visible", hidden).GetValue(dialogue);
+            string news = Visible();
+            Check(news.StartsWith("긴급") && !news.EndsWith("—"), "the news appears progressively");
+            yield return PressEnter();
+            Check(Visible().EndsWith("—"), "Enter reveals the rest of the news before advancing");
+            yield return PressEnter();
+            yield return new WaitForSeconds(.12f);
+            string partial = Visible();
+            session.OpenSettings();
+            for (int i = 0; i < 15; i++) yield return null;
+            Check(partial.StartsWith("헉") && partial.Length < 14 && partial == Visible(), "settings pause typing");
+            session.CloseSettings();
+            yield return PressKey(Key.Space);
+            Check(Visible() == "헉 저긴 여기 주변 아닌가?", "Space completes the reaction");
+            yield return PressEnter();
+            yield return new WaitForSeconds(.25f);
             var answeredProp = typeof(PlayerController).GetProperty("HasAnsweredPhone",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Check(session.IntroPlaying && !(bool)answeredProp.GetValue(player), "intro step 3 begins phone draw before answering");
@@ -1741,6 +1753,8 @@ namespace ZombieSurvivor.Editor
             SaveFrame(cam, "phone-4-ear", 960, 540);
             Vector3 ear = phone.transform.localPosition;
             yield return PressEnter();
+            Check(Visible().EndsWith("오십—"), "first input reveals the embassy line at the ear");
+            yield return PressEnter();
             yield return new WaitForSeconds(.78f);
             Check(phone.enabled && (phone.transform.localPosition - ear).sqrMagnitude < .0001f,
                 "phone stays at ear throughout reply");
@@ -1753,16 +1767,30 @@ namespace ZombieSurvivor.Editor
             var outfit = GameObject.Find("Loot - 외출복");
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var sleepwear = body.sharedMesh;
-            player.transform.position = outfit.transform.position + new Vector3(0f, 1.02f, .66f);
-            player.FaceTravel(Vector3.back);
+            player.transform.position = outfit.transform.position + new Vector3(0f, 1.02f, -.75f);
+            player.FaceTravel(Vector3.forward);
             Physics.SyncTransforms();
             yield return null;
             yield return PressKey(Key.G);
             Check(!outfit.activeSelf && body.sharedMesh != sleepwear, "G picks up and equips the outfit");
+            var worn = typeof(PlayerController).GetField("worn",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            int Worn() => System.Convert.ToInt32(worn.GetValue(player));
+            Check(Worn() == 6, "outfit equips jacket and trousers only");
+            yield return PressKey(Key.I);
+            yield return PressKey(Key.Digit4);
+            Check(Worn() == 6, "uncollected shoes cannot be equipped");
+            yield return PressKey(Key.Digit2);
+            Check(Worn() == 4, "removing jacket keeps trousers");
+            yield return PressKey(Key.Digit3);
+            Check(Worn() == 0, "both pieces can be removed");
+            yield return PressKey(Key.Digit2);
+            yield return PressKey(Key.I);
+            Check(Worn() == 2 && session.IsRunning, "jacket can be worn independently");
             session.StartNewEscape();
             session.SkipIntro();
             yield return null;
-            Check(outfit.activeSelf && desk.activeSelf == false && !phone.enabled, "skip restores loose clothing and clears the phone");
+            Check(Worn() == 0 && outfit.activeSelf && !desk.activeSelf && !phone.enabled, "skip restores loose clothing and clears the phone");
 
             Debug.Log(failed ? "Intro phone verification failed" : "Intro phone verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
@@ -1828,6 +1856,8 @@ namespace ZombieSurvivor.Editor
             yield return PressEnter();
             Check(session.WaitingForQuakeReaction && !RoomLamp().enabled, "Enter skips only the earthquake");
             yield return PressEnter();
+            Check(session.WaitingForQuakeReaction && !session.IntroPlaying, "the first Enter completes the typed reaction");
+            yield return PressEnter();
             Check(session.IntroPlaying && !session.WaitingForQuakeReaction, "Enter continues the reaction");
             yield return PressEnter();
             yield return null;
@@ -1841,14 +1871,14 @@ namespace ZombieSurvivor.Editor
             var blanket = cover.sharedMesh;
             float covered = blanket.bounds.max.z;
             var shots = new Queue<float>(new[] { .4f, 1.25f, 1.75f, 2.12f, 2.6f, 3f, 3.4f, 3.94f,
-                4.4f, 4.54f, 4.82f, 5.35f, 5.9f, 6.12f, 6.4f, 6.75f });
+                4.4f, 4.54f, 4.82f, 5.35f });
             var body = player.BodyVisual.GetComponent<MeshFilter>();
             var bed = GameObject.Find("House bed").transform;
             // Read the rendered trouser rings, not the targets used by the animation.
             var field = typeof(PlayerController).GetField("wakeRig",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             var vertices = new List<Vector3>();
-            (int leg, int sock, int boot, int end)[] parts = null;
+            (int leg, int sock, int end)[] parts = null;
             float minThigh = 1f, maxThigh = 0f, minShin = 1f, maxShin = 0f;
             float peakAnkleStep = 0f, minAnkle = 1f, maxSoleGap = 0f;
             float toeClearance = float.MaxValue;
@@ -1868,7 +1898,7 @@ namespace ZombieSurvivor.Editor
                 if (parts == null)
                 {
                     object rig = field.GetValue(player);
-                    parts = ((int, int, int, int)[])rig.GetType().GetField("parts",
+                    parts = ((int, int, int)[])rig.GetType().GetField("parts",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(rig);
                 }
                 frames++;
@@ -1891,7 +1921,7 @@ namespace ZombieSurvivor.Editor
                     {
                         blanket.GetVertices(cloth);
                         float toe = 0f;
-                        for (int n = part.sock; n < part.boot; n++)
+                        for (int n = part.sock; n < part.end; n++)
                             toe = Mathf.Max(toe, toBed.MultiplyPoint3x4(vertices[n]).y);
                         foreach (Vector3 point in cloth)
                             if (Mathf.Abs(point.x - ankle.x) < .075f && Mathf.Abs(point.z - ankle.z) < .09f)
@@ -1900,10 +1930,11 @@ namespace ZombieSurvivor.Editor
                     if (frames > 1) peakAnkleStep = Mathf.Max(peakAnkleStep, Vector3.Distance(previous[side], ankle));
                     previous[side] = ankle;
                     if (ankle.x < .99f) minAnkle = Mathf.Min(minAnkle, ankle.y);
-                    for (int n = part.boot; n < part.end; n++)
+                    for (int n = part.sock; n < part.end; n++)
                         planted = Mathf.Min(planted, toBed.MultiplyPoint3x4(vertices[n]).y);
                 }
-                maxSoleGap = Mathf.Max(maxSoleGap, Mathf.Abs(planted - .035f));
+                // The socked feet first reach the rug at .55 + 3.57 seconds.
+                if (frames >= 250) maxSoleGap = Mathf.Max(maxSoleGap, Mathf.Abs(planted - .035f));
             }
             var arms = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>();
             int sleeveVertices = (int)typeof(PlayerController).Assembly.GetType("ZombieSurvivor.TravelerArms")
@@ -1955,21 +1986,21 @@ namespace ZombieSurvivor.Editor
             Debug.Log($"Wake contacts peakAnkleStep={peakAnkleStep:F4} minAnkleOverBed={minAnkle:F4} soleGap={maxSoleGap:F4}");
             Debug.Log($"Wake sleeping toe clearance={toeClearance:F4}");
             Check(toeClearance > .005f && toeClearance < .1f, "the sleeping traveler's socks stay under the blanket");
-            Check(frames >= 405 && maxThigh - minThigh < .001f && maxShin - minShin < .001f
+            Check(frames >= 325 && maxThigh - minThigh < .001f && maxShin - minShin < .001f
                 && Mathf.Abs(maxThigh - .34792f) < .001f && Mathf.Abs(maxShin - .36776f) < .001f,
                 "both leg segments retain their lengths throughout the wake-up");
             Check(peakAnkleStep < .05f && minAnkle > .719f && maxSoleGap < .01f,
-                "ankles clear the mattress without jumping and at least one boot remains planted");
+                "ankles clear the mattress without jumping and at least one sock remains planted after landing");
             Check(!player.IsResting && session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
-                "leaving the bed removes loose shoes before the stretch");
+                "the sleeper leaves the bed in socks");
             session.StartNewEscape();
             yield return new WaitForSeconds(4f);
             session.SkipIntro();
             Check(!player.IsResting && !session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
-                "skipping during the shoe change leaves no loose shoes");
+                "skipping while standing leaves no shoes by the bed");
             session.StartNewEscape();
             Check(Mathf.Approximately(blanket.bounds.max.z, covered) && body.sharedMesh.name == "Traveler (waking up)"
-                && GameObject.Find("Taken-off shoes") == null, "restarting restores the covered sleeper with one pair of boots");
+                && GameObject.Find("Taken-off shoes") == null, "restarting restores the covered sleeper without boots");
             yield return new WaitForSeconds(1.4f);
             yield return PressEnter();
             Check(!player.IsResting && session.IntroPlaying, "advancing during the blanket pull reaches the TV beat");
@@ -1991,27 +2022,52 @@ namespace ZombieSurvivor.Editor
             float jump = 0f;
             var district = FindAnyObjectByType<ArenaDistrict>();
             var tv = typeof(ArenaDistrict).GetProperty("TvIsOn", flags);
+            var remote = GameObject.Find("501 TV Remote").transform;
+            var origin = remote.position;
+            var previousPitch = arms.GetType().GetField("previousPitch", flags);
+            var previousOffset = arms.GetType().GetField("previousOffset", flags);
             int turnedOn = -1;
+            bool lifted = false;
+            float contact = float.MaxValue;
             var mesh = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
             var vertices = new List<Vector3>(mesh.vertexCount);
             int clipped = 0;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
-            for (int frame = 0; frame < 60; frame++)
+            for (int frame = 0; frame < 234; frame++)
             {
                 yield return null;
                 if (frame == 1) InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 if (turnedOn < 0 && (bool)tv.GetValue(district)) turnedOn = frame;
                 mesh.GetVertices(vertices);
-                if (InsideJacket(vertices)) clipped++;
+                // Mesh and transform must come from the same rendered pose, before the next LateUpdate.
+                float pitch = (float)previousPitch.GetValue(arms);
+                if (pitch != 0f)
+                {
+                    var hip = new Vector3(0f, -.18f, 0f);
+                    var offset = (Vector3)previousOffset.GetValue(arms);
+                    var unbend = Quaternion.Euler(-pitch, 0f, 0f);
+                    for (int n = 0; n < vertices.Count; n++)
+                        vertices[n] = hip + unbend * (vertices[n] - hip - offset);
+                }
+                if (InsideJacket(vertices))
+                {
+                    if (clipped == 0) Debug.Log($"First arm overlap at frame {frame}, pitch {pitch}");
+                    clipped++;
+                }
+                if (frame == 75)
+                    contact = Vector3.Distance(player.BodyVisual.TransformPoint((Vector3)right.GetValue(arms)), origin);
+                if (remote.position.y > origin.y + .25f && turnedOn < 0) lifted = true;
                 Vector3 a = (Vector3)right.GetValue(arms), b = (Vector3)left.GetValue(arms);
                 jump = Mathf.Max(jump, Mathf.Max(Vector3.Distance(a, r), Vector3.Distance(b, l)));
                 r = a;
                 l = b;
-                if (frame is 2 or 12 or 25 or 45) SaveFrame(camera, $"tv-{age * 100:F0}-{frame}");
+                if (frame is 36 or 75 or 98 or 121 or 180) SaveFrame(camera, $"tv-{age * 100:F0}-{frame}", 960, 540);
             }
-            Debug.Log($"TV advance age={age} peakWristStep={jump:F3} switchFrame={turnedOn} clipped={clipped}");
+            Debug.Log($"TV advance age={age} peakWristStep={jump:F3} switchFrame={turnedOn} clipped={clipped} grip={contact:F3}");
+            Check(contact < .12f && lifted && Vector3.Distance(origin, remote.position) < .002f,
+                "the traveler grips the remote, raises it before power-on and returns it to bed");
             Check(clipped == 0, "TV reach clears the jacket");
-            Check(turnedOn is >= 23 and <= 26 && jump < .10f, "early advance reaches the TV without a wrist jump");
+            Check(turnedOn is >= 124 and <= 127 && jump < .10f, "early advance reaches the TV without a wrist jump");
         }
 
         private static bool InsideJacket(List<Vector3> vertices)
@@ -2040,6 +2096,7 @@ namespace ZombieSurvivor.Editor
             float timeout = Time.time + 14f;
             while (mode.GetValue(player).ToString() != "YawnAndStretch" && Time.time < timeout) yield return null;
             Check(Time.time < timeout, "the player starts stretching after leaving bed");
+            Check(Vector3.Dot(player.transform.forward, Vector3.forward) > .99f, "stretch faces balcony window");
             var mesh = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
             var vertices = new List<Vector3>(mesh.vertexCount);
             int frames = 0, clipped = 0, cropped = 0;

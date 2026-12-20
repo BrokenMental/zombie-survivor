@@ -114,6 +114,13 @@ namespace ZombieSurvivor
         private Texture2D tvScreenOff;
         private bool tvRequestedOn;
         internal Vector3 TvScreenCenter { get; private set; }
+        internal Transform Remote { get; private set; }
+        private static readonly Vector3 RemoteRest = new(.914f, .733f, -.31f);
+        internal void ReturnRemote()
+        {
+            if (Remote != null) Remote.SetLocalPositionAndRotation(RemoteRest, Quaternion.Euler(0f, 180f, 0f));
+        }
+
         internal Transform SuitePhone { get; private set; }
         internal Vector3 TvButtonTarget { get; private set; }
         internal bool HasTelevision => tvRenderer != null;
@@ -1399,8 +1406,11 @@ namespace ZombieSurvivor
                 PlaceFlashlight(desk.transform.TransformPoint(new Vector3(-.40f, .96f, .04f)), suite);
                 PlaceLooseSupply(suite, desk.transform.TransformPoint(new Vector3(.35f, .96f, -.13f)), InventoryItem.RoomKey);
                 PlaceLooseSupply(suite, desk.transform.TransformPoint(new Vector3(.07f, .96f, .05f)), InventoryItem.Brochure);
-                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.04f, 0f, 7.05f), InventoryItem.Bag);
-                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.04f, .012f, 5.65f), InventoryItem.Outfit);
+                // Keep the central aisle, balcony opening and both door sweeps clear.
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-2.20f, .014f, 7.56f), InventoryItem.Bag);
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-2.44f, .014f, 6.72f), InventoryItem.Cap);
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-2.10f, .014f, 1.91f), InventoryItem.Shoes);
+                PlaceLooseSupply(suite, suiteOrigin + new Vector3(-2.83f, .014f, 7.56f), InventoryItem.Outfit);
                 PlaceLooseSupply(suite, suiteOrigin + new Vector3(-4.26f, 0f, 4.85f), InventoryItem.Cloth);
                 Transform lobby = hotelFloors[0];
                 PlaceLooseSupply(lobby, lobby.position + new Vector3(-2.90f, .37f, 2.15f), InventoryItem.Bag);
@@ -1409,6 +1419,10 @@ namespace ZombieSurvivor
 
                 var bedObject = Place(suite, bed, suiteOrigin + new Vector3(-5.65f, 0f, 6.20f),
                     new Vector3(2.1f, .8f, 3.25f), material: suiteMaterials);
+                Mesh remote = ArenaModels.TvRemote();
+                districtMeshes.Add(remote);
+                Remote = Place(bedObject.transform, remote, bedObject.transform.position, name: "501 TV Remote").transform;
+                ReturnRemote();
                 var headboard = bedObject.AddComponent<BoxCollider>();
                 headboard.center = new Vector3(0f, .70f, 1.58f);
                 headboard.size = new Vector3(2.1f, 1.36f, .22f);

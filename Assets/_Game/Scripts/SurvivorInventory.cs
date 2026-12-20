@@ -2,7 +2,10 @@ using System.Collections.Generic;
 
 namespace ZombieSurvivor
 {
-    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit }
+    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes }
+
+    [System.Flags]
+    internal enum Clothing { None = 0, Cap = 1, Jacket = 2, Trousers = 4, Shoes = 8 }
 
     internal sealed class SurvivorInventory
     {
@@ -11,6 +14,16 @@ namespace ZombieSurvivor
         private readonly List<InventoryItem> progress = new();
         internal IReadOnlyList<InventoryItem> Items => items;
         internal IReadOnlyList<InventoryItem> Progress => progress;
+        internal Clothing Owned { get; private set; }
+        internal Clothing Worn { get; private set; }
+
+        internal bool Toggle(Clothing piece)
+        {
+            if (piece == Clothing.None || (Owned & piece) != piece) return false;
+            Worn ^= piece;
+            return true;
+        }
+
         private int bags;
         internal bool HasBag => bags > 0;
         internal int Capacity => (1 + bags) * Columns;
@@ -23,7 +36,14 @@ namespace ZombieSurvivor
                 case InventoryItem.Bag:
                     bags++;
                     return true;
+                case InventoryItem.Cap:
+                case InventoryItem.Shoes:
                 case InventoryItem.Outfit:
+                    Clothing pieces = item == InventoryItem.Cap ? Clothing.Cap :
+                        item == InventoryItem.Shoes ? Clothing.Shoes : Clothing.Jacket | Clothing.Trousers;
+                    Owned |= pieces;
+                    Worn |= pieces;
+                    return true;
                 case InventoryItem.RoomKey:
                     if (!progress.Contains(item)) progress.Add(item);
                     return true;
@@ -48,6 +68,7 @@ namespace ZombieSurvivor
 
         internal void Reset()
         {
+            Owned = Worn = Clothing.None;
             bags = 0;
             items.Clear();
             progress.Clear();
@@ -58,6 +79,8 @@ namespace ZombieSurvivor
             InventoryItem.Battery => "건전지",
             InventoryItem.Medkit => "응급 키트",
             InventoryItem.Decoy => "소음 유인기",
+            InventoryItem.Cap => "야구 모자",
+            InventoryItem.Shoes => "운동화",
             InventoryItem.Outfit => "외출복",
             InventoryItem.Cloth => "천 조각",
             InventoryItem.Brochure => "호텔 안내 책자",

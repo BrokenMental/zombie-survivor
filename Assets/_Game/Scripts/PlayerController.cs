@@ -46,7 +46,7 @@ namespace ZombieSurvivor
         private Bounds fallbackGround;
         private MeshFilter bodyModel;
         private TravelerRig travelerRig;
-        private ArenaModels.TravelerPoses poses = ArenaModels.Unpacked;
+        private ArenaModels.TravelerPoses poses = ArenaModels.Outfit(Clothing.None, false);
         private Vector3 gaitTravel;
         private bool useStandingRig;
         private bool canTurnInPlace;
@@ -125,8 +125,12 @@ namespace ZombieSurvivor
         internal bool HasAnsweredPhone => phonePoseMode == PhonePoseMode.DrawAndAnswer && Time.time - phonePoseStarted >= PhoneAnswerTime;
         internal enum CinematicArmMode { None, YawnAndStretch, TvReach }
         private Vector3 tvRightStart, tvLeftStart, tvWrist;
+        private Pose remoteRest;
+        private Quaternion tvStartFacing;
+        internal float RemoteGrip { get; private set; }
+        internal Quaternion RemoteGripRotation { get; private set; }
         private float tvYawnStart;
-        internal const float TvPressTime = .40f;
+        internal const float TvPressTime = 2.08f;
         private ArenaModels.FaceExpression faceExpression = ArenaModels.FaceExpression.Normal;
         private PhonePoseMode phonePoseMode;
         private float phonePoseStarted = float.NegativeInfinity;
@@ -232,6 +236,7 @@ namespace ZombieSurvivor
                         body.sharedMaterial = travelerMaterial;
                     }
                     Arms = new TravelerArms(BodyVisual, body.sharedMaterial);
+                    Arms.SetSleepwear((worn & Clothing.Jacket) == 0);
                     var phoneObj = new GameObject("Intro Smartphone", typeof(MeshFilter), typeof(MeshRenderer));
                     phoneObj.transform.SetParent(BodyVisual, false);
                     phoneObj.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Smartphone();
@@ -288,14 +293,14 @@ namespace ZombieSurvivor
             if (IsHiding) ExitHide();
         }
 
-        internal void SetOutfit(bool hasBag, bool dressed)
+        private Clothing worn;
+        internal void SetOutfit(bool hasBag, Clothing clothing)
         {
-            var next = dressed
-                ? (hasBag ? ArenaModels.Equipped : ArenaModels.Unpacked)
-                : (hasBag ? ArenaModels.UndressedWithPack : ArenaModels.Undressed);
+            worn = clothing;
+            var next = ArenaModels.Outfit(clothing, hasBag);
             if (poses == next) return;
             poses = next;
-            Arms?.SetSleepwear(!dressed);
+            Arms?.SetSleepwear((worn & Clothing.Jacket) == 0);
             if (bodyModel == null) return;
 
             travelerRig?.Dispose();
@@ -358,6 +363,7 @@ namespace ZombieSurvivor
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
             deskPhone = null;
+            RemoteGrip = 0f;
             cinematicArmMode = CinematicArmMode.None;
             cinematicArmStarted = float.NegativeInfinity;
             bedLyingElapsed = 0f;
@@ -890,6 +896,7 @@ namespace ZombieSurvivor
             phonePoseMode = PhonePoseMode.None;
             phonePoseStarted = float.NegativeInfinity;
             deskPhone = null;
+            RemoteGrip = 0f;
             cinematicArmMode = CinematicArmMode.None;
             cinematicArmStarted = float.NegativeInfinity;
             bedLyingElapsed = 0f;
@@ -928,21 +935,47 @@ namespace ZombieSurvivor
 
         internal void SetCinematicArmMode(CinematicArmMode mode)
         {
+            if (cinematicArmMode == CinematicArmMode.TvReach)
+            {
+                CrouchBlend = 0f;
+                RemoteGrip = 0f;
+            }
             cinematicArmMode = mode;
             cinematicArmStarted = Time.time;
         }
 
-        internal void ReachForIntroTv(Vector3 target)
+        internal void ReachForIntroTv(Transform remote)
         {
             if (!TryGetCinematicArmPose(out tvRightStart, out tvLeftStart, out tvYawnStart))
             {
-                // Advancing before standing up still uses the normal bed exit.
-                TriggerReach(target);
-                return;
+                tvRightStart = new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f);
+                tvLeftStart = new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f);
             }
-            Vector3 shoulder = TravelerRig.Shoulder;
-            tvWrist = shoulder + Vector3.ClampMagnitude(BodyVisual.InverseTransformPoint(target) - shoulder, TravelerRig.ArmLength);
+            remoteRest = new Pose(remote.position, remote.rotation);
+            tvStartFacing = transform.rotation;
             SetCinematicArmMode(CinematicArmMode.TvReach);
+        }
+
+        internal void UpdateRemote(Transform remote, Vector3 screen, float age)
+        {
+            float bend = PhonePhase(age, .46f, 1.15f) * (1f - PhonePhase(age, 1.28f, 1.95f));
+            float putBack = PhonePhase(age, 2.35f, 3.01f) * (1f - PhonePhase(age, 3.12f, 3.72f));
+            float raise = PhonePhase(age, 1.28f, 1.98f) * (1f - PhonePhase(age, 2.30f, 3.01f));
+            CrouchBlend = .96f * (bend + putBack);
+            Quaternion towardBed = Quaternion.Euler(0f, 220f, 0f);
+            Quaternion towardTv = Quaternion.LookRotation(Vector3.ProjectOnPlane(screen - transform.position, Vector3.up));
+            Quaternion turn = Quaternion.Slerp(tvStartFacing, towardBed, PhonePhase(age, .08f, .78f));
+            FaceTravel(Quaternion.Slerp(turn, towardTv, raise + PhonePhase(age, 3.12f, 3.77f)) * Vector3.forward);
+
+            // Carry one object from the mattress to the aim pose and back. Grip it from above.
+            Vector3 aim = BodyVisual.TransformPoint(new Vector3(.24f, .115f, .513f));
+            Vector3 arc = Vector3.up * (.115f * Mathf.Sin(Mathf.PI * raise));
+            remote.SetPositionAndRotation(Vector3.Lerp(remoteRest.position, aim, raise) + arc,
+                Quaternion.Slerp(remoteRest.rotation, Quaternion.LookRotation(screen - aim), raise));
+            float close = PhonePhase(age, 1.07f, 1.25f) * (1f - PhonePhase(age, 3.02f, 3.20f));
+            RemoteGrip = close;
+            RemoteGripRotation = Quaternion.Inverse(BodyVisual.rotation) * remote.rotation * Quaternion.Euler(90f, 0f, 0f);
+            tvWrist = BodyVisual.InverseTransformPoint(remote.position) + RemoteGripRotation * ArenaModels.PhoneGripWrist;
         }
 
         internal bool TryGetCinematicArmPose(out Vector3 rightHandLocal, out Vector3 leftHandLocal, out float yawn)
@@ -955,17 +988,17 @@ namespace ZombieSurvivor
                 return true;
             }
             float age = Mathf.Max(0f, Time.time - cinematicArmStarted);
-            if (cinematicArmMode == CinematicArmMode.TvReach && age < .84f)
+            if (cinematicArmMode == CinematicArmMode.TvReach)
             {
-                float press = Mathf.SmoothStep(0f, 1f, age / TvPressTime);
-                float release = Mathf.SmoothStep(0f, 1f, (age - .44f) / .4f);
-                float lower = Mathf.SmoothStep(0f, 1f, age / .58f);
-                float raised = Mathf.InverseLerp(-.14f, .68f, tvLeftStart.y);
-                yawn = tvYawnStart * (1f - press);
-                Vector3 reach = Arc(tvRightStart, tvWrist, new Vector3(.048f, 0f, .065f), press);
-                rightHandLocal = Arc(reach, new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f), new Vector3(.05f, 0f, .08f), release);
-                leftHandLocal = Arc(tvLeftStart, new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f),
-                    new Vector3(-.26f, 0f, .20f) * raised, lower);
+                float lower = PhonePhase(age, 0f, .59f);
+                float reach = PhonePhase(age, .59f, 1.19f) * (1f - PhonePhase(age, 3.12f, 3.77f));
+                yawn = tvYawnStart * (1f - lower);
+                var rest = new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f);
+                float high = Mathf.InverseLerp(.28f, .68f, tvRightStart.y);
+                Vector3 ready = Arc(tvRightStart, rest, new Vector3(.11f + .19f * high, 0f, .22f), lower);
+                rightHandLocal = Arc(ready, tvWrist, new Vector3(.07f, .16f, .04f), reach);
+                leftHandLocal = Arc(tvLeftStart, new Vector3(-.216f, -.224f, .055f),
+                    new Vector3(-.26f, 0f, .20f) * high, lower) + new Vector3(-.05f, -.11f, .18f) * CrouchBlend;
                 return true;
             }
             if (cinematicArmMode != CinematicArmMode.YawnAndStretch)
@@ -1154,7 +1187,7 @@ namespace ZombieSurvivor
             transform.SetPositionAndRotation(spot.Position, Quaternion.LookRotation(spot.Forward));
             if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             UpdateBedPose(1f);
-            SetBedShoesVisible(true, ArenaModels.WakeUpRig.ShoeOrigin(spot), Quaternion.LookRotation(spot.EdgeForward));
+            SetBedShoesVisible(false, default, Quaternion.identity);
             SetFaceExpression(ArenaModels.FaceExpression.Sleeping);
         }
 
@@ -1213,7 +1246,7 @@ namespace ZombieSurvivor
             restPhase = RestPhase.Entering;
             restProgress = 0f;
             bedLyingElapsed = 0f;
-            if (spot.Lying) SetBedShoesVisible(true, spot.StandPoint, Quaternion.LookRotation(spot.Forward));
+            if (spot.Lying && (worn & Clothing.Shoes) != 0) SetBedShoesVisible(true, spot.StandPoint, Quaternion.LookRotation(spot.Forward));
             IsCrouching = false;
             IsSprinting = false;
             ArmSwing = 0f;
@@ -1440,7 +1473,9 @@ namespace ZombieSurvivor
                 if (furniture.HasValue) UpdateRestTransition(dt, Vector3.zero);
                 else if (bodyModel != null)
                 {
-                    if (deskPhone != null) ApproachDesk();
+                    if (cinematicArmMode == CinematicArmMode.TvReach)
+                        bodyModel.sharedMesh = poses.CrouchPose(CrouchPoseBlend, 0f, ref walkPhase);
+                    else if (deskPhone != null) ApproachDesk();
                     else bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                         ? travelerRig.LookAtPhone(PhoneHeadRotation)
                         : poses.Idle;

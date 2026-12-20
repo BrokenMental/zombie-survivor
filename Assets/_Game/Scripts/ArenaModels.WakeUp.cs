@@ -4,33 +4,30 @@ namespace ZombieSurvivor
 {
     internal static partial class ArenaModels
     {
-        // A single deformable mesh keeps both loose boots in room space while the hips turn.
+        // Plant each socked foot in room space while the hips turn toward the balcony.
         internal sealed class WakeUpRig
         {
-            internal const float Duration = 6.25f;
+            internal const float Duration = 4.92f;
             internal readonly Mesh Mesh;
             internal float Pitch { get; private set; }
             internal Quaternion Head { get; private set; }
             internal Vector3 RightHand { get; private set; }
             internal Vector3 LeftHand { get; private set; }
             private readonly Vector3[] rest, restNormals, points, normals;
-            private readonly (int leg, int sock, int boot, int end)[] parts = new (int, int, int, int)[2];
+            private readonly (int leg, int sock, int end)[] parts = new (int, int, int)[2];
             private static readonly Vector3 Hip = TravelerRig.Pivot;
 
             internal WakeUpRig()
             {
-                var model = new ModelBuilder { Sleepwear = true };
+                var model = new ModelBuilder { Worn = Clothing.None };
                 AddTravelerTorso(model, wearPack: false);
                 for (int i = 0; i < 2; i++)
                 {
                     int leg = model.VertexCount;
                     model.Trousers(Vector3.zero, Vector3.down * .35f, Vector3.down * .7f);
                     int sock = model.VertexCount;
-                    model.RoundedBox(0f, -.029f, .052f, .105f, .092f, .205f, Paint.Ivory, .04f);
-                    model.RoundedBox(0f, .005f, 0f, .100f, .106f, .10f, Paint.Ivory, .04f);
-                    int boot = model.VertexCount;
-                    AddTravelerBoot(model, Vector3.zero);
-                    parts[i] = (leg, sock, boot, model.VertexCount);
+                    AddSock(model, Vector3.zero);
+                    parts[i] = (leg, sock, model.VertexCount);
                 }
                 Mesh = model.Build("Traveler (waking up)");
                 Mesh.MarkDynamic();
@@ -39,9 +36,6 @@ namespace ZombieSurvivor
                 points = new Vector3[rest.Length];
                 normals = new Vector3[rest.Length];
             }
-
-            internal static Vector3 ShoeOrigin(ArenaDistrict.RestSpot bed) =>
-                bed.EdgePosition + bed.EdgeForward * .585f + Vector3.up * (bed.StandPoint.y - bed.EdgePosition.y);
 
             private static float Ease(float time, float start, float end) =>
                 Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, time));
@@ -53,10 +47,8 @@ namespace ZombieSurvivor
                 float pivot = Ease(t, 1.73f, 2.85f);
                 float scoot = Ease(t, 2.77f, 3.47f);
                 float lower = Ease(t, 3.02f, 3.57f);
-                float right = Ease(t, 3.62f, 4.30f), left = Ease(t, 4.43f, 5.11f);
-                float rightDip = Mathf.Sin(right * Mathf.PI), leftDip = Mathf.Sin(left * Mathf.PI);
-                float rise = Ease(t, 5.13f, 5.93f);
-                float turn = Ease(t, 5.64f, Duration);
+                float rise = Ease(t, 3.56f, 4.73f);
+                float turn = Ease(t, 3.91f, Duration);
                 bed.Blanket?.FoldDown(pull, Ease(t, 1.35f, 2.26f));
 
                 // The bed is higher than the standing hip. Support the descent with both hands
@@ -67,76 +59,57 @@ namespace ZombieSurvivor
                 // The furniture anchors use the original seat height. Keep the pelvis on the mattress.
                 pos += TravelerRig.SeatOffset;
                 pos.y -= .066f * sit;
-                pos += bed.EdgeForward * (.267f * scoot + .117f * (right + left) * .5f);
-                pos += edge * Vector3.right * (.047f * (leftDip - rightDip));
-                pos.y = Mathf.Lerp(pos.y, bed.StandPoint.y - .072f - .029f * (rightDip + leftDip), lower);
+                pos += bed.EdgeForward * (.267f * scoot);
+                pos.y = Mathf.Lerp(pos.y, bed.StandPoint.y - .072f, lower);
                 pos = Vector3.Lerp(pos, bed.StandPoint, rise);
-                Quaternion heading = Quaternion.Slerp(facing, edge, pivot * (1f - turn));
-                Pose leftBoot = Boot(0), rightBoot = Boot(1);
+                Quaternion window = Quaternion.LookRotation(-bed.Forward);
+                Quaternion heading = Quaternion.Slerp(Quaternion.Slerp(facing, edge, pivot), window, turn);
+                Pose left = Foot(0), right = Foot(1);
                 if (t >= 3.57f)
-                {
-                    // Settle the pelvis within reach of BOTH feet. Never stretch a leg to fit a planted shoe.
-                    pos.y = Mathf.Min(pos.y, HipLimit(0, leftBoot, left));
-                    pos.y = Mathf.Min(pos.y, HipLimit(1, rightBoot, right));
-                }
+                    pos.y = Mathf.Min(pos.y, Mathf.Min(HipLimit(0, left), HipLimit(1, right)));
                 root.SetPositionAndRotation(pos, heading);
 
-                // Stay bent over between shoes instead of standing up twice.
-                float lean = Ease(t, 3.45f, 3.93f) * (1f - Ease(t, 5.04f, 5.74f));
                 Pitch = -90f * (1f - sit) + 10f * (sit - rise)
-                    + 13f * Mathf.Sin(pull * Mathf.PI) + 9f * Mathf.Sin(scoot * Mathf.PI)
-                    + 25f * lean + 12f * (rightDip + leftDip);
+                    + 13f * Mathf.Sin(pull * Mathf.PI) + 9f * Mathf.Sin(scoot * Mathf.PI);
                 Quaternion torso = Quaternion.Euler(Pitch, 0f, 0f);
-                // Lead with the chin, glance towards the bed edge, then follow each foot.
-                float lookDown = Ease(t, .04f, .59f) * (1f - Ease(t, 5.15f, 5.94f));
+                float lookDown = Ease(t, .04f, .59f) * (1f - Ease(t, 3.51f, 4.46f));
                 float glance = Ease(t, 1.33f, 1.9f) * (1f - pivot);
-                Head = Quaternion.Euler(21f * lookDown - 7f * lean - 4f * (rightDip + leftDip),
-                    -26f * glance + 10f * (rightDip - leftDip), 0f);
+                Head = Quaternion.Euler(21f * lookDown, -26f * glance - 18f * Mathf.Sin(turn * Mathf.PI), 0f);
                 PoseTorso(torso);
-                LeftHand = PoseSide(0, leftBoot, left, leftDip);
-                RightHand = PoseSide(1, rightBoot, right, rightDip);
+                LeftHand = PoseSide(0, left);
+                RightHand = PoseSide(1, right);
                 Mesh.SetVertices(points);
                 Mesh.SetNormals(normals);
                 Mesh.RecalculateBounds();
 
-                Pose Boot(int i)
+                Pose Foot(int i)
                 {
                     float side = i == 0 ? -1f : 1f;
-                    float step = i == 1 ? Ease(t, 5.32f, 5.78f) : Ease(t, 5.8f, 6.24f);
-                    Vector3 loose = ShoeOrigin(bed) + edge * new Vector3(side * .12f, -.935f, i * .03f);
-                    Vector3 worn = bed.StandPoint + facing * new Vector3(side * .09f, -.931f, .065f);
-                    Vector3 arc = i == 0 ? bed.EdgeForward * .072f - bed.Forward * .06f : bed.Forward * .048f;
-                    return new Pose(Vector3.Lerp(loose, worn, step) + (arc + Vector3.up * .065f) * Mathf.Sin(step * Mathf.PI),
-                        Quaternion.Slerp(edge, facing, step));
-                }
-
-                Vector3 AnkleTarget(Pose boot, float slip)
-                {
-                    // Clear the heel first, then point the toes down into the collar.
-                    float lift = Ease(slip, 0f, .38f) * (1f - Ease(slip, .52f, 1f));
-                    Vector3 offset = new(0f, Mathf.Lerp(.010f, .031f, slip) + .158f * lift,
-                        Mathf.Lerp(-.326f, -.065f, Ease(slip, .16f, .82f)));
-                    return boot.position + boot.rotation * offset;
+                    float step = i == 1 ? Ease(t, 3.65f, 4.27f) : Ease(t, 4.28f, Duration);
+                    Vector3 initial = bed.EdgePosition + edge * new Vector3(side * .106f, 0f, .345f);
+                    initial.y = bed.StandPoint.y - .90f;
+                    Vector3 final = bed.StandPoint + window * new Vector3(side * .09f, -.90f, 0f);
+                    return new Pose(Vector3.Lerp(initial, final, step) + Vector3.up * (.066f * Mathf.Sin(step * Mathf.PI)),
+                        Quaternion.Slerp(edge, window, step));
                 }
 
                 Vector3 HipJoint(int i) => new((i == 0 ? -1f : 1f) * Mathf.Lerp(.106f, .09f, rise), TravelerRig.HipY, 0f);
 
-                float HipLimit(int i, Pose boot, float slip)
+                float HipLimit(int i, Pose foot)
                 {
                     Vector3 hip = heading * HipJoint(i);
-                    Vector3 target = AnkleTarget(boot, slip);
+                    Vector3 target = foot.position;
                     Vector3 delta = target - (pos + hip);
                     float reach = TravelerRig.MaxReach;
                     float height = Mathf.Sqrt(Mathf.Max(0f, reach * reach - delta.x * delta.x - delta.z * delta.z));
                     return target.y + height - hip.y;
                 }
 
-                Vector3 PoseSide(int i, Pose boot, float slip, float dip)
+                Vector3 PoseSide(int i, Pose foot)
                 {
                     float side = i == 0 ? -1f : 1f;
                     var part = parts[i];
-                    Quaternion shoeRotation = Quaternion.Inverse(heading) * boot.rotation;
-                    Rigid(part.boot, part.end, root.InverseTransformPoint(boot.position), shoeRotation);
+                    Quaternion footRotation = Quaternion.Inverse(heading) * foot.rotation;
 
                     Vector3 hip = HipJoint(i);
                     float tuck = Ease(t, 1.54f, 2.17f);
@@ -144,12 +117,12 @@ namespace ZombieSurvivor
                     Vector3 onBed = new(hip.x, hip.y - .02f + .115f * tuck, .710f - .13f * tuck);
                     Vector3 dangling = new(hip.x, hip.y - .37f, .35f);
                     Vector3 ankle = Vector3.Lerp(onBed, dangling, swing);
-                    ankle = Vector3.Lerp(ankle, root.InverseTransformPoint(AnkleTarget(boot, slip)), Ease(t, 2.95f, 3.57f));
+                    ankle = Vector3.Lerp(ankle, root.InverseTransformPoint(foot.position), Ease(t, 2.95f, 3.57f));
                     Vector3 knee = SolveKnee(hip, ref ankle);
                     Leg(part.leg, part.sock, hip, knee, ankle);
                     Quaternion sockRotation = Quaternion.Slerp(Quaternion.Euler(-90f + 38f * tuck, 0f, 0f),
-                        shoeRotation * Quaternion.Euler(19f * dip, 0f, 0f), swing);
-                    Rigid(part.sock, part.boot, ankle, sockRotation, 1f - Ease(slip, .78f, .97f));
+                        footRotation, swing);
+                    Rigid(part.sock, part.end, ankle, sockRotation);
 
                     Vector3 wrist = new(side * .28f, -.38f, -.04f);
                     if (t < 2f && bed.Blanket != null)
@@ -163,7 +136,6 @@ namespace ZombieSurvivor
                     float release = Ease(t, 3.34f, 3.72f);
                     wrist = Vector3.Lerp(wrist, onKnee, release);
                     wrist.x += side * .064f * Mathf.Sin(release * Mathf.PI);
-                    wrist = Vector3.Lerp(wrist, ankle + new Vector3(side * .08f, .096f, 0f), dip);
                     wrist = Vector3.Lerp(wrist, new Vector3(side * TravelerRig.RestWristX, TravelerRig.WristY, .055f), rise);
                     Vector3 shoulder = Hip + torso * new Vector3(side * .192f, .568f, 0f);
                     return shoulder + Vector3.ClampMagnitude(wrist - shoulder, .60f);
@@ -196,11 +168,11 @@ namespace ZombieSurvivor
                 return hip + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, a * a - along * along));
             }
 
-            private void Rigid(int start, int end, Vector3 origin, Quaternion rotation, float scale = 1f)
+            private void Rigid(int start, int end, Vector3 origin, Quaternion rotation)
             {
                 for (int i = start; i < end; i++)
                 {
-                    points[i] = origin + rotation * (rest[i] * scale);
+                    points[i] = origin + rotation * rest[i];
                     normals[i] = rotation * restNormals[i];
                 }
             }
