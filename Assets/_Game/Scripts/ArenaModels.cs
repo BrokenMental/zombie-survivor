@@ -159,7 +159,8 @@ namespace ZombieSurvivor
             internal Mesh Crouch => crouch != null ? crouch : crouch = CreateSurvivor(wearPack, crouch: 1f);
             internal Mesh WallCover => wallCover != null ? wallCover : wallCover = CreateSurvivorWallCover(wearPack);
             internal Mesh Prone => prone != null ? prone : prone = CreateSurvivorProne(wearPack);
-            internal Mesh Hit(float age) => HitPose(wearPack ? ZombieKinds + 1 : ZombieKinds, Idle, age);
+            internal Mesh Hit(float age, out Quaternion tilt) =>
+                HitPose(wearPack ? ZombieKinds + 1 : ZombieKinds, Idle, age, out tilt);
 
             internal Mesh SitPose(float blend)
             {
@@ -299,20 +300,20 @@ namespace ZombieSurvivor
         internal static Mesh ZombieHitPose(EnemySettings.EnemyKind kind, float age)
         {
             float phase = 0f;
-            return HitPose((int)kind, ZombiePose(kind, 0f, ref phase), age);
+            return HitPose((int)kind, ZombiePose(kind, 0f, ref phase), age, out _);
         }
 
-        private static Mesh HitPose(int index, Mesh idle, float age)
+        private static Mesh HitPose(int index, Mesh idle, float age, out Quaternion tilt)
         {
             int frame = Mathf.Clamp(Mathf.FloorToInt(age / HitDuration * HitFrames), 0, HitFrames - 1);
-            if (hitPoses[index, frame] != null) return hitPoses[index, frame];
-
+            // Attachments need the same discrete pose even when the mesh is cached.
             float t = frame / (HitFrames - 1f);
             float recoil = Mathf.SmoothStep(1f, 0f, t);
             if (index < ZombieKinds)
                 recoil = Mathf.SmoothStep(1f, 0f, t / .72f) - .16f * Mathf.Sin(Mathf.PI * t);
             Vector3 hip = index >= ZombieKinds ? TravelerRig.Pivot : Vector3.down * .36f;
-            Quaternion tilt = Quaternion.Euler(-20f * recoil, index >= ZombieKinds ? 0f : 13f * recoil, 9f * recoil);
+            tilt = Quaternion.Euler(-20f * recoil, index >= ZombieKinds ? 0f : 13f * recoil, 9f * recoil);
+            if (hitPoses[index, frame] != null) return hitPoses[index, frame];
             Mesh mesh = Object.Instantiate(idle);
             mesh.name = idle.name + " (hit)";
             Vector3[] points = idle.vertices;

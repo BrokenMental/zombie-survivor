@@ -339,6 +339,11 @@ namespace ZombieSurvivor.Editor
             Check(session.PlayerHealth.Current == 90, "contact damage once");
             yield return null;
             Check(body.sharedMesh.name == "Traveler (hit)", "player recoils on an accepted hit");
+            // Let LateUpdate attach the face to the mesh selected in Update.
+            yield return null;
+            var face = player.BodyVisual.Find("Traveler Face");
+            Check(face != null && Quaternion.Angle(face.localRotation, Quaternion.identity) > 1f
+                && face.localPosition.sqrMagnitude > .00001f, "face follows the hit around the hip");
             Check(!session.PlayerHealth.TakeDamage(10), "immunity must block repeated damage");
             Check(receivedHits == 1, "invulnerability does not trigger hit feedback");
             attackDeadline = Time.time + 1.15f;

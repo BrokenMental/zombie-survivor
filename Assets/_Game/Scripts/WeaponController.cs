@@ -425,6 +425,12 @@ namespace ZombieSurvivor
             }
             Transform body = player.BodyVisual;
             bool followBody = body != null && !firstPerson;
+            Quaternion hitTilt = player.HitTilt;
+            if (followBody && hitTilt != Quaternion.identity)
+            {
+                mount = PlayerController.TiltPoint(mount, hitTilt);
+                rotation = hitTilt * rotation;
+            }
             Quaternion bodyRotation = Quaternion.identity;
             if (followBody)
                 bodyRotation = melee || player.IsRolling ? body.localRotation
@@ -539,6 +545,9 @@ namespace ZombieSurvivor
                 leftGrip *= gripBlend;
                 Vector3 right = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, false)));
                 Vector3 left = body.InverseTransformPoint(gunModel.transform.TransformPoint(ArenaModels.WeaponGrip(model, true)));
+                // The weapon grips already include the tilt through GunVisual.
+                freeRight = PlayerController.TiltPoint(freeRight, hitTilt);
+                freeLeft = PlayerController.TiltPoint(freeLeft, hitTilt);
                 Vector3 finalRight = Vector3.Lerp(freeRight, right, rightGrip);
                 Vector3 finalLeft = holdsFlashlight ? Session.Vision.FlashlightGrip : Vector3.Lerp(freeLeft, left, leftGrip);
                 if (punchSwing)
@@ -612,8 +621,8 @@ namespace ZombieSurvivor
                     }
                 }
                 player.UpdatePhoneVisual(phone);
-                player.Arms.Pose(finalRight, finalLeft, player.HitReaction * (1f - tuck), !firstPerson || player.IsUsingObstacle,
-                    torsoPitch, torsoOffset, runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity, yawn, grasp);
+                player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || player.IsUsingObstacle,
+                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? Quaternion.identity, yawn, grasp);
             }
         }
 

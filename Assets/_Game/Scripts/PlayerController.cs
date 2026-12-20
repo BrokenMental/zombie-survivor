@@ -53,6 +53,11 @@ namespace ZombieSurvivor
         internal TravelerArms Arms { get; private set; }
         private Health health;
         private float hitStarted = float.NegativeInfinity;
+        private Mesh hitMesh;
+        private Quaternion hitTilt;
+        internal Quaternion HitTilt => hitMesh != null && bodyModel.sharedMesh == hitMesh ? hitTilt : Quaternion.identity;
+        internal static Vector3 TiltPoint(Vector3 point, Quaternion tilt) =>
+            TravelerRig.Pivot + tilt * (point - TravelerRig.Pivot);
         private float walkPhase;
         private Vector2 origin;
         private int touchId = -1;
@@ -1550,9 +1555,12 @@ namespace ZombieSurvivor
                 gaitTravel = walked > .001f ? travel : Vector3.zero;
                 if (!useStandingRig && !posingRoll)
                 {
-                    bodyModel.sharedMesh = hitAge < ArenaModels.HitDuration
-                        ? poses.Hit(hitAge)
-                        : !IsGrounded ? poses.Air
+                    if (hitAge < ArenaModels.HitDuration)
+                    {
+                        hitMesh = poses.Hit(hitAge, out hitTilt);
+                        bodyModel.sharedMesh = hitMesh;
+                    }
+                    else bodyModel.sharedMesh = !IsGrounded ? poses.Air
                         : CrouchPoseBlend > 0f ? poses.CrouchPose(CrouchPoseBlend, walked, ref walkPhase)
                         : poses.Idle;
                 }
@@ -1679,6 +1687,11 @@ namespace ZombieSurvivor
             faceRenderer.enabled = show;
             if (!show) return;
 
+            if (HitTilt != Quaternion.identity)
+            {
+                faceOverlay.SetLocalPositionAndRotation(TiltPoint(Vector3.zero, hitTilt), hitTilt);
+                return;
+            }
             Vector3 hip = TravelerRig.Pivot;
             Vector3 offset = RestTorsoOffset;
             Quaternion rot = Quaternion.identity;
