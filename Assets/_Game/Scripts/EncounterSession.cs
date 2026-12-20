@@ -45,7 +45,7 @@ namespace ZombieSurvivor
         internal bool CoversInteractionControl(Vector2 point) =>
             InventoryOpen || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
             || (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
-            || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
+            || (PickupControlRect.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool PowerOn => district != null && district.AnyGeneratorRunning;
         public int DecoyCount => inventory.Count(InventoryItem.Decoy);
@@ -522,6 +522,7 @@ namespace ZombieSurvivor
             weaponSwitchDisplay.Reset();
             if (Weapons != null) Weapons.ResetWeapons();
             pickupNoticeUntil = 0f;
+            pickupHint = default;
             interactionTooltip = null;
             interactionTooltipUntil = 0f;
             dialogueSpeaker = null;
@@ -776,7 +777,7 @@ namespace ZombieSurvivor
                     focused = pickable;
                 }
             }
-            return focused != null ? (focused.Prompt, focused) : default;
+            return focused != null ? (Application.isMobilePlatform ? focused.Prompt : focused.DisplayName, focused) : default;
         }
 
         private bool IsLookingAtLoot(Vector3 point) => IsLookingAtTarget(point);
@@ -843,10 +844,10 @@ namespace ZombieSurvivor
                 ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) interaction,
             (string prompt, ArenaDistrict.PickableItem item) pickup)
         {
+            pickupHint = default;
             if (IntroPlaying || district == null || Player == null || Player.IsResting || Player.IsTraversing || Player.IsHiding) return;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
-            pickupHint = default;
             const float itemMarkerRangeSq = 1.80f * 1.80f;
             const float interactMarkerRangeSq = 1.55f * 1.55f;
 
@@ -921,6 +922,7 @@ namespace ZombieSurvivor
         }
 
         private Rect pickupHint;
+        private Rect PickupControlRect => pickupHint.width > 0f ? pickupHint : PrototypeGUI.PickupButton;
 
         private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel, string prompt)
         {
@@ -944,7 +946,7 @@ namespace ZombieSurvivor
             }
             if (focused && !Application.isMobilePlatform && !string.IsNullOrEmpty(prompt))
             {
-                float width = PrototypeGUI.PromptWidth(prompt);
+                float width = PrototypeGUI.PromptWidth(prompt, keyLabel);
                 var hint = new Rect(Mathf.Clamp(screen.x - width * .5f, 4f, PrototypeGUI.Width - width - 4f),
                     Mathf.Min(screen.y - 17f, rect.yMax - 15f), width, 14f);
                 if (hint.Overlaps(pickupHint)) hint.y = pickupHint.yMin - hint.height - 2f;
@@ -1529,7 +1531,7 @@ namespace ZombieSurvivor
                 interactionPressFrame = Time.frameCount;
                 Interact();
             }
-            else if (PrototypeGUI.PickupButton.Contains(point) && ShowsPickupControl)
+            else if (PickupControlRect.Contains(point) && ShowsPickupControl)
             {
                 pickupPressFrame = Time.frameCount;
                 PickUp();
@@ -1965,13 +1967,14 @@ namespace ZombieSurvivor
                     if (interaction.prompt != null)
                         PrototypeGUI.PromptControl(PrototypeGUI.InteractionButton, "F", interaction.prompt);
                     var pickup = FindPickup();
-                    if (pickup.item != null && pickup.prompt != null)
-                        PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
-                    else if (pickup.prompt != null)
-                        PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickup.prompt);
+                    DrawNearbyIndicators(interaction, pickup);
+                    if (pickup.item != null)
+                    {
+                        if (pickupHint.width == 0f)
+                            PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
+                    }
                     else if (Time.time < pickupNoticeUntil)
                         PrototypeGUI.HudControl(PrototypeGUI.PickupButton, pickupNotice);
-                    DrawNearbyIndicators(interaction, pickup);
                     if (!IsPlayerGrabbed) DrawInteractionNotice(width, height);
                 }
                 if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)

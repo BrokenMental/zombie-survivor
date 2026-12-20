@@ -23,6 +23,7 @@ namespace ZombieSurvivor
         private static GUIStyle vitalValue;
         private static GUIStyle statusText;
         private static GUIStyle promptText;
+        private static GUIStyle pickupText;
         private static GUIStyle clock;
         private static GUIStyle helpKey;
         private static GUIStyle helpAction;
@@ -313,12 +314,14 @@ namespace ZombieSurvivor
             ShortcutHint(rect, shortcut);
         }
 
-        private static GUIStyle PromptText => promptText ??= HudStyle(6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
+        private static GUIStyle PromptText(string key) => key == "G"
+            ? (pickupText ??= HudStyle(5, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft))
+            : (promptText ??= HudStyle(6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft));
 
-        internal static float PromptWidth(string text)
+        internal static float PromptWidth(string text, string key)
         {
             HudContent.text = text;
-            return Mathf.Ceil(PromptText.CalcSize(HudContent).x) + 20f;
+            return Mathf.Ceil(PromptText(key).CalcSize(HudContent).x) + 20f;
         }
 
         internal static void PromptControl(Rect rect, string key, string text)
@@ -329,12 +332,12 @@ namespace ZombieSurvivor
                 return;
             }
             HudFrame(rect, true);
-            float inset = Mathf.Max(2f, (rect.width - PromptWidth(text)) * .5f + 3f);
+            float inset = Mathf.Max(2f, (rect.width - PromptWidth(text, key)) * .5f + 3f);
             var badge = new Rect(rect.x + inset, rect.center.y - 5f, 10f, 10f);
             Fill(badge, new Color(.01f, .05f, .09f, .78f));
             Label(badge, key, IndicatorBadge);
             var caption = Rect.MinMaxRect(badge.xMax + 3f, rect.y, rect.xMax - 2f, rect.yMax);
-            Label(caption, text, PromptText);
+            Label(caption, text, PromptText(key));
         }
 
         internal static void HudControl(Rect rect, string text, bool accent = false, string shortcut = null, string status = null)
