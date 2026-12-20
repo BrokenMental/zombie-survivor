@@ -2417,11 +2417,11 @@ namespace ZombieSurvivor
             vignetteVictim.transform.SetParent(transform, false);
             vignetteVictim.transform.SetPositionAndRotation(victimStart, Quaternion.LookRotation(biteVignetteDir));
             vignetteVictimMesh = vignetteVictim.GetComponent<MeshFilter>();
-            vignetteVictimMesh.sharedMesh = ArenaModels.Equipped.Idle;
+            vignetteVictimMesh.sharedMesh = ArenaModels.DockWorker.Idle;
             vignetteVictim.GetComponent<MeshRenderer>().sharedMaterial = mat;
-            vignetteVictimArms = new TravelerArms(vignetteVictim.transform, mat, cinematicHands: true);
-            vignetteVictimRig = new TravelerRig(vignetteVictim.transform, ArenaModels.Equipped);
-            var face = ArenaModels.AddTravelerFace(vignetteVictim.transform, mat, ArenaModels.TravelerFaceSurprised, "Survivor face");
+            vignetteVictimArms = new TravelerArms(vignetteVictim.transform, mat, dockWorker: true);
+            vignetteVictimRig = new TravelerRig(vignetteVictim.transform, ArenaModels.DockWorker);
+            var face = ArenaModels.AddTravelerFace(vignetteVictim.transform, mat, ArenaModels.DockWorker.Face, "Survivor face");
             vignetteVictimFace = face.sharedMaterial;
             vignetteVictimFaceTransform = face.transform;
 
@@ -2508,7 +2508,7 @@ namespace ZombieSurvivor
                 if (biteVignetteElapsed < 3.86f)
                 {
                     vignetteVictim.transform.rotation = Quaternion.LookRotation(-biteVignetteDir) * Quaternion.Euler(-12f, shake, shake * .5f);
-                    vignetteVictimMesh.sharedMesh = ArenaModels.Equipped.Idle;
+                    vignetteVictimMesh.sharedMesh = ArenaModels.DockWorker.Idle;
                     PoseVignetteFace(Pose.identity);
                     vignetteVictimArms.Pose(new Vector3(.16f, .20f + .06f * biteCycle, .47f),
                         new Vector3(-.18f, .11f, .38f + .06f * biteCycle), 0f, true);
@@ -2655,7 +2655,7 @@ namespace ZombieSurvivor
             float t = Mathf.SmoothStep(0f, 1f, progress);
             vignetteVictim.transform.SetPositionAndRotation(Vector3.Lerp(vignetteFallStart, groundPose, t),
                 Quaternion.Slerp(vignetteFallRotation, lying, t));
-            vignetteVictimMesh.sharedMesh = ArenaModels.Equipped.Idle;
+            vignetteVictimMesh.sharedMesh = ArenaModels.DockWorker.Idle;
             PoseVignetteFace(Pose.identity);
             vignetteVictimArms.Pose(Vector3.Lerp(new Vector3(.16f, .20f, .47f), new Vector3(.41f, -.22f, .07f), t),
                 Vector3.Lerp(new Vector3(-.18f, .11f, .38f), new Vector3(-.35f, -.08f, .10f), t), 0f, true);

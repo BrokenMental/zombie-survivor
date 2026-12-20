@@ -108,7 +108,7 @@ namespace ZombieSurvivor
         internal const float HitDuration = .24f;
         private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + 2, HitFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
-        internal enum FaceExpression { Normal, Surprised, Sleeping, Yawning }
+        internal enum FaceExpression { Normal, Surprised, Sleeping, Yawning, DockWorker }
         private static Mesh pistol, shotgun, smg, rifle, club, fists, flash, smartphone, travelerFaceShell, takenOffShoes;
         private static Texture2D travelerFaceNormal, travelerFaceSurprised, travelerFaceSleeping, travelerFaceYawning;
         internal static readonly TravelerPoses Unpacked = new(false);
@@ -138,12 +138,16 @@ namespace ZombieSurvivor
         }
         internal static float CrouchPoseWeight(float blend) => Mathf.Round(blend * CrouchFrames) / CrouchFrames;
 
-        // The pack, bottle and shoulder straps are skinned into the torso. Each layout
-        // has different leg vertex offsets, including when both travelers are on screen.
-        internal sealed class TravelerPoses
+        // The walking rig needs the leg offsets of the particular body it deforms.
+        internal abstract class WalkingBody
+        {
+            internal readonly (int start, int boot, int end)[] Legs = new (int, int, int)[2];
+            internal abstract Mesh Idle { get; }
+        }
+
+        internal sealed class TravelerPoses : WalkingBody
         {
             private readonly bool wearPack;
-            internal readonly (int start, int boot, int end)[] Legs = new (int, int, int)[2];
             private readonly Mesh[] sitPoses = new Mesh[SitFrames];
             private readonly Mesh[] bedPoses = new Mesh[BedFrames];
             private readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
@@ -152,7 +156,7 @@ namespace ZombieSurvivor
 
             internal TravelerPoses(bool wearPack) => this.wearPack = wearPack;
 
-            internal Mesh Idle => idle != null ? idle : idle = CreateSurvivor(wearPack, standingLegs: Legs);
+            internal override Mesh Idle => idle != null ? idle : idle = CreateSurvivor(wearPack, standingLegs: Legs);
             internal Mesh Air => air != null ? air : air = CreateSurvivor(wearPack, .72f, -.88f);
             private Mesh Seated => seated != null ? seated : seated = CreateSurvivor(wearPack, sitBlend: 1f);
             private Mesh Lying => lying != null ? lying : lying = CreateSurvivorBed(false, 1f, 0f);
@@ -887,7 +891,8 @@ namespace ZombieSurvivor
 
         private static Texture2D CreateTravelerFaceTexture(FaceExpression expression)
         {
-            bool surprised = expression == FaceExpression.Surprised;
+            bool worker = expression == FaceExpression.DockWorker;
+            bool surprised = worker || expression == FaceExpression.Surprised;
             bool sleeping = expression == FaceExpression.Sleeping;
             bool yawning = expression == FaceExpression.Yawning;
             const int size = 256;
@@ -936,6 +941,13 @@ namespace ZombieSurvivor
                     c = Color.Lerp(c, skinLight, SoftEllipse(u, v, .495f, .481f, .034f, .026f) * .58f);
                     float cheekBlush = SoftEllipse(su, v, .716f, .50f, .143f, .087f);
                     c = Color.Lerp(c, skinWarm, cheekBlush * .56f * borderFade);
+                    if (worker)
+                    {
+                        float freckles = SoftEllipse(su, v, .698f, .517f, .009f, .009f)
+                            + SoftEllipse(su, v, .735f, .533f, .008f, .008f)
+                            + SoftEllipse(su, v, .753f, .501f, .011f, .010f);
+                        c = Color.Lerp(c, brow, freckles * .48f);
+                    }
                     float socketShade = SoftEllipse(su, v, .66f, .67f, .11f, .065f);
                     c = Color.Lerp(c, skinShadow, socketShade * .46f * borderFade);
 
@@ -945,7 +957,7 @@ namespace ZombieSurvivor
                     if (browT > 0f && browT < 1f)
                     {
                         float archOffset = Mathf.Sin(browT * Mathf.PI) * (surprised ? .022f : .026f) + browT * (surprised ? -.048f : .005f);
-                        float by = browArch + archOffset;
+                        float by = browArch + archOffset - (worker ? .075f * browT : 0f);
                         float thickness = Mathf.Lerp(.019f, .004f, browT * browT);
                         float d = Mathf.Abs(v - by) / thickness;
                         float taper = SStep(0f, 1f, browT * 6f) * SStep(0f, 1f, (1f - browT) * 5f);
@@ -954,8 +966,8 @@ namespace ZombieSurvivor
                     }
 
                     // Almond human eye (open, sleeping closed, or yawning squinted).
-                    float eyeCx = .658f;
-                    float eyeRx = .091f;
+                    float eyeCx = worker ? .679f : .658f;
+                    float eyeRx = worker ? .105f : .091f;
                     float eyeRy = surprised ? .045f : yawning ? .010f : .036f;
                     float ex = (su - eyeCx) / eyeRx;
                     float eyeCy = .647f + ex * .007f;
@@ -1028,8 +1040,8 @@ namespace ZombieSurvivor
                     // Mouth & lips.
                     if (surprised || yawning)
                     {
-                        float mx = dx / (yawning ? .087f : .098f);
-                        float my = (v - (yawning ? .254f : .275f)) / (yawning ? .093f : .040f);
+                        float mx = dx / (worker ? .123f : yawning ? .087f : .098f);
+                        float my = (v - (yawning ? .254f : .275f)) / (worker ? .067f : yawning ? .093f : .040f);
                         if (!yawning) my = (my + .46f * mx * mx) * (1f + .72f * mx * mx);
                         float md = Mathf.Sqrt(mx * mx + my * my);
                         float lipRim = 1f - SStep(.82f, 1.12f, md);
@@ -1074,7 +1086,7 @@ namespace ZombieSurvivor
             }
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
-                name = surprised ? "Traveler face (surprised)" : "Traveler face",
+                name = worker ? "Dock worker face" : surprised ? "Traveler face (surprised)" : "Traveler face",
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
@@ -4600,7 +4612,8 @@ namespace ZombieSurvivor
                 Box(center.x, center.y, center.z, width, offset.magnitude + width * .30f, width, paint, width * .19f, rotation);
             }
 
-            public void Trousers(Vector3 hip, Vector3 knee, Vector3 ankle, int sides = 18, float scale = 1f)
+            public void Trousers(Vector3 hip, Vector3 knee, Vector3 ankle, int sides = 18, float scale = 1f,
+                Paint fabric = Paint.Denim)
             {
                 Vector3 thigh = (knee - hip).normalized;
                 Vector3 calf = (ankle - knee).normalized;
@@ -4638,7 +4651,7 @@ namespace ZombieSurvivor
                     {
                         float angle = i * (2f * Mathf.PI / sides);
                         vertices.Add(center + across * (Mathf.Cos(angle) * width) + forward * (Mathf.Sin(angle) * depth));
-                        uv.Add(TexturedSwatch(Paint.Denim, (Mathf.Cos(angle) + 1f) * .5f,
+                        uv.Add(TexturedSwatch(fabric, (Mathf.Cos(angle) + 1f) * .5f,
                             Mathf.InverseLerp(-.95f, -.28f, center.y)));
                         if (start == first) continue;
                         int a = start - sides + i;

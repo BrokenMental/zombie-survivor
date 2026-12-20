@@ -34,7 +34,7 @@ namespace ZombieSurvivor
 
         internal MeshFilter Filter { get; }
 
-        internal TravelerArms(Transform body, Material material, bool cinematicHands = false)
+        internal TravelerArms(Transform body, Material material, bool dockWorker = false)
         {
             var armObject = new GameObject("Traveler arms", typeof(MeshFilter), typeof(MeshRenderer));
             armObject.transform.SetParent(body, false);
@@ -45,13 +45,13 @@ namespace ZombieSurvivor
             mesh = new Mesh { name = "Traveler arms" };
             mesh.MarkDynamic();
 
-            var hand = cinematicHands ? ArenaModels.SurvivorHand() : ArenaModels.TravelerHand();
+            var hand = dockWorker ? ArenaModels.SurvivorHand() : ArenaModels.TravelerHand();
             handVertices = hand.vertices;
             handNormals = hand.normals;
             int[] handIndices = hand.triangles;
             Vector2[] handPalette = hand.uv;
             UnityEngine.Object.Destroy(hand);
-            if (!cinematicHands)
+            if (!dockWorker)
             {
                 var grasp = ArenaModels.TravelerHand(grasp: true);
                 graspVertices = grasp.vertices;
@@ -72,7 +72,7 @@ namespace ZombieSurvivor
                 {
                     for (int edge = 0; edge < Sides; edge++)
                     {
-                        palette.Add(ArenaModels.TravelerSleeveUv(ring >= CuffStart,
+                        palette.Add(dockWorker ? ArenaModels.DockSleeveUv(ring, ring >= CuffStart) : ArenaModels.TravelerSleeveUv(ring >= CuffStart,
                             (Circle[edge].x + 1f) * .5f, ring / (float)(SleeveRadii.Length - 1)));
                         if (ring == 0 || ring == CuffStart) continue;
                         int a = first + (ring - 1) * Sides + edge;

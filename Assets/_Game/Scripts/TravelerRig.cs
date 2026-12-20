@@ -59,9 +59,9 @@ namespace ZombieSurvivor
         internal float RunWeight => runBlend;
         internal Pose RunTorso { get; private set; } = Pose.identity;
 
-        private readonly ArenaModels.TravelerPoses poses;
+        private readonly ArenaModels.WalkingBody poses;
 
-        internal TravelerRig(Transform body, ArenaModels.TravelerPoses poses)
+        internal TravelerRig(Transform body, ArenaModels.WalkingBody poses)
         {
             this.body = body;
             this.poses = poses;

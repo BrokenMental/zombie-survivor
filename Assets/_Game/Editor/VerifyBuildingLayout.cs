@@ -763,6 +763,11 @@ namespace ZombieSurvivor.Editor
             Check(session.IsBiteVignettePlaying && biter != null && victim != null && session.ActiveCount == 0,
                 "the arrival moves a concealed actor before registering it in combat");
             if (biter == null || victim == null) yield break;
+            var civilianBody = victim.GetComponent<MeshFilter>();
+            int civilianVertices = civilianBody.sharedMesh.vertexCount;
+            Check(civilianVertices != player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.vertexCount
+                && victim.transform.Find("Survivor face").GetComponent<MeshRenderer>().sharedMaterial.mainTexture.name == "Dock worker face",
+                "the fleeing worker has a distinct body and face");
             float approachDistance = Vector3.ProjectOnPlane(start - player.transform.position, Vector3.up).magnitude;
             Check(approachDistance >= 13.99f, $"the zombie starts across the street ({approachDistance:F1} m away)");
             Check(Vector3.Distance(biter.transform.position, start) < .08f && Physics.Linecast(camera.transform.position,
@@ -814,6 +819,8 @@ namespace ZombieSurvivor.Editor
             Check(arms.gameObject.activeInHierarchy && Mathf.Abs(Vector3.Dot(victim.transform.up, Vector3.up)) < .2f,
                 "the fallen survivor retains both arms");
             SavePortrait(camera, "arrival-roar");
+            Check(civilianBody.sharedMesh.name == "Dock worker" && civilianBody.sharedMesh.vertexCount == civilianVertices,
+                "the fallen worker keeps the same work clothes and tool bag");
 
             Vector3 handoff = biter.transform.position;
             Quaternion rotation = biter.transform.rotation;
