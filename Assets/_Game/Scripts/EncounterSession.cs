@@ -221,10 +221,13 @@ namespace ZombieSurvivor
         private float introStepElapsed;
         private bool introWakeTriggered, introYawnTriggered, introYawnFinished;
         private float introYawnStart, windowLookStart;
-        // The wake-up has no dialogue. News starts when the TV switches on.
+        private const float WakeDelay = .55f;
+        private const float SeatTime = WakeDelay + ArenaModels.WakeUpRig.SeatedAt;
+        private float roomScan;
+        private bool seatedLineRead;
         private static readonly (string speaker, string line)[] IntroLines =
         {
-            default,
+            ("주인공", "엥? 뭐가 이렇게 어질러져있지?"),
             ("TV 뉴스 속보", "긴급 속보입니다. 지진 이후 해안 일대에 좀비가 나타났습니다.\n해안에 계신 분들은 즉시 대피하십시—"),
             ("주인공", "헉 저긴 여기 주변 아닌가?"),
             ("휴대폰 · 대사관", "여보세요? 대사관 구조팀입니다. 구조 부두로 오십—"),
@@ -649,7 +652,15 @@ namespace ZombieSurvivor
                     lightsOnRemaining = enter ? 0f : Mathf.Max(0f, lightsOnRemaining - Time.deltaTime);
                     return;
                 }
-                introStepElapsed += Time.deltaTime;
+                // Freeze the body and camera clocks at the edge of the mattress.
+                // Only the head and text progress until the player acknowledges the line.
+                if (introStep == 0 && !seatedLineRead)
+                {
+                    float next = introStepElapsed + Time.deltaTime;
+                    introStepElapsed = Mathf.Min(next, SeatTime);
+                    roomScan += Mathf.Max(0f, next - SeatTime);
+                }
+                else introStepElapsed += Time.deltaTime;
                 UpdateIntroBeat();
                 if (!introLineStarted && IntroLineReady)
                 {
@@ -2869,11 +2880,24 @@ namespace ZombieSurvivor
             vignetteZombie = null;
         }
 
-        private bool IntroLineReady => introStep > 0 && (introStep != 1 || district.TvIsOn)
+        private bool IntroLineReady => introStep == 0 ? !seatedLineRead && roomScan >= 1.90f
+            : (introStep != 1 || district.TvIsOn)
             && (introStep != 3 || Player.HasAnsweredPhone);
 
         private void AdvanceIntroStep()
         {
+            if (introStep == 0 && !seatedLineRead)
+            {
+                if (!introLineStarted)
+                {
+                    introStepElapsed = SeatTime;
+                    return;
+                }
+                if (openingDialogue.Complete()) return;
+                seatedLineRead = true;
+                introLineStarted = false;
+                return;
+            }
             if (introStep != 0 && (!introLineStarted || openingDialogue.Complete())) return;
             introLineStarted = false;
             introStep++;
@@ -2892,6 +2916,8 @@ namespace ZombieSurvivor
             if (introStep == 0)
             {
                 // Start asleep in bed with TV turned OFF.
+                roomScan = 0f;
+                seatedLineRead = false;
                 windowLookStart = -1f;
                 introWakeTriggered = introYawnTriggered = introYawnFinished = false;
                 district.SetTvOn(false);
@@ -2949,13 +2975,12 @@ namespace ZombieSurvivor
             }
             if (introStep == 0)
             {
-                const float wakeDelay = .55f;
-                if (!introWakeTriggered && introStepElapsed >= wakeDelay)
+                if (!introWakeTriggered && introStepElapsed >= WakeDelay)
                 {
                     introWakeTriggered = true;
                     Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
                 }
-                if (introWakeTriggered && Player.IsWakingUp) Player.UpdateWakeUp(introStepElapsed - wakeDelay);
+                if (introWakeTriggered && Player.IsWakingUp) Player.UpdateWakeUp(introStepElapsed - WakeDelay, roomScan);
                 if (introWakeTriggered && !introYawnTriggered && !Player.IsResting)
                 {
                     if (windowLookStart < 0f) windowLookStart = introStepElapsed;

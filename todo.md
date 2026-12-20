@@ -12,7 +12,9 @@
 
 ## 다음 작업
 
-- [x] [지진 직후 501호의 소품 배치](todo_logs/todo_log_2026-12-21.md#지진-직후-501호의-소품-배치)를 바꿨다. 쓰러진 스탠드와 머그잔, 흩어진 엽서, 기울어진 액자는 배경이다. ‘밀기’가 뜨는 철제 캐비닛과 대형 바리케이드는 F로 민다. 최신 실행본은 `Builds/Windows-Aftershock/ZombieSurvivor.exe`다.
+- [x] [침대 가장자리에서 방 둘러보기](todo_logs/todo_log_2026-12-21.md#침대-가장자리에서-방-둘러보기)를 추가했다. 앉아서 방을 살핀 뒤 “엥? 뭐가 이렇게 어질러져있지?”를 넘기면 일어나 창문을 향한다. 최신 실행본은 `Builds/Windows-Bedside/ZombieSurvivor.exe`다.
+
+- [x] [지진 직후 501호의 소품 배치](todo_logs/todo_log_2026-12-21.md#지진-직후-501호의-소품-배치)를 바꿨다. 쓰러진 스탠드와 머그잔, 흩어진 엽서, 기울어진 액자는 배경이다. ‘밀기’가 뜨는 철제 캐비닛과 대형 바리케이드는 F로 민다. 해당 검증 당시 실행본은 `Builds/Windows-Aftershock/ZombieSurvivor.exe`다.
 
 - [x] [맨손 유리 타격과 난간 매달리기](todo_logs/todo_log_2026-12-21.md#맨손-유리-타격과-난간-매달리기)를 적용했다. 높은 창틀은 유리를 깬 뒤 F, 난간과 절벽은 F 또는 X로 매달린다. F로 복귀하고 X로 손을 놓는다. 해당 검증 당시 실행본은 `Builds/Windows-Ledges/ZombieSurvivor.exe`다.
 

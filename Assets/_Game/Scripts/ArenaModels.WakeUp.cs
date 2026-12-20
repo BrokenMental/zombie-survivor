@@ -8,6 +8,7 @@ namespace ZombieSurvivor
         internal sealed class WakeUpRig
         {
             internal const float Duration = 4.92f;
+            internal const float SeatedAt = 3.02f;
             internal readonly Mesh Mesh;
             internal float Pitch { get; private set; }
             internal Quaternion Head { get; private set; }
@@ -40,7 +41,7 @@ namespace ZombieSurvivor
             private static float Ease(float time, float start, float end) =>
                 Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(start, end, time));
 
-            internal void Pose(Transform root, ArenaDistrict.RestSpot bed, float t)
+            internal void Pose(Transform root, ArenaDistrict.RestSpot bed, float t, float scan)
             {
                 float pull = Ease(t, .37f, 2.13f);
                 float sit = Ease(t, .12f, 1.72f);
@@ -74,7 +75,16 @@ namespace ZombieSurvivor
                 Quaternion torso = Quaternion.Euler(Pitch, 0f, 0f);
                 float lookDown = Ease(t, .04f, .59f) * (1f - Ease(t, 3.51f, 4.46f));
                 float glance = Ease(t, 1.33f, 1.9f) * (1f - pivot);
-                Head = Quaternion.Euler(21f * lookDown, -26f * glance - 18f * Mathf.Sin(turn * Mathf.PI), 0f);
+                // Hold the braced pose while looking from the window to the desk and floor.
+                float seated = 1f - Ease(t, SeatedAt, SeatedAt + .48f);
+                float glanceLeft = Ease(scan, 0f, .62f);
+                float glanceRight = Ease(scan, .87f, 1.65f);
+                float settle = Ease(scan, 1.88f, 2.48f);
+                float scanYaw = -46f * glanceLeft + 90f * glanceRight - 31f * settle;
+                float scanPitch = -18f * glanceLeft + 10f * glanceRight + 4f * settle;
+                Head = Quaternion.Euler(21f * lookDown + scanPitch * seated,
+                    -26f * glance - 18f * Mathf.Sin(turn * Mathf.PI) + scanYaw * seated,
+                    -6f * settle * seated);
                 PoseTorso(torso);
                 LeftHand = PoseSide(0, left);
                 RightHand = PoseSide(1, right);

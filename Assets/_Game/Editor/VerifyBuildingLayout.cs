@@ -1785,9 +1785,11 @@ namespace ZombieSurvivor.Editor
             foreach (float age in new[] { .75f, 2f })
             {
                 session.StartNewEscape();
+                yield return ReadRoomLine();
                 yield return InspectEarlyAdvance(player, cam, age);
             }
             session.StartNewEscape();
+            yield return ReadRoomLine();
             yield return InspectStretch(player, cam);
 
             var district = FindAnyObjectByType<ArenaDistrict>();
@@ -1946,6 +1948,12 @@ namespace ZombieSurvivor.Editor
                 "a separate Enter skips only the light transition");
         }
 
+        private IEnumerator ReadRoomLine()
+        {
+            yield return new WaitForSeconds(6.55f);
+            yield return PressEnter();
+        }
+
         private IEnumerator InspectWakeUp(EncounterSession session, PlayerController player)
         {
             var cover = GameObject.Find("Bed blanket").GetComponent<MeshFilter>();
@@ -1963,6 +1971,12 @@ namespace ZombieSurvivor.Editor
             float minThigh = 1f, maxThigh = 0f, minShin = 1f, maxShin = 0f;
             float peakAnkleStep = 0f, minAnkle = 1f, maxSoleGap = 0f;
             float toeClearance = float.MaxValue;
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var clock = typeof(EncounterSession).GetField("introStepElapsed", hidden);
+            float WakeTime() => (float)clock.GetValue(session);
+            var text = typeof(EncounterSession).GetField("openingDialogue", hidden).GetValue(session);
+            string Visible() => (string)text.GetType().GetProperty("Visible", hidden).GetValue(text);
+            Quaternion Head() => (Quaternion)field.FieldType.GetProperty("Head", hidden).GetValue(field.GetValue(player));
             var cloth = new List<Vector3>();
             var previous = new Vector3[2];
             int frames = 0;
@@ -2015,7 +2029,7 @@ namespace ZombieSurvivor.Editor
                         planted = Mathf.Min(planted, toBed.MultiplyPoint3x4(vertices[n]).y);
                 }
                 // The socked feet first reach the rug at .55 + 3.57 seconds.
-                if (frames >= 250) maxSoleGap = Mathf.Max(maxSoleGap, Mathf.Abs(planted - .035f));
+                if (WakeTime() >= 4.16f) maxSoleGap = Mathf.Max(maxSoleGap, Mathf.Abs(planted - .035f));
             }
             var arms = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>();
             int sleeveVertices = (int)typeof(PlayerController).Assembly.GetType("ZombieSurvivor.TravelerArms")
@@ -2044,18 +2058,40 @@ namespace ZombieSurvivor.Editor
                     maxGripGap = Mathf.Max(maxGripGap, Mathf.Sqrt(closest));
                 }
             };
-            while (shots.Count > 0)
+            bool inspectedSeat = false;
+            while (shots.Count > 0 && Time.time - start < 10f)
             {
                 yield return null;
                 MeasureLegs();
-                if (Time.time - start < shots.Peek()) continue;
+                if (!inspectedSeat && WakeTime() >= 3.56f)
+                {
+                    inspectedSeat = true;
+                    yield return new WaitForSeconds(.69f);
+                    Vector3 seated = player.transform.position;
+                    Quaternion left = Head();
+                    wakeShot = "seat-left";
+                    yield return new WaitForSeconds(1f);
+                    Check(Quaternion.Angle(left, Head()) > 70f, "the seated traveler looks to both sides");
+                    wakeShot = "seat-right";
+                    yield return new WaitForSeconds(.37f);
+                    string prefix = Visible();
+                    Check(prefix.StartsWith("엥") && prefix.Length < 12, "the room reaction types after the scan");
+                    yield return PressKey(Key.Space);
+                    Check(Visible() == "엥? 뭐가 이렇게 어질러져있지?", "first input reveals the seated line");
+                    yield return new WaitForSeconds(.65f);
+                    wakeShot = "seat-line";
+                    Check(player.IsResting && Vector3.Distance(seated, player.transform.position) < .002f
+                        && session.Elapsed == 0f, "the player remains seated until acknowledging the text");
+                    yield return PressEnter();
+                }
+                if (WakeTime() < shots.Peek()) continue;
                 float time = shots.Dequeue();
                 Check(player.IsResting && session.Elapsed == 0f, "wake-up holds movement and the wave timer");
                 if (time >= 2.6f)
                     Check(blanket.bounds.max.z < covered - 1f, "the blanket clears the knees before the turn");
                 wakeShot = $"wake-{Mathf.RoundToInt(time * 100):000}";
             }
-            while (player.IsResting && Time.time - start < 7f)
+            while (player.IsResting && Time.time - start < 10f)
             {
                 yield return null;
                 MeasureLegs();
@@ -2078,13 +2114,14 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(4f);
             session.SkipIntro();
             Check(!player.IsResting && !session.IntroPlaying && GameObject.Find("Taken-off shoes") == null,
-                "skipping while standing leaves no shoes by the bed");
+                "skipping while seated leaves no shoes by the bed");
             session.StartNewEscape();
             Check(Mathf.Approximately(blanket.bounds.max.z, covered) && body.sharedMesh.name == "Traveler (waking up)"
                 && GameObject.Find("Taken-off shoes") == null, "restarting restores the covered sleeper without boots");
             yield return new WaitForSeconds(1.4f);
             yield return PressEnter();
-            Check(!player.IsResting && session.IntroPlaying, "advancing during the blanket pull reaches the TV beat");
+            Check(player.IsResting && session.IntroPlaying && Mathf.Abs(WakeTime() - 3.57f) < .02f,
+                "advancing the blanket pull still stops at the seated reaction");
         }
 
         private IEnumerator InspectEarlyAdvance(PlayerController player, Camera camera, float age)

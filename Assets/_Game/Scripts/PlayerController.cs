@@ -1361,7 +1361,7 @@ namespace ZombieSurvivor
             UpdateWakeUp(0f);
         }
 
-        internal void UpdateWakeUp(float age)
+        internal void UpdateWakeUp(float age, float scan = 0f)
         {
             if (!IsWakingUp) return;
             if (age >= ArenaModels.WakeUpRig.Duration)
@@ -1369,7 +1369,7 @@ namespace ZombieSurvivor
                 FinishWakeUp();
                 return;
             }
-            wakeRig.Pose(transform, furniture.Value, age);
+            wakeRig.Pose(transform, furniture.Value, age, scan);
             LieBlend = Mathf.Clamp01(-WakePitch / 90f);
             bodyModel.sharedMesh = wakeRig.Mesh;
         }
