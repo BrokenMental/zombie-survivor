@@ -924,6 +924,41 @@ namespace ZombieSurvivor
         private Rect pickupHint;
         private Rect PickupControlRect => pickupHint.width > 0f ? pickupHint : PrototypeGUI.PickupButton;
 
+        private bool PlacePickupHint(ref Rect hint)
+        {
+            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson) return true;
+
+            // The animated mesh bounds include extra space for extended limbs.
+            // Project the body at both ends so the clearance follows camera pitch and zoom.
+            Vector3 root = Player.transform.position;
+            Vector3 side = ArenaCamera.transform.right * ArenaCover.BodyRadius;
+            Vector3 head = ArenaCamera.WorldToScreenPoint(root + Vector3.up * TravelerRig.CrownY + side);
+            Vector3 feet = ArenaCamera.WorldToScreenPoint(root - Vector3.up - side);
+            if (head.z <= 0f || feet.z <= 0f) return false;
+            Vector2 top = PrototypeGUI.FromScreen(head);
+            Vector2 bottom = PrototypeGUI.FromScreen(feet);
+            float center = PrototypeGUI.FromScreen(ArenaCamera.WorldToScreenPoint(root)).x;
+            float radius = Mathf.Max(top.x - center, center - bottom.x) + 3f;
+            var body = Rect.MinMaxRect(center - radius, top.y - 3f, center + radius, bottom.y + 3f);
+            if (!hint.Overlaps(body)) return true;
+
+            float left = body.xMin - hint.width;
+            float right = body.xMax;
+            bool preferLeft = hint.center.x <= center + 2f;
+            hint.x = preferLeft ? left : right;
+            if (FitsBesidePlayer(hint)) return true;
+            hint.x = preferLeft ? right : left;
+            return FitsBesidePlayer(hint);
+        }
+
+        private bool FitsBesidePlayer(Rect hint) =>
+            hint.xMin >= 4f && hint.xMax <= PrototypeGUI.Width - 4f
+            && !hint.Overlaps(PrototypeGUI.MiniMap) && !hint.Overlaps(PrototypeGUI.ObjectivePanel)
+            && (!ShowsMovementHelp || !hint.Overlaps(movementHelpRect))
+            && !hint.Overlaps(PrototypeGUI.InteractionButton) && !hint.Overlaps(PrototypeGUI.SwitchButton)
+            && !hint.Overlaps(PrototypeGUI.CrouchButton) && !hint.Overlaps(PrototypeGUI.JumpButton)
+            && !hint.Overlaps(PrototypeGUI.SprintButton) && !hint.Overlaps(PrototypeGUI.RollButton);
+
         private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel, string prompt)
         {
             if (ArenaCamera == null) return;
@@ -950,6 +985,7 @@ namespace ZombieSurvivor
                 var hint = new Rect(Mathf.Clamp(screen.x - width * .5f, 4f, PrototypeGUI.Width - width - 4f),
                     Mathf.Min(screen.y - 17f, rect.yMax - 15f), width, 14f);
                 if (hint.Overlaps(pickupHint)) hint.y = pickupHint.yMin - hint.height - 2f;
+                if (keyLabel == "G" && !PlacePickupHint(ref hint)) return;
                 if (hint.yMin <= PrototypeGUI.StatusPanel.yMax || hint.Overlaps(PrototypeGUI.MiniMap)
                     || hint.Overlaps(PrototypeGUI.ObjectivePanel) || hint.yMax > PrototypeGUI.Height - 4f) return;
                 PrototypeGUI.PromptControl(hint, keyLabel, prompt);
@@ -2268,6 +2304,8 @@ namespace ZombieSurvivor
             (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteCompleted)
             || (Player.IsMoving && !IsPlayerGrabbed && Time.time >= dialogueUntil);
 
+        private Rect movementHelpRect;
+
         private void DrawMovementHelp(float top)
         {
             bool touch = Application.isMobilePlatform;
@@ -2279,7 +2317,8 @@ namespace ZombieSurvivor
             float rowHeight = Mathf.Clamp(Mathf.Floor((bottom - top - 14f) / help.Length), 9f, 10f);
             int rows = Mathf.Min(help.Length, Mathf.FloorToInt((bottom - top - 14f) / rowHeight));
             if (rows < 1) return;
-            PrototypeGUI.HudFrame(new Rect(left, top, width, 10f + rows * rowHeight), false);
+            movementHelpRect = new Rect(left, top, width, 10f + rows * rowHeight);
+            PrototypeGUI.HudFrame(movementHelpRect, false);
             for (int i = 0; i < rows; i++)
             {
                 float y = top + 5f + i * rowHeight;
