@@ -626,6 +626,16 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }
                 }
+                float fall = player.FallBlend;
+                if (fall > 0f && !attacking && !firstPerson)
+                {
+                    // Keep occupied hands on the weapon or lamp.
+                    float brace = player.FallBrace;
+                    if (fists)
+                        finalRight = Vector3.Lerp(finalRight, new Vector3(.69f - .20f * brace, .55f - .32f * brace, .18f + .27f * brace), fall);
+                    if (!holdsFlashlight && melee)
+                        finalLeft = Vector3.Lerp(finalLeft, new Vector3(-.72f + .22f * brace, .39f - .22f * brace, .21f + .27f * brace), fall);
+                }
                 player.UpdatePhoneVisual(phone);
                 player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || player.IsUsingObstacle,
                     torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp);

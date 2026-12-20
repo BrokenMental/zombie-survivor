@@ -78,6 +78,9 @@ namespace ZombieSurvivor
         private bool jumpRequested;
         private float verticalSpeed;
         private float fallDistance;
+        internal float FallBlend => IsGrounded || IsTraversing ? 0f : Mathf.SmoothStep(0f, 1f,
+            Mathf.InverseLerp(.04f, 1.1f, fallDistance));
+        internal float FallBrace => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 9f, fallDistance));
         private int elevatorDamagePaid;
         public float FallRecoveryRemaining { get; private set; }
         private float injurySpeed = 1f;
@@ -1826,6 +1829,8 @@ namespace ZombieSurvivor
                         hitMesh = poses.Hit(hitAge, out hitTilt);
                         bodyModel.sharedMesh = hitMesh;
                     }
+                    else if (FallBlend > 0f && travelerRig != null)
+                        bodyModel.sharedMesh = travelerRig.Fall(FallBlend, FallBrace);
                     else bodyModel.sharedMesh = !IsGrounded ? poses.Air
                         : CrouchPoseBlend > 0f ? poses.CrouchPose(CrouchPoseBlend, walked, ref walkPhase)
                         : poses.Idle;
@@ -1931,6 +1936,15 @@ namespace ZombieSurvivor
                     if (vaultElapsed >= 0f) bodyModel.sharedMesh = travelerRig.Vault(tuck, Phase(vaultElapsed, .27f, .47f));
                     else bodyModel.sharedMesh = poses.Idle;
                 }
+                SyncFaceOverlay();
+                return;
+            }
+
+            float fall = FallBlend;
+            if (fall > 0f && travelerRig != null && HitReaction <= 0f)
+            {
+                visualYaw = yaw;
+                BodyVisual.localRotation = Quaternion.Euler(9f * fall + 7f * FallBrace, 0f, -4f * fall + 6f * FallBrace);
                 SyncFaceOverlay();
                 return;
             }

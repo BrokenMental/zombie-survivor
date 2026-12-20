@@ -37,6 +37,7 @@ namespace ZombieSurvivor
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
         private bool wasFacingLocked;
+        private bool hangingView;
         private bool cinematicActive;
         private Vector3 cinematicPosition;
         private Vector3 cinematicLookAt;
@@ -63,8 +64,9 @@ namespace ZombieSurvivor
                 else if (Mode == CameraMode.Overview) yaw -= OverviewYawOffset;
                 if (mode == CameraMode.FirstPerson || Mode == CameraMode.FirstPerson)
                     pitch = mode == CameraMode.FirstPerson ? 0f : DefaultPitch;
-                if (mode == CameraMode.FirstPerson && player != null) player.FaceTravel(Heading);
+                if (mode == CameraMode.FirstPerson && player != null && !player.IsUsingObstacle) player.FaceTravel(Heading);
             }
+            if (mode != Mode) hangingView = false;
             Mode = mode;
             ResetBoom();
             yawVelocity = 0;
@@ -163,6 +165,14 @@ namespace ZombieSurvivor
             if (target == null) return;
             if (player == null) target.TryGetComponent(out player);
             if (player == null || !player.enabled || Time.deltaTime <= 0) { lookTouch = -1; return; }
+            bool orbitLedge = player.IsHanging && (Mode == CameraMode.Orbit || Mode == CameraMode.FollowFacing);
+            if (orbitLedge && !hangingView)
+            {
+                yaw = Mathf.Atan2(-player.LedgeOut.x, -player.LedgeOut.z) * Mathf.Rad2Deg - 31f;
+                pitch = 7f;
+            }
+            if (!orbitLedge && hangingView && Mode != CameraMode.FirstPerson) pitch = Mathf.Clamp(pitch, 6f, 52f);
+            hangingView = orbitLedge;
             bool facingLocked = player.IsHiding || player.IsClimbingLadder || player.IsUsingObstacle;
             if (UsesFacing && wasFacingLocked && !facingLocked)
                 player.FaceTravel(Heading);
@@ -183,7 +193,13 @@ namespace ZombieSurvivor
                     player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
                 else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
-            if (Mode == CameraMode.FirstPerson) pitch = Mathf.Clamp(pitch - look.y, -57f, 64f);
+            if (orbitLedge)
+            {
+                float inward = Mathf.Atan2(-player.LedgeOut.x, -player.LedgeOut.z) * Mathf.Rad2Deg;
+                yaw = inward + Mathf.Clamp(Mathf.DeltaAngle(inward, yaw), -78f, 78f);
+                pitch = Mathf.Clamp(pitch - look.y, -40f, 65f);
+            }
+            else if (Mode == CameraMode.FirstPerson) pitch = Mathf.Clamp(pitch - look.y, -57f, 64f);
             else if (Mode != CameraMode.Overview) pitch = Mathf.Clamp(pitch - look.y, 6, 52);
         }
 
@@ -246,6 +262,11 @@ namespace ZombieSurvivor
             if (Time.deltaTime > 0)
             {
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
+                if (player != null && player.FallBlend > 0f && focus.y > target.position.y + .12f)
+                {
+                    focus.y = target.position.y + .12f;
+                    velocity.y = 0f;
+                }
                 if (UsesFacing && player != null && !player.IsHiding && !player.IsClimbingLadder && !player.IsUsingObstacle)
                 {
                     Vector3 facing = player.TravelFacing;
@@ -284,6 +305,13 @@ namespace ZombieSurvivor
             {
                 ResetBoom();
                 SetCutaway(null);
+                if (player.IsHanging && hangingView)
+                {
+                    Vector3 center = target.position + Vector3.up * .16f;
+                    Vector3 eye = ArenaCover.CameraPosition(center, center - rotation * Vector3.forward * 2.65f);
+                    transform.SetPositionAndRotation(eye, rotation);
+                    return;
+                }
                 // Keep the camera boom inside the same opening as the player during a vault.
                 Vector3 forward = player.OnLedge ? -player.LedgeOut : player.TravelFacing;
                 Vector3 side = Vector3.Cross(Vector3.up, forward);

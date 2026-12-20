@@ -471,6 +471,14 @@ namespace ZombieSurvivor
             return PoseFeet("Traveler (ladder climb)", left, right, -8f * contactWeight);
         }
 
+        internal Mesh Fall(float blend, float brace)
+        {
+            // Keep one knee high and extend the other leg to brace for landing.
+            Vector3 left = RestAnkle + feet[0].RestOffset + new Vector3(-.10f, .27f - .13f * brace, .16f) * blend;
+            Vector3 right = RestAnkle + feet[1].RestOffset + new Vector3(.095f, .08f + .08f * brace, -.16f + .19f * brace) * blend;
+            return PoseFeet("Traveler (fall)", left, right, 18f * blend);
+        }
+
         internal Mesh Vault(float tuck, float lead)
         {
             Vector3 left = RestAnkle + feet[0].RestOffset + new Vector3(-.08f, .48f, Mathf.Lerp(.03f, .32f, lead)) * tuck;
