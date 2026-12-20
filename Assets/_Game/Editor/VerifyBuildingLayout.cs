@@ -1870,6 +1870,23 @@ namespace ZombieSurvivor.Editor
             yield return PressKey(Key.Digit2);
             yield return PressKey(Key.I);
             Check(Worn() == 2 && session.IsRunning, "jacket can be worn independently");
+
+            // Inside the close pickup radius, turning away must still hide and disable G.
+            var shoes = GameObject.Find("Loot - 운동화");
+            var shoePoint = shoes.GetComponent<MeshRenderer>().bounds.center;
+            player.transform.position = new Vector3(shoePoint.x - .22f, player.transform.position.y, shoePoint.z);
+            player.FaceTravel(Vector3.left);
+            Physics.SyncTransforms();
+            yield return null;
+            var pickup = typeof(EncounterSession).GetProperty("ShowsPickupControl", hidden);
+            Check(!(bool)pickup.GetValue(session), "nearby shoes behind the traveler have no pickup control");
+            yield return PressKey(Key.G);
+            Check(shoes.activeSelf && Worn() == 2, "G cannot collect shoes behind the traveler");
+            player.FaceTravel(Vector3.right);
+            yield return null;
+            Check((bool)pickup.GetValue(session), "turning toward the shoes restores the pickup control");
+            yield return PressKey(Key.G);
+            Check(!shoes.activeSelf, "G collects the same shoes in front");
             session.StartNewEscape();
             session.SkipIntro();
             yield return null;

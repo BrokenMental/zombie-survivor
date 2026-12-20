@@ -791,9 +791,11 @@ namespace ZombieSurvivor.Editor
                         && PrototypeGUI.FlashlightButton.yMax < weapon.yMin
                     : roll.yMax < weapon.yMin && PrototypeGUI.FlashlightButton.yMax < roll.yMin,
                 "actions clear weapon and flashlight controls in both layouts");
-            Check(pickup.xMin >= 0f && pickup.xMax < open.xMin && open.xMax < weapon.xMin
-                && open.yMax == weapon.yMax && pickup.yMax == weapon.yMax,
-                "open and pickup sit beside weapon switching at the safe bottom edge");
+            Check(pickup.xMin >= 0f && open.xMax < weapon.xMin && open.yMax == weapon.yMax
+                && (PrototypeGUI.SingleRowControls || Application.isMobilePlatform
+                    ? pickup.xMax < open.xMin && pickup.yMax == weapon.yMax
+                    : pickup.xMin == open.xMin && pickup.yMax < open.yMin),
+                "open and pickup stay separate at the bottom left on wide and narrow windows");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
                 && PrototypeGUI.MiniMapSize <= 110f

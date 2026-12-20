@@ -78,7 +78,9 @@ namespace ZombieSurvivor
             Rect weapon = SwitchButton;
             if (Application.isMobilePlatform)
                 return new Rect(weapon.xMin - 112f * (fromRight + 1), weapon.yMax - 44f, 104f, 44f);
-            // Leave the player's feet clear between interactions and movement controls.
+            // Stack the left controls on narrow PC windows to leave the walking path clear.
+            if (!SingleRowControls)
+                return new Rect(16f, weapon.yMax - 16f - 20f * fromRight, 84f, 16f);
             return new Rect(16f + 88f * (1 - fromRight), weapon.yMax - 16f, 84f, 16f);
         }
 

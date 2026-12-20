@@ -374,7 +374,18 @@ namespace ZombieSurvivor
             }
             boomPitch = boomReady ? Mathf.MoveTowardsAngle(boomPitch, desiredPitch, 150f * dt) : desiredPitch;
             boomReady = true;
-            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch, rotation.eulerAngles.y, 0f));
+            // A fast drag can turn the requested view faster than the collision-safe boom can orbit.
+            // Keep the traveler framed until the boom catches up, preserving the shoulder offset.
+            float viewYaw = rotation.eulerAngles.y;
+            Vector3 toPlayer = Vector3.ProjectOnPlane(anchor - position, Vector3.up);
+            if (toPlayer.sqrMagnitude > .001f && introReturn <= 0f)
+            {
+                float bearing = Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg;
+                float offset = Mathf.DeltaAngle(bearing, viewYaw);
+                float margin = Mathf.SmoothStep(0f, 9f, Mathf.InverseLerp(.5f, 3f, clearance));
+                viewYaw = bearing + Mathf.Clamp(offset, -margin, margin);
+            }
+            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch, viewYaw, 0f));
         }
 
         private Vector3 ResolveBoom(Vector3 anchor, Vector3 desired, Collider panel, float radius, float dt)

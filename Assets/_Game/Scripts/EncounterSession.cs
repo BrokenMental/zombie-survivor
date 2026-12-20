@@ -866,9 +866,17 @@ namespace ZombieSurvivor
 
         private bool IsLookingAtLoot(Vector3 point) => IsLookingAtTarget(point);
 
+        // Orbiting the camera does not turn the traveler. Ignore height, including for floor loot.
+        private bool BehindPlayer(Vector3 point)
+        {
+            Vector3 offset = point - Player.transform.position;
+            offset.y = 0f;
+            return Vector3.Dot(offset, Player.TravelFacing) < 0f;
+        }
+
         private bool IsLookingAtButton(Vector3 eye, Vector3 target)
         {
-            if (ArenaCover.Blocks(eye, target)) return false;
+            if (BehindPlayer(target) || ArenaCover.Blocks(eye, target)) return false;
             if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson && ArenaCamera != null)
             {
                 Transform view = ArenaCamera.transform;
@@ -884,6 +892,7 @@ namespace ZombieSurvivor
 
         private bool IsLookingAtTarget(Vector3 point)
         {
+            if (BehindPlayer(point)) return false;
             Vector3 flatDir = Vector3.ProjectOnPlane(point - Player.transform.position, Vector3.up);
             bool standingOnTarget = flatDir.sqrMagnitude < .14f;
             bool facingTarget = standingOnTarget || Vector3.Dot(Player.TravelFacing, flatDir.normalized) >= .62f;
@@ -968,8 +977,9 @@ namespace ZombieSurvivor
             foreach (var window in district.BuildingWindows)
             {
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
-                if ((window.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(window.Target, interaction.window == window, "F", interaction.prompt);
+                Vector3 target = window.ApproachTarget(position);
+                if ((target - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                DrawWorldIndicator(target, interaction.window == window, "F", interaction.prompt);
             }
             foreach (var access in district.VerticalAccesses)
             {
@@ -1045,7 +1055,7 @@ namespace ZombieSurvivor
 
         private void DrawWorldIndicator(Vector3 worldPoint, bool focused, string keyLabel, string prompt)
         {
-            if (ArenaCamera == null) return;
+            if (ArenaCamera == null || BehindPlayer(worldPoint)) return;
             Vector3 projected = ArenaCamera.WorldToScreenPoint(worldPoint);
             if (projected.z <= 0f) return;
             Vector2 screen = PrototypeGUI.FromScreen(projected);
