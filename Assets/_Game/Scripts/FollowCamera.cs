@@ -19,11 +19,20 @@ namespace ZombieSurvivor
         private const float OverviewDistance = 61f;
         private PlayerController player;
         private Renderer bodyRenderer;
+        private Camera view;
         private Vector3 focus;
         private Vector3 velocity;
         private float yaw;
         private float yawVelocity;
         private float doorwayBlend;
+        private bool boomReady;
+        private Vector3 boomOffset;
+        private float boomLift, boomPitch;
+        private float releaseDelay;
+        private float introReturn;
+        private float introFieldOfView;
+        private float introYawOffset, introPitch;
+        private Vector3 introLocalOffset;
         private Renderer hiddenPanel;
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
@@ -40,6 +49,7 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
+            view = GetComponent<Camera>();
             int saved = PlayerPrefs.GetInt(ModePreference);
             Mode = saved >= 0 && saved <= (int)CameraMode.FirstPerson ? (CameraMode)saved : CameraMode.Orbit;
             if (Mode == CameraMode.FirstPerson) pitch = 0;
@@ -56,6 +66,7 @@ namespace ZombieSurvivor
                 if (mode == CameraMode.FirstPerson && player != null) player.FaceTravel(Heading);
             }
             Mode = mode;
+            ResetBoom();
             yawVelocity = 0;
             lookTouch = -1;
             ApplyProjection();
@@ -77,6 +88,7 @@ namespace ZombieSurvivor
             velocity = Vector3.zero;
             focus = target.position;
             doorwayBlend = 0f;
+            ResetBoom();
             UpdateBodyVisibility();
             PlaceCamera();
         }
@@ -91,18 +103,44 @@ namespace ZombieSurvivor
                 transform.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
         }
 
-        internal void ClearCinematicShot()
+        internal void ClearCinematicShot(bool returnFromIntro = false)
         {
             if (!cinematicActive) return;
             cinematicActive = false;
+            ResetBoom();
+            introFieldOfView = view.fieldOfView;
             ApplyProjection();
             UpdateBodyVisibility();
-            if (target != null) PlaceCamera();
+            if (target == null) return;
+            focus = target.position;
+            velocity = Vector3.zero;
+            if (returnFromIntro && (Mode == CameraMode.Orbit || Mode == CameraMode.FollowFacing))
+            {
+                introReturn = 1f;
+                introLocalOffset = Quaternion.Inverse(transform.rotation) * (transform.position - focus);
+                if (Mode == CameraMode.FollowFacing && player != null)
+                {
+                    Vector3 facing = player.TravelFacing;
+                    yaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
+                    yawVelocity = 0f;
+                }
+                // Choose the turn direction once, even if input crosses 180 degrees during the return.
+                introYawOffset = Mathf.DeltaAngle(yaw, transform.eulerAngles.y);
+                introPitch = transform.eulerAngles.x;
+            }
+            PlaceCamera();
+        }
+
+        private void ResetBoom()
+        {
+            if (introReturn > 0f) view.fieldOfView = FieldOfView;
+            boomReady = false;
+            releaseDelay = 0f;
+            introReturn = 0f;
         }
 
         private void ApplyProjection()
         {
-            var view = GetComponent<Camera>();
             view.orthographic = Mode == CameraMode.Overview;
             view.orthographicSize = 15f;
             view.fieldOfView = Mode == CameraMode.FirstPerson ? 73f : FieldOfView;
@@ -181,19 +219,16 @@ namespace ZombieSurvivor
             if (cinematicActive)
             {
                 SetCutaway(null);
-                float blend = 1f - Mathf.Exp(-7.5f * Time.unscaledDeltaTime);
-                var view = GetComponent<Camera>();
-                if (view != null)
-                {
-                    view.orthographic = false;
-                    view.fieldOfView = Mathf.Lerp(view.fieldOfView, cinematicFieldOfView, blend);
-                }
+                float dt = Mathf.Min(Time.deltaTime, .05f);
+                float blend = 1f - Mathf.Exp(-7.5f * dt);
+                view.orthographic = false;
+                view.fieldOfView = Mathf.Lerp(view.fieldOfView, cinematicFieldOfView, blend);
                 if (bodyRenderer != null) bodyRenderer.forceRenderingOff = false;
                 Vector3 desiredPos = cinematicPosition;
                 Quaternion desiredRot = Quaternion.LookRotation(cinematicLookAt - cinematicPosition);
                 transform.SetPositionAndRotation(
-                    Vector3.Lerp(transform.position, desiredPos, blend),
-                    Quaternion.Slerp(transform.rotation, desiredRot, blend));
+                    Vector3.MoveTowards(transform.position, Vector3.Lerp(transform.position, desiredPos, blend), 6f * dt),
+                    Quaternion.RotateTowards(transform.rotation, Quaternion.Slerp(transform.rotation, desiredRot, blend), 180f * dt));
                 return;
             }
             if (target == null) return;
@@ -236,6 +271,7 @@ namespace ZombieSurvivor
             }
             if (player != null && player.IsUsingObstacle)
             {
+                ResetBoom();
                 SetCutaway(null);
                 // Keep the camera boom inside the same opening as the player during a vault.
                 Vector3 forward = player.TravelFacing;
@@ -265,36 +301,96 @@ namespace ZombieSurvivor
                 anchor = Vector3.Lerp(anchor, pivot, doorwayBlend);
                 desired = Vector3.Lerp(desired, pivot - Heading * 2.5f, doorwayBlend);
             }
-            // Room 501 locks behind the traveler. Cut away only its panel while
-            // looking out into the corridor, retaining the physical door and jambs.
-            Collider panel = doorwayBlend > 0f ? Session?.ClosedSuitePanel : null;
+            // A closing panel can swing across the boom from either side of room 501.
+            // Cut away only that panel, retaining the physical door and jambs.
+            var suiteDoor = doorwayBlend > 0f ? Session?.SuiteDoor : null;
+            Collider panel = suiteDoor?.ClosedPanel;
             Renderer cutaway = null;
             if (panel != null)
             {
-                Vector3 center = panel.bounds.center;
-                if (anchor.z < center.z && desired.z > anchor.z && desired.z > center.z - .25f
-                    && Mathf.Abs(anchor.x - center.x) < .75f && Mathf.Abs(anchor.y - center.y) < 1f)
+                Bounds sweep = panel.bounds;
+                sweep.Expand(.30f);
+                Vector3 boom = desired - anchor;
+                bool lookingOut = anchor.z < suiteDoor.Target.z && boom.z > 0f;
+                if ((lookingOut || suiteDoor.IsMoving) && (sweep.Contains(anchor)
+                    || (sweep.IntersectRay(new Ray(anchor, boom), out float entry) && entry <= boom.magnitude)))
                     panel.TryGetComponent(out cutaway);
                 if (cutaway == null) panel = null;
             }
             SetCutaway(cutaway);
-            Vector3 position = ArenaCover.CameraPosition(anchor, desired, panel, Mathf.Lerp(.25f, .15f, doorwayBlend));
+            float dt = Mathf.Min(Time.deltaTime, .05f);
+            if (introReturn > 0f)
+            {
+                // Orbit around the traveler instead of passing through them from the face close-up.
+                float t = Mathf.SmoothStep(0f, 1f, introReturn);
+                Vector3 local = Quaternion.Inverse(rotation) * (desired - target.position);
+                rotation = Quaternion.Euler(Mathf.LerpAngle(pitch, introPitch, t), yaw + introYawOffset * t, 0f);
+                desired = target.position + rotation * Vector3.Lerp(local, introLocalOffset, t);
+                introReturn = Mathf.MoveTowards(introReturn, 0f, dt / .8f);
+                view.fieldOfView = Mathf.Lerp(FieldOfView, introFieldOfView,
+                    Mathf.SmoothStep(0f, 1f, introReturn));
+            }
+            float radius = Mathf.Lerp(.25f, .15f, doorwayBlend);
+            Vector3 position = ResolveBoom(anchor, desired, panel, radius, dt);
             float clearance = Vector3.ProjectOnPlane(position - target.position, Vector3.up).magnitude;
+            // Even at a closed sliding window the camera must not settle inside the head.
+            float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.6f, .38f, clearance));
+            float desiredPitch = rotation.eulerAngles.x;
             if (clearance < 1.4f && doorwayBlend < 1f)
             {
                 // Keep the traveler in view when the wall behind the shoulder shortens the camera boom.
-                float lift = (1f - doorwayBlend) * Mathf.SmoothStep(0f, 1f, 1f - Mathf.InverseLerp(.8f, 1.4f, clearance));
-                Vector3 raised = ArenaCover.CameraPosition(position, position + Vector3.up * 1.65f);
-                position = Vector3.Lerp(position, raised, lift);
+                lift = Mathf.Max(lift, (1f - doorwayBlend) * Mathf.SmoothStep(0f, 1f,
+                    1f - Mathf.InverseLerp(.8f, 1.4f, clearance)));
+            }
+            boomLift = boomReady ? Mathf.MoveTowards(boomLift, lift, 4f * dt) : lift;
+            if (boomLift > 0f)
+            {
+                position = ArenaCover.CameraPosition(position, position + Vector3.up * (1.65f * boomLift), panel);
                 Vector3 subject = target.position + Vector3.up * (.2f - .38f * low);
                 Vector3 lookAt = subject - position;
                 if (lookAt.sqrMagnitude > .01f)
                 {
                     float steepPitch = Mathf.Atan2(-lookAt.y, Vector3.ProjectOnPlane(lookAt, Vector3.up).magnitude) * Mathf.Rad2Deg;
-                    rotation = Quaternion.Euler(Mathf.Lerp(pitch, steepPitch, lift), yaw, 0);
+                    desiredPitch = Mathf.LerpAngle(desiredPitch, steepPitch, boomLift);
                 }
             }
-            transform.SetPositionAndRotation(position, rotation);
+            boomPitch = boomReady ? Mathf.MoveTowardsAngle(boomPitch, desiredPitch, 150f * dt) : desiredPitch;
+            boomReady = true;
+            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch, rotation.eulerAngles.y, 0f));
+        }
+
+        private Vector3 ResolveBoom(Vector3 anchor, Vector3 desired, Collider panel, float radius, float dt)
+        {
+            Vector3 offset = desired - anchor;
+            float previous = boomOffset.magnitude;
+            if (boomReady && previous > .001f)
+            {
+                // Limit arc length as well as angle when catching up on a long boom.
+                float turnSpeed = Mathf.Min(360f * Mathf.Deg2Rad, 12f / previous);
+                offset = Vector3.RotateTowards(boomOffset, offset, turnSpeed * dt, float.MaxValue);
+            }
+            Vector3 safe = ArenaCover.CameraPosition(anchor, anchor + offset, panel, radius) - anchor;
+            float distance = safe.magnitude;
+            releaseDelay = Mathf.Max(0f, releaseDelay - dt);
+            bool obstructed = distance < offset.magnitude - .001f;
+            if (boomReady && obstructed && distance <= previous + .015f) releaseDelay = .06f;
+            if (boomReady && distance < previous - 10f * dt)
+            {
+                // Retract on the last clear bearing before rounding a sharp edge.
+                // Test it again because the anchor or the obstacle may have moved.
+                Vector3 shorter = boomOffset.normalized * (previous - 10f * dt);
+                safe = ArenaCover.CameraPosition(anchor, anchor + shorter, panel, radius) - anchor;
+            }
+            else if (boomReady && distance > previous)
+            {
+                // Ignore tiny releases at contact and ease back only along a tested ray.
+                float gap = distance - previous;
+                float step = Mathf.Min(7f * dt, gap * (1f - Mathf.Exp(-14f * dt)));
+                if (releaseDelay > 0f) step = 0f;
+                safe *= (previous + step) / distance;
+            }
+            boomOffset = safe;
+            return anchor + safe;
         }
 
         private void UpdateBodyVisibility()

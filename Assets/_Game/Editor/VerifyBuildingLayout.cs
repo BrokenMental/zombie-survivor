@@ -14,6 +14,7 @@ namespace ZombieSurvivor.Editor
     public static class VerifyBuildingLayout
     {
         private const string Pending = "ZombieSurvivor.VerifyBuildingLayout";
+        private const string PendingCamera = "ZombieSurvivor.VerifyCameraRotation";
         private const string PendingStreet = "ZombieSurvivor.VerifyResortStreet";
         private const string PendingPhone = "ZombieSurvivor.VerifyIntroPhone";
         private const string PendingMotion = "ZombieSurvivor.VerifyMotionAudit";
@@ -28,6 +29,7 @@ namespace ZombieSurvivor.Editor
             {
                 if (state != PlayModeStateChange.EnteredPlayMode) return;
                 bool layout = SessionState.GetBool(Pending, false);
+                bool camera = SessionState.GetBool(PendingCamera, false);
                 bool street = SessionState.GetBool(PendingStreet, false);
                 bool phone = SessionState.GetBool(PendingPhone, false);
                 bool motion = SessionState.GetBool(PendingMotion, false);
@@ -35,8 +37,9 @@ namespace ZombieSurvivor.Editor
                 bool obstacles = SessionState.GetBool(PendingObstacles, false);
                 bool arrival = SessionState.GetBool(PendingArrival, false);
                 bool facesAndLighting = SessionState.GetBool(PendingFacesAndLighting, false);
-                if (!layout && !street && !phone && !motion && !districts && !obstacles && !arrival && !facesAndLighting) return;
+                if (!layout && !camera && !street && !phone && !motion && !districts && !obstacles && !arrival && !facesAndLighting) return;
                 AudioListener.pause = true;
+                SessionState.EraseBool(PendingCamera);
                 SessionState.EraseBool(Pending);
                 SessionState.EraseBool(PendingStreet);
                 SessionState.EraseBool(PendingPhone);
@@ -45,7 +48,7 @@ namespace ZombieSurvivor.Editor
                 SessionState.EraseBool(PendingObstacles);
                 SessionState.EraseBool(PendingArrival);
                 SessionState.EraseBool(PendingFacesAndLighting);
-                double deadline = EditorApplication.timeSinceStartup + (layout ? 150 : 90);
+                double deadline = EditorApplication.timeSinceStartup + (camera ? 240 : layout ? 150 : 90);
                 EditorApplication.update += () =>
                 {
                     if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2);
@@ -62,6 +65,7 @@ namespace ZombieSurvivor.Editor
                 {
                     var probe = new GameObject("Building layout verification").AddComponent<BuildingLayoutProbe>();
                     probe.ObstaclesOnly = obstacles;
+                    probe.CameraOnly = camera;
                     probe.ArrivalOnly = arrival;
                     probe.FacesAndLightingOnly = facesAndLighting;
                 }
@@ -72,6 +76,13 @@ namespace ZombieSurvivor.Editor
         {
             EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
             SessionState.SetBool(Pending, true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        public static void RunCameraRotation()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingCamera, true);
             EditorApplication.EnterPlaymode();
         }
 
@@ -125,8 +136,10 @@ namespace ZombieSurvivor.Editor
         }
     }
 
+    [DefaultExecutionOrder(1000)]
     public sealed class BuildingLayoutProbe : MonoBehaviour
     {
+        internal bool CameraOnly { get; set; }
         internal bool ObstaclesOnly { get; set; }
         internal bool ArrivalOnly { get; set; }
         internal bool FacesAndLightingOnly { get; set; }
@@ -163,6 +176,13 @@ namespace ZombieSurvivor.Editor
             Check(player.IsResting, "opening starts on the hotel bed");
             session.SkipIntro();
             yield return new WaitForSeconds(1f);
+            if (CameraOnly)
+            {
+                yield return VerifyCameraRotation(session);
+                Debug.Log(failed ? "Camera rotation failed" : "Camera rotation passed");
+                EditorApplication.Exit(failed ? 1 : 0);
+                yield break;
+            }
             if (FacesAndLightingOnly)
             {
                 yield return VerifyFacesAndLighting(session);
@@ -394,6 +414,51 @@ namespace ZombieSurvivor.Editor
 
             Debug.Log(failed ? "Building layout verification failed" : "Building layout verification passed");
             EditorApplication.Exit(failed ? 1 : 0);
+        }
+
+        private IEnumerator VerifyCameraRotation(EncounterSession session)
+        {
+            var follow = session.ArenaCamera.GetComponent<FollowCamera>();
+            var suite = GameObject.Find("Seaview Resort - Floor 5").transform.position;
+            float depth = GameObject.Find("Seaview Resort - Floor 1").GetComponent<BoxCollider>().size.z * .5f;
+            var points = new (string name, float x, float z)[]
+            {
+                ("window", -3.55f, depth - 1f), ("frame", -4.9f, depth - 1.3f),
+                ("door", -2.855f, 2.68f), ("wall", -1.05f, 4.75f),
+                ("desk", -3.5f, 5.2f), ("bed", -4f, 6.2f)
+            };
+            foreach (var mode in new[] { FollowCamera.CameraMode.Orbit, FollowCamera.CameraMode.FollowFacing })
+            {
+                follow.SetMode(mode, false);
+                foreach (var point in points)
+                {
+                    player.transform.position = suite + new Vector3(point.x, 1.025f, point.z);
+                    player.FaceTravel(Vector3.forward);
+                    follow.SnapToTarget();
+                    yield return null;
+                    Vector3 previous = follow.transform.position;
+                    Vector3 angles = follow.transform.eulerAngles;
+                    float travel = 0f, step = 0f, height = 0f, pitch = 0f;
+                    InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+                    // At 60 Hz the E key rotates 2 degrees per frame. Include the tracking tail.
+                    for (int i = 0; i < 216; i++)
+                    {
+                        if (i == 180) InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                        yield return null;
+                        Vector3 position = follow.transform.position;
+                        Vector3 next = follow.transform.eulerAngles;
+                        travel += Mathf.DeltaAngle(angles.y, next.y);
+                        step = Mathf.Max(step, Vector3.Distance(position, previous));
+                        height = Mathf.Max(height, Mathf.Abs(position.y - previous.y));
+                        pitch = Mathf.Max(pitch, Mathf.Abs(Mathf.DeltaAngle(angles.x, next.x)));
+                        previous = position;
+                        angles = next;
+                    }
+                    string report = $"{point.name} {mode} turn={travel:F2} step={step:F3} height={height:F3} pitch={pitch:F2}";
+                    Debug.Log(report);
+                    Check(Mathf.Abs(travel - 360f) < 2f && step < .35f && height < .2f && pitch < 2.6f, report);
+                }
+            }
         }
 
         private IEnumerator VerifyDoorCamera(FollowCamera follow, Vector3 threshold, string label, ArenaDistrict.BuildingDoor door = null)
@@ -1226,6 +1291,10 @@ namespace ZombieSurvivor.Editor
                 $"the exterior stairs can be walked down (actual={player.transform.position})");
         }
 
+        // PlayerController finishes the stair pose in LateUpdate, after coroutine updates.
+        private System.Action sampleSoles;
+        private void LateUpdate() => sampleSoles?.Invoke();
+
         private IEnumerator WalkToward(Vector3 target, float seconds, string orbit = null)
         {
             var follow = Camera.main.GetComponent<FollowCamera>();
@@ -1242,26 +1311,25 @@ namespace ZombieSurvivor.Editor
             var vertices = new List<Vector3>();
             int frames = 0;
             float deadline = Time.time + seconds;
+            void SampleSoles()
+            {
+                float fraction = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude / distance;
+                if (fraction <= .18f || fraction >= .82f) return;
+                samples++;
+                body.sharedMesh.GetVertices(vertices);
+                Vector3 left = Vector3.up * 100f, right = left;
+                foreach (Vector3 vertex in vertices)
+                {
+                    if (vertex.y > -.45f) continue;
+                    Vector3 point = body.transform.TransformPoint(vertex);
+                    if (vertex.x < 0f && point.y < left.y) left = point;
+                    if (vertex.x >= 0f && point.y < right.y) right = point;
+                }
+                if (OnTread(left) || OnTread(right)) supported++;
+            }
+            if (checkFeet) sampleSoles = SampleSoles;
             while (Time.time < deadline && Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude > .17f)
             {
-                if (checkFeet)
-                {
-                    float fraction = Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).magnitude / distance;
-                    if (fraction > .18f && fraction < .82f)
-                    {
-                        samples++;
-                        body.sharedMesh.GetVertices(vertices);
-                        Vector3 left = Vector3.up * 100f, right = left;
-                        foreach (Vector3 vertex in vertices)
-                        {
-                            if (vertex.y > -.45f) continue;
-                            Vector3 point = body.transform.TransformPoint(vertex);
-                            if (vertex.x < 0f && point.y < left.y) left = point;
-                            if (vertex.x >= 0f && point.y < right.y) right = point;
-                        }
-                        if (OnTread(left) || OnTread(right)) supported++;
-                    }
-                }
                 if (orbit != null)
                 {
                     Vector3 delta = target - player.transform.position;
@@ -1278,6 +1346,8 @@ namespace ZombieSurvivor.Editor
                 }
                 yield return null;
             }
+            sampleSoles = null;
+            if (checkFeet) Debug.Log($"Stair contact after posing: {supported}/{samples}");
             if (orbit != null) Debug.Log($"Orbit {orbit} frames={frames} target={target} actual={player.transform.position}");
             if (checkFeet) Check(samples > 0 && supported * 2 > samples,
                 $"a boot stays within 3 cm of the stair surface on most frames ({supported}/{samples})");

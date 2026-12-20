@@ -57,7 +57,7 @@ namespace ZombieSurvivor
         internal Bounds StartingHouseInterior => district.StartingHouseInterior;
         public ArenaDistrict.BuildingLight CurrentBuilding => district != null && Player != null ? district.BuildingAt(Player.transform.position) : null;
         internal ArenaDistrict.BuildingLight BuildingAt(Vector3 point) => district != null ? district.BuildingAt(point) : null;
-        internal Collider ClosedSuitePanel => district != null ? district.ClosedSuitePanel : null;
+        internal ArenaDistrict.BuildingDoor SuiteDoor => district != null ? district.SuiteDoor : null;
 
         internal float DoorwayProximity(Vector3 point)
         {
@@ -419,7 +419,6 @@ namespace ZombieSurvivor
             IntroPlaying = false;
             lightsOnRemaining = 0f;
             district?.SetTvOn(false);
-            if (followCamera != null) followCamera.ClearCinematicShot();
             if (Player != null)
             {
                 Player.SetFaceExpression(ArenaModels.FaceExpression.Normal);
@@ -428,6 +427,7 @@ namespace ZombieSurvivor
                 if (Player.IsResting) Player.FinishWakeUp();
                 explorationMap.WaitForMovement(Player.transform.position, Vision.Facing);
             }
+            if (followCamera != null) followCamera.ClearCinematicShot(returnFromIntro: true);
         }
         public void ReturnToTitle()
         {
@@ -2853,7 +2853,7 @@ namespace ZombieSurvivor
                 // Keep the seated shot inside the room as the player steps towards the camera.
                 Vector3 edge = district.StartingBed?.EdgePosition ?? p;
                 Vector3 bedside = Vector3.Lerp(p + new Vector3(1.85f, 1.38f, -1.44f),
-                    edge + new Vector3(2.88f, .55f, -.62f), seated);
+                    edge + new Vector3(2.50f, .55f, -.62f), seated);
                 Vector3 closeWake = Vector3.Lerp(bedside, p + new Vector3(1.55f, .96f, -2.05f), stand);
                 Vector3 aim = Vector3.Lerp(Vector3.down * .14f, new Vector3(.25f, -.44f, 0f), seated);
                 Vector3 focus = p + Vector3.Lerp(aim, Vector3.up * .26f, stand);

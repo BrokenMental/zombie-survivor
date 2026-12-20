@@ -2326,7 +2326,7 @@ namespace ZombieSurvivor
         }
 
         internal void CloseStartingRoomAfterExit(Vector3 playerPosition) => startingRoomDoor?.CloseAfterExit(playerPosition);
-        internal Collider ClosedSuitePanel => startingRoomDoor?.ClosedPanel;
+        internal BuildingDoor SuiteDoor => startingRoomDoor;
 
         private Transform PlaceTower(Vector3 position, Vector2 footprint, int block)
         {
