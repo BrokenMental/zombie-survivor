@@ -18,7 +18,7 @@ Unity로 만드는 좀비 생존 액션 게임입니다. 현재 Windows PC판을
 
 - [게임 설계 문서](docs/GAME_DESIGN.md)
 - [프로젝트 작업 지침](AGENTS.md)
-- [Codex 작업 지침](codex.md)
+- [프로젝트 작업 지침](PROJECT_GUIDE.md)
 - [작업 기록과 남은 작업](todo.md)
 - [Android 에뮬레이터 검증 결과](docs/VALIDATION_20261103.md)
 - [3D 캐릭터 파이프라인과 에셋·툴 역할 분담](docs/CHARACTER_PIPELINE.md)

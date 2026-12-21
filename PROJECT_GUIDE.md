@@ -1,4 +1,4 @@
-# Codex Guidelines for Zombie Survivor
+# Zombie Survivor 프로젝트 가이드
 
 이 프로젝트의 작업 기준은 [AGENTS.md](AGENTS.md)이며, 게임의 의도와 범위는 [게임 설계 문서](docs/GAME_DESIGN.md)를 따른다.
 
