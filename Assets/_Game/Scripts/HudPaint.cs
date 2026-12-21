@@ -123,6 +123,18 @@ namespace ZombieSurvivor
                 0f, tint, border, Mathf.Min(radius, rect.width * .5f));
         }
 
+        internal static void GuidancePanel(Rect rect)
+        {
+            if (Application.isMobilePlatform)
+            {
+                PrototypeGUI.HudFrame(rect, false);
+                return;
+            }
+            if (Event.current.type != EventType.Repaint) return;
+            Round(rect, new Color(.045f, .05f, .055f, .62f), 6f);
+            Round(rect, Rim, 6f, border: .5f);
+        }
+
         internal static void DialoguePanel(Rect rect, float? footerTop = null)
         {
             if (Event.current.type != EventType.Repaint) return;

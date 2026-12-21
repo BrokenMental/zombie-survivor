@@ -688,9 +688,11 @@ namespace ZombieSurvivor.Editor
         private void VerifyTutorialHud(EncounterSession session)
         {
             Rect objective = PrototypeGUI.ObjectivePanel;
-            Check(objective.yMin > PrototypeGUI.Height * .5f && Mathf.Abs(objective.center.x - PrototypeGUI.Width * .5f) < .1f
-                && !objective.Overlaps(PrototypeGUI.CrouchButton) && objective.yMax <= PrototypeGUI.Height - 30f,
-                "objective stays centered above the bottom guide and clear of actions");
+            Rect shortcuts = EncounterSession.KeyboardPanel;
+            Check(objective.xMax == PrototypeGUI.StatusPanel.xMax && objective.yMin > PrototypeGUI.StatusPanel.yMax
+                && shortcuts.xMin == objective.xMin && shortcuts.xMax == objective.xMax && shortcuts.yMin > objective.yMax
+                && shortcuts.yMax < PrototypeGUI.FlashlightMountButton.yMin && objective.xMin > PrototypeGUI.Width * .5f,
+                "right-side objective and shortcuts stay between status and equipment");
             Check(PrototypeGUI.CrouchButton.height == 24 && PrototypeGUI.InteractionButton.width == 84
                 && PrototypeGUI.PickupButton.width == 84
                 && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,

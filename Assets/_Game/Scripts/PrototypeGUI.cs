@@ -112,7 +112,15 @@ namespace ZombieSurvivor
         public static Rect StatusPanel => new Rect(16, 8, Width - 32, Application.isMobilePlatform ? 26f : 18f);
         internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
             Mathf.Clamp(Width - 226f, 240f, 300f), StatusPanel.height);
-        public static Rect ObjectivePanel => new Rect(Width * .5f - 67f, Height - (Application.isMobilePlatform ? 192f : 69f), 134f, 36f);
+        public static Rect ObjectivePanel => Application.isMobilePlatform
+            ? new Rect(Width * .5f - 67f, Height - 192f, 134f, 36f)
+            : new Rect(StatusPanel.xMax - 134f, StatusPanel.yMax + 6f, 134f, 36f);
+        public const float ShortcutRowHeight = 13f;
+        public static Rect ShortcutPanel(int rows)
+        {
+            Rect objective = ObjectivePanel;
+            return new Rect(objective.x, objective.yMax + 4f, objective.width, 6f + rows * ShortcutRowHeight);
+        }
         internal static Rect WeatherPanel
         {
             get
@@ -173,7 +181,8 @@ namespace ZombieSurvivor
         internal static GUIStyle VitalValue => vitalValue ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
         internal static GUIStyle StatusText => statusText ??= HudStyle(7, FontStyle.Bold, TextColor);
         internal static GUIStyle Clock => clock ??= HudStyle(8, FontStyle.Bold, TextColor);
-        internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold, Accent, TextAnchor.MiddleRight);
+        internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold,
+            Application.isMobilePlatform ? Accent : new Color32(255, 217, 149, 255), TextAnchor.MiddleRight);
         internal static GUIStyle HelpAction => helpAction ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
 
         private static GUIStyle HudStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleCenter)

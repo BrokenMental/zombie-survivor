@@ -1081,8 +1081,7 @@ namespace ZombieSurvivor
             float size = focused ? 10f : 7f;
             const float border = 1f;
             var rect = new Rect(screen.x - size * .5f, screen.y - size * .5f, size, size);
-            if (rect.yMax > PrototypeGUI.ObjectivePanel.yMin && (rect.Overlaps(PrototypeGUI.ObjectivePanel)
-                || rect.yMax > PrototypeGUI.Height - 31f || rect.xMax > PrototypeGUI.CrouchButton.xMin)) return;
+            if (OverlapsGuidance(rect)) return;
             if (rect.Overlaps(PrototypeGUI.MiniMap)) return;
             Color frame = focused ? PrototypeGUI.Accent : new Color(.95f, .96f, .98f);
             frame.a = focused ? .65f : .44f;
@@ -2111,8 +2110,19 @@ namespace ZombieSurvivor
             }
         }
 
-        private float EquipmentTop => Vision.HasFlashlight ? PrototypeGUI.FlashlightMountButton.yMin
-            : DecoyCount > 0 ? PrototypeGUI.DecoyButton.yMin : PrototypeGUI.RollButton.yMin;
+        public static Rect KeyboardPanel => PrototypeGUI.ShortcutPanel((KeyboardHelp.Length + 1) / 2);
+
+        private bool OverlapsGuidance(Rect rect)
+        {
+            if (rect.Overlaps(PrototypeGUI.ObjectivePanel)) return true;
+            if (Application.isMobilePlatform)
+                return rect.yMax > PrototypeGUI.ObjectivePanel.yMin
+                    && (rect.yMax > PrototypeGUI.Height - 31f || rect.xMax > PrototypeGUI.CrouchButton.xMin);
+            return (ShowsMovementHelp && rect.Overlaps(KeyboardPanel))
+                || rect.Overlaps(PrototypeGUI.InteractionButton) || rect.Overlaps(PrototypeGUI.PickupButton)
+                || rect.yMax > PrototypeGUI.Height - 31f
+                || (rect.yMax > PrototypeGUI.CrouchButton.yMin && rect.xMax > PrototypeGUI.CrouchButton.xMin);
+        }
 
         private void DrawBottomGuidance(float width, float height)
         {
@@ -2123,14 +2133,17 @@ namespace ZombieSurvivor
                 PrototypeGUI.PromptControl(PrototypeGUI.InteractionButton, "F", interaction.prompt);
             if (pickup.item != null)
                 PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
-            if (interaction.prompt == null && pickup.item == null && district != null && Player.IsGrounded) DrawObjective();
+            if (district != null && Player.IsGrounded
+                && (!Application.isMobilePlatform || (interaction.prompt == null && pickup.item == null))) DrawObjective();
             if (PowerOn && Player.transform.position.y >= 4.5f)
             {
                 Vector3 beacon = ArenaCamera.WorldToScreenPoint(RescuePoint + Vector3.up * 13.5f);
                 if (beacon.z > 0f)
                 {
                     Vector2 point = PrototypeGUI.FromScreen(beacon);
-                    if (point.y < PrototypeGUI.ObjectivePanel.yMin) HudPaint.Dot(point, 6f, HudPaint.Amber);
+                    if (Application.isMobilePlatform ? point.y < PrototypeGUI.ObjectivePanel.yMin
+                        : !OverlapsGuidance(new Rect(point.x - 3f, point.y - 3f, 6f, 6f)))
+                        HudPaint.Dot(point, 6f, HudPaint.Amber);
                 }
             }
 
@@ -2456,20 +2469,21 @@ namespace ZombieSurvivor
         {
             bool touch = Application.isMobilePlatform;
             var help = touch ? TouchHelp : KeyboardHelp;
-            int columns = touch ? 2 : 6;
-            float cell = Mathf.Min(touch ? 120f : 68f, (PrototypeGUI.Width - 20f) / columns);
-            float width = cell * columns;
-            float height = 4f + 10f * ((help.Length + columns - 1) / columns);
-            var panel = new Rect((PrototypeGUI.Width - width) * .5f, bottom - height, width, height);
-            PrototypeGUI.HudFrame(panel, false);
+            const int columns = 2;
+            float row = touch ? 10f : PrototypeGUI.ShortcutRowHeight;
+            int rows = (help.Length + 1) / columns;
+            float height = 4f + row * rows;
+            var panel = touch ? new Rect(PrototypeGUI.Width * .5f - 120f, bottom - height, 240f, height) : KeyboardPanel;
+            float cell = (panel.width - (touch ? 0f : 6f)) / columns;
+            HudPaint.GuidancePanel(panel);
             for (int i = 0; i < help.Length; i++)
             {
-                float x = panel.x + cell * (i % columns);
-                float y = panel.y + 2f + 10f * (i / columns);
+                float x = panel.x + (touch ? 0f : 4f) + cell * (touch ? i % columns : i / rows);
+                float y = panel.y + (touch ? 2f : 3f) + row * (touch ? i / columns : i % rows);
                 float key = touch ? 48f : 24f;
-                PrototypeGUI.Label(new Rect(x, y, key, 10f), help[i].input, PrototypeGUI.HelpKey);
+                PrototypeGUI.Label(new Rect(x, y, key, row), help[i].input, PrototypeGUI.HelpKey);
                 string action = Player.IsHanging && help[i].input == "Ctrl" ? "손 놓기" : help[i].action;
-                PrototypeGUI.Label(new Rect(x + key + 4f, y, cell - key - 5f, 10f), action, PrototypeGUI.HelpAction);
+                PrototypeGUI.Label(new Rect(x + key + 4f, y, cell - key - 5f, row), action, PrototypeGUI.HelpAction);
             }
         }
 
@@ -3173,7 +3187,7 @@ namespace ZombieSurvivor
             float boxHeight = showControls ? 112f : 66f;
             float left = (width - boxWidth) * .5f;
             float bottom = showControls || biteVignetteActive ? height - 20f
-                : PrototypeGUI.ObjectivePanel.yMin - 6f;
+                : height - (Application.isMobilePlatform ? 198f : 75f);
             float top = bottom - boxHeight;
             Rect boxRect = new Rect(left, top, boxWidth, boxHeight);
             float footerTop = boxRect.yMax - 30f;
@@ -3212,7 +3226,7 @@ namespace ZombieSurvivor
         private void DrawObjective()
         {
             Rect panel = PrototypeGUI.ObjectivePanel;
-            PrototypeGUI.HudFrame(panel, false);
+            HudPaint.GuidancePanel(panel);
             PrototypeGUI.Label(new Rect(panel.x + 8f, panel.y + 4f, 44f, 12f), "현재 목표", PrototypeGUI.ObjectiveTitle);
             var context = new Rect(panel.x + 64f, panel.y + 4f, panel.width - 72f, 12f);
             var task = new Rect(panel.x + 8f, panel.y + 16f, panel.width - 16f, 16f);
@@ -3252,7 +3266,9 @@ namespace ZombieSurvivor
             string tower = district.TowerFloorLabel(position);
             if (tower != null)
             {
-                var location = new Rect(panel.center.x - 27f, panel.yMin - 20f, 54f, 18f);
+                var location = Application.isMobilePlatform
+                    ? new Rect(panel.center.x - 27f, panel.yMin - 20f, 54f, 18f)
+                    : new Rect(panel.xMin - 58f, panel.y, 54f, 18f);
                 PrototypeGUI.HudFrame(location, false);
                 PrototypeGUI.Label(location, tower, PrototypeGUI.Clock);
             }
