@@ -136,6 +136,11 @@ namespace ZombieSurvivor
         internal Bounds StartingHouseInterior => startingHouseInterior;
         internal Vector3 StartPosition { get; private set; }
         internal RestSpot? StartingBed => restSpots.Count > 0 && restSpots[0].Lying ? restSpots[0] : (RestSpot?)null;
+        // The final stair tread and the enclosed landing are also on floor 1.
+        internal bool PastLobbyThreshold(Vector3 point) =>
+            point.x < startingHouseInterior.max.x - ArenaModels.StairShaftInset - .75f
+            && point.y <= startingHousePosition.y + 1.08f;
+
         internal int HotelFloorAt(Vector3 point)
         {
             if (activeTheme != Theme.SeasidePromenade) return 0;

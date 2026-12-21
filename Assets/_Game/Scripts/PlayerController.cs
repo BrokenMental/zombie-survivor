@@ -1561,6 +1561,35 @@ namespace ZombieSurvivor
                     renderer.shadowCastingMode = indoors ? UnityEngine.Rendering.ShadowCastingMode.Off : mode;
         }
 
+        private Quaternion lobbyHead;
+
+        private void LookAroundLobby(float time)
+        {
+            IsSprinting = false;
+            rollRequested = jumpRequested = false;
+            gaitTravel = Vector3.zero;
+            ArmSwing = 0f;
+            stanceRotation = Quaternion.identity;
+            CrouchBlend = 0f;
+            if (!arena.LookingAroundLobby || travelerRig == null)
+            {
+                lobbyHead = Quaternion.identity;
+                if (bodyModel != null) bodyModel.sharedMesh = poses.Idle;
+                return;
+            }
+            useStandingRig = true;
+            if (time == 0f)
+            {
+                travelerRig.Reset(transform.position, transform.eulerAngles.y);
+                BodyVisual.localPosition = Vector3.zero;
+            }
+            // Lead each glance with the head, then let the shoulders catch up.
+            float Glance(float t) => -Phase(t, .10f, .62f) + 2f * Phase(t, .89f, 1.66f) - Phase(t, 1.93f, 2.32f);
+            float gaze = Glance(time);
+            lobbyHead = Quaternion.Euler(-3f * Mathf.Abs(gaze), 42f * gaze, -3f * gaze);
+            bodyModel.sharedMesh = travelerRig.PoseUpperBody(Quaternion.Euler(0, 18f * Glance(time - .12f), 0), lobbyHead);
+        }
+
         private void Update()
         {
             IsMoving = false;
@@ -1575,6 +1604,11 @@ namespace ZombieSurvivor
             }
             RollCooldownRemaining = Mathf.Max(0, RollCooldownRemaining - dt);
             rollVisualRemaining = Mathf.Max(0f, rollVisualRemaining - dt);
+            if (arena != null && arena.IsLobbyScenePlaying)
+            {
+                LookAroundLobby(arena.LobbyLookTime);
+                return;
+            }
             Vector2 input = move.ReadValue<Vector2>();
             bool sprintTouchHeld = false;
             var screen = Touchscreen.current;
@@ -1926,7 +1960,7 @@ namespace ZombieSurvivor
                     BodyVisual.localRotation = Quaternion.identity;
                     Quaternion turn = Quaternion.Euler(23f * punch - 11f * recoil + 18f * HandPain,
                         17f * Phase(strikeElapsed, 0f, .16f) * (1f - Phase(strikeElapsed, .16f, .27f)) - 26f * punch, -6f * HandPain);
-                    bodyModel.sharedMesh = travelerRig.StrikeGlass(turn);
+                    bodyModel.sharedMesh = travelerRig.PoseUpperBody(turn, Quaternion.identity);
                     SyncFaceOverlay();
                     return;
                 }
@@ -1954,7 +1988,7 @@ namespace ZombieSurvivor
             float localYaw = Mathf.DeltaAngle(yaw, visualYaw);
             Quaternion swing = arena != null && arena.Weapons != null ? arena.Weapons.ClubTorsoRotation : Quaternion.identity;
             BodyVisual.localRotation = Quaternion.Euler(0f, localYaw, 0f) * stanceRotation * swing;
-            if (travelerRig == null)
+            if (travelerRig == null || (arena != null && arena.IsLobbyScenePlaying))
             {
                 SyncFaceOverlay();
                 return;
@@ -2045,6 +2079,7 @@ namespace ZombieSurvivor
             Quaternion head = phonePoseMode != PhonePoseMode.None && travelerRig != null
                 && bodyModel.sharedMesh == travelerRig.Mesh ? PhoneHeadRotation : Quaternion.identity;
             if (IsWakingUp) head = wakeRig.Head;
+            if (arena != null && arena.IsLobbyScenePlaying) head = lobbyHead;
             Vector3 headOffset = TravelerRig.PhoneHeadPivot - head * TravelerRig.PhoneHeadPivot;
             if (RollTuck > 0f)
             {

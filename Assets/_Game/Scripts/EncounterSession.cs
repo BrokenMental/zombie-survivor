@@ -30,7 +30,10 @@ namespace ZombieSurvivor
         public bool IntroPlaying { get; private set; }
         public bool WaitingForQuakeReaction { get; private set; }
         public bool IsBiteVignettePlaying => biteVignetteActive;
-        public bool IsCinematicPlaying => IntroPlaying || biteVignetteActive;
+        public bool IsCinematicPlaying => IntroPlaying || IsLobbyScenePlaying || biteVignetteActive;
+        public bool IsLobbyScenePlaying => lobbyStage is LobbyStage.Looking or LobbyStage.Speaking or LobbyStage.Closing;
+        internal float LobbyLookTime { get; private set; }
+        internal bool LookingAroundLobby => lobbyStage == LobbyStage.Looking;
         public bool SettingsOpen { get; private set; }
         public bool MapOpen { get; private set; }
         internal bool InventoryOpen { get; private set; }
@@ -197,7 +200,9 @@ namespace ZombieSurvivor
         private const float BiteContactDistance = .86f;
         private const float BiteSpawnMinDistance = 14f;
         private bool leftStartingHotel;
-        private bool lobbyLineShown;
+        private enum LobbyStage { Pending, Looking, Speaking, Closing, Done }
+        private LobbyStage lobbyStage;
+        private const float LobbyLookDuration = 2.45f;
         private bool biteVignetteTriggered;
         private bool biteVignetteActive;
         private bool biteVignetteCompleted;
@@ -451,6 +456,7 @@ namespace ZombieSurvivor
         private void Finish(SessionState result)
         {
             if (!IsRunning) return;
+            if (IsLobbyScenePlaying) FinishLobbyScene();
             State = result;
             Player.enabled = false;
             if (Weapons != null) Weapons.StopShotEffects();
@@ -464,6 +470,36 @@ namespace ZombieSurvivor
             if (openingDialogue.Complete()) return;
             StartNewEscape();
             if (IntroPlaying) lightsOnRemaining = LightsOnDuration;
+        }
+
+        private void StartLobbyScene()
+        {
+            lobbyStage = LobbyStage.Looking;
+            LobbyLookTime = 0f;
+            openingDialogue.Begin(null);
+            // Keep the face above the dialogue and choose the clearer side of the landing.
+            Vector3 focus = Player.transform.position + Vector3.up * .24f;
+            Vector3 forward = Player.transform.forward;
+            Vector3 side = Player.transform.right;
+            Vector3 front = focus + forward * 1.95f + Vector3.up * .14f;
+            Vector3 left = ArenaCover.CameraPosition(focus, front - side * .72f);
+            Vector3 right = ArenaCover.CameraPosition(focus, front + side * .72f);
+            Vector3 camera = (left - focus).sqrMagnitude >= (right - focus).sqrMagnitude ? left : right;
+            if ((camera - focus).sqrMagnitude < 1f)
+                camera = ArenaCover.CameraPosition(focus, focus - forward * 1.8f + Vector3.up * .5f);
+            followCamera?.SetCinematicShot(camera, focus, snap: true, fieldOfView: 44f);
+        }
+
+        private void AdvanceLobbyLine()
+        {
+            if (lobbyStage == LobbyStage.Speaking && !openingDialogue.Complete())
+                lobbyStage = LobbyStage.Closing;
+        }
+
+        private void FinishLobbyScene()
+        {
+            lobbyStage = LobbyStage.Done;
+            followCamera?.ClearCinematicShot();
         }
 
         public void SkipIntro()
@@ -555,7 +591,8 @@ namespace ZombieSurvivor
             biteVignetteCompleted = false;
             nextBiteRouteSearch = FirstMapBiteEventAt;
             leftStartingHotel = false;
-            lobbyLineShown = false;
+            lobbyStage = LobbyStage.Pending;
+            LobbyLookTime = 0f;
             vitalTipUntil = 0f;
             nextGrabAllowedAt = 0f;
             WaitingForQuakeReaction = false;
@@ -675,6 +712,24 @@ namespace ZombieSurvivor
                 bool stretchComplete = introStep == 0 && introYawnTriggered && introStepElapsed - introYawnStart >= 3.35f;
                 if (stretchComplete || enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame))
                     AdvanceIntroStep();
+                return;
+            }
+            if (IsLobbyScenePlaying)
+            {
+                if (LookingAroundLobby)
+                {
+                    LobbyLookTime += Time.deltaTime;
+                    if (LobbyLookTime >= LobbyLookDuration)
+                    {
+                        lobbyStage = LobbyStage.Speaking;
+                        openingDialogue.Begin("왜 사람이 아무도 없지?");
+                    }
+                }
+                else if (lobbyStage == LobbyStage.Speaking)
+                {
+                    openingDialogue.Advance(Time.deltaTime);
+                    if (enter || (keyboard != null && keyboard.spaceKey.wasPressedThisFrame)) AdvanceLobbyLine();
+                }
                 return;
             }
             if (Time.time < dialogueUntil) timedDialogue.Advance(Time.deltaTime);
@@ -1680,17 +1735,15 @@ namespace ZombieSurvivor
 
         public void Advance(float deltaTime)
         {
-            if (!IsRunning || IntroPlaying || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
+            if (!IsRunning || IntroPlaying || IsLobbyScenePlaying || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !leftStartingHotel && district != null)
             {
                 Vector3 position = Player.transform.position;
                 int floor = district.HotelFloorAt(position);
-                if (floor == 1 && !lobbyLineShown && Player.IsGrounded && !Player.IsTraversing
-                    && position.y <= district.StreetHeight(position) + 1.2f)
-                {
-                    lobbyLineShown = true;
-                    ShowDialogue("주인공", "왜 사람이 아무도 없지?", 3.2f);
-                }
+                if (floor == 1 && lobbyStage == LobbyStage.Pending && Player.IsGrounded && !Player.IsTraversing
+                    && !Player.IsRolling && !Player.IsHiding && !Player.IsResting
+                    && district.PastLobbyThreshold(position))
+                    StartLobbyScene();
                 if (floor > 0) return;
                 leftStartingHotel = true;
                 district.DisconnectHotelLightingFeed();
@@ -1956,6 +2009,12 @@ namespace ZombieSurvivor
                 DrawInventory(width, height);
                 return;
             }
+            if (IsRunning && IsLobbyScenePlaying)
+            {
+                if (lobbyStage == LobbyStage.Speaking)
+                    DrawDialogueBox(width, height, "주인공", openingDialogue.Visible, showControls: true);
+                return;
+            }
             if (IsRunning && IntroPlaying)
             {
                 DrawIntroOverlay(width, height);
@@ -2091,6 +2150,8 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            // Keep the advance key consumed through WeaponController.Update (Space switches weapons).
+            if (lobbyStage == LobbyStage.Closing && IsRunning) FinishLobbyScene();
             if (IsRunning)
             {
                 explorationMap.Track(Player.transform.position);
@@ -3096,19 +3157,18 @@ namespace ZombieSurvivor
             HudPaint.Meter(bar, fraction, fill);
         }
 
+        private static bool DialoguePressed(Rect rect)
+        {
+            var mouse = Mouse.current;
+            if (Application.isMobilePlatform || mouse == null)
+                return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+            // IMGUI can draw several passes per frame. Read the PC press only once.
+            return Event.current.type == EventType.Repaint && mouse.leftButton.wasPressedThisFrame
+                && rect.Contains(PrototypeGUI.FromScreen(mouse.position.ReadValue()));
+        }
+
         private void DrawDialogueBox(float width, float height, string speaker, string line, bool showControls)
         {
-            if (!showControls && !biteVignetteActive && !Application.isMobilePlatform)
-            {
-                // Use the key guide's reserved space without covering the action buttons.
-                float span = Mathf.Min(width - 28f, 408f);
-                var strip = new Rect((width - span) * .5f, height - 30f, span, 24f);
-                HudPaint.DialoguePanel(strip);
-                PrototypeGUI.Label(new Rect(strip.x + 3f, strip.y, 54f, strip.height), speaker, PrototypeGUI.DialogueSpeaker);
-                PrototypeGUI.Fill(new Rect(strip.x + 58f, strip.y + 5f, 1f, 14f), PrototypeGUI.Accent);
-                PrototypeGUI.Label(new Rect(strip.x + 66f, strip.y, span - 72f, strip.height), line, PrototypeGUI.HudDetail);
-                return;
-            }
             float boxWidth = Mathf.Min(width - 28f, showControls ? 440f : 380f);
             float boxHeight = showControls ? 112f : 66f;
             float left = (width - boxWidth) * .5f;
@@ -3136,14 +3196,16 @@ namespace ZombieSurvivor
             {
                 PrototypeGUI.ControlFrame(skip, skip.Contains(Event.current.mousePosition));
                 PrototypeGUI.Label(skip, "건너뛰기", PrototypeGUI.DialogueSkip);
-                if (GUI.Button(skip, GUIContent.none, GUIStyle.none))
+                if (DialoguePressed(skip))
                 {
-                    SkipIntro();
+                    if (IsLobbyScenePlaying) lobbyStage = LobbyStage.Closing;
+                    else SkipIntro();
                     return;
                 }
             }
-            if (!GUI.Button(boxRect, GUIContent.none, GUIStyle.none)) return;
+            if (!DialoguePressed(boxRect)) return;
             if (WaitingForQuakeReaction) ContinueAfterQuake();
+            else if (IsLobbyScenePlaying) AdvanceLobbyLine();
             else AdvanceIntroStep();
         }
 

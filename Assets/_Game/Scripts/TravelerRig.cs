@@ -368,7 +368,7 @@ namespace ZombieSurvivor
             BendTorso(hips, torsoEnd);
         }
 
-        internal Mesh StrikeGlass(Quaternion turn)
+        internal Mesh PoseUpperBody(Quaternion turn, Quaternion head)
         {
             posingPhone = false;
             needsStandingTorso = true;
@@ -377,6 +377,19 @@ namespace ZombieSurvivor
             Array.Copy(restVertices, torsoEnd, vertices, torsoEnd, vertices.Length - torsoEnd);
             Array.Copy(restNormals, torsoEnd, normals, torsoEnd, normals.Length - torsoEnd);
             BendTorso(Vector3.zero, torsoEnd);
+            if (head != Quaternion.identity)
+            {
+                Vector3 neck = Pivot + turn * (PhoneHeadPivot - Pivot);
+                Quaternion relative = turn * head * Quaternion.Inverse(turn);
+                for (int i = 0; i < torsoEnd; i++)
+                {
+                    float weight = HeadWeight(restVertices[i].y);
+                    if (weight <= 0f) continue;
+                    Vector3 point = vertices[i];
+                    vertices[i] = Vector3.Lerp(point, neck + relative * (point - neck), weight);
+                    normals[i] = Vector3.Lerp(normals[i], relative * normals[i], weight).normalized;
+                }
+            }
             UploadPose();
             return Mesh;
         }

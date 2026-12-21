@@ -305,6 +305,7 @@ namespace ZombieSurvivor.Editor
             follow.SetMode(FollowCamera.CameraMode.Overview, false);
             foreach (var stair in hotelStairs.Reverse())
                 yield return Traverse(stair.TopPoint, stair.BottomPoint);
+            Check(!session.IsLobbyScenePlaying, "the enclosed landing is not the lobby");
 
             for (int floor = 2; floor <= 4; floor++)
             {
@@ -342,6 +343,8 @@ namespace ZombieSurvivor.Editor
             follow.SnapToTarget();
             yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "hotel-lobby");
+            Check(session.IsLobbyScenePlaying, "entering the lobby starts the dialogue");
+            yield return VerifyLobbyDialogue(session, keyboard);
 
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
             player.transform.SetPositionAndRotation(hotel + new Vector3(0f, 1.025f, hotelSize.z * .5f - 3.5f), Quaternion.identity);
@@ -1345,6 +1348,20 @@ namespace ZombieSurvivor.Editor
                 $"walking through door {threshold} toward {direction}, ended at {player.transform.position}");
         }
 
+        internal static IEnumerator VerifyLobbyDialogue(EncounterSession session, Keyboard keyboard)
+        {
+            Vector3 start = session.Player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(3.3f);
+            if (!session.IsLobbyScenePlaying || session.Elapsed != 0f || session.Player.transform.position != start)
+                Debug.LogError("Lobby dialogue must wait for acknowledgement with movement and survival time stopped");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            if (session.IsLobbyScenePlaying) Debug.LogError("Enter should close the completed lobby line");
+        }
+
         private IEnumerator Traverse(Vector3 entry, Vector3 exit)
         {
             var follow = Camera.main.GetComponent<FollowCamera>();
@@ -1648,6 +1665,8 @@ namespace ZombieSurvivor.Editor
             follow.SnapToTarget();
             yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "street-south-exit");
+            Check(session.IsLobbyScenePlaying, "first arrival in the lobby starts a look around");
+            yield return BuildingLayoutProbe.VerifyLobbyDialogue(session, keyboard);
             yield return Walk(Key.W, 3.2f);
             Check(player.transform.position.z < 2.0f, $"walking south from lobby crosses apron onto south street (z={player.transform.position.z:F2})");
 
@@ -2431,6 +2450,21 @@ namespace ZombieSurvivor.Editor
 
             yield return CheckBackpack(session, cam, follow);
 
+            // The boot-contact checks below measure the outdoor outfit. Bags no longer equip it.
+            foreach (string item in new[] { "외출복", "운동화" })
+            {
+                var loot = GameObject.Find("Loot - " + item);
+                Vector3 stand = loot.transform.position - Vector3.forward * .4f;
+                stand.y = loot.transform.parent.position.y + 1.025f;
+                player.transform.SetPositionAndRotation(stand, Quaternion.identity);
+                player.FaceTravel(Vector3.forward);
+                Physics.SyncTransforms();
+                follow.SnapToTarget();
+                yield return null;
+                yield return Press(Key.G);
+                if (loot.activeSelf) Debug.LogError($"Motion audit could not equip {item}.");
+            }
+
             // Approach the seat from the side so the backrest does not block interaction.
             var chair = GameObject.Find("House chair");
             if (chair != null)
@@ -2601,7 +2635,8 @@ namespace ZombieSurvivor.Editor
             {
                 Vector3 target = bags[i].transform.position;
                 target.y = bags[i].transform.parent.position.y + 1.025f;
-                player.transform.SetPositionAndRotation(target - Vector3.forward, Quaternion.identity);
+                // Stand past the cap next to the room bag. Keep the lobby approach clear of the counter.
+                player.transform.SetPositionAndRotation(target - Vector3.forward * (i == 0 ? .4f : 1f), Quaternion.identity);
                 player.FaceTravel(Vector3.forward);
                 Physics.SyncTransforms();
                 follow.SnapToTarget();
@@ -2619,6 +2654,8 @@ namespace ZombieSurvivor.Editor
                     CheckThirdPersonFraming(camera, player, follow.Mode);
                     follow.SetMode(FollowCamera.CameraMode.Orbit, false);
                 }
+                if (session.IsLobbyScenePlaying)
+                    yield return BuildingLayoutProbe.VerifyLobbyDialogue(session, keyboard);
                 yield return Press(Key.G);
                 yield return new WaitForSeconds(.4f);
                 CheckLoadout(session, 8 + 4 * i, $"pickup {i + 1}");

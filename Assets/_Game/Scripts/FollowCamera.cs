@@ -162,7 +162,7 @@ namespace ZombieSurvivor
 
         private void Update()
         {
-            if (target == null) return;
+            if (target == null || (Session != null && Session.IsLobbyScenePlaying)) return;
             if (player == null) target.TryGetComponent(out player);
             if (player == null || !player.enabled || Time.deltaTime <= 0) { lookTouch = -1; return; }
             bool orbitLedge = player.IsHanging && (Mode == CameraMode.Orbit || Mode == CameraMode.FollowFacing);

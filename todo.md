@@ -12,7 +12,10 @@
 
 ## 다음 작업
 
-- [x] [로비 첫 대사와 거리 30초 조우 및 대사창 대비](todo_logs/todo_log_2026-12-21.md#로비-첫-대사와-거리-30초-조우-및-대사창-대비)를 적용했다. 로비에서 한 번 혼잣말을 하고 거리에서 주변을 살핀 뒤 조우가 끝나면 생존 목표로 바뀐다. 최신 실행본은 `Builds/Windows-Encounter/ZombieSurvivor.exe`다.
+- [x] [로비 둘러보기와 인물 대사창 통일](todo_logs/todo_log_2026-12-21.md#로비-둘러보기와-인물-대사창-통일)을 적용했다. 계단실을 나와 로비에 들어서면 멈춰서 좌우를 살핀 뒤 도입부 대사창에서 다음 입력을 기다린다. 최신 실행본은 `Builds/Windows-Lobby/ZombieSurvivor.exe`다.
+- [ ] [여행자 동작 검사](todo_logs/todo_log_2026-12-21.md#로비-둘러보기와-인물-대사창-통일)에서 확인한 양말 차림의 달리기·구르기 복귀 접지 차이를 운동화와 구분해 확인한다.
+
+- [x] [로비 첫 대사와 거리 30초 조우 및 대사창 대비](todo_logs/todo_log_2026-12-21.md#로비-첫-대사와-거리-30초-조우-및-대사창-대비)를 적용했다. 로비에서 한 번 혼잣말을 하고 거리에서 주변을 살핀 뒤 조우가 끝나면 생존 목표로 바뀐다. 당시 실행본은 `Builds/Windows-Encounter/ZombieSurvivor.exe`다.
 
 - [x] [은회색 UI 투명도 조정](todo_logs/todo_log_2026-12-21.md#은회색-ui-투명도-조정)을 완료했다. 당시 실행본은 `Builds/Windows-Glass/ZombieSurvivor.exe`다.
 
