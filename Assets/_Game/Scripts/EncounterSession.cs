@@ -191,11 +191,13 @@ namespace ZombieSurvivor
         private float nextGrabAllowedAt;
         private float lastStruggleTapAt = float.NegativeInfinity;
         private Vector3 grabFacing = Vector3.forward;
-        private const float FirstMapBiteEventAt = 60f;
-        private const float BiteEventSearchUntil = 67f;
+        private const float FirstMapBiteEventAt = 30f;
+        private const float BiteEventSearchUntil = FirstMapBiteEventAt + 7f;
         private const float BiteRunTime = 2.2f;
+        private const float BiteContactDistance = .86f;
         private const float BiteSpawnMinDistance = 14f;
         private bool leftStartingHotel;
+        private bool lobbyLineShown;
         private bool biteVignetteTriggered;
         private bool biteVignetteActive;
         private bool biteVignetteCompleted;
@@ -204,6 +206,7 @@ namespace ZombieSurvivor
         private bool biteActorsRevealed;
         private float biteRevealTime;
         private Vector3 biteRevealViewpoint;
+        private Vector3 biteTrackingOffset;
         private int biteVignetteStage;
         private Vector3 biteVignetteDir;
         private GameObject vignetteVictim;
@@ -552,6 +555,7 @@ namespace ZombieSurvivor
             biteVignetteCompleted = false;
             nextBiteRouteSearch = FirstMapBiteEventAt;
             leftStartingHotel = false;
+            lobbyLineShown = false;
             vitalTipUntil = 0f;
             nextGrabAllowedAt = 0f;
             WaitingForQuakeReaction = false;
@@ -1679,7 +1683,15 @@ namespace ZombieSurvivor
             if (!IsRunning || IntroPlaying || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !leftStartingHotel && district != null)
             {
-                if (district.HotelFloorAt(Player.transform.position) > 0) return;
+                Vector3 position = Player.transform.position;
+                int floor = district.HotelFloorAt(position);
+                if (floor == 1 && !lobbyLineShown && Player.IsGrounded && !Player.IsTraversing
+                    && position.y <= district.StreetHeight(position) + 1.2f)
+                {
+                    lobbyLineShown = true;
+                    ShowDialogue("주인공", "왜 사람이 아무도 없지?", 3.2f);
+                }
+                if (floor > 0) return;
                 leftStartingHotel = true;
                 district.DisconnectHotelLightingFeed();
             }
@@ -2489,22 +2501,35 @@ namespace ZombieSurvivor
 
         private bool TryFindBiteRoute(out Vector3 victimStart, out Vector3 biterStart, out Vector3 direction)
         {
+            // Prefer the player's view. Behind a corner, cut to a clear tracking shot.
+            biteTrackingOffset = Vector3.zero;
+            return FindStreetRun(false, out victimStart, out biterStart, out direction)
+                || FindStreetRun(true, out victimStart, out biterStart, out direction);
+        }
+
+        private bool FindStreetRun(bool tracking, out Vector3 victimStart, out Vector3 biterStart, out Vector3 direction)
+        {
             victimStart = biterStart = direction = default;
             Vector3 playerPosition = Player.transform.position;
             Vector3 viewer = ArenaCamera.transform.position;
             Vector3 eye = playerPosition + Vector3.up * .5f;
             Vector3 facing = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up).normalized;
             if (facing == Vector3.zero) facing = Player.TravelFacing;
-            for (int distance = 25; distance >= 13; distance -= 3)
+            // Search beyond the next block only when the nearby streets are obstructed.
+            for (int ring = 0; ring < (tracking ? 11 : 5); ring++)
             {
+                int distance = ring < 5 ? 25 - ring * 3 : 28 + (ring - 5) * 3;
                 for (int angle = 0; angle < 12; angle++)
                 {
                     int alternating = (angle + 1) / 2 * (angle % 2 == 0 ? -1 : 1);
                     Vector3 radial = Quaternion.AngleAxis(alternating * 30f, Vector3.up) * facing;
-                    if (!TryActorFloor(playerPosition + radial * distance, false, out Vector3 end)
-                        || ArenaCover.Blocks(eye, end + Vector3.up * .4f)) continue;
-                    Vector3 screen = ArenaCamera.WorldToViewportPoint(end + Vector3.up * .2f);
-                    if (screen.z <= 0f || screen.x < .12f || screen.x > .88f || screen.y < .12f || screen.y > .88f) continue;
+                    if (!TryActorFloor(playerPosition + radial * distance, false, out Vector3 end)) continue;
+                    if (!tracking)
+                    {
+                        if (ArenaCover.Blocks(eye, end + Vector3.up * .4f)) continue;
+                        Vector3 screen = ArenaCamera.WorldToViewportPoint(end + Vector3.up * .2f);
+                        if (screen.z <= 0f || screen.x < .12f || screen.x > .88f || screen.y < .12f || screen.y > .88f) continue;
+                    }
                     for (int lane = 0; lane < 8; lane++)
                     {
                         // Prefer a crossing route; also consider diagonals around street corners.
@@ -2512,13 +2537,26 @@ namespace ZombieSurvivor
                         if (!TryActorFloor(end - along * 11.2f, false, out Vector3 biter)
                             || Vector3.ProjectOnPlane(biter - playerPosition, Vector3.up).sqrMagnitude
                                 < BiteSpawnMinDistance * BiteSpawnMinDistance
-                            || !ArenaCover.OccludesActor(viewer, biter, ArenaCover.BodyRadius)
+                            || ArenaCover.Occupies(biter) || !Concealed(biter)
                             || !TryActorFloor(biter + along * 2.4f, false, out Vector3 victim)
-                            || !ArenaCover.OccludesActor(viewer, victim, ArenaCover.BodyRadius)
+                            || !Concealed(victim)
                             || !ArenaCover.CanTraverse(biter, victim) || !ArenaCover.CanTraverse(victim, end)) continue;
-                        Vector3 reveal = Vector3.Lerp(biter, end, .70f);
-                        if (ArenaCover.OccludesActor(viewer, reveal, ArenaCover.BodyRadius)
-                            || ArenaCover.OccludesActor(viewer, reveal + along, ArenaCover.BodyRadius)) continue;
+                        if (tracking)
+                        {
+                            Vector3 side = Vector3.Cross(Vector3.up, along) * 4.5f;
+                            if (!ClearTrackingLane(biter, end, side))
+                            {
+                                side = -side;
+                                if (!ClearTrackingLane(biter, end, side)) continue;
+                            }
+                            biteTrackingOffset = side + Vector3.up * .8f;
+                        }
+                        else
+                        {
+                            Vector3 reveal = Vector3.Lerp(biter, end, .70f);
+                            if (ArenaCover.OccludesActor(viewer, reveal, ArenaCover.BodyRadius)
+                                || ArenaCover.OccludesActor(viewer, reveal + along, ArenaCover.BodyRadius)) continue;
+                        }
                         victimStart = victim;
                         biterStart = biter;
                         direction = along;
@@ -2527,6 +2565,19 @@ namespace ZombieSurvivor
                 }
             }
             return false;
+
+            bool Concealed(Vector3 point) =>
+                (tracking && Vector3.Dot(ArenaCamera.transform.forward, point - viewer) < -2f)
+                || ArenaCover.OccludesActor(viewer, point, ArenaCover.BodyRadius);
+        }
+
+        private static bool ClearTrackingLane(Vector3 start, Vector3 end, Vector3 side)
+        {
+            return ArenaCover.CanTraverse(start, start + side)
+                && ArenaCover.CanTraverse(start + side, end + side)
+                && ArenaCover.CanTraverse(end, end + side)
+                && ArenaCover.CanTraverse(start, end + side)
+                && ArenaCover.CanTraverse(end, start + side);
         }
 
         private bool TryStartBiteVignette()
@@ -2590,12 +2641,19 @@ namespace ZombieSurvivor
 
                 Vector3 toVictim = Vector3.ProjectOnPlane(victim - vignetteZombie.transform.position, Vector3.up);
                 Vector3 zDir = toVictim.sqrMagnitude > .01f ? toVictim.normalized : biteVignetteDir;
-                float step = Mathf.Min(5.2f * dt, Mathf.Max(0f, toVictim.magnitude - .66f));
+                float step = Mathf.Min(5.2f * dt, Mathf.Max(0f, toVictim.magnitude - BiteContactDistance));
                 Vector3 zombieTravel = MoveVignetteActor(vignetteZombie.transform, zDir * step);
                 vignetteZombie.transform.rotation = Quaternion.LookRotation(zDir);
                 vignetteZombie.SetCinematicPose(ArenaModels.ZombiePose(EnemySettings.EnemyKind.Runner, zombieTravel.magnitude, ref vignetteZombiePhase));
 
                 Vector3 biter = vignetteZombie.transform.position;
+                if (biteTrackingOffset != Vector3.zero)
+                {
+                    Vector3 center = (victim + biter) * .5f;
+                    followCamera?.SetCinematicShot(center + biteTrackingOffset, center, snap: !biteActorsRevealed);
+                    biteActorsRevealed = true;
+                    return;
+                }
                 bool victimVisible = biteActorsRevealed || !ArenaCover.OccludesActor(biteRevealViewpoint, victim, ArenaCover.BodyRadius);
                 if (!biteActorsRevealed && victimVisible && !ArenaCover.OccludesActor(biteRevealViewpoint, biter, ArenaCover.BodyRadius))
                 {
@@ -2616,13 +2674,14 @@ namespace ZombieSurvivor
             if (biteVignetteElapsed < 4.4f)
             {
                 // Beat 2: Zombie grabs and bites the civilian, who then collapses.
-                if (biteVignetteStage < 1)
+                bool cutToBite = biteVignetteStage < 1;
+                if (cutToBite)
                 {
                     biteVignetteStage = 1;
                     Audio?.PlayImpact(vignetteVictim.transform.position, melee: true);
                 }
                 Vector3 vPos = vignetteVictim.transform.position;
-                Vector3 zPos = vPos - biteVignetteDir * .65f;
+                Vector3 zPos = vPos - biteVignetteDir * BiteContactDistance;
                 Vector3 approach = Vector3.ProjectOnPlane(zPos - vignetteZombie.transform.position, Vector3.up);
                 MoveVignetteActor(vignetteZombie.transform, Vector3.ClampMagnitude(approach, 2.8f * dt));
                 vignetteZombie.transform.rotation = Quaternion.LookRotation(biteVignetteDir);
@@ -2638,13 +2697,21 @@ namespace ZombieSurvivor
                         new Vector3(-.18f, .11f, .38f + .06f * biteCycle), 0f, true);
                 }
                 else CollapseVignetteVictim(Mathf.InverseLerp(3.86f, 4.4f, biteVignetteElapsed));
-                FrameVignetteFromPlayer((vPos + vignetteZombie.transform.position) * .5f, 3.65f, .95f);
+                Vector3 center = (vPos + vignetteZombie.transform.position) * .5f;
+                Vector3 side = Vector3.Cross(Vector3.up, biteVignetteDir);
+                if (Vector3.Dot(side, ArenaCamera.transform.position - center) < 0f) side = -side;
+                Vector3 aim = center - Vector3.up * .16f;
+                Vector3 shot = ArenaCover.CameraPosition(aim, center + side * 3.85f + Vector3.up * .8f);
+                if ((shot - aim).sqrMagnitude < 4f)
+                    shot = ArenaCover.CameraPosition(aim, center - side * 3.85f + Vector3.up * .8f);
+                followCamera?.SetCinematicShot(shot, aim, snap: cutToBite);
                 return;
             }
             if (biteVignetteElapsed < 6.4f)
             {
                 // Beat 3: Civilian stays collapsed on the street; biting zombie snaps toward player and roars ("캬악!") in close-up.
-                if (biteVignetteStage < 2)
+                bool cutToRoar = biteVignetteStage < 2;
+                if (cutToRoar)
                 {
                     biteVignetteStage = 2;
                     CollapseVignetteVictim(1f);
@@ -2657,13 +2724,14 @@ namespace ZombieSurvivor
                 float roarPhase = Mathf.Clamp01((biteVignetteElapsed - 4.4f) / 1.4f);
                 vignetteZombie.SetCinematicPose(ArenaModels.ZombieAttackPose(EnemySettings.EnemyKind.Runner, .28f + roarPhase * .22f));
                 Vector3 zHead = zPos + Vector3.up * .48f;
-                followCamera?.SetCinematicShot(zHead + zForward * 1.45f + Vector3.up * .06f, zHead);
+                followCamera?.SetCinematicShot(zHead + zForward * 1.45f + Vector3.up * .06f, zHead, snap: cutToRoar);
                 return;
             }
             if (biteVignetteElapsed < 8.1f)
             {
                 // Beat 4: Silent close-up of the protagonist's surprised expression (no self-talk).
-                if (biteVignetteStage < 3)
+                bool cutToPlayer = biteVignetteStage < 3;
+                if (cutToPlayer)
                 {
                     biteVignetteStage = 3;
                     Vector3 toZombie = Vector3.ProjectOnPlane(vignetteZombie.transform.position - Player.transform.position, Vector3.up);
@@ -2672,7 +2740,7 @@ namespace ZombieSurvivor
                 }
                 Vector3 face = Player.transform.position + Vector3.up * .46f;
                 Vector3 front = Player.TravelFacing.sqrMagnitude > .01f ? Player.TravelFacing.normalized : Vector3.forward;
-                followCamera?.SetCinematicShot(face + front * .95f + Vector3.up * .02f, face - Vector3.up * .02f);
+                followCamera?.SetCinematicShot(face + front * .95f + Vector3.up * .02f, face - Vector3.up * .02f, snap: cutToPlayer);
                 return;
             }
             if (biteVignetteElapsed < 10.8f)
@@ -2718,7 +2786,7 @@ namespace ZombieSurvivor
             if (biteVignetteStage == 4 && Event.current.type == EventType.Repaint)
             {
                 const float pillW = 240f;
-                PrototypeGUI.Panel(new Rect((width - pillW) * .5f, 40f, pillW, 28f), true);
+                HudPaint.DialoguePanel(new Rect((width - pillW) * .5f, 40f, pillW, 28f));
                 PrototypeGUI.Label(new Rect((width - pillW) * .5f + 12f, 44f, pillW - 24f, 20f), "긴급 재난문자 수신 · 대사관 구조팀", PrototypeGUI.Caption);
             }
             if (typedBiteStage == biteVignetteStage && biteVignetteStage != 3)
@@ -2759,15 +2827,6 @@ namespace ZombieSurvivor
             FollowStreet(from, ref to);
             actor.position = to;
             return Vector3.ProjectOnPlane(to - from, Vector3.up);
-        }
-
-        private void FrameVignetteFromPlayer(Vector3 position, float distance, float height)
-        {
-            Vector3 towardPlayer = Vector3.ProjectOnPlane(Player.transform.position - position, Vector3.up).normalized;
-            if (towardPlayer == Vector3.zero) towardPlayer = Vector3.back;
-            Vector3 aim = position + Vector3.up * .34f;
-            Vector3 ideal = position + towardPlayer * distance + Vector3.up * height;
-            followCamera?.SetCinematicShot(ArenaCover.CameraPosition(aim, ideal), aim);
         }
 
         private void CollapseVignetteVictim(float progress)
@@ -3044,7 +3103,7 @@ namespace ZombieSurvivor
                 // Use the key guide's reserved space without covering the action buttons.
                 float span = Mathf.Min(width - 28f, 408f);
                 var strip = new Rect((width - span) * .5f, height - 30f, span, 24f);
-                PrototypeGUI.HudFrame(strip, false);
+                HudPaint.DialoguePanel(strip);
                 PrototypeGUI.Label(new Rect(strip.x + 3f, strip.y, 54f, strip.height), speaker, PrototypeGUI.DialogueSpeaker);
                 PrototypeGUI.Fill(new Rect(strip.x + 58f, strip.y + 5f, 1f, 14f), PrototypeGUI.Accent);
                 PrototypeGUI.Label(new Rect(strip.x + 66f, strip.y, span - 72f, strip.height), line, PrototypeGUI.HudDetail);
@@ -3058,11 +3117,13 @@ namespace ZombieSurvivor
             float top = bottom - boxHeight;
             Rect boxRect = new Rect(left, top, boxWidth, boxHeight);
             float footerTop = boxRect.yMax - 30f;
-            if (showControls) HudPaint.DialoguePanel(boxRect, footerTop);
-            else PrototypeGUI.Panel(boxRect, true);
+            HudPaint.DialoguePanel(boxRect, showControls ? footerTop : null);
             var nameRect = new Rect(left + 14f, top + 7f, boxWidth - 28f, 16f);
             PrototypeGUI.Label(nameRect, string.IsNullOrEmpty(speaker) ? "나레이션" : speaker, PrototypeGUI.DialogueSpeaker);
-            openingText ??= new GUIStyle(PrototypeGUI.Caption) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+            openingText ??= new GUIStyle(PrototypeGUI.Caption)
+            {
+                wordWrap = true, alignment = TextAnchor.UpperLeft, normal = { textColor = Color.white }
+            };
             float textBottom = (showControls ? footerTop : boxRect.yMax) - 7f;
             PrototypeGUI.Label(Rect.MinMaxRect(nameRect.xMin, nameRect.yMax + 2f, nameRect.xMax, textBottom),
                 line, WaitingForQuakeReaction ? PrototypeGUI.Heading : openingText);
@@ -3108,6 +3169,12 @@ namespace ZombieSurvivor
                 return;
             }
 
+            if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteCompleted)
+            {
+                PrototypeGUI.Label(context, "해안 산책로", PrototypeGUI.ObjectiveContext);
+                PrototypeGUI.ObjectiveLabel(task, "주변에 사람이 있는지 살펴보기");
+                return;
+            }
             if (PowerOn && position.y >= 4.5f && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden)
             {
                 int distance = Mathf.CeilToInt(Vector3.ProjectOnPlane(RescuePoint - position, Vector3.up).magnitude);

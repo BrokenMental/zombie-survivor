@@ -817,7 +817,7 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyArrival(EncounterSession session)
         {
             const System.Reflection.BindingFlags privateMethods = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
-            var route = typeof(EncounterSession).GetMethod("TryFindBiteRoute", privateMethods);
+            var route = typeof(EncounterSession).GetMethod("FindStreetRun", privateMethods);
             var finish = typeof(EncounterSession).GetMethod("FinishBiteVignette", privateMethods);
             var camera = Camera.main;
             var follow = camera.GetComponent<FollowCamera>();
@@ -833,9 +833,10 @@ namespace ZombieSurvivor.Editor
                     player.FaceTravel(Quaternion.AngleAxis(angle * 45f, Vector3.up) * Vector3.forward);
                     Physics.SyncTransforms();
                     follow.SnapToTarget();
-                    object[] result = { Vector3.zero, Vector3.zero, Vector3.zero };
+                    // This test measures the zoom from the player's original viewpoint.
+                    object[] result = { false, Vector3.zero, Vector3.zero, Vector3.zero };
                     if (!(bool)route.Invoke(session, result)) continue;
-                    start = (Vector3)result[1];
+                    start = (Vector3)result[2];
                     found = true;
                     break;
                 }
@@ -844,8 +845,8 @@ namespace ZombieSurvivor.Editor
             Check(found, "a solid corner hides a clear arrival route on the seaside map");
             if (!found) yield break;
 
-            session.Advance(59.9f);
-            Check(!session.IsBiteVignettePlaying, "the first encounter waits until one minute");
+            session.Advance(29.9f);
+            Check(!session.IsBiteVignettePlaying && session.ActiveCount == 0, "the first encounter waits until thirty seconds");
             session.Advance(.2f);
             var biter = session.Enemies.FirstOrDefault(enemy => enemy.gameObject.activeSelf);
             var victim = GameObject.Find("Vignette survivor");
@@ -901,6 +902,12 @@ namespace ZombieSurvivor.Editor
             SavePortrait(camera, "arrival-run");
             yield return new WaitForSeconds(1.16f);
             Check(arms.gameObject.activeInHierarchy, "the same arm mesh remains during the grab");
+            foreach (Transform actor in new[] { victim.transform, biter.transform })
+            {
+                Vector3 torso = camera.WorldToViewportPoint(actor.position + Vector3.up * .25f);
+                Check(torso.z > 0 && torso.x > .1f && torso.x < .9f && torso.y > .25f && torso.y < .9f,
+                    "both actors stay in frame above the dialogue during the bite");
+            }
             SavePortrait(camera, "arrival-grab");
             yield return new WaitForSeconds(1.10f);
             SavePortrait(camera, "arrival-fall");
@@ -947,10 +954,18 @@ namespace ZombieSurvivor.Editor
             Check(!biter.gameObject.activeSelf && GameObject.Find("Vignette survivor") == null,
                 "restart clears the encounter actors and the pooled biter");
             session.SkipIntro();
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+            player.transform.SetPositionAndRotation(new Vector3(0f, 1.025f, 17.2f), Quaternion.Euler(0, 180, 0));
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+            session.Advance(30.1f);
+            Check(session.IsBiteVignettePlaying, "a blocked view at the west intersection still starts the encounter");
+            session.Restart();
+            session.SkipIntro();
             player.transform.position = new Vector3(17.2f, 8f, 0f);
             Physics.SyncTransforms();
             follow.SnapToTarget();
-            session.Advance(68f);
+            session.Advance(38f);
             Check(!session.IsBiteVignettePlaying && (session.ActiveCount > 0 || session.TrySpawn()),
                 "missing the safe ground-level encounter does not hold back the ordinary wave");
         }

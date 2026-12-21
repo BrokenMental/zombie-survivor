@@ -12,7 +12,9 @@
 
 ## 다음 작업
 
-- [x] [은회색 UI 투명도 조정](todo_logs/todo_log_2026-12-21.md#은회색-ui-투명도-조정)을 완료했다. 최신 실행본은 `Builds/Windows-Glass/ZombieSurvivor.exe`다.
+- [x] [로비 첫 대사와 거리 30초 조우 및 대사창 대비](todo_logs/todo_log_2026-12-21.md#로비-첫-대사와-거리-30초-조우-및-대사창-대비)를 적용했다. 로비에서 한 번 혼잣말을 하고 거리에서 주변을 살핀 뒤 조우가 끝나면 생존 목표로 바뀐다. 최신 실행본은 `Builds/Windows-Encounter/ZombieSurvivor.exe`다.
+
+- [x] [은회색 UI 투명도 조정](todo_logs/todo_log_2026-12-21.md#은회색-ui-투명도-조정)을 완료했다. 당시 실행본은 `Builds/Windows-Glass/ZombieSurvivor.exe`다.
 
 - [x] [낙하 자세와 매달린 시점 및 하단 안내](todo_logs/todo_log_2026-12-21.md#낙하-자세와-매달린-시점-및-하단-안내)를 적용했다. Ctrl 점프·손 놓기, X 구르기로 교환하고 은회색 테마로 변경했다. 당시 실행본은 `Builds/Windows-Silver/ZombieSurvivor.exe`다.
 

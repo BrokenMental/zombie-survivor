@@ -700,7 +700,7 @@ namespace ZombieSurvivor.Editor
             var help = typeof(EncounterSession).GetProperty("ShowsMovementHelp", members);
             var moving = typeof(PlayerController).GetProperty("IsMoving", members);
             Check(!(bool)moving.GetValue(session.Player) && (bool)help.GetValue(session), "standing still keeps tutorial help visible");
-            session.Advance(68f);
+            session.Advance(38f);
             Check(!session.IsBiteVignettePlaying && !(bool)help.GetValue(session),
                 "a missed first encounter ends the tutorial when the route search expires");
             RestartInStreet(session, equipPistol: false);
