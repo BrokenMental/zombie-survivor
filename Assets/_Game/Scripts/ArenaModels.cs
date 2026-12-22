@@ -150,6 +150,7 @@ namespace ZombieSurvivor
         {
             internal readonly (int start, int boot, int end)[] Legs = new (int, int, int)[2];
             internal abstract Mesh Idle { get; }
+            internal virtual bool WearingShoes => true;
         }
 
         internal sealed class TravelerPoses : WalkingBody
@@ -163,6 +164,7 @@ namespace ZombieSurvivor
 
             private readonly Clothing clothing;
             private readonly int outfitIndex;
+            internal override bool WearingShoes => (clothing & Clothing.Shoes) != 0;
             internal TravelerPoses(Clothing clothing, bool wearPack, int index)
             {
                 this.wearPack = wearPack;
@@ -658,10 +660,10 @@ namespace ZombieSurvivor
                     .010f - finger * .0006f, .010f, grasp ? .034f : .019f + finger * .002f);
                 model.RotateFrom(first, joint, Quaternion.Euler(grasp ? 60f + finger * 4f : finger * 3f, 0f, grasp ? 0f : -spread * 3f));
             }
-            Vector3 thumb = new(-.025f, -.006f, .013f);
+            Vector3 thumb = new(-.027f, -.005f, .015f);
             int thumbStart = model.VertexCount;
-            TravelerDigit(model, thumb + Vector3.up * .018f, .064f, .013f, .014f, .019f);
-            model.RotateFrom(thumbStart, thumb, grasp ? Quaternion.Euler(50f, 0f, -12f) : Quaternion.Euler(15f, 0f, 38f));
+            TravelerDigit(model, thumb + Vector3.up * .018f, .062f, .0125f, .0135f, grasp ? .024f : .017f);
+            model.RotateFrom(thumbStart, thumb, grasp ? Quaternion.Euler(50f, 0f, -12f) : Quaternion.Euler(18f, 6f, 36f));
             return model.Build(grasp ? "Traveler grasp" : "Traveler hand");
         }
 
@@ -670,14 +672,14 @@ namespace ZombieSurvivor
             float curl = .009f)
         {
             model.Profile(center, Paint.TravelerSkin, 1f, 8,
-                (-length * .50f, radius * .81f, depth * .78f, -.003f),
+                (-length * .50f, radius * .84f, depth * .80f, -.003f),
                 (-length * .31f, radius, depth, -.003f),
-                (-length * .06f, radius * .92f, depth * .91f, -.002f),
-                (length * .05f, radius, depth, 0f),
-                (length * .29f, radius * .85f, depth * .88f, curl * .46f),
-                (length * .40f, radius * .79f, depth * .81f, curl * .77f),
-                (length * .47f, radius * .59f, depth * .58f, curl * .94f),
-                (length * .50f, radius * .18f, depth * .20f, curl));
+                (-length * .06f, radius * .91f, depth * .90f, -.001f),
+                (length * .06f, radius * .96f, depth * .96f, .001f),
+                (length * .29f, radius * .82f, depth * .84f, curl * .48f),
+                (length * .41f, radius * .74f, depth * .76f, curl * .79f),
+                (length * .475f, radius * .54f, depth * .54f, curl * .95f),
+                (length * .50f, radius * .17f, depth * .19f, curl));
         }
 
         internal static Mesh SurvivorHand()
@@ -1973,7 +1975,7 @@ namespace ZombieSurvivor
                 model.TravelerPart("Hiker", center, rotation);
                 return;
             }
-            var ankle = center + (rotation ?? Quaternion.identity) * new Vector3(0f, .031f, -.065f);
+            var ankle = center + (rotation ?? Quaternion.identity) * new Vector3(0f, .035f, -.065f);
             AddSock(model, ankle, rotation);
         }
 
@@ -4814,7 +4816,10 @@ namespace ZombieSurvivor
                     for (int i = 0; i < sides; i++)
                     {
                         float angle = i * (2f * Mathf.PI / sides);
-                        vertices.Add(center + across * (Mathf.Cos(angle) * width) + forward * (Mathf.Sin(angle) * depth));
+                        float crease = !bare && sides == 18 && startRing >= 3 && startRing <= 11
+                            ? 1f + .022f * Mathf.Sin(angle * 2f + startRing * .65f) : 1f;
+                        vertices.Add(center + across * (Mathf.Cos(angle) * width * crease)
+                            + forward * (Mathf.Sin(angle) * depth * crease));
                         uv.Add(bare ? PaletteSwatch(Paint.TravelerSkin) : TexturedSwatch(fabric, (Mathf.Cos(angle) + 1f) * .5f,
                             Mathf.InverseLerp(-.95f, -.28f, center.y)));
                         if (start == first) continue;

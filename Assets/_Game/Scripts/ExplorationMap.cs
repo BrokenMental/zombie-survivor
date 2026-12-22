@@ -41,6 +41,7 @@ namespace ZombieSurvivor
                 && (item == null || item.IsAvailable);
         }
         private readonly List<Landmark> landmarks = new();
+        private readonly List<Vector2> placedIcons = new(16);
 
         internal void Reset(Bounds ground, ArenaDistrict district, Vector3 start)
         {
@@ -259,14 +260,25 @@ namespace ZombieSurvivor
                     HudPaint.Dot(dot, diameter, TrailColor);
             }
             float size = full ? Mathf.Lerp(8f, 21f, Mathf.InverseLerp(1f, 16f, 1f / region.width)) : 8f;
+            float minGap = size * .92f;
             int legend = 0;
-            foreach (var landmark in landmarks)
-            {
-                if (!landmark.seen || !landmark.Available) continue;
-                var icon = landmark.icon;
-                MarkObject(landmark.target, icon, landmark.generator != null && landmark.generator.IsRunning);
-            }
+            placedIcons.Clear();
             if (destinationSeen && showDestination) MarkObject(destination, Icon.Destination, false);
+            for (int pass = 0; pass < 4; pass++)
+            {
+                Icon targetIcon = pass switch
+                {
+                    0 => Icon.Power,
+                    1 => Icon.Bag,
+                    2 => Icon.Chest,
+                    _ => Icon.Wardrobe
+                };
+                foreach (var landmark in landmarks)
+                {
+                    if (!landmark.seen || !landmark.Available || landmark.icon != targetIcon) continue;
+                    MarkObject(landmark.target, landmark.icon, landmark.generator != null && landmark.generator.IsRunning);
+                }
+            }
             if (rect.Contains(player))
             {
                 player.x = Mathf.Clamp(player.x, rect.x + 5f, rect.xMax - 5f);
@@ -283,13 +295,36 @@ namespace ZombieSurvivor
                 if (!rect.Contains(p)) return;
                 legend |= 1 << (int)icon;
                 float radius = size * .5f;
-                Vector2 offset = p - player;
-                if (offset.sqrMagnitude < (radius + 5f) * (radius + 5f))
-                    p = player + (offset.sqrMagnitude > .01f ? offset.normalized : Vector2.up) * (radius + 5f);
-                p.x = Mathf.Clamp(p.x, rect.xMin + radius, rect.xMax - radius);
-                p.y = Mathf.Clamp(p.y, rect.yMin + radius, rect.yMax - radius);
+                p = SeparateIcon(p, player, radius + 5f, minGap, rect, radius);
+                placedIcons.Add(p);
                 HudPaint.MapIcon(p, size, icon, active);
             }
+        }
+
+        private Vector2 SeparateIcon(Vector2 p, Vector2 playerPos, float playerGap, float iconGap, Rect rect, float radius)
+        {
+            for (int iter = 0; iter < 5; iter++)
+            {
+                Vector2 fromPlayer = p - playerPos;
+                if (fromPlayer.sqrMagnitude < playerGap * playerGap)
+                {
+                    Vector2 dir = fromPlayer.sqrMagnitude > .01f ? fromPlayer.normalized
+                        : new Vector2(Mathf.Cos(placedIcons.Count * 2.39996f), Mathf.Sin(placedIcons.Count * 2.39996f));
+                    p = playerPos + dir * playerGap;
+                }
+                for (int i = 0; i < placedIcons.Count; i++)
+                {
+                    Vector2 delta = p - placedIcons[i];
+                    float sqr = delta.sqrMagnitude;
+                    if (sqr >= iconGap * iconGap) continue;
+                    float angle = (placedIcons.Count * 1.7f + i + 1) * 2.39996f;
+                    Vector2 dir = sqr > .001f ? delta / Mathf.Sqrt(sqr) : new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
+                    p = placedIcons[i] + dir * iconGap;
+                }
+                p.x = Mathf.Clamp(p.x, rect.xMin + radius, rect.xMax - radius);
+                p.y = Mathf.Clamp(p.y, rect.yMin + radius, rect.yMax - radius);
+            }
+            return p;
         }
 
         private static readonly string[] IconLabels = { "보물상자", "발전기", "목적지", "옷장", "가방" };

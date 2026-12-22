@@ -189,9 +189,9 @@ namespace ZombieSurvivor
             WriteRing(Vector3.Lerp(shoulder, elbow, .56f) + outward * .008f, upper, frame, 4, ref start, .10f);
             WriteRing(Vector3.Lerp(shoulder, elbow, .74f), upper, frame, 5, ref start, .12f);
             ShapeShoulder(shoulderStart, shoulder, torso, hip, torsoOffset, side);
-            WriteRing(elbow - upper * .046f, Vector3.Slerp(upper, axis, .38f), frame, 6, ref start, -.08f);
-            WriteRing(elbow - bend * .012f, axis, frame, 7, ref start, .03f);
-            WriteRing(elbow + forearm * .046f, Vector3.Slerp(axis, forearm, .62f), frame, 8, ref start, .13f);
+            WriteRing(elbow - upper * .044f, Vector3.Slerp(upper, axis, .34f), frame, 6, ref start, -.05f);
+            WriteRing(elbow - bend * .010f, axis, frame, 7, ref start, .02f);
+            WriteRing(elbow + forearm * .044f, Vector3.Slerp(axis, forearm, .66f), frame, 8, ref start, .09f);
             WriteRing(Vector3.Lerp(elbow, wrist, .30f), forearm, frame, 9, ref start);
             WriteRing(Vector3.Lerp(elbow, wrist, .47f), forearm, frame, 10, ref start, .12f);
             WriteRing(wrist - forearm * .107f, forearm, frame, 11, ref start, .19f);

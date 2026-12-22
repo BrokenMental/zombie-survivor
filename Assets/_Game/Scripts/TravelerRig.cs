@@ -225,12 +225,20 @@ namespace ZombieSurvivor
                     }
                     foot.Yaw = Mathf.MoveTowardsAngle(previousYaw, foot.Yaw, 540f * dt);
                     if (stairs != null) continue;
-                    // Hiker's outsole has a bevel. Either the bottom or the outer lip
-                    // can be the lowest point as the ankle rotates (build_traveler.py).
+                    // Match clearance to the active footwear geometry so both shoes and socks stay grounded.
                     float angle = Mathf.Abs(foot.Pitch) * Mathf.Deg2Rad;
-                    float edge = (foot.Pitch > 0f ? .198f : .062f) * BootLengthScale;
-                    float clearance = Mathf.Max(edge * Mathf.Sin(angle) + .096f * Mathf.Cos(angle),
-                        (edge + .014f * BootLengthScale) * Mathf.Sin(angle) + .092f * Mathf.Cos(angle)) - .096f;
+                    float clearance;
+                    if (poses.WearingShoes)
+                    {
+                        float edge = (foot.Pitch > 0f ? .198f : .062f) * BootLengthScale;
+                        clearance = Mathf.Max(edge * Mathf.Sin(angle) + .096f * Mathf.Cos(angle),
+                            (edge + .014f * BootLengthScale) * Mathf.Sin(angle) + .092f * Mathf.Cos(angle)) - .096f;
+                    }
+                    else
+                    {
+                        float innerZ = foot.Pitch > 0f ? .112f : .008f;
+                        clearance = innerZ * Mathf.Sin(angle) + .050f * Mathf.Cos(angle) + .046f - .096f;
+                    }
                     // Start the swing at the rolled sole height. Taking the maximum
                     // of the two heights would drag the toe until the lift caught up.
                     foot.Position.y += Mathf.Lerp(clearance, swingLift, liftCurve);

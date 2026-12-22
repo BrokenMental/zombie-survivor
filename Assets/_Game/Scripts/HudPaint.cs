@@ -131,8 +131,8 @@ namespace ZombieSurvivor
                 return;
             }
             if (Event.current.type != EventType.Repaint) return;
-            Round(rect, new Color(.045f, .05f, .055f, .62f), 6f);
-            Round(rect, Rim, 6f, border: .5f);
+            Round(rect, new Color(.045f, .05f, .055f, .68f), 6f);
+            Round(rect, new Color32(226, 230, 234, 48), 6f, border: .5f);
         }
 
         internal static void DialoguePanel(Rect rect, float? footerTop = null)
