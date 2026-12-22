@@ -26,6 +26,7 @@ namespace ZombieSurvivor
             int damagedSide = ((block / BlocksPerSide + block / 2) & 1) == 0 ? 1 : -1;
             int jammedSide = block % 4 == 2 ? damagedSide : 0;
             mapStructures.Add(new Bounds(position, size));
+            mapRoofs.Add(new Bounds(position, size));
             bool walkableTower = block % 3 == 0 && suffix.Length == 0;
             bool exteriorStairs = !walkableTower && block % 4 == 0;
             Transform roof = null;
@@ -71,6 +72,7 @@ namespace ZombieSurvivor
             startingHouseInterior = new Bounds(position + Vector3.up * (fullHeight * .5f),
                 new Vector3(footprint.x, fullHeight, footprint.y));
             mapStructures.Add(startingHouseInterior);
+            mapRoofs.Add(startingHouseInterior);
             suiteStart = StartPosition = position + new Vector3(-4.00f, (HotelFloors - 1) * levelHeight + 1f, 6.20f);
             var steps = ArenaModels.StoreyStairs(levelHeight);
             districtMeshes.Add(steps);
@@ -132,9 +134,10 @@ namespace ZombieSurvivor
 
             var pool = ArenaModels.HotelPoolTerrace();
             districtMeshes.Add(pool);
-            Place(hotelFloors[0], pool, position + new Vector3(-5.80f, 0f, -footprint.y * .5f - 1.98f),
+            var terrace = Place(hotelFloors[0], pool, position + new Vector3(-5.80f, 0f, -footprint.y * .5f - 1.98f),
                 new Vector3(6.15f, .48f, 3.56f));
 
+            mapMeshes.Add((terrace.transform, pool, MapMaterial.Pool));
             var paving = ArenaModels.ResortStreetPaving(footprint);
             districtMeshes.Add(paving);
             Place(districtRoot, paving, position, name: "Resort street paving");
@@ -154,6 +157,7 @@ namespace ZombieSurvivor
             {
                 var mark = Place(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
                     name: $"Resort street crosswalk {i + 1}");
+                mapMeshes.Add((mark.transform, crosswalk, MapMaterial.Marking));
                 mark.transform.rotation = Quaternion.Euler(0f, crossings[i].yaw, 0f);
             }
         }
@@ -318,6 +322,7 @@ namespace ZombieSurvivor
         {
             districtMeshes.Add(mesh);
             var debris = Place(districtRoot, mesh, position, name: name);
+            mapMeshes.Add((debris.transform, mesh, MapMaterial.Debris));
             debris.layer = coverLayer;
             debris.AddComponent<MeshCollider>().sharedMesh = mesh;
             return debris;
@@ -405,6 +410,7 @@ namespace ZombieSurvivor
             districtMeshes.Add(mesh);
             var stairs = Place(districtRoot, mesh, origin, name: $"Exterior stairs - Building {block + 1}");
             stairs.transform.rotation = Quaternion.Euler(0f, direction > 0f ? 0f : 180f, 0f);
+            mapMeshes.Add((stairs.transform, mesh, MapMaterial.Roof));
             stairs.layer = coverLayer;
             stairs.AddComponent<MeshCollider>().sharedMesh = mesh;
 

@@ -140,7 +140,7 @@ namespace ZombieSurvivor
             icon.center.y - BadgeSize * .5f, BadgeSize, BadgeSize);
         internal static bool CompactMiniMap => Height < 460f;
         public static float MiniMapSize => CompactMiniMap ? 68f : 110f;
-        public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 6f, MiniMapSize + 8f, MiniMapSize + 8f);
+        public static Rect MiniMap => new Rect(StatusPanel.x, StatusPanel.yMax + 6f, MiniMapSize + 8f, MiniMapSize + 23f);
         public static Rect MapCloseButton => new Rect(Width * .5f - 82, (Height + FullMapSize) * .5f + 7, 164, 32);
         public static float FullMapSize => Mathf.Min(Width - 24f, Height - 96f);
         public PrototypeGUI(bool apply = true)

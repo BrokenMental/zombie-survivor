@@ -9,13 +9,13 @@ namespace ZombieSurvivor
     {
         private const int Size = 240;
         private static readonly Color32 TrailColor = new Color32(192, 196, 200, 255);
-        private Color32[] terrainPixels;
+        private const int Resolution = 896;
         private readonly List<Vector2> trail = new(256);
         private readonly bool[] visited = new bool[Size * Size];
-        private readonly Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false)
+        private readonly Texture2D texture = new Texture2D(Resolution, Resolution, TextureFormat.RGBA32, true)
         {
             name = "District exploration",
-            filterMode = FilterMode.Point,
+            filterMode = FilterMode.Trilinear,
             wrapMode = TextureWrapMode.Clamp
         };
         private Bounds bounds;
@@ -45,14 +45,16 @@ namespace ZombieSurvivor
 
         internal void Reset(Bounds ground, ArenaDistrict district, Vector3 start)
         {
-            if (terrainPixels == null || !bounds.Equals(ground) || theme != district?.CurrentMapTheme)
+            // Leave room beyond the walkable rectangle for the ridgeline and the sea.
+            ground.Expand(new Vector3(84f, 0f, 84f));
+            if (!bounds.Equals(ground) || theme != district?.CurrentMapTheme)
             {
                 theme = district?.CurrentMapTheme;
                 bounds = ground;
-                terrainPixels ??= new Color32[Size * Size];
-                PaintTerrain(ground, district);
+                var terrainPixels = new Color32[Resolution * Resolution];
+                district?.PaintMap(terrainPixels, Resolution, ground);
                 texture.SetPixels32(terrainPixels);
-                texture.Apply(false);
+                texture.Apply(true);
             }
             BuildLandmarks(district);
             trail.Clear();
@@ -67,22 +69,6 @@ namespace ZombieSurvivor
             startPosition = position;
             startFacing = facing;
             exploring = false;
-        }
-
-        private void PaintTerrain(Bounds ground, ArenaDistrict district)
-        {
-            Vector3 min = ground.min;
-            for (int y = 0; y < Size; y++)
-            {
-                for (int x = 0; x < Size; x++)
-                {
-                    var world = new Vector3(min.x + (x + .5f) / Size * ground.size.x, ground.max.y,
-                        min.z + (y + .5f) / Size * ground.size.z);
-                    Color terrain = district != null ? district.MapTerrainAt(world) : Color.gray;
-                    float shade = Mathf.InverseLerp(.32f, .60f, terrain.grayscale);
-                    terrainPixels[y * Size + x] = Color.Lerp(new Color(.085f, .09f, .10f), new Color(.35f, .37f, .39f), shade);
-                }
-            }
         }
 
         internal void Track(Vector3 position)
@@ -228,6 +214,9 @@ namespace ZombieSurvivor
         // The attachment is a snapshot. It never changes exploration or pan/zoom state.
         internal void DrawAttachment(Rect rect, Vector3 senderFix, Vector3 destination)
         {
+            float height = rect.width * bounds.size.z / bounds.size.x;
+            rect.y += (rect.height - height) * .5f;
+            rect.height = height;
             Vector2 Project(Vector3 world)
             {
                 Vector2 uv = MapPosition(world);
@@ -240,7 +229,7 @@ namespace ZombieSurvivor
             HudPaint.MapIcon(Project(destination), 13f, Icon.Destination, false);
         }
 
-        internal void Draw(Rect rect, Vector3 position, bool full)
+        internal void Draw(Rect rect, Vector3 position, bool full, Vector3? destination)
         {
             if (Event.current.type != EventType.Repaint) return;
             Vector2 point = MapPosition(position);
@@ -251,10 +240,7 @@ namespace ZombieSurvivor
                 region = new Rect(Mathf.Clamp(point.x - w * .5f, 0, 1 - w),
                     Mathf.Clamp(point.y - h * .5f, 0, 1 - h), w, h);
             }
-            Color previousColor = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, full ? .65f : .34f);
-            GUI.DrawTextureWithTexCoords(rect, texture, region, true);
-            GUI.color = previousColor;
+            GUI.DrawTextureWithTexCoords(rect, texture, region, false);
 
             Vector2 ToScreen(Vector2 uv) => new(rect.x + rect.width * (uv.x - region.x) / region.width,
                 rect.yMax - rect.height * (uv.y - region.y) / region.height);
@@ -271,6 +257,12 @@ namespace ZombieSurvivor
             float minGap = size * .92f;
             int legend = 0;
             placedIcons.Clear();
+            if (destination.HasValue)
+            {
+                Vector2 goal = ToScreen(MapPosition(destination.Value));
+                if (full) legend |= 1 << (int)Icon.Destination;
+                placedIcons.Add(DrawDestination(rect, player, goal, full));
+            }
             for (int pass = 0; pass < 4; pass++)
             {
                 Icon targetIcon = pass switch
@@ -290,7 +282,7 @@ namespace ZombieSurvivor
             {
                 player.x = Mathf.Clamp(player.x, rect.x + 5f, rect.xMax - 5f);
                 player.y = Mathf.Clamp(player.y, rect.y + 5f, rect.yMax - 5f);
-                HudPaint.Dot(player, 10f, new Color(.94f, .95f, .96f, .3f));
+                HudPaint.Dot(player, 10f, new Color32(9, 24, 35, 255));
                 HudPaint.Dot(player, 6f, HudPaint.Silver);
                 HudPaint.Dot(player, 3f, Color.white);
             }
@@ -302,9 +294,43 @@ namespace ZombieSurvivor
                 if (!rect.Contains(p)) return;
                 legend |= 1 << (int)icon;
                 float radius = size * .5f;
-                p = SeparateIcon(p, player, radius + 5f, minGap, rect, radius);
+                float gap = destination.HasValue ? Mathf.Max(minGap, radius + (full ? 10f : 6f)) : minGap;
+                p = SeparateIcon(p, player, radius + 5f, gap, rect, radius);
                 placedIcons.Add(p);
                 HudPaint.MapIcon(p, size, icon, active);
+            }
+        }
+
+        private static Vector2 DrawDestination(Rect rect, Vector2 player, Vector2 goal, bool full)
+        {
+            float radius = full ? 10f : 6f;
+            var inset = new Rect(rect.x + radius, rect.y + radius, rect.width - radius * 2, rect.height - radius * 2);
+            if (inset.Contains(goal))
+            {
+                // Keep the tip at the true location even when the player reaches the flag.
+                Vector2 pin = goal;
+                if ((pin - player).sqrMagnitude < 225f)
+                {
+                    pin.y += pin.y < rect.center.y ? 16f : -16f;
+                    PrototypeGUI.Segment(goal, pin, HudPaint.Amber, 2f);
+                }
+                HudPaint.MapIcon(pin, radius * 2f, Icon.Destination, false);
+                return pin;
+            }
+            else
+            {
+                Vector2 origin = rect.center;
+                Vector2 delta = goal - origin;
+                float scale = Mathf.Max(Mathf.Abs(delta.x) / inset.width, Mathf.Abs(delta.y) / inset.height);
+                Vector2 p = origin + delta * (.5f / scale);
+                Vector2 dir = delta.normalized;
+                Vector2 side = new Vector2(-dir.y, dir.x);
+                HudPaint.Dot(p, radius * 2, new Color32(9, 24, 35, 245));
+                Vector2 tip = p + dir * (radius * .56f);
+                Vector2 tail = p - dir * (radius * .44f);
+                PrototypeGUI.Segment(tail + side * (radius * .48f), tip, HudPaint.Amber, 2.3f);
+                PrototypeGUI.Segment(tail - side * (radius * .48f), tip, HudPaint.Amber, 2.3f);
+                return p;
             }
         }
 

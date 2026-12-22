@@ -1750,6 +1750,8 @@ namespace ZombieSurvivor
             startingRoomLight = null;
             shelters.Clear();
             mapStructures.Clear();
+            mapMeshes.Clear();
+            mapRoofs.Clear();
             mapParks.Clear();
             weaponContainers.Clear();
             pickables.Clear();
@@ -1880,6 +1882,7 @@ namespace ZombieSurvivor
             {
                 var lot = Place(districtRoot, mesh, position);
                 lot.transform.rotation = rotation;
+                mapMeshes.Add((lot.transform, mesh, MapMaterial.Roof));
                 AddBoxCover(lot, cover);
                 if (glazing == null) return;
                 var panes = Place(lot.transform, glazing, position);
@@ -1980,6 +1983,7 @@ namespace ZombieSurvivor
                 var obj = Place(districtRoot, crack, pos, name: $"Earthquake fissure {++placedCracks}");
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = new Vector3(NextRange(.8f, 1.3f), 1f, NextRange(.8f, 1.25f));
+                mapMeshes.Add((obj.transform, crack, MapMaterial.Debris));
             }
 
             for (int index = 0; index < StreetDepressions.Length; index++)
@@ -2019,6 +2023,7 @@ namespace ZombieSurvivor
                 Mesh rubble = placedRubble % 2 == 0 ? rubbleA : rubbleB;
                 var obj = Place(districtRoot, rubble, pos, name: $"Earthquake rubble {++placedRubble}");
                 obj.layer = coverLayer;
+                mapMeshes.Add((obj.transform, rubble, MapMaterial.Debris));
                 obj.AddComponent<MeshCollider>().sharedMesh = rubble;
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = Vector3.one * s;
@@ -2050,6 +2055,7 @@ namespace ZombieSurvivor
                 pos.y = WreckGroundHeight(pos, rotation, tireAndBodyVertices[car.variant]);
                 var obj = Place(districtRoot, m, pos, name: $"Wrecked car {i + 1}");
                 obj.layer = coverLayer;
+                mapMeshes.Add((obj.transform, m, MapMaterial.Debris));
                 obj.AddComponent<MeshCollider>().sharedMesh = m;
                 obj.transform.rotation = rotation;
                 if (i % 2 == 0)
@@ -2180,25 +2186,6 @@ namespace ZombieSurvivor
 
         internal Theme CurrentMapTheme => activeTheme;
 
-        internal Color MapTerrainAt(Vector3 position)
-        {
-            foreach (Bounds structure in mapStructures)
-                if (structure.Contains(position)) return new Color(.50f, .42f, .32f);
-            foreach (Bounds park in mapParks)
-                if (park.Contains(position)) return new Color(.25f, .49f, .34f);
-
-            if (activeTheme == Theme.BotanicalGarden && (Mathf.Abs(position.x) > 103 || Mathf.Abs(position.z) > 103))
-            {
-                float dx = Mathf.Abs(Mathf.Repeat(position.x - 4 * Mathf.Sin((Mathf.Abs(position.z) - 103) * .09f) + StreetSpacing/2, StreetSpacing) - StreetSpacing/2);
-                float dz = Mathf.Abs(Mathf.Repeat(position.z - 4 * Mathf.Sin((Mathf.Abs(position.x) - 103) * .09f) + StreetSpacing/2, StreetSpacing) - StreetSpacing/2);
-                return (Mathf.Abs(position.z) > 103 && dx <= 2) || (Mathf.Abs(position.x) > 103 && dz <= 2)
-                    ? new Color(.78f,.62f,.38f) : new Color(.25f,.49f,.34f);
-            }
-            float x = Mathf.Abs(Mathf.Repeat(position.x - bounds.center.x + StreetSpacing * .5f, StreetSpacing) - StreetSpacing * .5f);
-            float z = Mathf.Abs(Mathf.Repeat(position.z - bounds.center.z + StreetSpacing * .5f, StreetSpacing) - StreetSpacing * .5f);
-            return x < 4.8f || z < 4.8f ? new Color(.42f, .54f, .58f) : new Color(.29f, .36f, .34f);
-        }
-
         private void BuildOutskirtShelters()
         {
             float x = bounds.extents.x - 5f;
@@ -2286,18 +2273,29 @@ namespace ZombieSurvivor
 
         private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y, bounds.center.z + z);
 
+        private int distantLayer;
+
+        private GameObject PlaceDistant(Transform parent, Mesh mesh, Vector3 position, MapMaterial? material = null)
+        {
+            var item = Place(parent, mesh, position);
+            item.layer = distantLayer;
+            if (material.HasValue) mapMeshes.Add((item.transform, mesh, material.Value));
+            return item;
+        }
+
         private void BuildOutskirts()
         {
+            distantLayer = LayerMask.NameToLayer("DistantTerrain");
             var scenery = new GameObject("Mountains, tunnel and sea").transform;
             scenery.SetParent(districtRoot, false);
             float x = bounds.extents.x;
             float z = bounds.extents.z;
             const float reach = 128f;
-            Place(scenery, KeepDistrict(ArenaModels.TerrainSlab(bounds.size.x + reach * 2, reach, 1)), At(0, -.65f, -z - reach * .5f));
-            Place(scenery, KeepDistrict(ArenaModels.TerrainSlab(bounds.size.z + 8f, reach, -1)), At(x + reach * .5f, -.65f, 4f))
+            PlaceDistant(scenery, KeepDistrict(ArenaModels.TerrainSlab(bounds.size.x + reach * 2, reach, 1)), At(0, -.65f, -z - reach * .5f));
+            PlaceDistant(scenery, KeepDistrict(ArenaModels.TerrainSlab(bounds.size.z + 8f, reach, -1)), At(x + reach * .5f, -.65f, 4f))
                 .transform.rotation = Quaternion.Euler(0, 90f, 0);
-            Place(scenery, KeepDistrict(ArenaModels.TerrainSlab(bounds.size.x + reach, reach)), At(-reach * .5f, -.18f, z + reach * .5f));
-            Place(scenery, KeepDistrict(ArenaModels.TerrainSlab(reach, bounds.size.z)), At(-x - reach * .5f, -.18f, 0));
+            PlaceDistant(scenery, KeepDistrict(ArenaModels.TerrainSlab(bounds.size.x + reach, reach)), At(-reach * .5f, -.18f, z + reach * .5f));
+            PlaceDistant(scenery, KeepDistrict(ArenaModels.TerrainSlab(reach, bounds.size.z)), At(-x - reach * .5f, -.18f, 0));
 
             var seaWall = new Vector3(bounds.size.x, .82f, .66f);
             Place(scenery, KeepDistrict(ArenaModels.BorderWall(seaWall, true)), At(0, 0, -z + 1.1f), seaWall);
@@ -2338,8 +2336,8 @@ namespace ZombieSurvivor
                 var peak = new Vector3(52f + (i % 3) * 8f, 15f + (i * 7 % 5) * 5f, 60f + (i % 4) * 10f);
                 var mesh = KeepDistrict(ArenaModels.Mountain(peak));
                 float northOffset = Mathf.Abs(across) < 36f ? 43f : 30f + i % 3 * 7f;
-                Place(scenery, mesh, At(across, -.1f, z + northOffset));
-                Place(scenery, mesh, At(-x - 29f - i % 3 * 5f, -.1f, back)).transform.rotation = Quaternion.Euler(0, 38f + i * 23f, 0);
+                PlaceDistant(scenery, mesh, At(across, -.1f, z + northOffset), MapMaterial.Mountain);
+                PlaceDistant(scenery, mesh, At(-x - 29f - i % 3 * 5f, -.1f, back), MapMaterial.Mountain).transform.rotation = Quaternion.Euler(0, 38f + i * 23f, 0);
             }
 
             void PlaceShorelineFurniture(Mesh mesh, Vector3 position, Vector3 colliderSize, float yaw = 0f)
@@ -2447,6 +2445,7 @@ namespace ZombieSurvivor
             item.transform.SetParent(parent, false);
             item.transform.position = position;
             item.GetComponent<MeshFilter>().sharedMesh = mesh;
+            if (mesh == tree || mesh == shrub) mapMeshes.Add((item.transform, mesh, MapMaterial.Foliage));
             item.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : palette;
             if (size != default)
             {

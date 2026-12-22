@@ -53,6 +53,7 @@ namespace ZombieSurvivor
         {
             vehicleCameraMask = LayerMask.GetMask("ArenaCover");
             view = GetComponent<Camera>();
+            terrainLayer = LayerMask.NameToLayer("DistantTerrain");
             int saved = PlayerPrefs.GetInt(ModePreference);
             Mode = saved >= 0 && saved <= (int)CameraMode.FirstPerson ? (CameraMode)saved : CameraMode.Orbit;
             if (Mode == CameraMode.FirstPerson) pitch = 0;
@@ -152,6 +153,9 @@ namespace ZombieSurvivor
             UpdateDrawDistance();
         }
 
+        private readonly float[] cullDistances = new float[32];
+        private int terrainLayer;
+
         private void UpdateDrawDistance()
         {
             // Use the player's height, independent of camera boom collisions and pitch.
@@ -159,7 +163,13 @@ namespace ZombieSurvivor
             float height = target != null ? target.position.y - ground : 0f;
             float rise = Mathf.InverseLerp(2.5f, 1f + 4f * ArenaModels.HotelStoreyHeight, height);
             float distance = view.orthographic ? 230f : Mathf.SmoothStep(130f, 290f, rise);
-            if (!Mathf.Approximately(view.farClipPlane, distance)) view.farClipPlane = distance;
+            // Include the outer sea even across the diagonal of the largest district.
+            const float horizon = 920f;
+            if (Mathf.Approximately(view.farClipPlane, horizon) && Mathf.Approximately(cullDistances[0], distance)) return;
+            view.farClipPlane = horizon;
+            for (int i = 0; i < cullDistances.Length; i++)
+                cullDistances[i] = i == terrainLayer ? 0f : distance;
+            view.layerCullDistances = cullDistances;
         }
 
         private void Update()

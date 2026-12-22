@@ -8,13 +8,12 @@ namespace ZombieSurvivor
         public Rect InteractionButton => actionRect;
         public Rect PickupButton => lootRect;
         private bool routeReceived;
-        private float routeDisplay, reminderRemaining;
+        private float routeDisplay;
         private Vector3 routeFix;
 
         private void ReceiveRoute()
         {
             routeReceived = true;
-            reminderRemaining = 300f;
             routeDisplay = 9f;
             routeFix = Player.transform.position;
         }
@@ -26,14 +25,7 @@ namespace ZombieSurvivor
                 if (CurrentTheme != ArenaDistrict.Theme.SeasidePromenade) ReceiveRoute();
                 return;
             }
-            routeDisplay -= seconds;
-            reminderRemaining -= seconds;
-            if (reminderRemaining <= 0)
-            {
-                float overdue = -reminderRemaining;
-                ReceiveRoute();
-                reminderRemaining -= overdue % 300f;
-            }
+            routeDisplay = Mathf.Max(0f, routeDisplay - seconds);
         }
 
         private void DrawRouteMessage(float width, float height, bool cinematic)

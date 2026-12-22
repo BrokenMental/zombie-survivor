@@ -564,12 +564,7 @@ namespace ZombieSurvivor
             Vector3 start = district != null ? district.StartPosition
                 : new Vector3(GroundBounds.center.x, GroundBounds.max.y + 1, GroundBounds.center.z);
             Player.transform.SetPositionAndRotation(start, Quaternion.identity);
-            if (keepInventory && routeReceived)
-            {
-                // A changed destination needs a fresh attachment without postponing the reminder.
-                routeDisplay = 9f;
-                routeFix = start;
-            }
+            if (keepInventory && routeReceived) ReceiveRoute();
             lastFootstepPosition = Player.transform.position;
             footstepDistance = 0;
             Player.ResetMovement();

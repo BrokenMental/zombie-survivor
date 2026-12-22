@@ -201,7 +201,7 @@ namespace ZombieSurvivor
                     break;
                 case ExplorationMap.Icon.Destination:
                     Part(-5, -6, 2, 12, Color.white);
-                    Part(-3, -6, 8, 6, Silver, 1);
+                    Part(-3, -6, 8, 6, Amber, 1);
                     break;
                 case ExplorationMap.Icon.Wardrobe:
                     Part(-5, -6, 10, 12, new Color32(222, 170, 128, 255), 1);

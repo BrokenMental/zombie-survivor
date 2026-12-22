@@ -426,11 +426,14 @@ namespace ZombieSurvivor
             PrototypeGUI.Label(new Rect(header.x + 7f, header.y, 80f, header.height), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.ObjectiveTask);
             PrototypeGUI.Label(header, Application.isMobilePlatform ? "두 손가락 확대 · 드래그 이동" : "휠 확대 · 드래그 이동", PrototypeGUI.Clock);
             PrototypeGUI.Label(new Rect(header.xMax - 32f, header.y, 29f, header.height), "북 ↑", PrototypeGUI.HudDetail);
-            explorationMap.Draw(map, Player.transform.position, true);
+            explorationMap.Draw(map, Player.transform.position, true, routeReceived ? RescuePoint : null);
             Rect close = PrototypeGUI.MapCloseButton;
             PrototypeGUI.HudFrame(close, true);
             PrototypeGUI.ControlLabel(close, "닫기", false, "M / " + PrototypeGUI.EscapeKeyLabel);
         }
+
+        private int lastMapDistance = -1;
+        private string mapDistance;
 
         private void DrawMiniMap()
         {
@@ -438,8 +441,18 @@ namespace ZombieSurvivor
             float size = PrototypeGUI.MiniMapSize;
             PrototypeGUI.HudFrame(mini, false);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
-                Player.transform.position, false);
-            var map = new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15);
+                Player.transform.position, false, routeReceived ? RescuePoint : null);
+            if (routeReceived)
+            {
+                int meters = Mathf.CeilToInt(Vector3.ProjectOnPlane(RescuePoint - Player.transform.position, Vector3.up).magnitude);
+                if (lastMapDistance != meters)
+                {
+                    lastMapDistance = meters;
+                    mapDistance = $"{meters}m";
+                }
+                PrototypeGUI.Label(new Rect(mini.x, mini.yMax - 17, mini.width - 39, 15), mapDistance, PrototypeGUI.Clock);
+            }
+            var map = new Rect(mini.xMax - 40, mini.yMax - 17, 38, 15);
             PrototypeGUI.HudFrame(map, mini.Contains(Event.current.mousePosition));
             PrototypeGUI.ControlLabel(map, "지도", true, "M");
         }

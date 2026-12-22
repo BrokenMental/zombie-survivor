@@ -144,8 +144,8 @@ namespace ZombieSurvivor
                 var freighter = KeepDistrict(ArenaModels.CargoBoat());
                 for (int i = -2; i <= 2; i++)
                 {
-                    Place(districtRoot, freighter, At(i*62, -.6f, -halfZ-11));
-                    Place(districtRoot, freighter, At(halfX+11, -.6f, i*62)).transform.rotation = Quaternion.Euler(0,90,0);
+                    PlaceDistant(districtRoot, freighter, At(i*62, -.6f, -halfZ-11), MapMaterial.Roof);
+                    PlaceDistant(districtRoot, freighter, At(halfX+11, -.6f, i*62), MapMaterial.Roof).transform.rotation = Quaternion.Euler(0,90,0);
                 }
             }
             Mesh glass = activeTheme == Theme.BotanicalGarden ? KeepDistrict(ArenaModels.DomeGlass()) : null;
@@ -187,6 +187,8 @@ namespace ZombieSurvivor
                 var obj = Place(districtRoot, feature.mesh, pos);
                 obj.transform.rotation = Quaternion.Euler(0, col == cols - 1 ? -90 : row == -rows ? 0 : (index % 4) * 90, 0);
                 AddBoxCover(obj, feature.cover);
+                mapMeshes.Add((obj.transform, feature.mesh, activeTheme == Theme.BotanicalGarden
+                    && kind == 0 ? MapMaterial.Foliage : MapMaterial.Roof));
                 if (activeTheme == Theme.SeasidePromenade && kind != 0)
                 {
                     for (int side = -1; side <= 1; side += 2)

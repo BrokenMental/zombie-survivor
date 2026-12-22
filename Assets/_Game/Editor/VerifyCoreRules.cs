@@ -92,7 +92,7 @@ namespace ZombieSurvivor.Editor
                 session.SkipIntro();
                 yield return new WaitForSeconds(.4f);
 
-                VerifyRoadSuppliesAndReminder(session);
+                VerifyRoadSuppliesAndRoute(session);
                 VerifyMovablePropsAndSneakers(session);
                 VerifyWeaponSwapAndPower(session);
                 yield return VerifySockGrounding(session);
@@ -114,7 +114,7 @@ namespace ZombieSurvivor.Editor
                     EditorApplication.isPlaying = false;
             }
 
-            private void VerifyRoadSuppliesAndReminder(EncounterSession session)
+            private void VerifyRoadSuppliesAndRoute(EncounterSession session)
             {
                 var district = FindAnyObjectByType<ArenaDistrict>();
                 var cars = (IEnumerable)typeof(ArenaDistrict).GetField("Cars", AnyMember).GetValue(district);
@@ -135,14 +135,21 @@ namespace ZombieSurvivor.Editor
                     type.GetMethod("Reset", AnyMember).Invoke(car, null);
                 }
                 Check(types.SetEquals(new[] { "Battery", "Fuel" }), "both vehicle types spawn with distinct supplies");
+                var camera = FindAnyObjectByType<FollowCamera>().GetComponent<Camera>();
+                int terrain = LayerMask.NameToLayer("DistantTerrain");
+                var distances = camera.layerCullDistances;
+                Check(terrain >= 0 && distances[terrain] == 0 && camera.farClipPlane > 800f
+                    && distances[0] > 0 && distances[0] < camera.farClipPlane,
+                    "mountains and sea use the horizon while ordinary objects keep a shorter range");
                 var sessionType = typeof(EncounterSession);
                 var tick = sessionType.GetMethod("TickRoute", AnyMember);
-                var remaining = sessionType.GetField("reminderRemaining", AnyMember);
+                var display = sessionType.GetField("routeDisplay", AnyMember);
                 sessionType.GetMethod("ReceiveRoute", AnyMember).Invoke(session, null);
-                tick.Invoke(session, new object[] { 299f });
-                Check((float)remaining.GetValue(session) == 1f, "no early evacuation reminder");
-                tick.Invoke(session, new object[] { 1f });
-                Check((float)remaining.GetValue(session) == 300f, "reminder repeats after 300 seconds");
+                Check((float)display.GetValue(session) == 9f, "first evacuation message includes the map");
+                tick.Invoke(session, new object[] { 9f });
+                tick.Invoke(session, new object[] { 291f });
+                Check((float)display.GetValue(session) == 0f && (bool)sessionType.GetField("routeReceived", AnyMember).GetValue(session),
+                    "destination remains known without another message at five minutes");
                 sessionType.GetField("routeReceived", AnyMember).SetValue(session, false);
                 sessionType.GetField("routeDisplay", AnyMember).SetValue(session, 0f);
             }
