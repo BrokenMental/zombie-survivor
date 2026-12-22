@@ -656,7 +656,8 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, new Vector3(.46f, -.47f, .025f), weight);
                 }
                 player.UpdatePhoneVisual(phone);
-                player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || player.IsUsingObstacle,
+                // A tucked shoulder crosses the eye during a vault. Keep the striking and hanging arms.
+                player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || (player.IsUsingObstacle && !player.IsVaultingObstacle),
                     torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp, plant);
             }
         }

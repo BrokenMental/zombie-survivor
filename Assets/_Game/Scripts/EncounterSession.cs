@@ -593,7 +593,6 @@ namespace ZombieSurvivor
             lastFootstepPosition = Player.transform.position;
             footstepDistance = 0;
             Player.ResetMovement();
-            forcedEntry = null;
             nextPackUpdate = 0f;
             engineListeners.Clear();
             pursuitGroup.Clear();
@@ -896,7 +895,7 @@ namespace ZombieSurvivor
                 Vector3 surface = Vector3.MoveTowards(target, eye, .12f);
                 if (!IsLookingAtTarget(surface) || ArenaCover.Blocks(eye, surface)) continue;
                 bestDistance = distance;
-                bool drop = window.IsBroken && ArenaCover.HasDrop(window.VaultDestination(position)
+                bool drop = window.Cleared && ArenaCover.HasDrop(window.VaultDestination(position)
                     + target - window.Target - Vector3.up, Ground);
                 nearest = (drop ? "매달리기" : window.Prompt, null, null, null, null, window, null, null, null, false);
             }
@@ -904,10 +903,17 @@ namespace ZombieSurvivor
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
                 float distance = (door.Target - position).sqrMagnitude;
-                if (distance > bestDistance || !IsLookingAtTarget(door.Target)) continue;
+                if (distance > bestDistance) continue;
+                // The panel itself blocks a ray to its center in first person.
+                Vector3 aim = door.Target;
+                if (door.IsClosed && followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
+                {
+                    Vector3 normal = door.Normal;
+                    aim += normal * (.11f * Mathf.Sign(Vector3.Dot(position - aim, normal))) + Vector3.up * .40f;
+                }
+                if (!IsLookingAtTarget(aim)) continue;
                 bestDistance = distance;
-                bool locked = door.LockMessage(position, inventory.HasProgress(InventoryItem.RoomKey)) != null;
-                nearest = (locked ? "잠긴 객실" : EntryPrompt(door, position), null, null, null, null, null, door, null, null, false);
+                nearest = (EntryPrompt(door, position), null, null, null, null, null, door, null, null, false);
             }
             foreach (var generator in district.PowerGenerators)
             {
@@ -1214,26 +1220,16 @@ namespace ZombieSurvivor
             else if (interaction.window != null)
             {
                 var window = interaction.window;
-                if (window.IsBroken)
+                if (window.Cleared)
                 {
                     if (!Player.TryVaultWindow(window)) ShowVaultBlocked();
                 }
+                else if (window.IsBroken && Weapons.IsUnarmed)
+                    ShowInteractionTooltip("무기로 창틀의 유리 파편을 치우세요.");
                 else if (!Player.TryStrikeWindow(window)) ShowInteractionTooltip("창 가까이에서 유리를 향해 시도하세요.");
             }
             else if (interaction.door != null)
             {
-                if (interaction.door.IsJammed)
-                {
-                    ShowInteractionTooltip("잔해에 막혀 있습니다. 다른 입구를 찾으세요.");
-                    return;
-                }
-                string locked = interaction.door.LockMessage(Player.transform.position, inventory.HasProgress(InventoryItem.RoomKey));
-                if (locked != null)
-                {
-                    ShowInteractionTooltip(locked);
-                    Audio.PlayDoorThud(interaction.door.Target);
-                    return;
-                }
                 if (!TryOpenEntry(interaction.door)) return;
                 interaction.door.Toggle();
                 district.CloseStartingRoomAfterExit(Player.transform.position);
@@ -1267,50 +1263,71 @@ namespace ZombieSurvivor
             else if (interaction.prompt != null) Player.TryHang(Player.TravelFacing);
         }
 
-        private ArenaDistrict.BuildingDoor forcedEntry;
-        private float forceDeadline;
+        private bool NeedsForce(ArenaDistrict.BuildingDoor door, Vector3 position) =>
+            door.IsDamaged || door.IsJammed || door.Barricade?.CoversDoor == true ||
+            door.LockMessage(position, inventory.HasProgress(InventoryItem.RoomKey)) != null ||
+            (door.Locked && !door.Inside(position) && !inventory.HasProgress(door.RequiredKey.Value));
 
         private string EntryPrompt(ArenaDistrict.BuildingDoor door, Vector3 position)
         {
+            bool armed = !Weapons.IsUnarmed;
+            if (door.IsMoving) return "문 이동 중";
+            if (door.HasOpening && !(armed && SurvivorInput.Sprint)) return "구멍으로 통과";
+            if (door.IsDamaged)
+                return !armed ? "파손 · 무기 필요" : door.Health <= ArenaDistrict.BuildingDoor.StrikeDamage
+                    ? "남은 문 부수기" : "문 더 부수기";
+            if (door.IsClosed && armed && (SurvivorInput.Sprint || NeedsForce(door, position))) return "문 부수기 · 소음";
+            if (door.LockMessage(position, inventory.HasProgress(InventoryItem.RoomKey)) != null) return "잠긴 객실";
             if (door.Barricade?.CoversDoor == true) return "캐비닛 봉쇄";
-            if (!door.Locked) return door.Prompt;
+            if (!door.Locked) return door.IsClosed && armed ? $"열기 · {SurvivorInput.Hint("Shift")}+{SurvivorInput.Hint("F")} 파괴" : door.Prompt;
             if (door.Inside(position)) return "안에서 열기";
             if (inventory.HasProgress(door.RequiredKey.Value)) return "열쇠로 열기";
-            if (forcedEntry == door && Time.time < forceDeadline && !Weapons.IsUnarmed) return "강제 개방 · 소음";
             return door.RequiredKey == InventoryItem.ShopKey ? "23번 상점 잠김" : "5번 주택 잠김";
         }
 
         private bool TryOpenEntry(ArenaDistrict.BuildingDoor door)
         {
-            if (door.Barricade?.CoversDoor == true)
+            if (door.IsMoving) return false;
+            Vector3 from = Player.transform.position;
+            if (door.HasOpening && (Weapons.IsUnarmed || !SurvivorInput.Sprint))
             {
-                ShowInteractionTooltip("안쪽 캐비닛이 문을 막고 있습니다.");
+                if (door.Barricade?.CoversDoor == true || !Player.TryPassDoor(door))
+                    ShowInteractionTooltip("구멍 정면과 반대편 공간을 확인하세요.");
                 return false;
             }
-            if (!door.Locked) return true;
-            if (door.Inside(Player.transform.position) || inventory.HasProgress(door.RequiredKey.Value))
+            if (door.IsClosed && !Weapons.IsUnarmed && (SurvivorInput.Sprint || NeedsForce(door, from)))
             {
-                door.Unlock();
-                forcedEntry = null;
-                return true;
-            }
-            if (Weapons.IsUnarmed || forcedEntry != door || Time.time >= forceDeadline)
-            {
-                forcedEntry = Weapons.IsUnarmed ? null : door;
-                forceDeadline = Time.time + 3f;
-                string hint = door.RequiredKey == InventoryItem.ShopKey ? "남동쪽 공원 벤치" : "남동쪽 외곽 공원 벤치";
-                ShowInteractionTooltip(Weapons.IsUnarmed ? $"{hint}에서 열쇠를 찾거나 무기로 여세요."
-                    : $"{hint}에 열쇠 · 3초 내 재입력 시 소음 35m");
+                if (!Player.TryStrikeDoor(door)) ShowInteractionTooltip("문 앞에서 무기를 휘두를 공간이 필요합니다.");
                 return false;
             }
-            forcedEntry = null;
-            Player.TriggerReach(door.Target);
-            door.Damage(ArenaDistrict.BuildingDoor.MaxHealth);
+            string message = door.LockMessage(from, inventory.HasProgress(InventoryItem.RoomKey));
+            if (door.IsDamaged) message = "파손으로 열 수 없습니다. 무기로 부수세요.";
+            else if (door.IsJammed) message = "문 밖에 잔해가 있습니다.";
+            else if (door.Barricade?.CoversDoor == true) message = "안쪽 캐비닛이 문을 막고 있습니다.";
+            else if (door.Locked)
+            {
+                if (door.Inside(from) || inventory.HasProgress(door.RequiredKey.Value)) door.Unlock();
+                else message = door.RequiredKey == InventoryItem.ShopKey
+                    ? "남동쪽 공원 벤치의 열쇠 또는 무기 필요" : "남동쪽 외곽 공원 벤치의 열쇠 또는 무기 필요";
+            }
+            if (message == null) return true;
+            ShowInteractionTooltip(message);
+            Audio.PlayDoorThud(door.Target);
+            return false;
+        }
+
+        internal void StrikeDoorAtContact(ArenaDistrict.BuildingDoor door)
+        {
+            if (!IsRunning || Weapons.IsUnarmed || !door.IsClosed || door.IsMoving ||
+                !ArenaCover.Reaches(Player.transform.position, door.Passage, door.ClosedPanel.transform)) return;
+            bool destroyed = door.Damage(ArenaDistrict.BuildingDoor.StrikeDamage, playerStrike: true);
             Audio.PlayDoorThud(door.Target);
             EmitNoise(door.Target, 35f);
             Physics.SyncTransforms();
-            ShowInteractionTooltip("문이 부서졌습니다. 소음 35m");
-            return false;
+            ShowInteractionTooltip(destroyed ? door.IsJammed ? "문 밖은 잔해로 막혀 있습니다." : "문을 전부 부쉈습니다."
+                : door.HasOpening ? $"{SurvivorInput.Hint("F")}로 구멍 통과 · {SurvivorInput.Hint("Shift")}+{SurvivorInput.Hint("F")}로 마저 부수기"
+                : door.Health <= ArenaDistrict.BuildingDoor.StrikeDamage ? "한 번 더 치면 통과할 수 있습니다."
+                : "문이 파손됐습니다. 두 번 더 치세요. 소음 35m");
         }
 
         private bool PressPoweredControl(Vector3 button, bool hasPower)
@@ -1348,11 +1365,20 @@ namespace ZombieSurvivor
 
         internal void StrikeWindowAtContact(ArenaDistrict.BuildingWindow window)
         {
-            if (!IsRunning || Weapons == null || Weapons.IsUnarmed || !window.TryBreak()) return;
+            if (!IsRunning || Weapons == null || Weapons.IsUnarmed || window.Cleared) return;
             Vector3 impact = window.ApproachTarget(Player.transform.position);
+            if (window.IsBroken)
+            {
+                window.ClearFragments();
+                Audio.PlayImpact(impact, melee: true);
+                EmitNoise(impact, 8f);
+                ShowInteractionTooltip($"파편 제거 완료 · {SurvivorInput.Hint("F")}로 창틀 넘기");
+                return;
+            }
+            window.TryBreak();
             EmitNoise(impact, 28f);
             Audio.PlayGlassBreak(impact);
-            ShowInteractionTooltip("유리창이 깨졌습니다.");
+            ShowInteractionTooltip($"유리창이 깨졌습니다. {SurvivorInput.Hint("F")}로 파편 제거");
         }
 
         internal void ShowVaultBlocked() => ShowInteractionTooltip("넘어갈 공간이 막혀 있습니다.");

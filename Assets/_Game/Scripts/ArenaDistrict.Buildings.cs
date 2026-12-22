@@ -210,7 +210,7 @@ namespace ZombieSurvivor
                     blocker.size = new Vector3(op.Width, op.Height, .14f);
                     var glass = Place(panel.transform, glassMesh, panel.transform.position, name: "Balcony glass");
                     SetGlazingMaterial(glass);
-                    buildingDoors.Add(new BuildingDoor(worldTarget, panel.transform, blocker,
+                    buildingDoors.Add(new BuildingDoor(this, worldTarget, panel.transform, blocker,
                         op.LocalPosition, op.LocalPosition + op.SlideOffset, op.StartsClosed,
                         op.OpenPrompt, op.ClosePrompt, op.Lock));
                 }
@@ -233,7 +233,7 @@ namespace ZombieSurvivor
                     }
                     Quaternion closed = Quaternion.Euler(0f, op.ClosedYaw, 0f);
                     Quaternion open = Quaternion.Euler(0f, op.ClosedYaw + op.OpenSwing, 0f);
-                    var door = new BuildingDoor(worldTarget, doorObj.transform, blocker, closed, open,
+                    var door = new BuildingDoor(this, worldTarget, doorObj.transform, blocker, closed, open,
                         isJammed: false, startsClosed: op.StartsClosed, openPrompt: op.OpenPrompt, closePrompt: op.ClosePrompt,
                         roomLock: op.Lock);
                     buildingDoors.Add(door);
@@ -488,7 +488,7 @@ namespace ZombieSurvivor
                 Vector3 target = position + new Vector3(0f, 1.02f, side * facadeOffset);
                 bool isJammed = side == jammedSide;
                 bool secured = !isJammed && block is 4 or 22;
-                var door = new BuildingDoor(target, doorObj.transform, blocker, closed, open, isJammed, startsClosed: secured);
+                var door = new BuildingDoor(this, target, doorObj.transform, blocker, closed, open, isJammed, startsClosed: secured);
                 door.SetStreetEntrance(position, size, side);
                 if (secured)
                 {

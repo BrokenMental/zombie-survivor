@@ -530,6 +530,20 @@ namespace ZombieSurvivor
             return PoseFeet("Traveler (vault)", left, right, 22f * tuck);
         }
 
+        internal Mesh CrossOpening(float t, bool doorway)
+        {
+            static float Lift(float t, float start, float peak, float lower, float end) =>
+                Mathf.SmoothStep(0, 1, Mathf.InverseLerp(start, peak, t)) *
+                (1f - Mathf.SmoothStep(0, 1, Mathf.InverseLerp(lower, end, t)));
+            float leftUp = Lift(t, .18f, .43f, .77f, 1f);
+            float rightUp = Lift(t, .04f, .31f, .62f, .92f);
+            float tuck = doorway ? .32f : .56f;
+            float swing = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.46f, .85f, t));
+            Vector3 left = RestAnkle + feet[0].RestOffset + new Vector3(-.055f, tuck, -.11f + .29f * swing) * leftUp;
+            Vector3 right = RestAnkle + feet[1].RestOffset + new Vector3(.075f, tuck, .15f + .18f * swing) * rightUp;
+            return PoseFeet(doorway ? "Traveler (breach)" : "Traveler (sill)", left, right, 22f * leftUp);
+        }
+
         private Mesh PoseFeet(string pose, Vector3 left, Vector3 right, float anklePitch)
         {
             posingPhone = false;

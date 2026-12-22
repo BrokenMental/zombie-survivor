@@ -635,7 +635,8 @@ namespace ZombieSurvivor
             public bool IsThick { get; }
             public bool StartsBroken { get; }
             public bool IsBroken { get; private set; }
-            public string Prompt => IsBroken ? "창틀 넘기" : "유리창 깨기";
+            public bool Cleared { get; private set; }
+            public string Prompt => Cleared ? "창틀 넘기" : IsBroken ? "유리 파편 제거" : "유리창 깨기";
             public float Height { get; }
             public float Width { get; }
             internal Vector3 ApproachTarget(Vector3 from)
@@ -674,8 +675,16 @@ namespace ZombieSurvivor
                 return true;
             }
 
+            internal void ClearFragments()
+            {
+                if (!IsBroken) return;
+                Cleared = true;
+                ApplyGlass();
+            }
+
             internal void Reset()
             {
+                Cleared = false;
                 IsBroken = StartsBroken;
                 ApplyGlass();
             }
@@ -683,7 +692,7 @@ namespace ZombieSurvivor
             private void ApplyGlass()
             {
                 if (glassObject != null) glassObject.SetActive(!IsBroken);
-                if (glassFragments != null) glassFragments.SetActive(IsBroken);
+                if (glassFragments != null) glassFragments.SetActive(IsBroken && !Cleared);
             }
         }
 
@@ -718,7 +727,7 @@ namespace ZombieSurvivor
             }
         }
 
-        public sealed class BuildingDoor
+        public sealed partial class BuildingDoor
         {
             public const int MaxHealth = 45;
             public Vector3 Target { get; }
@@ -770,13 +779,14 @@ namespace ZombieSurvivor
             private readonly float duration;
             internal Collider ClosedPanel => !IsBroken && progress < 1f ? blocker : null;
 
-            internal BuildingDoor(Vector3 target, Transform hinge, BoxCollider blocker, Quaternion closedRotation, Quaternion openRotation,
+            internal BuildingDoor(ArenaDistrict district, Vector3 target, Transform hinge, BoxCollider blocker, Quaternion closedRotation, Quaternion openRotation,
                 bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기",
                 RoomLock roomLock = RoomLock.None)
             {
                 Target = target;
                 this.hinge = hinge;
                 this.blocker = blocker;
+                RememberPanel(district);
                 this.closedRotation = closedRotation;
                 this.openRotation = openRotation;
                 duration = Mathf.Clamp(.46f + blocker.size.x * .22f, .65f, 1.05f);
@@ -788,12 +798,13 @@ namespace ZombieSurvivor
                 Reset();
             }
 
-            internal BuildingDoor(Vector3 target, Transform panel, BoxCollider blocker, Vector3 closedLocalPosition,
+            internal BuildingDoor(ArenaDistrict district, Vector3 target, Transform panel, BoxCollider blocker, Vector3 closedLocalPosition,
                 Vector3 openLocalPosition, bool startsClosed, string openPrompt, string closePrompt, RoomLock roomLock = RoomLock.None)
             {
                 Target = target;
                 hinge = panel;
                 this.blocker = blocker;
+                RememberPanel(district);
                 this.closedLocalPosition = closedLocalPosition;
                 this.openLocalPosition = openLocalPosition;
                 isSliding = true;
@@ -823,7 +834,7 @@ namespace ZombieSurvivor
 
             public void Toggle()
             {
-                if (Locked || IsBroken || IsJammed || roomLock == RoomLock.OtherGuest
+                if (Locked || IsDamaged || IsBroken || IsJammed || roomLock == RoomLock.OtherGuest
                     || Barricade?.CoversDoor == true) return;
                 goal = 1f - goal;
                 Blocked = false;
@@ -845,11 +856,20 @@ namespace ZombieSurvivor
                 return true;
             }
 
-            public bool Damage(int amount)
+            public bool Damage(int amount, bool playerStrike = false)
             {
-                if (!IsClosed || IsBroken || IsJammed || roomLock == RoomLock.OtherGuest || amount <= 0) return false;
+                if (!IsClosed || IsMoving || IsBroken || amount <= 0 ||
+                    (!playerStrike && (IsJammed || roomLock == RoomLock.OtherGuest))) return false;
+                int previous = Health;
                 Health = Mathf.Max(0, Health - amount);
-                if (Health > 0) return false;
+                if (Health > 0)
+                {
+                    if (previous > StrikeDamage && Health <= StrikeDamage && !IsJammed && panelSize.x >= 1.04f
+                        && panelSize.y >= 1.95f && UnityEngine.Random.value < .4f) MakeOpening();
+                    ShowDamage();
+                    return false;
+                }
+                HasOpening = false;
                 IsBroken = true;
                 Locked = false;
                 hinge.gameObject.SetActive(false);
@@ -860,6 +880,7 @@ namespace ZombieSurvivor
             {
                 Health = MaxHealth;
                 IsBroken = false;
+                RestorePanel();
                 progress = goal = startsClosed ? 0f : 1f;
                 Locked = RequiredKey.HasValue;
                 Blocked = false;
@@ -1824,6 +1845,7 @@ namespace ZombieSurvivor
             verticalAccesses.Clear();
             buildingWindows.Clear();
             buildingDoors.Clear();
+            damagedPanels.Clear();
             powerGenerators.Clear();
             movableProps.Clear();
             multiStoryRoofs.Clear();

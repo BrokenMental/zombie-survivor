@@ -1084,6 +1084,11 @@ namespace ZombieSurvivor.Editor
                 + Vector3.up * .45f, "window-fragments");
             yield return new WaitForSeconds(.30f);
             Check(Vector3.Dot(player.transform.position - window.Target, inward) < 0f, "breaking glass leaves the player on the same side");
+            Check(!window.Cleared && !player.TryVaultWindow(window), "remaining glass blocks a vault");
+            yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
+            yield return new WaitForSeconds(.6f);
+            Check(window.Cleared && !player.IsTraversing && Vector3.Dot(player.transform.position - window.Target, inward) < 0f,
+                "second use clears fragments without crossing");
 
             var blocker = LandingBlocker(window.InsidePoint);
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
@@ -1093,9 +1098,9 @@ namespace ZombieSurvivor.Editor
             yield return PressFAt(window.OutsidePoint + Vector3.up * .025f, inward);
             yield return new WaitForSeconds(.37f);
             Check(player.IsTraversing && !player.IsGrounded && player.transform.position.y > window.OutsidePoint.y + .27f,
-                "a second use lifts the player over the sill");
+                "a third use lifts the player over the sill");
             SavePortrait(Camera.main, "window-vault");
-            yield return new WaitForSeconds(.46f);
+            yield return new WaitForSeconds(.84f);
             Check(Vector3.Distance(player.transform.position, window.InsidePoint) < .16f && player.IsGrounded,
                 $"window vault lands inside (actual={player.transform.position})");
 
@@ -1113,7 +1118,10 @@ namespace ZombieSurvivor.Editor
                 && !Physics.Raycast(w.OutsidePoint, Vector3.down, 1.5f, cover));
             yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
             yield return new WaitForSeconds(.60f);
-            Check(upper.IsBroken && upper.Prompt == "창틀 넘기", "upper storey glazing can break independently");
+            Check(upper.IsBroken && upper.Prompt == "유리 파편 제거", "upper storey glazing can break independently");
+            yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
+            yield return new WaitForSeconds(.6f);
+            Check(upper.Cleared, "upper sill cleared before hanging");
             yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
             yield return new WaitForSeconds(1.16f);
             Check(player.IsHanging && !player.IsGrounded && player.transform.position.z > upper.Target.z,
@@ -1216,6 +1224,7 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(player.LandingWeight == 0f && player.FallRecoveryRemaining == 0f && session.PlayerHealth.Current == 100, "restart clears fall injury and pose");
             yield return VerifyFallRecovery(session);
+            yield return VerifyDoorDamage(session, district);
             session.Restart();
             // Restart can select a lobby spawn. Start the outdoor checks outside before
             // the next frame can take control of the keyboard for the lobby dialogue.
@@ -1362,6 +1371,59 @@ namespace ZombieSurvivor.Editor
             camera.transform.SetPositionAndRotation(focus + offset, Quaternion.LookRotation(-offset));
             SavePortrait(camera, label);
             camera.transform.SetPositionAndRotation(start.position, start.rotation);
+        }
+
+        private IEnumerator VerifyDoorDamage(EncounterSession session, ArenaDistrict district)
+        {
+            session.Restart();
+            var door = district.BuildingDoors.First(item => item.RequiredKey == InventoryItem.ShopKey);
+            var from = door.Target - Vector3.forward * 1.35f;
+            player.transform.position = from;
+            player.FaceTravel(Vector3.forward);
+            var follow = Camera.main.GetComponent<FollowCamera>();
+            follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+            follow.SnapToTarget();
+            yield return PressFAt(from, Vector3.forward);
+            Check(door.Health == 45 && door.IsClosed, "a locked panel resists bare hands");
+            session.Weapons.TryAcquire(session.Weapons.Club);
+            if (session.Weapons.IsUnarmed) session.Weapons.SwitchWeapon();
+            yield return PressFAt(from, Vector3.forward);
+            yield return new WaitForSeconds(.61f);
+            door.Toggle();
+            Check(door.Health == 30 && door.IsClosed && !door.IsMoving, "first-person strike jams the hinges");
+            yield return PressFAt(from, Vector3.forward);
+            yield return new WaitForSeconds(.61f);
+            Check(door.Health == 15 && !door.IsBroken, "two strikes do not allow walking through");
+            // Exercise both outcomes without depending on the session's random sequence.
+            var state = UnityEngine.Random.state;
+            bool sawSolid = false;
+            try
+            {
+                UnityEngine.Random.InitState(121);
+                for (int i = 0; i < 64; i++)
+                {
+                    door.Reset();
+                    door.Damage(30, playerStrike: true);
+                    sawSolid |= !door.HasOpening;
+                    Physics.SyncTransforms();
+                    Check(!ArenaCover.CanTraverse(from, from + Vector3.forward * 2.6f),
+                        "a damaged panel still blocks normal movement");
+                    if (!door.HasOpening) Check(!player.TryPassDoor(door), "a narrow fracture rejects passage");
+                    if (sawSolid && door.HasOpening) break;
+                }
+            }
+            finally { UnityEngine.Random.state = state; }
+            Check(sawSolid && door.HasOpening, "both kinds of second strike are possible");
+            yield return PressFAt(from, Vector3.forward);
+            yield return new WaitForSeconds(1f);
+            Check(door.HasOpening && player.transform.position.z > door.Target.z + .6f,
+                "F crosses the opening without destroying the frame");
+            door.Damage(15, playerStrike: true);
+            Check(door.IsBroken && ArenaCover.CanTraverse(from, from + Vector3.forward * 2.6f),
+                "final strike clears the passage");
+            follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+            session.Restart();
+            Check(!door.HasOpening && !door.IsDamaged && door.IsClosed && door.Locked, "restart repairs the door");
         }
 
         private IEnumerator VerifyLowVault(Bounds bounds, Vector3 heading, string label, bool verifyBlocked)
