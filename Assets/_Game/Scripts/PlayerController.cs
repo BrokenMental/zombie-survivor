@@ -1209,6 +1209,7 @@ namespace ZombieSurvivor
         private void Update()
         {
             IsMoving = false;
+            if (arena != null && arena.Driving) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
             canTurnInPlace = false;

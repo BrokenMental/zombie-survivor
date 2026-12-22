@@ -122,6 +122,15 @@ namespace ZombieSurvivor
                 if (GUI.Button(settings, GUIContent.none, GUIStyle.none)) OpenSettings();
                 PrototypeGUI.StatusControl(PrototypeGUI.InventoryButton, "아이템", "I");
                 DrawMiniMap();
+                if (routeDisplay > 0 && Event.current.type == EventType.Repaint)
+                    DrawRouteMessage(width, height, false);
+                if (Driving)
+                {
+                    if (GUI.Button(PrototypeGUI.InventoryButton, GUIContent.none, GUIStyle.none)) OpenInventory();
+                    if (GUI.Button(PrototypeGUI.MiniMap, GUIContent.none, GUIStyle.none)) OpenMap();
+                    DrawDriver(width, height);
+                    return;
+                }
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
                 PrototypeGUI.HudControl(PrototypeGUI.JumpButton, Player.IsHanging ? "손 놓기" : "점프", shortcut: PrototypeGUI.ControlKeyLabel);
@@ -184,7 +193,7 @@ namespace ZombieSurvivor
                 return rect.yMax > PrototypeGUI.ObjectivePanel.yMin
                     && (rect.yMax > PrototypeGUI.Height - 31f || rect.xMax > PrototypeGUI.CrouchButton.xMin);
             return (ShowsMovementHelp && rect.Overlaps(KeyboardPanel))
-                || rect.Overlaps(PrototypeGUI.InteractionButton) || rect.Overlaps(PrototypeGUI.PickupButton)
+                || rect.Overlaps(actionRect) || rect.Overlaps(lootRect)
                 || rect.yMax > PrototypeGUI.Height - 31f
                 || (rect.yMax > PrototypeGUI.CrouchButton.yMin && rect.xMax > PrototypeGUI.CrouchButton.xMin);
         }
@@ -194,10 +203,17 @@ namespace ZombieSurvivor
             var interaction = FindInteraction();
             var pickup = FindPickup();
             DrawNearbyIndicators(interaction, pickup);
+            Vector3 pos = Player.transform.position;
+            Vector3 anchor = interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
+                ?? interaction.vertical?.ControlTarget(pos) ?? interaction.window?.ApproachTarget(pos)
+                ?? interaction.door?.Target ?? interaction.generator?.ButtonTarget ?? interaction.prop?.Target
+                ?? (interaction.television ? district.TvButtonTarget : nearbyCar?.Anchor ?? pos);
+            actionRect = ObjectPrompt(anchor, interaction.prompt, "F", default);
+            lootRect = ObjectPrompt(pickup.item?.Target ?? pos, pickup.prompt, "G", actionRect);
             if (interaction.prompt != null)
-                PrototypeGUI.PromptControl(PrototypeGUI.InteractionButton, "F", interaction.prompt);
+                PrototypeGUI.PromptControl(actionRect, "F", interaction.prompt);
             if (pickup.item != null)
-                PrototypeGUI.PromptControl(PrototypeGUI.PickupButton, "G", pickup.prompt);
+                PrototypeGUI.PromptControl(lootRect, "G", pickup.prompt);
             if (district != null && Player.IsGrounded
                 && (!Application.isMobilePlatform || (interaction.prompt == null && pickup.item == null))) DrawObjective();
             if (PowerOn && Player.transform.position.y >= 4.5f)
@@ -410,7 +426,7 @@ namespace ZombieSurvivor
             PrototypeGUI.Label(new Rect(header.x + 7f, header.y, 80f, header.height), ArenaDistrict.ThemeName(CurrentTheme), PrototypeGUI.ObjectiveTask);
             PrototypeGUI.Label(header, Application.isMobilePlatform ? "두 손가락 확대 · 드래그 이동" : "휠 확대 · 드래그 이동", PrototypeGUI.Clock);
             PrototypeGUI.Label(new Rect(header.xMax - 32f, header.y, 29f, header.height), "북 ↑", PrototypeGUI.HudDetail);
-            explorationMap.Draw(map, Player.transform.position, true, PowerOn || (district != null && district.HasRescuePier));
+            explorationMap.Draw(map, Player.transform.position, true);
             Rect close = PrototypeGUI.MapCloseButton;
             PrototypeGUI.HudFrame(close, true);
             PrototypeGUI.ControlLabel(close, "닫기", false, "M / " + PrototypeGUI.EscapeKeyLabel);
@@ -422,7 +438,7 @@ namespace ZombieSurvivor
             float size = PrototypeGUI.MiniMapSize;
             PrototypeGUI.HudFrame(mini, false);
             explorationMap.Draw(new Rect(mini.x + 4, mini.y + 4, size, size),
-                Player.transform.position, false, PowerOn || (district != null && district.HasRescuePier));
+                Player.transform.position, false);
             var map = new Rect(mini.xMax - 42, mini.yMax - 19, 38, 15);
             PrototypeGUI.HudFrame(map, mini.Contains(Event.current.mousePosition));
             PrototypeGUI.ControlLabel(map, "지도", true, "M");
@@ -889,6 +905,7 @@ namespace ZombieSurvivor
                 if (biteVignetteStage < 4)
                 {
                     biteVignetteStage = 4;
+                    ReceiveRoute();
                     Player.SetPhonePose(PlayerController.PhonePoseMode.LookAtScreen);
                     Audio?.PlaySwitchClick(Player.transform.position);
                 }
@@ -907,7 +924,7 @@ namespace ZombieSurvivor
             ("생존자", "으아악!! 놔— 물렸어…!"),
             ("좀비", "캬악—!!"),
             default,
-            ("긴급 재난문자 · 탈출 위치", "[대피 안내] 생존자 확인. 구조 지점으로 이동하십시오. 가까이서 확인한 장소만 지도에 표시됩니다.")
+            ("긴급 재난문자 · 탈출 위치", "[대피 안내] 생존자 확인. 구조 지점으로 이동하십시오. 첨부 약도의 깃발을 확인하세요.")
         };
 
         private void UpdateBiteDialogue(float dt)
@@ -925,6 +942,7 @@ namespace ZombieSurvivor
         {
             if (biteVignetteStage == 4 && Event.current.type == EventType.Repaint)
             {
+                DrawRouteMessage(width, height, true);
                 const float pillW = 240f;
                 HudPaint.DialoguePanel(new Rect((width - pillW) * .5f, 40f, pillW, 28f));
                 PrototypeGUI.Label(new Rect((width - pillW) * .5f + 12f, 44f, pillW - 24f, 20f), "긴급 재난문자 수신 · 대사관 구조팀", PrototypeGUI.Caption);
@@ -944,6 +962,7 @@ namespace ZombieSurvivor
             vignetteZombie = null;
             CleanupBiteVignette(destroyVictim: false);
             biteVignetteCompleted = true;
+            if (!routeReceived) ReceiveRoute();
             followCamera?.ClearCinematicShot();
             if (Player != null)
             {

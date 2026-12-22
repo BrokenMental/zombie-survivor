@@ -47,8 +47,8 @@ namespace ZombieSurvivor
         private int lastFlashlightStrengthFrame = -1;
         internal bool CoversInteractionControl(Vector2 point) =>
             InventoryOpen || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
-            || (PrototypeGUI.InteractionButton.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
-            || (PrototypeGUI.PickupButton.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
+            || (actionRect.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
+            || (lootRect.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
         public bool PowerOn => district != null && district.AnyGeneratorRunning;
         public int DecoyCount => inventory.Count(InventoryItem.Decoy);
@@ -186,7 +186,7 @@ namespace ZombieSurvivor
         public float GrabStruggle { get; private set; }
         internal float StrugglePulse => Mathf.Clamp01(1f - (Time.time - lastStruggleTapAt) / .18f);
         internal float GrabBitePhase => GrabbingEnemy != null ? Mathf.Repeat((Time.time - grabStartedAt) * 1.35f, 1f) : 0f;
-        internal bool CanGrabPlayer => IsRunning && !IsCinematicPlaying && GrabbingEnemy == null
+        internal bool CanGrabPlayer => !Driving && IsRunning && !IsCinematicPlaying && GrabbingEnemy == null
             && Time.time >= nextGrabAllowedAt && Player != null && !Player.IsRolling
             && !Player.IsResting && !Player.IsHiding && !Player.IsTraversing;
         private float grabStartedAt;
@@ -535,6 +535,10 @@ namespace ZombieSurvivor
 
         private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false)
         {
+            LeaveCar();
+            actionRect = lootRect = default;
+            routeDisplay = 0;
+            if (!keepInventory) routeReceived = false;
             CloseSettings();
             CloseMap();
             CloseInventory();
@@ -559,6 +563,12 @@ namespace ZombieSurvivor
             Vector3 start = district != null ? district.StartPosition
                 : new Vector3(GroundBounds.center.x, GroundBounds.max.y + 1, GroundBounds.center.z);
             Player.transform.SetPositionAndRotation(start, Quaternion.identity);
+            if (keepInventory && routeReceived)
+            {
+                // A changed destination needs a fresh attachment without postponing the reminder.
+                routeDisplay = 9f;
+                routeFix = start;
+            }
             lastFootstepPosition = Player.transform.position;
             footstepDistance = 0;
             Player.ResetMovement();
@@ -752,6 +762,13 @@ namespace ZombieSurvivor
                 OpenInventory();
                 if (InventoryOpen) return;
             }
+            if (Driving)
+            {
+                Drive(keyboard, Time.deltaTime);
+                Advance(Time.deltaTime);
+                if (IsRunning) Audio.Tick();
+                return;
+            }
             ReadActionButtons();
             if (!IsRunning) return;
             if (IsPlayerGrabbed)
@@ -781,6 +798,8 @@ namespace ZombieSurvivor
             ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
             ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) FindInteraction()
         {
+            nearbyCar = null;
+            if (Driving) return default;
             if (Player.IsHanging) return ("올라가기", null, null, null, null, null, null, null, null, false);
             if (Player.IsTraversing) return default;
             if (Player.IsResting) return ("일어나기", null, null, null, null, null, null, null, null, false);
@@ -872,6 +891,8 @@ namespace ZombieSurvivor
             Vector3 tvButton = district.TvButtonTarget;
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
+            if (nearest.prompt == null && (nearbyCar = FindCar()) != null)
+                nearest.prompt = nearbyCar.Electric ? "전기차 탑승" : "내연차 탑승";
             if (nearest.prompt == null && Player.CanHang(Player.TravelFacing))
                 nearest.prompt = "매달리기";
             return nearest;
@@ -901,7 +922,7 @@ namespace ZombieSurvivor
 
         private (string prompt, ArenaDistrict.PickableItem item) FindPickup()
         {
-            if (Player.IsResting || Player.IsUsingObstacle || district == null) return default;
+            if (Driving || Player.IsResting || Player.IsUsingObstacle || district == null) return default;
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
@@ -1107,6 +1128,7 @@ namespace ZombieSurvivor
                 return;
             }
             var interaction = FindInteraction();
+            if (nearbyCar != null) { Board(nearbyCar); return; }
             if (interaction.container != null)
             {
                 interaction.container.SetOpen(!interaction.container.IsOpen);
@@ -1651,12 +1673,12 @@ namespace ZombieSurvivor
             else if (PrototypeGUI.FlashlightStrengthButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightStrength();
             else if (PrototypeGUI.DecoyButton.Contains(point) && DecoyCount > 0) UseDecoy();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
-            else if (PrototypeGUI.InteractionButton.Contains(point) && ShowsInteractionControl)
+            else if (actionRect.Contains(point) && ShowsInteractionControl)
             {
                 interactionPressFrame = Time.frameCount;
                 Interact();
             }
-            else if (PrototypeGUI.PickupButton.Contains(point) && ShowsPickupControl)
+            else if (lootRect.Contains(point) && ShowsPickupControl)
             {
                 pickupPressFrame = Time.frameCount;
                 PickUp();
@@ -1750,6 +1772,7 @@ namespace ZombieSurvivor
             var previousWave = CurrentWave;
             bool requiresRescue = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden;
             Elapsed += deltaTime;
+            TickRoute(deltaTime);
             if (!requiresRescue) Elapsed = Mathf.Min(SurvivalDuration, Elapsed);
             if (PlayerHealth.IsDead) { Finish(SessionState.Lost); return; }
             if (Elapsed >= SurvivalDuration && (!requiresRescue || IsAtRescuePoint(Player.transform.position - RescuePoint)))
@@ -1786,10 +1809,11 @@ namespace ZombieSurvivor
             }
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !biteVignetteTriggered && Elapsed >= FirstMapBiteEventAt)
             {
-                if (Elapsed >= BiteEventSearchUntil)
+                if (Driving || Elapsed >= BiteEventSearchUntil)
                 {
                     biteVignetteTriggered = biteVignetteCompleted = true;
-                    if (Debug.isDebugBuild) Debug.Log("ZS_ARRIVAL vignette skipped: no concealed route");
+                    if (!routeReceived) ReceiveRoute();
+                    if (Debug.isDebugBuild) Debug.Log(Driving ? "ZS_ARRIVAL driving" : "ZS_ARRIVAL vignette skipped: no concealed route");
                 }
                 else if (Elapsed >= nextBiteRouteSearch && Player != null && !IsPlayerGrabbed && !Player.IsTraversing
                     && Player.transform.position.y < 3.5f)

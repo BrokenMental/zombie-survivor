@@ -70,16 +70,7 @@ namespace ZombieSurvivor
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
         public static Rect CrouchButton => ActionButton(3);
-        public static Rect PickupButton => BottomInteraction(1);
-        public static Rect InteractionButton => BottomInteraction(0);
         public static bool SingleRowControls => !Application.isMobilePlatform && Width >= 620f;
-        private static Rect BottomInteraction(int fromRight)
-        {
-            Rect weapon = SwitchButton;
-            if (Application.isMobilePlatform)
-                return new Rect(weapon.xMin - 112f * (fromRight + 1), weapon.yMax - 44f, 104f, 44f);
-            return new Rect(Width * .5f - 42f, Height - 49f - 19f * fromRight, 84f, 16f);
-        }
 
         private static Rect ActionButton(int fromRight)
         {
@@ -323,8 +314,8 @@ namespace ZombieSurvivor
         }
 
         private static GUIStyle PromptText(string key) => key == "G"
-            ? (pickupText ??= HudStyle(5, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft))
-            : (promptText ??= HudStyle(6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft));
+            ? (pickupText ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft))
+            : (promptText ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft));
 
         internal static float PromptWidth(string text, string key)
         {

@@ -19,6 +19,7 @@ namespace ZombieSurvivor
             wrapMode = TextureWrapMode.Clamp
         };
         private Bounds bounds;
+        private ArenaDistrict.Theme? theme;
         private Vector2 previous;
         private Vector3 startPosition, startFacing;
         private bool exploring;
@@ -26,8 +27,7 @@ namespace ZombieSurvivor
         private int pointers;
         private Vector2 lastFocus;
         private float lastSpan, nextScan;
-        private bool dragging, destinationSeen;
-        private Vector3 destination;
+        private bool dragging;
         internal enum Icon { Chest, Power, Destination, Wardrobe, Bag }
         private sealed class Landmark
         {
@@ -45,8 +45,9 @@ namespace ZombieSurvivor
 
         internal void Reset(Bounds ground, ArenaDistrict district, Vector3 start)
         {
-            if (terrainPixels == null || !bounds.Equals(ground))
+            if (terrainPixels == null || !bounds.Equals(ground) || theme != district?.CurrentMapTheme)
             {
+                theme = district?.CurrentMapTheme;
                 bounds = ground;
                 terrainPixels ??= new Color32[Size * Size];
                 PaintTerrain(ground, district);
@@ -180,7 +181,6 @@ namespace ZombieSurvivor
         private void BuildLandmarks(ArenaDistrict district)
         {
             landmarks.Clear();
-            destinationSeen = false;
             nextScan = 0f;
             BeginView();
             if (district == null) return;
@@ -214,13 +214,6 @@ namespace ZombieSurvivor
             foreach (var landmark in landmarks)
                 if (!landmark.seen && landmark.Available && Visible(landmark.target))
                     landmark.seen = true;
-            if (!destinationSeen && (session.PowerOn || district.HasRescuePier)
-                && Visible(session.RescuePoint + Vector3.up * .65f))
-            {
-                destination = session.RescuePoint;
-                destinationSeen = true;
-            }
-
             bool Visible(Vector3 point)
             {
                 Vector3 delta = point - position;
@@ -232,7 +225,22 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void Draw(Rect rect, Vector3 position, bool full, bool showDestination)
+        // The attachment is a snapshot. It never changes exploration or pan/zoom state.
+        internal void DrawAttachment(Rect rect, Vector3 senderFix, Vector3 destination)
+        {
+            Vector2 Project(Vector3 world)
+            {
+                Vector2 uv = MapPosition(world);
+                return new Vector2(rect.x + uv.x * rect.width, rect.yMax - uv.y * rect.height);
+            }
+            GUI.DrawTexture(rect, texture);
+            Vector2 here = Project(senderFix);
+            HudPaint.Dot(here, 8f, Color.black);
+            HudPaint.Dot(here, 5f, Color.cyan);
+            HudPaint.MapIcon(Project(destination), 13f, Icon.Destination, false);
+        }
+
+        internal void Draw(Rect rect, Vector3 position, bool full)
         {
             if (Event.current.type != EventType.Repaint) return;
             Vector2 point = MapPosition(position);
@@ -263,7 +271,6 @@ namespace ZombieSurvivor
             float minGap = size * .92f;
             int legend = 0;
             placedIcons.Clear();
-            if (destinationSeen && showDestination) MarkObject(destination, Icon.Destination, false);
             for (int pass = 0; pass < 4; pass++)
             {
                 Icon targetIcon = pass switch

@@ -1582,7 +1582,7 @@ namespace ZombieSurvivor
             };
             if (mesh == null)
             {
-                mesh = ArenaModels.HotelLoot(item);
+                mesh = item == InventoryItem.Fuel ? ArenaModels.FuelCan() : ArenaModels.HotelLoot(item);
                 districtMeshes.Add(mesh);
             }
             string name = SurvivorInventory.Name(item);
@@ -1667,6 +1667,7 @@ namespace ZombieSurvivor
             foreach (var light in buildingLights) light.Reset(true);
             foreach (var window in buildingWindows) window.Reset();
             foreach (var door in buildingDoors) door.Reset();
+            foreach (var car in Cars) car.Reset();
             foreach (var gen in powerGenerators) gen.Reset();
             foreach (var prop in movableProps) prop.Reset();
             hotelLightingFeed = activeTheme == Theme.SeasidePromenade;
@@ -1871,6 +1872,8 @@ namespace ZombieSurvivor
             foreach (var tower in towerCutaways) tower.CacheRenderers();
             BuildGeneratorsAndBeacon();
             BuildOutskirtShelters();
+            Physics.SyncTransforms();
+            ParkCars();
             Physics.SyncTransforms();
 
             void PlaceLot(Mesh mesh, List<Bounds> cover, Vector3 position, Quaternion rotation)
@@ -2174,6 +2177,8 @@ namespace ZombieSurvivor
             BuildShrubShelter(center + new Vector3(-3.8f, 0, 6.1f), Vector3.forward);
             BuildShrubShelter(center + new Vector3(3.8f, 0, -6.1f), Vector3.back);
         }
+
+        internal Theme CurrentMapTheme => activeTheme;
 
         internal Color MapTerrainAt(Vector3 position)
         {

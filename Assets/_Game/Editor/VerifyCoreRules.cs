@@ -92,6 +92,7 @@ namespace ZombieSurvivor.Editor
                 session.SkipIntro();
                 yield return new WaitForSeconds(.4f);
 
+                VerifyRoadSuppliesAndReminder(session);
                 VerifyMovablePropsAndSneakers(session);
                 VerifyWeaponSwapAndPower(session);
                 yield return VerifySockGrounding(session);
@@ -109,6 +110,39 @@ namespace ZombieSurvivor.Editor
                     EditorApplication.Exit(failed == 0 ? 0 : 1);
                 else
                     EditorApplication.isPlaying = false;
+            }
+
+            private void VerifyRoadSuppliesAndReminder(EncounterSession session)
+            {
+                var district = FindAnyObjectByType<ArenaDistrict>();
+                var cars = (IEnumerable)typeof(ArenaDistrict).GetField("Cars", AnyMember).GetValue(district);
+                var inventory = typeof(EncounterSession).GetField("inventory", AnyMember).GetValue(session);
+                var add = inventory.GetType().GetMethod("TryCollect", AnyMember);
+                var types = new HashSet<string>();
+                foreach (object car in cars)
+                {
+                    var type = car.GetType();
+                    var supply = type.GetProperty("Supply", AnyMember).GetValue(car);
+                    if (!types.Add(supply.ToString())) continue;
+                    var refill = type.GetMethod("Refill", AnyMember);
+                    var energy = type.GetField("Energy", AnyMember);
+                    var args = new[] { inventory };
+                    add.Invoke(inventory, new[] { supply });
+                    Check((bool)refill.Invoke(car, args) && (float)energy.GetValue(car) == 85f
+                        && !(bool)refill.Invoke(car, args), $"one {supply} restores 50 points only once");
+                    type.GetMethod("Reset", AnyMember).Invoke(car, null);
+                }
+                Check(types.SetEquals(new[] { "Battery", "Fuel" }), "both vehicle types spawn with distinct supplies");
+                var sessionType = typeof(EncounterSession);
+                var tick = sessionType.GetMethod("TickRoute", AnyMember);
+                var remaining = sessionType.GetField("reminderRemaining", AnyMember);
+                sessionType.GetMethod("ReceiveRoute", AnyMember).Invoke(session, null);
+                tick.Invoke(session, new object[] { 299f });
+                Check((float)remaining.GetValue(session) == 1f, "no early evacuation reminder");
+                tick.Invoke(session, new object[] { 1f });
+                Check((float)remaining.GetValue(session) == 300f, "reminder repeats after 300 seconds");
+                sessionType.GetField("routeReceived", AnyMember).SetValue(session, false);
+                sessionType.GetField("routeDisplay", AnyMember).SetValue(session, 0f);
             }
 
             private void VerifyHealthRules()

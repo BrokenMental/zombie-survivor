@@ -19,6 +19,7 @@ namespace ZombieSurvivor
         private const float OverviewDistance = 61f;
         private PlayerController player;
         private Renderer bodyRenderer;
+        private int vehicleCameraMask;
         private Camera view;
         private Vector3 focus;
         private Vector3 velocity;
@@ -50,6 +51,7 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
+            vehicleCameraMask = LayerMask.GetMask("ArenaCover");
             view = GetComponent<Camera>();
             int saved = PlayerPrefs.GetInt(ModePreference);
             Mode = saved >= 0 && saved <= (int)CameraMode.FirstPerson ? (CameraMode)saved : CameraMode.Orbit;
@@ -162,7 +164,7 @@ namespace ZombieSurvivor
 
         private void Update()
         {
-            if (target == null || (Session != null && Session.IsLobbyScenePlaying)) return;
+            if (target == null || (Session != null && (Session.Driving || Session.IsLobbyScenePlaying))) return;
             if (player == null) target.TryGetComponent(out player);
             if (player == null || !player.enabled || Time.deltaTime <= 0) { lookTouch = -1; return; }
             bool orbitLedge = player.IsHanging && (Mode == CameraMode.Orbit || Mode == CameraMode.FollowFacing);
@@ -243,6 +245,20 @@ namespace ZombieSurvivor
         private void LateUpdate()
         {
             UpdateDrawDistance();
+            if (Session != null && Session.Driving && target != null)
+            {
+                SetCutaway(null);
+                view.orthographic = false;
+                view.fieldOfView = 60;
+                var pivot = target.position + Vector3.up * .95f;
+                var arm = Vector3.up * 3.4f - target.forward * 6.6f;
+                float distance = arm.magnitude;
+                if (Physics.SphereCast(pivot, .2f, arm.normalized, out var obstruction, distance,
+                    vehicleCameraMask, QueryTriggerInteraction.Ignore))
+                    distance = Mathf.Max(.2f, obstruction.distance - .1f);
+                transform.SetPositionAndRotation(pivot + arm.normalized * distance, Quaternion.LookRotation(-arm));
+                return;
+            }
             if (cinematicActive)
             {
                 SetCutaway(null);

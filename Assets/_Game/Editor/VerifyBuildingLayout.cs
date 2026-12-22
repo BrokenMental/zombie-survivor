@@ -1214,7 +1214,8 @@ namespace ZombieSurvivor.Editor
             yield return null;
 
             var barrier = FindObjectsByType<BoxCollider>()
-                .First(box => box.name.StartsWith("Movable") && box.size.x > 1.9f && box.size.y < 1.2f);
+                .Where(box => box.name.StartsWith("Movable") && box.size.x > 1.9f && box.size.y < 1.2f)
+                .OrderBy(box => box.transform.position.z).ThenBy(box => box.transform.position.x).First();
             yield return VerifyLowVault(barrier.bounds, Vector3.forward, "barricade", true);
 
             player.transform.position = new Vector3(17.2f, 1.025f, 0f);
@@ -1225,6 +1226,11 @@ namespace ZombieSurvivor.Editor
             session.AdvanceToNextMap();
             yield return new WaitForSeconds(.4f);
             Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket, "reached the market for the counter vault");
+            if (session.CurrentTheme != ArenaDistrict.Theme.HarborMarket)
+            {
+                Debug.LogError($"Market transition stopped at {player.transform.position}, state={session.State}, elapsed={session.Elapsed}, cinematic={session.IsCinematicPlaying}, lobby={session.IsLobbyScenePlaying}, HP={session.PlayerHealth.Current}");
+                yield break;
+            }
             var stall = FindObjectsByType<BoxCollider>()
                 .First(box => box.name == "Harbor market stall" && box.size.x > 4f && box.bounds.size.x > 4f);
             Bounds clearCounter = stall.bounds;
@@ -1244,6 +1250,13 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyFacadeDetails(ArenaDistrict district)
         {
+            // The south threshold in a tower has a raised floor directly below a low lintel.
+            var tower = GameObject.Find("Tower 25 - Floor 1").transform.position;
+            var threshold = district.BuildingDoors.Where(d => !d.IsClosed && Mathf.Abs(d.Target.x - tower.x) < .02f
+                && d.Target.z < tower.z).OrderByDescending(d => d.Target.z).First().Target;
+            yield return Traverse(threshold - Vector3.forward * 1.5f, threshold + Vector3.forward * 1.5f);
+            Check(player.transform.position.z > threshold.z + .75f, "walk through the open tower entrance over its low sill");
+
             var jammed = district.BuildingDoors.First(door => door.IsJammed);
             var alternate = district.BuildingDoors.Where(door => !door.IsJammed
                     && Mathf.Abs(door.Target.x - jammed.Target.x) < .02f)
@@ -1305,7 +1318,8 @@ namespace ZombieSurvivor.Editor
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 Check(!player.IsTraversing && player.IsGrounded, "blocked barricade landing prevents vaulting");
                 Destroy(blocker);
-                yield return null;
+                yield return new WaitForSeconds(.1f);
+                Physics.SyncTransforms();
             }
 
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.LeftCtrl));
@@ -1331,7 +1345,9 @@ namespace ZombieSurvivor.Editor
             player.transform.position = point;
             player.FaceTravel(faceDirection);
             Physics.SyncTransforms();
-            yield return null;
+            // Allow the capsule to settle on the surface before testing a grounded interaction.
+            yield return new WaitForSeconds(.1f);
+
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.F));
             yield return null;
             yield return null;

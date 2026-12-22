@@ -225,7 +225,9 @@ namespace ZombieSurvivor
                 if (wallHit && enemy == null
                     && (hit.point.y <= position.y - 1f + StepHeight || hit.normal.y > .35f))
                 {
-                    Vector3 lifted = position + Vector3.up * StepHeight;
+                    // A full stair rise puts the head through the lintel at a low threshold.
+                    float lift = Mathf.Clamp(hit.point.y - (position.y - 1f) + .06f, .10f, StepHeight);
+                    Vector3 lifted = position + Vector3.up * lift;
                     if (!Occupies(lifted))
                     {
                         bool upperHit = CastBody(lifted, direction, distance + Skin, out var upHit);
@@ -234,7 +236,7 @@ namespace ZombieSurvivor
                         {
                             float stepAllowed = Mathf.Clamp(upStop - Skin, 0f, distance);
                             Vector3 stepped = lifted + direction * stepAllowed;
-                            float landedY = MoveVertically(stepped, -(StepHeight + .06f), position.y - .04f, out _);
+                            float landedY = MoveVertically(stepped, -(lift + .06f), position.y - .04f, out _);
                             position = new Vector3(stepped.x, landedY, stepped.z);
                             displacement = direction * Mathf.Max(0f, distance - stepAllowed);
                             continue;

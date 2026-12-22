@@ -230,7 +230,7 @@ namespace ZombieSurvivor
         }
         private void Update()
         {
-            if (!Session.IsRunning || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
+            if (!Session.IsRunning || Session.Driving || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
             if (Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder || Session.Player.IsUsingObstacle)
             {
                 CancelClubSwing();
@@ -348,9 +348,9 @@ namespace ZombieSurvivor
             bool melee = model == WeaponSettings.WeaponModel.Club || fists;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            bool hideWeapon = Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
+            bool hideWeapon = Session.Driving || Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
                 || player.IsClimbingLadder || (player.IsUsingObstacle && !player.IsStrikingWindow);
-            bool firstPerson = !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
+            bool firstPerson = !Session.Driving && !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
             bool firearmLowReady = !melee && !firstPerson;
             float carryBlend = player.IsHiding ? 1f : player.RestGripBlend;

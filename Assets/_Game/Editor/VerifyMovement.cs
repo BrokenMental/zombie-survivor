@@ -693,8 +693,7 @@ namespace ZombieSurvivor.Editor
                 && shortcuts.xMin == objective.xMin && shortcuts.xMax == objective.xMax && shortcuts.yMin > objective.yMax
                 && shortcuts.yMax < PrototypeGUI.FlashlightMountButton.yMin && objective.xMin > PrototypeGUI.Width * .5f,
                 "right-side objective and shortcuts stay between status and equipment");
-            Check(PrototypeGUI.CrouchButton.height == 24 && PrototypeGUI.InteractionButton.width == 84
-                && PrototypeGUI.PickupButton.width == 84
+            Check(PrototypeGUI.CrouchButton.height == 24
                 && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,
                 "compact PC buttons keep the two equipment columns separate");
 
@@ -784,18 +783,12 @@ namespace ZombieSurvivor.Editor
             Check(crouch.y == jump.y && jump.y == run.y && run.y == roll.y && crouch.xMax < jump.xMin
                 && jump.xMax < run.xMin && run.xMax < roll.xMin && jump.xMin >= PrototypeGUI.Width * .5f,
                 "crouch, jump, run and roll share an ordered row");
-            Rect open = PrototypeGUI.InteractionButton;
-            Rect pickup = PrototypeGUI.PickupButton;
             Rect weapon = PrototypeGUI.SwitchButton;
             Check(PrototypeGUI.SingleRowControls
-                    ? open.xMax < crouch.xMin && roll.xMax < weapon.xMin && roll.yMax == weapon.yMax
+                    ? roll.xMax < weapon.xMin && roll.yMax == weapon.yMax
                         && PrototypeGUI.FlashlightButton.yMax < weapon.yMin
                     : roll.yMax < weapon.yMin && PrototypeGUI.FlashlightButton.yMax < roll.yMin,
                 "actions clear weapon and flashlight controls in both layouts");
-            Check(Application.isMobilePlatform ? pickup.xMax < open.xMin && open.xMax < weapon.xMin
-                : pickup.yMax < open.yMin && pickup.center.x == open.center.x && open.center.x == PrototypeGUI.Width * .5f
-                    && open.yMax < PrototypeGUI.Height - 30f,
-                "pickup and interaction buttons have separate hit areas");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin
                 && PrototypeGUI.MiniMap.xMin < PrototypeGUI.Width * .5f
                 && PrototypeGUI.MiniMapSize <= 110f
@@ -957,14 +950,15 @@ namespace ZombieSurvivor.Editor
             var screen = InputSystem.AddDevice<Touchscreen>();
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
             float scale = safe.width / PrototypeGUI.Width;
-            Vector2 openCenter = PrototypeGUI.InteractionButton.center;
-            Vector2 pickupCenter = PrototypeGUI.PickupButton.center;
+            yield return null;
+            yield return null;
+            Check(session.InteractionButton.width > 0, "interaction is anchored to the focused bin");
+            Vector2 openCenter = session.InteractionButton.center;
             var openTouch = new Vector2(safe.x + openCenter.x * scale, safe.yMax - openCenter.y * scale);
-            var pickupTouch = new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale);
             Vector3 beforeOpenTouch = player.transform.position;
             yield return TapAt(openTouch, drag: true);
             Check(Vector3.Distance(beforeOpenTouch, player.transform.position) < .015f,
-                "dragging a bottom interaction press does not start the movement stick");
+                "dragging an object interaction press does not start the movement stick");
             yield return new WaitForSeconds(.40f);
             var smg = bin.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - SMG");
             Check(IsOpen(bin) && smg != null && smg.gameObject.activeSelf && weapons.SlotCount == 3,
@@ -977,7 +971,12 @@ namespace ZombieSurvivor.Editor
                 yield break;
             }
             AimAt(smg);
-            yield return TapAt(pickupTouch);
+            yield return null;
+            yield return null;
+            Check(session.PickupButton.width > 0 && !session.PickupButton.Overlaps(session.InteractionButton),
+                "pickup and interaction prompts have separate hit areas");
+            Vector2 pickupCenter = session.PickupButton.center;
+            yield return TapAt(new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale));
             InputSystem.RemoveDevice(screen);
             Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Club,
                 "the separate pickup button while looking at the SMG takes it");

@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace ZombieSurvivor
 {
-    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes }
+    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel }
 
     [System.Flags]
     internal enum Clothing { None = 0, Cap = 1, Jacket = 2, Trousers = 4, Shoes = 8 }
@@ -77,6 +77,7 @@ namespace ZombieSurvivor
         internal static string Name(InventoryItem item) => item switch
         {
             InventoryItem.Battery => "건전지",
+            InventoryItem.Fuel => "연료통",
             InventoryItem.Medkit => "응급 키트",
             InventoryItem.Decoy => "소음 유인기",
             InventoryItem.Cap => "야구 모자",
