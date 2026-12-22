@@ -1477,6 +1477,23 @@ namespace ZombieSurvivor
             return model.Build("Battery pack");
         }
 
+        internal static Mesh SnackBar()
+        {
+            var model = new ModelBuilder();
+            model.SoftBox(0f, .044f, 0f, .224f, .088f, .112f, Paint.Amber, .023f);
+            model.SoftBox(0f, .046f, 0f, .105f, .090f, .117f, Paint.Ivory, .017f);
+            model.SoftBox(0f, .047f, 0f, .069f, .094f, .120f, Paint.Rust, .017f);
+            for (int sign = -1; sign <= 1; sign += 2)
+            {
+                model.SoftBox(sign * .117f, .044f, 0f, .036f, .023f, .106f, Paint.Amber, .008f);
+                for (int fold = -2; fold <= 2; fold++)
+                    model.SoftBox(sign * .126f, .044f, fold * .02f, .024f, .027f, .011f, Paint.OchreSkin, .004f);
+            }
+            for (int grain = -1; grain <= 1; grain++)
+                model.SoftBox(grain * .009f, .095f, grain * .021f, .024f, .008f, .012f, Paint.Amber, .004f);
+            return model.Build("Wrapped cereal bar");
+        }
+
         internal static Mesh WaterBottle()
         {
             var model = new ModelBuilder();

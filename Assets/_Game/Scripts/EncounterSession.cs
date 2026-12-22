@@ -89,6 +89,22 @@ namespace ZombieSurvivor
         }
         public WaveSettings.Phase CurrentWave => Waves.At(Elapsed);
         public float Elapsed { get; private set; }
+        private const int SnackDuration = 30;
+        // Preserve fractional start times so the first countdown frame never shows 31.
+        private double snackUntil;
+        internal float SnackRemaining => Mathf.Max(0f, (float)(snackUntil - Elapsed));
+
+        internal bool TryEatSnack()
+        {
+            if (BeforeStreet || SnackRemaining > 0f || State != SessionState.Playing) return false;
+            snackUntil = (double)Elapsed + SnackDuration;
+            return true;
+        }
+
+        // The session advances before movement. Split a step that straddles expiry.
+        internal float SnackSecondsInStep(float dt) =>
+            snackUntil > 0d ? Mathf.Clamp((float)(snackUntil - Elapsed + dt), 0f, dt) : 0f;
+
         public int Kills { get; private set; }
         public int SpawnedCount => spawnCount;
         public int DeferredSpawns { get; private set; }
@@ -113,6 +129,8 @@ namespace ZombieSurvivor
         private int hudMaxHp = -1;
         private int hudTime = -1;
         private int hudStamina = -1;
+        private int hudSnackSeconds;
+        private string hudSnackText;
         private float damageTrailStart;
         private float damageTrailTime;
         private string hudStaminaText;
@@ -464,6 +482,7 @@ namespace ZombieSurvivor
             if (!IsRunning) return;
             if (IsLobbyScenePlaying) FinishLobbyScene();
             State = result;
+            snackUntil = 0f;
             Player.enabled = false;
             if (Weapons != null) Weapons.StopShotEffects();
             Audio.StopEncounter();
@@ -583,6 +602,7 @@ namespace ZombieSurvivor
             explorationMap.Reset(GroundBounds, district, start);
             Player.enabled = play;
             Elapsed = 0;
+            snackUntil = 0f;
             Kills = 0;
             if (!keepInventory) inventory.Reset();
             Player.SetOutfit(inventory.HasBag, inventory.Worn);

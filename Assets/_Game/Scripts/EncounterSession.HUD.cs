@@ -104,6 +104,12 @@ namespace ZombieSurvivor
                 hudHealthText = $"{currentHp}/{maxHp}";
             }
             int stamina = Mathf.CeilToInt(100f * Player.Stamina / PlayerController.MaxStamina);
+            int snackSeconds = Mathf.CeilToInt(SnackRemaining);
+            if (hudSnackSeconds != snackSeconds)
+            {
+                hudSnackSeconds = snackSeconds;
+                hudSnackText = snackSeconds > 0 ? $"{snackSeconds}초" : null;
+            }
             if (hudStamina != stamina)
             {
                 hudStamina = stamina;
@@ -387,6 +393,8 @@ namespace ZombieSurvivor
                 InventoryItem selected = contents[selectedInventorySlot];
                 if (selected == InventoryItem.Water && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = WaterNotice();
+                if (selected == InventoryItem.Snack && string.IsNullOrEmpty(inventoryNotice))
+                    inventoryNotice = SnackNotice();
                 if (SurvivorInventory.CanUse(selected)
                     && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), "사용", true, compact: true))
                 {
@@ -424,6 +432,10 @@ namespace ZombieSurvivor
 
         private bool BeforeStreet => CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !leftStartingHotel;
 
+        private string SnackNotice() => BeforeStreet ? "거리로 나간 뒤 사용할 수 있습니다."
+            : SnackRemaining > 0f ? "간식 효과가 남아 있습니다."
+            : $"간식 · {SnackDuration}초간 달리기 소모 25% 감소";
+
         private string WaterNotice() => BeforeStreet ? "거리로 나간 뒤 사용할 수 있습니다."
             : Player.WaterRecovery <= 0f ? "스태미나가 가득 찼습니다."
             : $"생수 · 스태미나 +{Player.WaterRecovery:0.#}";
@@ -440,6 +452,11 @@ namespace ZombieSurvivor
             }
             switch (item)
             {
+                case InventoryItem.Snack:
+                    inventoryNotice = SnackNotice();
+                    if (!TryEatSnack()) return;
+                    inventoryNotice = "사용 · " + inventoryNotice;
+                    break;
                 case InventoryItem.Water:
                     inventoryNotice = WaterNotice();
                     if (BeforeStreet || !Player.DrinkWater()) return;
@@ -523,6 +540,7 @@ namespace ZombieSurvivor
         private void DrawVitalTip(float bottom)
         {
             string name = showHealthTip ? "체력" : Player.StaminaExhausted ? "스태미나 소진" : "스태미나";
+            if (!showHealthTip && SnackRemaining > 0f) name += " · 간식 · 달리기 소모 25% 감소";
             float size = 22f + name.Length * 9f;
             float left = (PrototypeGUI.Width - size) * .5f;
             var tip = new Rect(left, bottom - 20f, size, 20f);
@@ -536,6 +554,11 @@ namespace ZombieSurvivor
         {
             float y = panel.center.y;
             var bar = new Rect(panel.x + 20f, y - 2f, panel.width - 63f, 4f);
+            if (!health && hudSnackSeconds > 0)
+            {
+                PrototypeGUI.Label(new Rect(bar.x, y - 6f, 26f, 12f), hudSnackText, PrototypeGUI.VitalValue);
+                bar.xMin += 29f;
+            }
             if (health) bar.position += Audio.HeartbeatShake;
             float pulse = warning && IsRunning ? .5f + .5f * Mathf.Sin(Time.time * 7f) : 0f;
             HudPaint.Vital(bar, new Vector2(panel.x + 10f, y), health, fraction, trail, warning, pulse);

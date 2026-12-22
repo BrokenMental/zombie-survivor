@@ -43,10 +43,11 @@ namespace ZombieSurvivor
                 var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
                 AddBoxCover(building, buildingCover);
                 // Free end of the west display in the shop east of the hotel block.
-                if (activeTheme != Theme.BotanicalGarden && block == 22)
+                if (block == 22)
                 {
                     var shelf = new Vector3(1.15f - size.x * .5f, 1.095f, 1.36f - size.z * .18f);
-                    PlaceLooseSupply(building.transform, position + shelf, InventoryItem.Water);
+                    PlaceLooseSupply(building.transform, position + shelf,
+                        activeTheme == Theme.BotanicalGarden ? InventoryItem.Snack : InventoryItem.Water);
                 }
                 // Limit the proxy to full-sized shops beyond combat range.
                 if (size.x > 12f) AddDetailLevel(building, KeepDistrict(ArenaModels.DistantShop(size, block)), .10f);

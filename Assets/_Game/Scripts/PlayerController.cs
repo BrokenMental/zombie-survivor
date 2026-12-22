@@ -1550,7 +1550,8 @@ namespace ZombieSurvivor
         {
             if (sprinting)
             {
-                Stamina = Mathf.Max(0f, Stamina - SprintCostPerSecond * dt);
+                float discounted = arena != null ? arena.SnackSecondsInStep(dt) : 0f;
+                Stamina = Mathf.Max(0f, Stamina - SprintCostPerSecond * (dt - .25f * discounted));
                 StaminaExhausted = Stamina <= 0f;
                 staminaRecoveryRemaining = StaminaRecoveryDelay;
                 return;

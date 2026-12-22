@@ -37,9 +37,16 @@ namespace ZombieSurvivor.Editor
                 check(!session.MapOpen && !session.Player.IsRolling, "closing map does not start a roll");
                 yield return Tap(GamepadButton.DpadUp);
                 check(session.InventoryOpen, "gamepad opens inventory");
+                check(session.CollectInventoryItem(InventoryItem.Snack), "collect snack");
+                yield return Tap(GamepadButton.South);
+                check(session.SnackRemaining == 30f && !session.TryEatSnack(), "snack starts once while paused");
                 yield return Tap(GamepadButton.East);
                 yield return Tap(GamepadButton.Start);
                 check(session.SettingsOpen && Time.timeScale == 0, "Start opens settings");
+                float snackTime = session.SnackRemaining;
+                yield return new WaitForSecondsRealtime(.1f);
+                check(snackTime > 0 && snackTime < 30f && session.SnackRemaining == snackTime,
+                    "snack advances in play and pauses in settings");
                 yield return Tap(GamepadButton.North);
                 var quality = RuntimeOptions.Selected;
                 yield return Tap(GamepadButton.South);
@@ -100,6 +107,7 @@ namespace ZombieSurvivor.Editor
             inventory.TryCollect(InventoryItem.RoomKey);
             inventory.TryCollect(InventoryItem.Fuel);
             inventory.TryCollect(InventoryItem.Water);
+            inventory.TryCollect(InventoryItem.Snack);
             var first = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.HarborMarket,
                 received = true, start = Vector3.up, destination = new Vector3(194, 0, 166) };
             inventory.Capture(first);
@@ -115,6 +123,7 @@ namespace ZombieSurvivor.Editor
             check(inventory.HasBag && inventory.HasProgress(InventoryItem.RoomKey) && inventory.Worn == Clothing.Shoes
                 && inventory.Count(InventoryItem.Fuel) == 1 && inventory.Count(InventoryItem.Water) == 1,
                 "bag, clothing, quest, fuel and water restored");
+            check(inventory.Count(InventoryItem.Snack) == 1, "arrival retains the snack");
             first.worn = (Clothing)32;
             check(!store.Write(first), "invalid clothing rejected");
             File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{\"version\":2}");

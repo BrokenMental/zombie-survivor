@@ -1584,6 +1584,7 @@ namespace ZombieSurvivor
                 InventoryItem.Battery => batteryMesh,
                 InventoryItem.Medkit => medkitMesh,
                 InventoryItem.Water => KeepDistrict(ArenaModels.WaterBottle()),
+                InventoryItem.Snack => KeepDistrict(ArenaModels.SnackBar()),
                 InventoryItem.Decoy => decoyMesh,
                 _ => null
             };
@@ -1847,6 +1848,9 @@ namespace ZombieSurvivor
                         }
                         Vector3 offset = rotation * new Vector3(0, 0, 3.5f + column % 2);
                         PlaceLot(obstacle, lotCover, center - offset, rotation);
+                        if (theme == Theme.HarborMarket && block == 16)
+                            PlaceLooseSupply(districtRoot, center - offset + rotation * new Vector3(.58f, 1.09f, -.74f),
+                                InventoryItem.Snack);
                         PlaceLot(alternateObstacle != null ? alternateObstacle : obstacle,
                             alternateObstacle != null ? alternateLotCover : lotCover, center + offset,
                             rotation * Quaternion.Euler(0f, 180f, 0f));
@@ -2184,8 +2188,9 @@ namespace ZombieSurvivor
                 _ => InventoryItem.Battery
             };
             PlaceLooseSupply(parkBench.transform, center + new Vector3(.40f, .51f, .10f), parkSupply);
-            if (activeTheme == Theme.BotanicalGarden && row == 3)
-                PlaceLooseSupply(parkBench.transform, center + new Vector3(-.40f, .485f, .06f), InventoryItem.Water);
+            if (row == 3 && activeTheme != Theme.HarborMarket)
+                PlaceLooseSupply(parkBench.transform, center + new Vector3(-.40f, .485f, .06f),
+                    activeTheme == Theme.BotanicalGarden ? InventoryItem.Water : InventoryItem.Snack);
             if ((row & 1) == 0)
                 PlaceFlashlight(center + new Vector3(-.42f, .55f, .10f), parkBench.transform, "Park flashlight");
             if (activeTheme == Theme.SeasidePromenade)
