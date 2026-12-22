@@ -1535,6 +1535,17 @@ namespace ZombieSurvivor
             }
         }
 
+        internal float WaterRecovery => Mathf.Min(40f, MaxStamina - Stamina);
+
+        internal bool DrinkWater()
+        {
+            float amount = WaterRecovery;
+            if (amount <= 0f) return false;
+            Stamina += amount;
+            if (Stamina >= SprintRecoveryThreshold) StaminaExhausted = false;
+            return true;
+        }
+
         private void UpdateStamina(float dt, bool sprinting)
         {
             if (sprinting)

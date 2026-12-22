@@ -1583,6 +1583,7 @@ namespace ZombieSurvivor
             {
                 InventoryItem.Battery => batteryMesh,
                 InventoryItem.Medkit => medkitMesh,
+                InventoryItem.Water => KeepDistrict(ArenaModels.WaterBottle()),
                 InventoryItem.Decoy => decoyMesh,
                 _ => null
             };
@@ -2183,6 +2184,8 @@ namespace ZombieSurvivor
                 _ => InventoryItem.Battery
             };
             PlaceLooseSupply(parkBench.transform, center + new Vector3(.40f, .51f, .10f), parkSupply);
+            if (activeTheme == Theme.BotanicalGarden && row == 3)
+                PlaceLooseSupply(parkBench.transform, center + new Vector3(-.40f, .485f, .06f), InventoryItem.Water);
             if ((row & 1) == 0)
                 PlaceFlashlight(center + new Vector3(-.42f, .55f, .10f), parkBench.transform, "Park flashlight");
             if (activeTheme == Theme.SeasidePromenade)

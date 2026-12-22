@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace ZombieSurvivor
 {
-    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel }
+    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel, Water }
 
     [System.Flags]
     internal enum Clothing { None = 0, Cap = 1, Jacket = 2, Trousers = 4, Shoes = 8 }
@@ -10,6 +10,8 @@ namespace ZombieSurvivor
     internal sealed class SurvivorInventory
     {
         internal const int Columns = 4;
+        internal static bool CanUse(InventoryItem item) =>
+            item is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy or InventoryItem.Water;
         private readonly List<InventoryItem> items = new();
         private readonly List<InventoryItem> progress = new();
         internal IReadOnlyList<InventoryItem> Items => items;
@@ -97,6 +99,7 @@ namespace ZombieSurvivor
         {
             InventoryItem.Battery => "건전지",
             InventoryItem.Fuel => "연료통",
+            InventoryItem.Water => "생수",
             InventoryItem.Medkit => "응급 키트",
             InventoryItem.Decoy => "소음 유인기",
             InventoryItem.Cap => "야구 모자",

@@ -171,6 +171,7 @@ namespace ZombieSurvivor
             {
                 selectingGear = !selectingGear;
                 selectedInventorySlot = -1;
+                inventoryNotice = null;
             }
             if (pad.rightShoulder.wasPressedThisFrame)
             {
@@ -192,17 +193,20 @@ namespace ZombieSurvivor
                 return;
             }
             if (inventory.Items.Count == 0) return;
+            int previousSlot = selectedInventorySlot;
             if (selectedInventorySlot < 0) selectedInventorySlot = 0;
             else selectedInventorySlot = Mathf.Clamp(selectedInventorySlot + dx + dy * SurvivorInventory.Columns,
                 0, inventory.Items.Count - 1);
+            if (previousSlot != selectedInventorySlot) inventoryNotice = null;
             inventoryPage = selectedInventorySlot / perPage;
             var item = inventory.Items[selectedInventorySlot];
-            if (pad.buttonSouth.wasPressedThisFrame && item is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy)
+            if (pad.buttonSouth.wasPressedThisFrame && SurvivorInventory.CanUse(item))
                 UseSelectedInventoryItem(item);
             else if (pad.buttonNorth.wasPressedThisFrame)
             {
                 inventory.ConsumeAt(selectedInventorySlot);
                 selectedInventorySlot = -1;
+                inventoryNotice = null;
             }
         }
 

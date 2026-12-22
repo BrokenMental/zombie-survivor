@@ -1477,6 +1477,31 @@ namespace ZombieSurvivor
             return model.Build("Battery pack");
         }
 
+        internal static Mesh WaterBottle()
+        {
+            var model = new ModelBuilder();
+            void Band(Paint paint, float bottom, float top, float radius)
+            {
+                model.Profile(Vector3.zero, paint, 1f, 24,
+                    (bottom, radius, radius, 0f), (top, radius, radius, 0f));
+            }
+            model.Profile(Vector3.zero, Paint.Cyan, 1f, 24,
+                (0f, .043f, .043f, 0f), (.009f, .054f, .054f, 0f),
+                (.023f, .055f, .055f, 0f), (.03f, .05f, .05f, 0f),
+                (.039f, .054f, .054f, 0f), (.057f, .054f, .054f, 0f),
+                (.063f, .05f, .05f, 0f), (.07f, .054f, .054f, 0f),
+                (.19f, .054f, .054f, 0f), (.197f, .05f, .05f, 0f),
+                (.205f, .054f, .054f, 0f), (.222f, .053f, .053f, 0f),
+                (.237f, .047f, .047f, 0f), (.26f, .026f, .026f, 0f),
+                (.27f, .021f, .021f, 0f), (.287f, .021f, .021f, 0f));
+            Band(Paint.Ivory, .088f, .178f, .055f);
+            Band(Paint.Navy, .099f, .113f, .056f);
+            Band(Paint.Cyan, .144f, .166f, .056f);
+            Band(Paint.Silver, .271f, .28f, .026f);
+            Band(Paint.Navy, .284f, .309f, .025f);
+            return model.Build("Water bottle");
+        }
+
         internal static Mesh Medkit()
         {
             var model = new ModelBuilder();

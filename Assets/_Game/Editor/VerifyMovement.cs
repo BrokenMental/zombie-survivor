@@ -1638,6 +1638,9 @@ namespace ZombieSurvivor.Editor
             session.enabled = false;
             var sprint = InputSystem.AddDevice<Keyboard>();
             Check(player.Stamina == PlayerController.MaxStamina, "a restart restores full stamina");
+            Check(!player.DrinkWater(), "full stamina refuses water");
+            typeof(PlayerController).GetProperty("Stamina").GetSetMethod(true).Invoke(player, new object[] { 85f });
+            Check(player.DrinkWater() && player.Stamina == PlayerController.MaxStamina, "water caps stamina at 100");
             typeof(PlayerController).GetProperty("Stamina").GetSetMethod(true).Invoke(player, new object[] { 4f });
             InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.39f);
@@ -1658,6 +1661,10 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(sprint, new KeyboardState(Key.W, Key.LeftShift));
             yield return new WaitForSeconds(.15f);
             Check(player.IsSprinting, "running resumes after sufficient recovery");
+            typeof(PlayerController).GetProperty("Stamina").GetSetMethod(true).Invoke(player, new object[] { 1f });
+            yield return new WaitForSeconds(.15f);
+            Check(player.StaminaExhausted && player.DrinkWater() && player.Stamina == 40f && !player.StaminaExhausted,
+                "water immediately clears exhaustion");
             InputSystem.RemoveDevice(sprint);
             session.enabled = true;
             RestartInStreet(session);

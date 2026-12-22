@@ -385,7 +385,9 @@ namespace ZombieSurvivor
             if (!showProgressItems && selectedInventorySlot >= 0 && selectedInventorySlot < contents.Count)
             {
                 InventoryItem selected = contents[selectedInventorySlot];
-                if (selected is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy
+                if (selected == InventoryItem.Water && string.IsNullOrEmpty(inventoryNotice))
+                    inventoryNotice = WaterNotice();
+                if (SurvivorInventory.CanUse(selected)
                     && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), "사용", true, compact: true))
                 {
                     UseSelectedInventoryItem(selected);
@@ -420,18 +422,40 @@ namespace ZombieSurvivor
             inventoryNotice = null;
         }
 
+        private bool BeforeStreet => CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !leftStartingHotel;
+
+        private string WaterNotice() => BeforeStreet ? "거리로 나간 뒤 사용할 수 있습니다."
+            : Player.WaterRecovery <= 0f ? "스태미나가 가득 찼습니다."
+            : $"생수 · 스태미나 +{Player.WaterRecovery:0.#}";
+
         private void UseSelectedInventoryItem(InventoryItem item)
         {
+            if (selectedInventorySlot < 0 || selectedInventorySlot >= inventory.Items.Count
+                || inventory.Items[selectedInventorySlot] != item) return;
             if (item == InventoryItem.Decoy)
             {
                 CloseInventory();
                 DeployDecoy(selectedInventorySlot);
                 return;
             }
-            bool used = item == InventoryItem.Battery ? Vision.TryAddBattery(50f) : PlayerHealth.Heal(35);
-            inventoryNotice = used ? $"사용 · {SurvivorInventory.Name(item)}"
-                : item == InventoryItem.Battery ? "손전등 배터리가 가득 찼습니다." : "체력이 가득 찼습니다.";
-            if (!used) return;
+            switch (item)
+            {
+                case InventoryItem.Water:
+                    inventoryNotice = WaterNotice();
+                    if (BeforeStreet || !Player.DrinkWater()) return;
+                    inventoryNotice = "사용 · " + inventoryNotice;
+                    break;
+                case InventoryItem.Battery:
+                    if (!Vision.TryAddBattery(50f)) { inventoryNotice = "손전등 배터리가 가득 찼습니다."; return; }
+                    inventoryNotice = "사용 · 건전지";
+                    break;
+                case InventoryItem.Medkit:
+                    if (!PlayerHealth.Heal(35)) { inventoryNotice = "체력이 가득 찼습니다."; return; }
+                    inventoryNotice = "사용 · 응급 키트";
+                    break;
+                default:
+                    return;
+            }
             inventory.ConsumeAt(selectedInventorySlot);
             selectedInventorySlot = -1;
         }

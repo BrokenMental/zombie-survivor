@@ -99,6 +99,7 @@ namespace ZombieSurvivor.Editor
             inventory.TryCollect(InventoryItem.Shoes);
             inventory.TryCollect(InventoryItem.RoomKey);
             inventory.TryCollect(InventoryItem.Fuel);
+            inventory.TryCollect(InventoryItem.Water);
             var first = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.HarborMarket,
                 received = true, start = Vector3.up, destination = new Vector3(194, 0, 166) };
             inventory.Capture(first);
@@ -112,7 +113,8 @@ namespace ZombieSurvivor.Editor
             inventory.Reset();
             inventory.Restore(recovery.Latest);
             check(inventory.HasBag && inventory.HasProgress(InventoryItem.RoomKey) && inventory.Worn == Clothing.Shoes
-                && inventory.Count(InventoryItem.Fuel) == 1, "bag, clothing, quest and supplies restored");
+                && inventory.Count(InventoryItem.Fuel) == 1 && inventory.Count(InventoryItem.Water) == 1,
+                "bag, clothing, quest, fuel and water restored");
             first.worn = (Clothing)32;
             check(!store.Write(first), "invalid clothing rejected");
             File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{\"version\":2}");
