@@ -1,0 +1,345 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace ZombieSurvivor.Editor
+{
+    [InitializeOnLoad]
+    public static class VerifyCoreRules
+    {
+        private const string PendingKey = "ZombieSurvivor.VerifyCoreRules";
+
+        static VerifyCoreRules()
+        {
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state != PlayModeStateChange.EnteredPlayMode) return;
+                if (!SessionState.GetBool(PendingKey, false)) return;
+                SessionState.EraseBool(PendingKey);
+                AudioListener.pause = true;
+                double deadline = EditorApplication.timeSinceStartup + 120;
+                EditorApplication.update += () =>
+                {
+                    if (EditorApplication.timeSinceStartup > deadline)
+                    {
+                        Debug.LogError("VerifyCoreRules timed out.");
+                        EditorApplication.Exit(2);
+                    }
+                };
+                new GameObject("Core rules verification").AddComponent<CoreRulesProbe>();
+            };
+        }
+
+        [MenuItem("Zombie Survivor/Verify Core Rules")]
+        public static void Run()
+        {
+            EditorSceneManager.OpenScene("Assets/_Game/Scenes/Arena.unity");
+            SessionState.SetBool(PendingKey, true);
+            EditorApplication.EnterPlaymode();
+        }
+
+        private sealed class CoreRulesProbe : MonoBehaviour
+        {
+            private const BindingFlags AnyMember = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+            private Keyboard keyboard;
+            private int passed;
+            private int failed;
+
+            private void Check(bool condition, string description)
+            {
+                if (condition)
+                {
+                    passed++;
+                    Debug.Log($"[VerifyCoreRules PASS] {description}");
+                }
+                else
+                {
+                    failed++;
+                    Debug.LogError($"[VerifyCoreRules FAIL] {description}");
+                }
+            }
+
+            private IEnumerator Start()
+            {
+                Application.runInBackground = true;
+                Time.captureFramerate = 60;
+                InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+                InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+                keyboard = InputSystem.AddDevice<Keyboard>();
+
+                yield return null;
+                var session = FindAnyObjectByType<EncounterSession>();
+                Check(session != null && session.Player != null, "Arena scene has EncounterSession and PlayerController");
+                if (session == null || session.Player == null)
+                {
+                    Finish();
+                    yield break;
+                }
+
+                VerifyHealthRules();
+                VerifyInventoryRules();
+                VerifyMinimapSeparation();
+
+                session.StartNewEscape();
+                yield return null;
+                session.SkipIntro();
+                yield return new WaitForSeconds(.4f);
+
+                VerifyMovablePropsAndSneakers(session);
+                yield return VerifySockGrounding(session);
+                yield return VerifyPauseAndRestart(session);
+                yield return VerifyNightPerformanceProfile(session);
+
+                Finish();
+            }
+
+            private void Finish()
+            {
+                if (keyboard != null) InputSystem.RemoveDevice(keyboard);
+                Debug.Log($"VerifyCoreRules summary: passed={passed}, failed={failed}");
+                if (Application.isBatchMode)
+                    EditorApplication.Exit(failed == 0 ? 0 : 1);
+                else
+                    EditorApplication.isPlaying = false;
+            }
+
+            private void VerifyHealthRules()
+            {
+                var host = new GameObject("TestHealth");
+                var health = host.AddComponent<Health>();
+                int damagedCount = 0;
+                int diedCount = 0;
+                health.Damaged += () => damagedCount++;
+                health.Died += () => diedCount++;
+
+                health.ResetHealth(100, 0.5f);
+                Check(health.Current == 100 && health.Maximum == 100 && !health.IsDead, "Health initializes to full HP");
+                Check(health.TakeDamage(25) && health.Current == 75 && damagedCount == 1, "Health applies damage and raises Damaged");
+                Check(!health.TakeDamage(25) && health.Current == 75, "Health blocks rapid hits during immunity window");
+                Check(health.Heal(10) && health.Current == 85, "Health heals up to maximum");
+                Check(health.Heal(50) && health.Current == 100, "Health clamps heal to maximum");
+
+                var fallMethod = typeof(Health).GetMethod("TakeFallDamage", AnyMember);
+                bool fell = (bool)fallMethod.Invoke(health, new object[] { 120 });
+                Check(fell && health.IsDead && health.Current == 0 && diedCount == 1, "Fall damage bypasses contact immunity and triggers Died once");
+                bool fellAgain = (bool)fallMethod.Invoke(health, new object[] { 10 });
+                Check(!fellAgain && diedCount == 1, "Dead Health ignores further damage without duplicate Died");
+                Destroy(host);
+            }
+
+            private void VerifyInventoryRules()
+            {
+                var asm = typeof(EncounterSession).Assembly;
+                var invType = asm.GetType("ZombieSurvivor.SurvivorInventory");
+                var itemType = asm.GetType("ZombieSurvivor.InventoryItem");
+                var clothType = asm.GetType("ZombieSurvivor.Clothing");
+                object inv = Activator.CreateInstance(invType);
+
+                var tryCollect = invType.GetMethod("TryCollect", AnyMember);
+                var toggle = invType.GetMethod("Toggle", AnyMember);
+                var reset = invType.GetMethod("Reset", AnyMember);
+                var capProp = invType.GetProperty("Capacity", AnyMember);
+                var hasBagProp = invType.GetProperty("HasBag", AnyMember);
+                var wornProp = invType.GetProperty("Worn", AnyMember);
+                var hasProg = invType.GetMethod("HasProgress", AnyMember);
+
+                Check((int)capProp.GetValue(inv) == 4 && !(bool)hasBagProp.GetValue(inv), "Inventory starts with 4 slots and no bag");
+                object bag = Enum.Parse(itemType, "Bag");
+                object key = Enum.Parse(itemType, "RoomKey");
+                object outfit = Enum.Parse(itemType, "Outfit");
+                object battery = Enum.Parse(itemType, "Battery");
+                object jacket = Enum.Parse(clothType, "Jacket");
+
+                tryCollect.Invoke(inv, new[] { bag });
+                Check((int)capProp.GetValue(inv) == 8 && (bool)hasBagProp.GetValue(inv), "First bag equips and expands capacity to 8");
+                tryCollect.Invoke(inv, new[] { key });
+                Check((bool)hasProg.Invoke(inv, new[] { key }), "RoomKey is stored in progress tab");
+                tryCollect.Invoke(inv, new[] { outfit });
+                int wornBefore = Convert.ToInt32(wornProp.GetValue(inv));
+                toggle.Invoke(inv, new[] { jacket });
+                int wornAfter = Convert.ToInt32(wornProp.GetValue(inv));
+                Check(wornBefore != wornAfter && wornAfter != 0, "Outfit pieces (Jacket/Trousers) can be toggled independently");
+                for (int i = 0; i < 8; i++) tryCollect.Invoke(inv, new[] { battery });
+                bool overflow = (bool)tryCollect.Invoke(inv, new[] { battery });
+                Check(!overflow, "Inventory rejects general items when capacity is full");
+
+                reset.Invoke(inv, null);
+                Check((int)capProp.GetValue(inv) == 4 && !(bool)hasBagProp.GetValue(inv) && Convert.ToInt32(wornProp.GetValue(inv)) == 0,
+                    "Inventory Reset restores 4 slots and clears bag/clothing");
+            }
+
+            private void VerifyMinimapSeparation()
+            {
+                var asm = typeof(EncounterSession).Assembly;
+                var mapType = asm.GetType("ZombieSurvivor.ExplorationMap");
+                object map = Activator.CreateInstance(mapType);
+                var placedField = mapType.GetField("placedIcons", AnyMember);
+                var placed = (List<Vector2>)placedField.GetValue(map);
+                var sepMethod = mapType.GetMethod("SeparateIcon", AnyMember);
+
+                var rect = new Rect(10f, 30f, 110f, 110f);
+                var playerPos = new Vector2(65f, 85f);
+                float iconGap = 8f * .92f;
+                placed.Clear();
+                for (int i = 0; i < 5; i++)
+                {
+                    Vector2 p = (Vector2)sepMethod.Invoke(map, new object[] { playerPos, playerPos, 9f, iconGap, rect, 4f });
+                    placed.Add(p);
+                }
+
+                float minPair = float.MaxValue;
+                float minPlayer = float.MaxValue;
+                for (int i = 0; i < placed.Count; i++)
+                {
+                    minPlayer = Mathf.Min(minPlayer, Vector2.Distance(placed[i], playerPos));
+                    for (int j = i + 1; j < placed.Count; j++)
+                        minPair = Mathf.Min(minPair, Vector2.Distance(placed[i], placed[j]));
+                }
+                Check(minPair >= iconGap - 0.5f && minPlayer >= 8.0f,
+                    $"Minimap icon separation prevents overlap (minPair={minPair:F2}, minPlayer={minPlayer:F2})");
+                (map as IDisposable)?.Dispose();
+            }
+
+            private void VerifyMovablePropsAndSneakers(EncounterSession session)
+            {
+                var districtField = typeof(EncounterSession).GetField("district", AnyMember);
+                var district = districtField.GetValue(session);
+                var propsProp = district.GetType().GetProperty("MovableProps", AnyMember);
+                var props = (IEnumerable)propsProp.GetValue(district);
+                int cabinets = 0, crates = 0, barriers = 0;
+                foreach (var prop in props)
+                {
+                    var propType = prop.GetType();
+                    string name = (string)(propType.GetProperty("DisplayName", AnyMember)?.GetValue(prop)
+                        ?? propType.GetField("DisplayName", AnyMember)?.GetValue(prop) ?? "");
+                    if (name == "철제 캐비닛") cabinets++;
+                    else if (name == "나무 상자") crates++;
+                    else if (name == "대형 바리케이드") barriers++;
+                }
+                Check(cabinets > 0 && crates > 0 && barriers > 0,
+                    $"All movable prop types are placed (cabinets={cabinets}, crates={crates}, barriers={barriers})");
+
+                var shoes = GameObject.Find("Loot - 운동화");
+                Check(shoes != null && shoes.activeInHierarchy, "501 room sneakers exist and are active");
+            }
+
+            private IEnumerator VerifySockGrounding(EncounterSession session)
+            {
+                var player = session.Player;
+                var follow = Camera.main.GetComponent<FollowCamera>();
+                var body = player.transform.Find("Body");
+                var bodyFilter = body.GetComponent<MeshFilter>();
+
+                // Place player on flat street in socks (no shoes equipped).
+                Vector3 street = new Vector3(17.2f, 1.025f, -3.5f);
+                player.transform.SetPositionAndRotation(street, Quaternion.identity);
+                Physics.SyncTransforms();
+                follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+                follow.SnapToTarget();
+                yield return null;
+
+                var rig = typeof(PlayerController).GetField("travelerRig", AnyMember).GetValue(player);
+                var feet = (Array)rig.GetType().GetField("feet", AnyMember).GetValue(rig);
+                var swinging = feet.GetValue(0).GetType().GetField("Swinging", AnyMember);
+                var poses = rig.GetType().GetField("poses", AnyMember).GetValue(rig);
+                var legs = ((int start, int boot, int end)[])poses.GetType().GetField("Legs", AnyMember).GetValue(poses);
+
+                float maxSupportGap = -10f;
+                int supportSamples = 0;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift));
+                for (int frame = 0; frame < 34; frame++)
+                {
+                    yield return null;
+                    if (frame > 1 && bodyFilter.sharedMesh != null)
+                    {
+                        var verts = bodyFilter.sharedMesh.vertices;
+                        float floorY = player.transform.position.y - 1f;
+                        for (int i = 0; i < legs.Length; i++)
+                        {
+                            if ((bool)swinging.GetValue(feet.GetValue(i))) continue;
+                            float sole = float.PositiveInfinity;
+                            for (int j = legs[i].boot; j < legs[i].end; j++)
+                                sole = Mathf.Min(sole, body.TransformPoint(verts[j]).y - floorY);
+                            supportSamples++;
+                            if (sole > maxSupportGap) maxSupportGap = sole;
+                        }
+                    }
+                }
+
+                // Trigger roll and inspect rise lowest point.
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));
+                yield return new WaitForSeconds(.18f);
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                float minRiseClearance = float.MaxValue;
+                for (int frame = 0; frame < 36; frame++)
+                {
+                    yield return null;
+                    if (player.IsGrounded && bodyFilter.sharedMesh != null)
+                    {
+                        float minY = LowestWorldY(body, bodyFilter.sharedMesh);
+                        float floorY = player.transform.position.y - 1f;
+                        minRiseClearance = Mathf.Min(minRiseClearance, minY - floorY);
+                    }
+                }
+
+                Check(supportSamples > 0 && maxSupportGap <= .008f,
+                    $"Sock sprint support foot stays grounded (samples={supportSamples}, maxGap={maxSupportGap:F4}m)");
+                Check(minRiseClearance >= -.0015f,
+                    $"Sock roll rise does not penetrate floor (minClearance={minRiseClearance:F4}m)");
+            }
+
+            private static float LowestWorldY(Transform body, Mesh mesh)
+            {
+                var verts = mesh.vertices;
+                float minY = float.MaxValue;
+                for (int i = 0; i < verts.Length; i++)
+                {
+                    float wy = body.TransformPoint(verts[i]).y;
+                    if (wy < minY) minY = wy;
+                }
+                return minY;
+            }
+
+            private IEnumerator VerifyPauseAndRestart(EncounterSession session)
+            {
+                session.OpenSettings();
+                float elapsedBefore = session.Elapsed;
+                yield return new WaitForSecondsRealtime(.15f);
+                Check(Mathf.Approximately(session.Elapsed, elapsedBefore) && !session.IsRunning,
+                    "Opening settings pauses session Elapsed timer");
+                session.CloseSettings();
+                yield return null;
+
+                session.Restart();
+                yield return null;
+                Check(session.Elapsed <= .05f, $"Restart resets Elapsed timer (Elapsed={session.Elapsed:F3})");
+            }
+
+            private IEnumerator VerifyNightPerformanceProfile(EncounterSession session)
+            {
+                // Advance to night (135s) and sample frame timings with active HUD.
+                var elapsedField = typeof(EncounterSession).GetField("elapsed", AnyMember);
+                if (elapsedField != null) elapsedField.SetValue(session, 135f);
+                var times = new List<float>(45);
+                for (int i = 0; i < 45; i++)
+                {
+                    float start = Time.realtimeSinceStartup;
+                    yield return null;
+                    times.Add((Time.realtimeSinceStartup - start) * 1000f);
+                }
+                times.Sort();
+                float avg = times.Average();
+                float p95 = times[Mathf.Clamp((int)(times.Count * .95f), 0, times.Count - 1)];
+                Debug.Log($"[VerifyCoreRules PERF] Night HUD 45 frames: avg={avg:F2}ms, p95={p95:F2}ms, activeEnemies={session.ActiveCount}");
+                Check(avg > 0f && p95 < 500f, $"Night HUD frame timing sampled cleanly (avg={avg:F2}ms, p95={p95:F2}ms)");
+            }
+        }
+    }
+}
