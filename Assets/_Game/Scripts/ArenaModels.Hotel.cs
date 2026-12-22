@@ -155,7 +155,8 @@ namespace ZombieSurvivor
                     for (int split = -1; split <= 1; split += 2)
                         model.Box(x + side * .167f, 1.43f, split * d / 6f, .054f, 2.86f, .12f,
                             floor == 0 ? Paint.Steel : Paint.Silver, .012f);
-                model.Box(0f, h - .12f, z + side * .28f, w + .33f, .24f, .32f, Paint.Navy, .018f);
+                // The next balcony deck owns the walking surface at y = h.
+                model.Box(0f, h - .135f, z + side * .28f, w + .33f, .21f, .32f, Paint.Navy, .018f);
                 model.Box(x + side * .28f, h - .12f, 0f, .32f, .24f, d - .075f, Paint.Navy, .018f);
                 for (int end = -1; end <= 1; end += 2)
                     model.Box(side * (hx - .08f), h * .5f - .09f, end * (hz - .08f),
@@ -229,8 +230,12 @@ namespace ZombieSurvivor
                 float deckCenter = side * (hz + HotelBalconyDepth * .5f);
                 float railZ = side * (hz + HotelBalconyDepth - .06f);
                 BoxCover(center, -.10f, deckCenter, deckWidth, .20f, HotelBalconyDepth, stone);
-                BoxCover(center, .20f, railZ, deckWidth, .40f, .12f, Paint.Denim);
-                model.RoundedBox(center, .364f, railZ, deckWidth, .055f, .15f, Paint.Silver, .024f);
+                // Stop the visible front panel at the two returns. Keep continuous cover.
+                const float returnWidth = .12f;
+                float clearWidth = deckWidth - 2f * returnWidth;
+                model.Box(center, .20f, railZ, clearWidth, .40f, .12f, Paint.Denim);
+                cover.Add(new Bounds(new Vector3(center, .20f, railZ), new Vector3(deckWidth, .40f, .12f)));
+                model.RoundedBox(center, .364f, railZ, clearWidth, .055f, .15f, Paint.Silver, .024f);
                 model.Box(center, -.105f, railZ + side * .06f, deckWidth, .068f, .04f, Paint.Navy, .012f);
                 model.SoftBox(center, 1.05f, railZ, deckWidth, .09f, .15f, Paint.Steel, .037f);
                 cover.Add(new Bounds(new Vector3(center, 1.05f, railZ), new Vector3(deckWidth, .09f, .15f)));
@@ -242,8 +247,8 @@ namespace ZombieSurvivor
                 }
                 for (int end = -1; end <= 1; end += 2)
                 {
-                    BoxCover(center + end * (deckWidth - .12f) * .5f, .52f, deckCenter,
-                        .12f, 1.04f, HotelBalconyDepth, Paint.Denim);
+                    BoxCover(center + end * (deckWidth - returnWidth) * .5f, .52f, deckCenter,
+                        returnWidth, 1.04f, HotelBalconyDepth, Paint.Denim);
                 }
                 // Small balcony café table & stool in the corner away from the walkway
                 float tableX = center - slideDir * (deckWidth * .5f - .56f);

@@ -1116,6 +1116,10 @@ namespace ZombieSurvivor.Editor
             // Land on the outer edge, where the deck above limits the step up onto the rail.
             Vector3 facade = GameObject.Find("Seaview Resort - Floor 4").transform.position;
             facade.z += GameObject.Find("Seaview Resort - Floor 1").GetComponent<BoxCollider>().size.z * .5f;
+            var decks = new[] { GameObject.Find("Seaview Resort - Floor 3").GetComponent<MeshFilter>(),
+                GameObject.Find("Seaview Resort - Floor 4").GetComponent<MeshFilter>() };
+            Check(SurfaceAudit.Scan(decks, new Bounds(facade + new Vector3(-3.55f, 0, .34f),
+                new Vector3(2.6f, .005f, .12f))) == 0, "no overlapping faces at the balcony floor joint");
             player.ResetMovement();
             player.transform.position = facade + new Vector3(-3.55f, 2.145f, 1.72f);
             player.FaceTravel(Vector3.back);
@@ -1132,6 +1136,28 @@ namespace ZombieSurvivor.Editor
             Check(player.IsGrounded && Mathf.Abs(landed.y - 1.02f) < .05f
                 && Mathf.Abs(landed.x + 3.55f) < .1f && landed.z > .35f && landed.z < .8f,
                 $"walking straight inward reaches the same deck before the locked window, at {landed}");
+            if (System.Environment.GetEnvironmentVariable("SURVIVOR_SURFACES") == "1")
+            {
+                foreach (var mode in new[] { FollowCamera.CameraMode.FirstPerson, FollowCamera.CameraMode.FollowFacing,
+                    FollowCamera.CameraMode.Overview })
+                {
+                    follow.SetMode(mode, false);
+                    player.FaceTravel(Vector3.forward);
+                    follow.SnapToTarget();
+                    yield return null;
+                    if (mode == FollowCamera.CameraMode.FirstPerson)
+                    {
+                        Camera.main.transform.position = facade + new Vector3(-3.55f, 1.6f, .55f);
+                        Camera.main.transform.rotation = Quaternion.Euler(35, 0, 0);
+                    }
+                    SurfaceAudit.Sample(Camera.main, mode.ToString());
+                }
+                follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+                var camera = Camera.main;
+                camera.transform.position = facade + new Vector3(-6, 3.7f, 8);
+                camera.transform.LookAt(facade + new Vector3(-3.55f, .4f, .8f));
+                SurfaceAudit.Sample(camera, "outside");
+            }
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);
 
             var room = GameObject.Find("Seaview Resort - Floor 5").transform.position;
@@ -1173,6 +1199,7 @@ namespace ZombieSurvivor.Editor
             Check(Mathf.Approximately(remaining, player.FallRecoveryRemaining), "pause freezes landing recovery");
             session.CloseSettings();
             session.Restart();
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             yield return null;
             Check(player.FallRecoveryRemaining == 0f && session.PlayerHealth.Current == 100, "restart clears fall injury");
             yield return VerifyFallRecovery(session);
@@ -1191,6 +1218,7 @@ namespace ZombieSurvivor.Editor
             Check(player.IsHanging, $"exterior stair handrail at {landing}");
             SavePortrait(Camera.main, "ledge-stair");
             session.Restart();
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             yield return null;
             Check(!player.IsHanging && !player.IsTraversing, "restart clears a held rail");
 
@@ -1211,6 +1239,7 @@ namespace ZombieSurvivor.Editor
             Check(player.IsGrounded && !player.IsTraversing && Mathf.Abs(player.transform.position.x - slope.x) < .1f,
                 "climb returns to the supporting stair treads");
             session.Restart();
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             yield return null;
 
             var cliff = GameObject.CreatePrimitive(PrimitiveType.Cube);
