@@ -106,7 +106,7 @@ namespace ZombieSurvivor
         public static Rect ObjectivePanel => Application.isMobilePlatform
             ? new Rect(Width * .5f - 67f, Height - 192f, 134f, 36f)
             : new Rect(StatusPanel.xMax - 134f, StatusPanel.yMax + 6f, 134f, 36f);
-        public const float ShortcutRowHeight = 13f;
+        public static float ShortcutRowHeight => RuntimeOptions.LargeText || Application.isMobilePlatform ? 13f : 11f;
         public static Rect ShortcutPanel(int rows)
         {
             Rect objective = ObjectivePanel;
@@ -172,9 +172,9 @@ namespace ZombieSurvivor
         internal static GUIStyle VitalValue => vitalValue ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
         internal static GUIStyle StatusText => statusText ??= HudStyle(7, FontStyle.Bold, TextColor);
         internal static GUIStyle Clock => clock ??= HudStyle(8, FontStyle.Bold, TextColor);
-        internal static GUIStyle HelpKey => helpKey ??= HudStyle(7, FontStyle.Bold,
+        internal static GUIStyle HelpKey => helpKey ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold,
             Application.isMobilePlatform ? Accent : new Color32(255, 217, 149, 255), TextAnchor.MiddleRight);
-        internal static GUIStyle HelpAction => helpAction ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
+        internal static GUIStyle HelpAction => helpAction ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Normal, TextColor, TextAnchor.MiddleLeft);
 
         private static GUIStyle HudStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleCenter)
         {
@@ -190,7 +190,7 @@ namespace ZombieSurvivor
                 if (indicatorBadge != null) return indicatorBadge;
                 Color tint = Accent;
                 tint.a = .94f;
-                indicatorBadge = MakeStyle(6, FontStyle.Bold, tint, TextAnchor.MiddleCenter);
+                indicatorBadge = MakeStyle(5, FontStyle.Bold, tint, TextAnchor.MiddleCenter);
                 indicatorBadge.padding = new RectOffset();
                 return indicatorBadge;
             }
@@ -315,8 +315,8 @@ namespace ZombieSurvivor
         }
 
         private static GUIStyle PromptText(string key) => key == "G"
-            ? (pickupText ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft))
-            : (promptText ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft));
+            ? (pickupText ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft))
+            : (promptText ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft));
 
         internal static float PromptWidth(string text, string key)
         {
@@ -324,7 +324,7 @@ namespace ZombieSurvivor
             return Mathf.Ceil(PromptText(key).CalcSize(HudContent).x) + 10f + BadgeWidth(key);
         }
 
-        private static float BadgeWidth(string key) => Mathf.Max(10, SurvivorInput.Hint(key).Length * 5 + 2);
+        private static float BadgeWidth(string key) => Mathf.Max(8, SurvivorInput.Hint(key).Length * 4 + 2);
 
         internal static void PromptControl(Rect rect, string key, string text)
         {
@@ -335,7 +335,7 @@ namespace ZombieSurvivor
             }
             HudFrame(rect, true);
             float inset = Mathf.Max(2f, (rect.width - PromptWidth(text, key)) * .5f + 3f);
-            var badge = new Rect(rect.x + inset, rect.center.y - 5f, BadgeWidth(key), 10f);
+            var badge = new Rect(rect.x + inset, rect.center.y - 4f, BadgeWidth(key), 8f);
             Fill(badge, new Color(.01f, .05f, .09f, .45f));
             Label(badge, SurvivorInput.Hint(key), IndicatorBadge);
             var caption = Rect.MinMaxRect(badge.xMax + 3f, rect.y, rect.xMax - 2f, rect.yMax);

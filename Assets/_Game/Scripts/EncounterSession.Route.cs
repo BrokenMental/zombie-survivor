@@ -47,8 +47,9 @@ namespace ZombieSurvivor
             Vector3 screen = ArenaCamera.WorldToScreenPoint(target);
             Vector2 p = screen.z > 0 ? PrototypeGUI.FromScreen(screen)
                 : new Vector2(PrototypeGUI.Width * .5f, PrototypeGUI.Height * .60f);
-            float w = Mathf.Max(84f, PrototypeGUI.PromptWidth(prompt, key) + 6f);
-            float h = Application.isMobilePlatform ? 36f : 17f;
+            bool compact = !Application.isMobilePlatform && !RuntimeOptions.LargeText;
+            float w = Mathf.Max(compact ? 52f : 84f, PrototypeGUI.PromptWidth(prompt, key) + (compact ? 2f : 6f));
+            float h = Application.isMobilePlatform ? 36f : compact ? 14f : 17f;
             var box = new Rect(Mathf.Clamp(p.x - w * .5f, 4, PrototypeGUI.Width - w - 4),
                 Mathf.Clamp(p.y - h - 13, 44, PrototypeGUI.Height - h - 72), w, h);
             if (box.Overlaps(PrototypeGUI.MiniMap) || (routeDisplay > 0 && box.xMin < PrototypeGUI.MiniMap.x + 120))

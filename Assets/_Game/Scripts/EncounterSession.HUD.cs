@@ -1457,7 +1457,7 @@ namespace ZombieSurvivor
             Rect panel = SettingsPanel(width, height);
             float left = panel.x + 12f;
             float top = panel.y;
-            PrototypeGUI.Panel(panel, true);
+            HudPaint.SettingsBackdrop(panel);
             PrototypeGUI.Label(new Rect(left, top + 8, 256, 25), "설정", PrototypeGUI.Heading);
             if (PrototypeGUI.Button(new Rect(left + 166, top + 5, 102, 26), OptionText.Title, compact: true,
                 shortcut: SurvivorInput.UsingPad ? "Y" : "Tab"))

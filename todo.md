@@ -1,6 +1,6 @@
 # 작업 기록
 
-현재 단계는 Windows PC 프로토타입이다. [발코니 난간 착지 수정](todo_logs/todo_log_2026-12-22.md#아래층-발코니-난간에서-안쪽으로-이동)과 [지형 지도와 목적지 안내 및 원경](todo_logs/todo_log_2026-12-22.md#지형-지도와-목적지-안내-및-원경)에 이어 [공통 기반 개선](todo_logs/todo_log_2026-12-22.md#공통-기반-개선-16단계)을 반영한 최신 실행본은 `Builds/Windows-Foundation/ZombieSurvivor.exe`다.
+현재 단계는 Windows PC 프로토타입이다. [발코니 난간 착지 수정](todo_logs/todo_log_2026-12-22.md#아래층-발코니-난간에서-안쪽으로-이동)과 [지형 지도와 목적지 안내 및 원경](todo_logs/todo_log_2026-12-22.md#지형-지도와-목적지-안내-및-원경)에 이어 [공통 기반 개선](todo_logs/todo_log_2026-12-22.md#공통-기반-개선-16단계)과 [상호작용 안내 축소와 설정창 대비](todo_logs/todo_log_2026-12-22.md#상호작용-안내-축소와-설정창-대비)를 반영한 최신 실행본은 `Builds/Windows-CompactUI/ZombieSurvivor.exe`다.
 
 [PC판 우선 진행](todo_logs/todo_log_2026-12-18.md#pc판-우선-진행)에 따라 Windows에서 개발과 검증을 진행하며, [모바일 검증](todo_logs/todo_log_2026-12-19.md#모바일-검증-재개-조건)은 사용자가 명시적으로 요청한 경우에만 진행한다.
 

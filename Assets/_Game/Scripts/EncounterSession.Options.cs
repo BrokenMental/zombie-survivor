@@ -95,7 +95,7 @@ namespace ZombieSurvivor
         private void DrawOptions(float width, float height)
         {
             var panel = new Rect((width - 312) * .5f, (height - 330) * .5f, 312, 330);
-            HudPaint.DialoguePanel(panel);
+            HudPaint.SettingsBackdrop(panel);
             if (bindingsOpen)
             {
                 PrototypeGUI.Label(new Rect(panel.x, panel.y + 6, 312, 26), "키보드 설정", PrototypeGUI.Heading);
