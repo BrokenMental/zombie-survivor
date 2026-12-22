@@ -13,6 +13,10 @@ namespace ZombieSurvivor
         internal const float TopSpeed = 13f;
         internal float Energy, Speed;
         internal int Integrity { get; private set; }
+        internal const int TrunkCapacity = 4;
+        internal const int RepairAmount = 50;
+        private readonly List<InventoryItem> cargo = new(TrunkCapacity);
+        internal IReadOnlyList<InventoryItem> Cargo => cargo;
         internal bool Powered => Integrity > 0 && Energy > 0;
         private readonly List<EnemyController> nearby = new(24);
         internal Vector3 Anchor => Body.position + Vector3.up * 1.53f;
@@ -32,10 +36,43 @@ namespace ZombieSurvivor
         {
             Speed = 0;
             Integrity = 100;
+            cargo.Clear();
             nearby.Clear();
             Energy = 35;
             frontAxle.localRotation = rearAxle.localRotation = Quaternion.identity;
             Body.SetPositionAndRotation(parking, Quaternion.identity);
+        }
+
+        internal bool AtRear(Vector3 position)
+        {
+            Vector3 local = Body.InverseTransformPoint(position) - Hull.center;
+            return local.z < -Hull.size.z * .5f && Mathf.Abs(local.x) <= Hull.size.x * .5f + .4f;
+        }
+
+        internal bool Store(SurvivorInventory inventory, int slot)
+        {
+            if (Integrity == 0 || cargo.Count >= TrunkCapacity || slot < 0 || slot >= inventory.Items.Count) return false;
+            cargo.Add(inventory.Items[slot]);
+            inventory.ConsumeAt(slot);
+            return true;
+        }
+
+        internal bool Retrieve(SurvivorInventory inventory, int slot)
+        {
+            if (slot < 0 || slot >= cargo.Count || !inventory.TryCollect(cargo[slot])) return false;
+            cargo.RemoveAt(slot);
+            return true;
+        }
+
+        // A wreck may hold the only kit, even when every backpack slot is full.
+        internal bool Repair(SurvivorInventory inventory)
+        {
+            if (Integrity >= 100) return false;
+            int carried = inventory.IndexOf(InventoryItem.RepairKit);
+            if (carried >= 0) inventory.ConsumeAt(carried);
+            else if (!cargo.Remove(InventoryItem.RepairKit)) return false;
+            Integrity = Mathf.Min(100, Integrity + RepairAmount);
+            return true;
         }
 
         internal bool Refill(SurvivorInventory inventory)
@@ -173,6 +210,7 @@ namespace ZombieSurvivor
             var axle = KeepDistrict(ArenaModels.RoadAxle());
             var petrol = KeepDistrict(ArenaModels.RoadCar(false));
             var electric = KeepDistrict(ArenaModels.RoadCar(true));
+            var tools = KeepDistrict(ArenaModels.RepairKit());
             for (int lane = -2; lane <= 2; lane++)
             for (int side = -1; side <= 1; side += 2)
             {
@@ -189,6 +227,10 @@ namespace ZombieSurvivor
                     var car = new RoadVehicle(body, ev, WheelPair(1.25f), WheelPair(-1.25f));
                     Cars.Add(car);
                     PlaceLooseSupply(districtRoot, pos - Vector3.forward * 2.75f, car.Supply);
+                    var kit = pos + new Vector3(-side * .74f, 0f, 2.8f);
+                    kit.y = StreetHeight(kit);
+                    if (Mathf.Abs(kit.y - pos.y) < .06f)
+                        PlaceLooseSupply(districtRoot, kit, InventoryItem.RepairKit, tools);
                     break;
                 }
             }
@@ -197,6 +239,28 @@ namespace ZombieSurvivor
 
     internal static partial class ArenaModels
     {
+        internal static Mesh RepairKit()
+        {
+            var m = new ModelBuilder();
+            m.RoundedBox(0, .102f, 0, .50f, .204f, .265f, Paint.Rust, .036f);
+            m.RoundedBox(0, .18f, 0, .513f, .033f, .276f, Paint.Boots, .012f);
+            m.RoundedBox(0, .229f, 0, .50f, .079f, .265f, Paint.Amber, .028f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                m.RoundedBox(side * .103f, .298f, 0, .034f, .078f, .045f, Paint.Steel, .012f);
+                m.RoundedBox(side * .16f, .181f, -.141f, .056f, .089f, .018f, Paint.Silver, .007f);
+                m.RoundedBox(side * .16f, .16f, -.152f, .033f, .035f, .009f, Paint.Boots, .004f);
+                m.RoundedBox(0, .097f, side * .132f, .232f, .092f, .012f, Paint.Navy, .006f);
+                float z = side * .143f;
+                m.Limb(new Vector3(-.073f, .084f, z), new Vector3(.064f, .11f, z), .012f, Paint.Silver);
+                for (int tine = -1; tine <= 1; tine += 2)
+                    m.Limb(new Vector3(.047f, .106f, z), new Vector3(.079f, .108f + tine * .024f, z),
+                        .010f, Paint.Silver);
+            }
+            m.RoundedBox(0, .332f, 0, .24f, .043f, .052f, Paint.Boots, .017f);
+            return m.Build("Vehicle repair tools");
+        }
+
         internal static Mesh FuelCan()
         {
             var m = new ModelBuilder();

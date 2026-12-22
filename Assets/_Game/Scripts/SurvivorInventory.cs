@@ -5,7 +5,7 @@ namespace ZombieSurvivor
     internal enum InventoryItem
     {
         Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel, Water, Snack,
-        ShopKey, HouseKey, TraumaKit
+        ShopKey, HouseKey, TraumaKit, RepairKit
     }
 
     [System.Flags]
@@ -111,6 +111,7 @@ namespace ZombieSurvivor
         {
             InventoryItem.Battery => "건전지",
             InventoryItem.Fuel => "연료통",
+            InventoryItem.RepairKit => "수리 공구",
             InventoryItem.Water => "생수",
             InventoryItem.Snack => "간식",
             InventoryItem.ShopKey => "23번 상점 키",

@@ -377,6 +377,7 @@ namespace ZombieSurvivor
             if (!InventoryOpen) return;
             SurvivorInput.ConsumeMenuPress();
             InventoryOpen = false;
+            trunkCar = null;
             Time.timeScale = resumeTimeScale;
             SetAudioPaused(false);
         }
@@ -676,6 +677,7 @@ namespace ZombieSurvivor
             {
                 if (SurvivorInput.Back || keyboard?.iKey.wasPressedThisFrame == true)
                     CloseInventory();
+                else if (trunkCar != null) ReadTrunkInput();
                 else if (SurvivorInput.UsingPad) ReadPadInventory(pad);
                 else if (keyboard != null)
                     for (int i = 0; i < ClothingSlots.Length; i++)
@@ -819,6 +821,7 @@ namespace ZombieSurvivor
             {
                 if (SurvivorInput.Use) Interact();
                 else if (SurvivorInput.Held(Key.F, pad?.buttonWest) && Time.time >= nextHoldPush) TryHoldPushProp();
+                if (!IsRunning) return;
                 if (SurvivorInput.Collect) PickUp();
                 if (SurvivorInput.Press(Key.L, pad?.dpad.left)) ToggleFlashlight();
                 if (SurvivorInput.Press(Key.K, pad?.leftTrigger)) CycleFlashlightMount();
@@ -937,7 +940,7 @@ namespace ZombieSurvivor
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
             if (nearest.prompt == null && (nearbyCar = FindCar()) != null)
-                nearest.prompt = nearbyCar.Integrity <= 0 ? "파손된 차량" : nearbyCar.Electric ? "전기차 탑승" : "내연차 탑승";
+                nearest.prompt = CarPrompt(nearbyCar);
             if (nearest.prompt == null && Player.CanHang(Player.TravelFacing))
                 nearest.prompt = "매달리기";
             return nearest;
@@ -1173,7 +1176,12 @@ namespace ZombieSurvivor
                 return;
             }
             var interaction = FindInteraction();
-            if (nearbyCar != null) { Board(nearbyCar); return; }
+            if (nearbyCar != null)
+            {
+                if (WantsTrunk(nearbyCar)) OpenTrunk(nearbyCar);
+                else Board(nearbyCar);
+                return;
+            }
             if (interaction.container != null)
             {
                 interaction.container.SetOpen(!interaction.container.IsOpen);

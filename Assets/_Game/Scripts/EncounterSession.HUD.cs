@@ -77,7 +77,8 @@ namespace ZombieSurvivor
             }
             if (InventoryOpen)
             {
-                DrawInventory(width, height);
+                if (trunkCar != null) DrawTrunk(width, height);
+                else DrawInventory(width, height);
                 return;
             }
             if (IsRunning && IsLobbyScenePlaying)
@@ -395,6 +396,8 @@ namespace ZombieSurvivor
                     inventoryNotice = WaterNotice();
                 if (selected == InventoryItem.Snack && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = SnackNotice();
+                if (selected == InventoryItem.RepairKit && string.IsNullOrEmpty(inventoryNotice))
+                    inventoryNotice = $"차 뒤에서 {SurvivorInput.Hint("F")} · 내구도 최대 +{RoadVehicle.RepairAmount}%";
                 if (selected == InventoryItem.TraumaKit && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = "특수 구급함 · 체력 최대 70 회복";
                 if (SurvivorInventory.CanUse(selected)

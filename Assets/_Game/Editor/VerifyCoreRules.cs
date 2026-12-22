@@ -99,6 +99,7 @@ namespace ZombieSurvivor.Editor
                 yield return VerifyPauseAndRestart(session);
                 // Ramming restarts the map several times. Keep it outside the continuous gait sample.
                 VerifyRamming(session);
+                VerifyTrunkAndRepair(session);
                 yield return VerifyPursuit(session);
                 yield return VerifyNightPerformanceProfile(session);
                 yield return VerifyFoundation.Run(session, Check);
@@ -154,6 +155,53 @@ namespace ZombieSurvivor.Editor
                     "destination remains known without another message at five minutes");
                 sessionType.GetField("routeReceived", AnyMember).SetValue(session, false);
                 sessionType.GetField("routeDisplay", AnyMember).SetValue(session, 0f);
+            }
+
+            private void VerifyTrunkAndRepair(EncounterSession session)
+            {
+                var district = FindAnyObjectByType<ArenaDistrict>();
+                var vehicles = ((IEnumerable)typeof(ArenaDistrict).GetField("Cars", AnyMember).GetValue(district))
+                    .Cast<object>().ToArray();
+                var bag = typeof(EncounterSession).GetField("inventory", AnyMember).GetValue(session);
+                var add = bag.GetType().GetMethod("TryCollect", AnyMember);
+                object Item(string name) => Enum.Parse(add.GetParameters()[0].ParameterType, name);
+                void Collect(string name) => add.Invoke(bag, new[] { Item(name) });
+                int Count(string name) => (int)bag.GetType().GetMethod("Count", AnyMember).Invoke(bag, new[] { Item(name) });
+                foreach (var car in vehicles.GroupBy(v => v.GetType().GetField("Electric", AnyMember).GetValue(v)).Select(g => g.First()))
+                {
+                    var type = car.GetType();
+                    bool MoveItem(string method, int slot) =>
+                        (bool)type.GetMethod(method, AnyMember).Invoke(car, new object[] { bag, slot });
+                    bool Repair() => (bool)type.GetMethod("Repair", AnyMember).Invoke(car, new[] { bag });
+                    int Integrity() => (int)type.GetProperty("Integrity", AnyMember).GetValue(car);
+                    int Stored(object vehicle) => ((IEnumerable)type.GetProperty("Cargo", AnyMember).GetValue(vehicle)).Cast<object>().Count();
+                    void Impact(int damage) => type.GetMethod("DamageHull", AnyMember).Invoke(car, new object[] { damage, session, 0, 0 });
+                    session.Restart();
+                    Collect("RoomKey");
+                    Collect("RepairKit");
+                    Check(!Repair() && Count("RepairKit") == 1 && !MoveItem("Store", 1),
+                        "full hull preserves tools and progress items stay out of cargo");
+                    Check(MoveItem("Store", 0) && Count("RepairKit") == 0 && Stored(vehicles.First(v => v != car)) == 0,
+                        "independent vehicle cargo");
+                    for (int i = 0; i < 3; i++) { Collect("Water"); MoveItem("Store", 0); }
+                    for (int i = 0; i < 4; i++) Collect("Cloth");
+                    Check(!MoveItem("Store", 0) && !MoveItem("Retrieve", 1) && Stored(car) == 4 && Count("Cloth") == 4,
+                        "both full containers reject transfers without loss");
+                    Impact(105);
+                    Check(Integrity() == 0 && Repair() && Integrity() == 50 && Stored(car) == 3 && !Repair(),
+                        "a wreck uses a stored kit exactly once with a full bag");
+                    Impact(50);
+                    bag.GetType().GetMethod("ConsumeAt", AnyMember).Invoke(bag, new object[] { 0 });
+                    Check(!MoveItem("Store", 0) && MoveItem("Retrieve", 0) && Count("Water") == 1 && Stored(car) == 2,
+                        "wreck permits withdrawal only");
+                    session.Restart();
+                    Check(Stored(car) == 0 && Integrity() == 100 && Count("Water") == 0,
+                        "restart clears trunk contents and repairs the hull");
+                    Impact(12);
+                    Collect("RepairKit");
+                    Check(Repair() && Integrity() == 100 && Count("RepairKit") == 0, "carried repair kit clamps at 100");
+                }
+                session.Restart();
             }
 
             private void VerifyRamming(EncounterSession session)

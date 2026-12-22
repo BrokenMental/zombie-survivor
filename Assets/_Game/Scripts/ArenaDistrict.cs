@@ -1649,9 +1649,9 @@ namespace ZombieSurvivor
             buildingLights.Add(startingRoomLight);
         }
 
-        private void PlaceLooseSupply(Transform parent, Vector3 position, InventoryItem item)
+        private void PlaceLooseSupply(Transform parent, Vector3 position, InventoryItem item, Mesh shared = null)
         {
-            Mesh mesh = item switch
+            Mesh mesh = shared ?? item switch
             {
                 InventoryItem.Battery => batteryMesh,
                 InventoryItem.Medkit => medkitMesh,

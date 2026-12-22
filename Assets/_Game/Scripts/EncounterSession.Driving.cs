@@ -32,6 +32,8 @@ namespace ZombieSurvivor
                 Vector3 outward = position - surface;
                 if (outward.sqrMagnitude > 1.6f * 1.6f || Mathf.Abs(position.y - car.Body.position.y - 1) > .65f) continue;
                 Vector3 target = surface + outward.normalized * .05f;
+                if (followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
+                    target.y = car.Body.position.y + 1.40f;
                 if (IsLookingAtTarget(target) && !ArenaCover.Blocks(position, target)) return car;
             }
             return null;
@@ -119,7 +121,7 @@ namespace ZombieSurvivor
                 PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 6, 238, 22),
                     "차량 파손 · 운행 불가", PrototypeGUI.ObjectiveTask);
                 PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 32, 238, 22),
-                    SurvivorInput.Hint("F") + " 하차", PrototypeGUI.ObjectiveTask);
+                    SurvivorInput.Hint("F") + " 하차 후 차량을 보고 수리 · 회수", PrototypeGUI.ObjectiveTask);
                 if (Time.time < interactionTooltipUntil) PrototypeGUI.Tooltip(interactionTooltip, 210, panel.y - 3);
                 return;
             }
