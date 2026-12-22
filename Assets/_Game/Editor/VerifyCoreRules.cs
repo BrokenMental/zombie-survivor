@@ -97,6 +97,8 @@ namespace ZombieSurvivor.Editor
                 VerifyWeaponSwapAndPower(session);
                 yield return VerifySockGrounding(session);
                 yield return VerifyPauseAndRestart(session);
+                // Ramming restarts the map several times. Keep it outside the continuous gait sample.
+                VerifyRamming(session);
                 yield return VerifyNightPerformanceProfile(session);
 
                 Finish();
@@ -143,6 +145,85 @@ namespace ZombieSurvivor.Editor
                 Check((float)remaining.GetValue(session) == 300f, "reminder repeats after 300 seconds");
                 sessionType.GetField("routeReceived", AnyMember).SetValue(session, false);
                 sessionType.GetField("routeDisplay", AnyMember).SetValue(session, 0f);
+            }
+
+            private void VerifyRamming(EncounterSession session)
+            {
+                var district = FindAnyObjectByType<ArenaDistrict>();
+                var cars = (IEnumerable)typeof(ArenaDistrict).GetField("Cars", AnyMember).GetValue(district);
+                var rent = typeof(EncounterSession).GetMethod("RentEnemy", AnyMember);
+                foreach (object car in cars)
+                {
+                    var type = car.GetType();
+                    Transform body = (Transform)type.GetField("Body", AnyMember).GetValue(car);
+                    var origin = body.position;
+                    var reset = type.GetMethod("Reset", AnyMember);
+                    var integrity = type.GetProperty("Integrity", AnyMember);
+                    void Drive(float speed)
+                    {
+                        type.GetField("Speed", AnyMember).SetValue(car, speed);
+                        type.GetMethod("Move", AnyMember).Invoke(car, new object[] { Mathf.Sign(speed), 0f, .08f, session });
+                    }
+                    EnemyController PlaceEnemy(float x, float z, EnemySettings settings)
+                    {
+                        var enemy = (EnemyController)rent.Invoke(session, null);
+                        enemy.Spawn(session, settings, origin + new Vector3(x, 1, z));
+                        return enemy;
+                    }
+
+                    var slow = PlaceEnemy(0, 2.55f, session.Settings);
+                    Drive(1);
+                    Check(slow.transform.position.z > origin.z + 2.55f && slow.Health.Current == slow.Health.Maximum,
+                        "slow bumper contact moves a zombie without damage");
+                    session.Restart();
+                    Physics.SyncTransforms();
+                    var brute = PlaceEnemy(0, 2.6f, session.BruteSettings);
+                    Drive(7);
+                    int hp = brute.Health.Current;
+                    Drive(7);
+                    Check(hp < brute.Health.Maximum && hp > 0 && brute.Health.Current == hp,
+                        "sustained contact damages the brute once");
+                    session.Restart();
+                    Physics.SyncTransforms();
+                    var left = PlaceEnemy(-.6f, 2.55f, session.Settings);
+                    var right = PlaceEnemy(.6f, 2.55f, session.Settings);
+                    Drive(12);
+                    Check(left.Health.IsDead && right.Health.IsDead && session.Kills == 2 && session.ActiveCount == 0,
+                        "two lethal contacts survive active list removal and score once each");
+                    Check((int)integrity.GetValue(car) < 100, "ramming wears the hull");
+                    reset.Invoke(car, null);
+                    Physics.SyncTransforms();
+                    var reverse = PlaceEnemy(0, -2.55f, session.Settings);
+                    Drive(-5);
+                    Check(reverse.Health.Current < reverse.Health.Maximum && reverse.transform.position.z < origin.z - 2.55f,
+                        "a pooled enemy can be hit again and pushed backwards in reverse");
+                    session.Restart();
+                    Physics.SyncTransforms();
+                    var wall = new GameObject("Impact test wall", typeof(BoxCollider));
+                    wall.layer = LayerMask.NameToLayer("ArenaCover");
+                    wall.transform.position = origin + Vector3.forward * 3.58f + Vector3.up;
+                    Physics.SyncTransforms();
+                    var pinned = PlaceEnemy(0, 2.55f, session.Settings);
+                    Drive(5);
+                    int pinnedHp = pinned.Health.Current;
+                    Drive(5);
+                    Check(pinnedHp > 0 && pinnedHp < session.Settings.health && pinned.Health.Current == pinnedHp
+                        && pinned.transform.position.z < origin.z + 2.61f && body.position.z < origin.z + .15f,
+                        "a wall stops the push without stacking contact damage");
+                    session.Restart();
+                    wall.transform.position = origin + Vector3.forward * 3 + Vector3.up;
+                    Physics.SyncTransforms();
+                    Drive(12);
+                    Check((int)integrity.GetValue(car) < 100 && (float)type.GetField("Speed", AnyMember).GetValue(car) == 0f,
+                        "high speed wall impact damages and stops the car");
+                    wall.SetActive(false);
+                    Destroy(wall);
+                    session.Restart();
+                    Physics.SyncTransforms();
+                    Check((int)integrity.GetValue(car) == 100 && session.Kills == 0 && body.position == origin,
+                        "restart restores vehicle condition, parking and kills");
+                    break;
+                }
             }
 
             private void VerifyHealthRules()

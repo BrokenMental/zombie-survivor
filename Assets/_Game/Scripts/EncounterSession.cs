@@ -415,6 +415,7 @@ namespace ZombieSurvivor
                 PlayerHealth.Died -= OnPlayerDeath;
                 PlayerHealth.Damaged -= OnPlayerDamaged;
             }
+            Audio?.ReleaseEngine();
             playerHit?.Dispose();
             CleanupBiteVignette(destroyVictim: true);
             explorationMap?.Dispose();
@@ -892,7 +893,7 @@ namespace ZombieSurvivor
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
             if (nearest.prompt == null && (nearbyCar = FindCar()) != null)
-                nearest.prompt = nearbyCar.Electric ? "전기차 탑승" : "내연차 탑승";
+                nearest.prompt = nearbyCar.Integrity <= 0 ? "파손된 차량" : nearbyCar.Electric ? "전기차 탑승" : "내연차 탑승";
             if (nearest.prompt == null && Player.CanHang(Player.TravelFacing))
                 nearest.prompt = "매달리기";
             return nearest;

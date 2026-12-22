@@ -47,6 +47,7 @@ namespace ZombieSurvivor
         private bool alignedWithDoor;
         private Vector3 detour;
         private bool hasDetour;
+        private float lastVehicleTouch;
         private const float KnockbackSpeed = 6.5f;
         private const float MaxKnockbackQueued = 1.2f;
         private float attackStarted;
@@ -100,6 +101,7 @@ namespace ZombieSurvivor
             settings = data;
             transform.position = position;
             Health.ResetHealth(data.health, 0);
+            lastVehicleTouch = float.NegativeInfinity;
             alive = true;
             cinematicControl = cinematic;
             revealedSinceSpawn = false;
@@ -522,6 +524,23 @@ namespace ZombieSurvivor
                 hasDetour = true;
             }
             return detour - position;
+        }
+
+        internal bool VehicleContact(Vector3 source, Vector3 direction, float closingSpeed)
+        {
+            // Keep refreshing the contact time while pinned, even at crawling speed.
+            bool newImpact = Time.time - lastVehicleTouch > .4f;
+            lastVehicleTouch = Time.time;
+            if (!alive || !newImpact || closingSpeed < 2f) return false;
+            int damage = Mathf.RoundToInt(.5f * closingSpeed * closingSpeed);
+            TakeHit(damage, source, melee: true);
+            if (alive)
+            {
+                float force = Mathf.Clamp(settings.knockbackMultiplier, .35f, 1f);
+                if (settings.kind == EnemySettings.EnemyKind.Brute) force *= .55f;
+                ApplyGrabBreak(direction, closingSpeed * .22f * force, .2f + .045f * closingSpeed);
+            }
+            return true;
         }
 
         internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default,

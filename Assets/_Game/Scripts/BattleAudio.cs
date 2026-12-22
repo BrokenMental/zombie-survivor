@@ -13,6 +13,8 @@ namespace ZombieSurvivor
         private readonly EncounterSession session;
         private readonly GameObject root;
         private readonly AudioSource music;
+        private readonly AudioSource engine;
+        private readonly AudioClip combustion, motor;
         private readonly AudioSource earthquake;
         private readonly AudioSource seashore;
         private float shoreTarget;
@@ -75,6 +77,9 @@ namespace ZombieSurvivor
             ApplyMasterVolume();
             root = new GameObject("Battle audio");
             root.transform.SetParent(owner.transform, false);
+            combustion = CreateDriveTone(false);
+            motor = CreateDriveTone(true);
+            engine = CreateSource("Vehicle powertrain", loop: true);
             music = CreateSource("Ambient score", Load("Ambient"), loop: true);
             earthquake = CreateSource("Opening earthquake", Load("Earthquake"));
             earthquake.volume = .68f;
@@ -179,6 +184,7 @@ namespace ZombieSurvivor
 
         internal void StopEncounter()
         {
+            StopEngine();
             earthquake.Stop();
             seashore.Stop();
             seashore.volume = shoreTarget = 0f;
@@ -194,6 +200,7 @@ namespace ZombieSurvivor
 
         internal void SetPaused(bool paused, bool keepMusic)
         {
+            Pause(engine, paused);
             Pause(earthquake, paused);
             Pause(seashore, paused);
             if (!keepMusic)
@@ -392,6 +399,56 @@ namespace ZombieSurvivor
             var clip = AudioClip.Create(name, count, 1, rate, false);
             clip.SetData(data, 0);
             return clip;
+        }
+
+        // Whole cycles in a two-second loop keep both the phase and slope continuous.
+        private static AudioClip CreateDriveTone(bool electric) =>
+            CreateClip(electric ? "Traction motor" : "Four cylinder", 2f, (t, u) =>
+            {
+                float phase = 2f * Mathf.PI * u;
+                if (electric)
+                {
+                    float whine = 334 * phase + .22f * Mathf.Sin(7 * phase);
+                    return .25f * Mathf.Sin(whine) + .078f * Mathf.Sin(2 * whine)
+                        + .042f * Mathf.Sin(3 * whine) + .10f * Mathf.Sin(132 * phase);
+                }
+                float crank = 52 * phase + .30f * Mathf.Sin(3 * phase) + .09f * Mathf.Sin(11 * phase);
+                float pulse = .26f * Mathf.Sin(2 * crank) + .19f * Mathf.Sin(4 * crank)
+                    + .12f * Mathf.Sin(6 * crank) + .06f * Mathf.Sin(10 * crank);
+                return pulse * (.86f + .10f * Mathf.Sin(crank) + .04f * Mathf.Sin(5 * phase))
+                    + .08f * Mathf.Sin(3 * crank);
+            });
+
+        internal void UpdateEngine(RoadVehicle vehicle, float dt)
+        {
+            if (!vehicle.Powered) { StopEngine(); return; }
+            bool electric = vehicle.Electric;
+            AudioClip clip = electric ? motor : combustion;
+            if (engine.clip != clip)
+            {
+                engine.clip = clip;
+                engine.volume = 0;
+                engine.pitch = .8f;
+                engine.Play();
+            }
+            float load = Mathf.Abs(vehicle.Speed) / RoadVehicle.TopSpeed;
+            float target = electric ? .025f + .25f * load : .18f + .23f * load;
+            engine.pitch = Mathf.MoveTowards(engine.pitch, .8f + load * (electric ? 1.9f : 1.55f), dt * 3.5f);
+            engine.volume = Mathf.MoveTowards(engine.volume, target * combatGain, dt * 1.6f);
+        }
+
+        internal void StopEngine()
+        {
+            if (engine == null || engine.clip == null) return;
+            engine.Stop();
+            engine.clip = null;
+        }
+
+        internal void ReleaseEngine()
+        {
+            StopEngine();
+            Object.Destroy(combustion);
+            Object.Destroy(motor);
         }
 
         private static AudioClip CreateGlassClip()

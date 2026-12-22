@@ -10,7 +10,11 @@ namespace ZombieSurvivor
         internal readonly BoxCollider Hull;
         private readonly Vector3 parking;
         private readonly Transform frontAxle, rearAxle;
+        internal const float TopSpeed = 13f;
         internal float Energy, Speed;
+        internal int Integrity { get; private set; }
+        internal bool Powered => Integrity > 0 && Energy > 0;
+        private readonly List<EnemyController> nearby = new(24);
         internal Vector3 Anchor => Body.position + Vector3.up * 1.53f;
         internal InventoryItem Supply => Electric ? InventoryItem.Battery : InventoryItem.Fuel;
         internal RoadVehicle(GameObject model, bool electric, Transform front, Transform rear)
@@ -27,6 +31,8 @@ namespace ZombieSurvivor
         internal void Reset()
         {
             Speed = 0;
+            Integrity = 100;
+            nearby.Clear();
             Energy = 35;
             frontAxle.localRotation = rearAxle.localRotation = Quaternion.identity;
             Body.SetPositionAndRotation(parking, Quaternion.identity);
@@ -35,7 +41,7 @@ namespace ZombieSurvivor
         internal bool Refill(SurvivorInventory inventory)
         {
             int slot = inventory.IndexOf(Supply);
-            if (Energy >= 100 || slot < 0) return false;
+            if (Integrity <= 0 || Energy >= 100 || slot < 0) return false;
             inventory.ConsumeAt(slot);
             Energy = Mathf.Min(100, Energy + 50);
             return true;
@@ -44,21 +50,40 @@ namespace ZombieSurvivor
         private readonly Collider[] contacts = new Collider[8];
         internal void Move(float throttle, float steer, float dt, EncounterSession session)
         {
-            if (Energy <= 0) { Speed = 0; return; }
+            if (!Powered) { Speed = 0; return; }
+            if (Speed == 0 && throttle == 0) return;
+            // Snapshot candidates before any lethal hit swaps the active list's last entry.
+            session.GatherRoadTargets(Body.position, 3f + TopSpeed * dt, nearby);
             // Bound translation and rotation together so a slow frame cannot skip a wall.
             float distance = 0;
             while (dt > 0)
             {
                 float step = Mathf.Min(dt, .01f);
                 dt -= step;
-                Speed = Mathf.MoveTowards(Speed, throttle * (throttle < 0 ? 5 : 13),
+                Speed = Mathf.MoveTowards(Speed, throttle * (throttle < 0 ? 5 : TopSpeed),
                     step * (throttle * Speed <= 0 ? 16 : 8));
                 if (Speed == 0) break;
                 float travel = Mathf.Clamp(Speed * step, -Energy * 3, Energy * 3);
                 Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * 9, 0);
                 Vector3 next = Body.position + rotation * Vector3.forward * travel;
                 next.y = session.StreetHeight(next);
-                if (!Clear(next, rotation, session)) { Speed = 0; break; }
+                if (!Clear(next, rotation, session))
+                {
+                    float speed = Mathf.Abs(Speed);
+                    if (speed >= 3)
+                    {
+                        DamageHull(Mathf.RoundToInt(speed * speed * .20f), session);
+                        session.Audio.PlayDoorThud(Body.position);
+                        session.EmitNoise(Body.position, 45f);
+                    }
+                    Speed = 0;
+                    break;
+                }
+                if (!PushTargets(next, rotation, session) || Integrity == 0)
+                {
+                    Speed = 0;
+                    break;
+                }
                 Body.SetPositionAndRotation(next, rotation);
                 distance += travel;
                 Energy = Mathf.Max(0, Energy - Mathf.Abs(travel) / 3);
@@ -77,14 +102,64 @@ namespace ZombieSurvivor
                 rotation, 1 << Body.gameObject.layer, QueryTriggerInteraction.Ignore);
             if (count == contacts.Length) return false;
             for (int i = 0; i < count; i++) if (contacts[i] != Hull) return false;
-            foreach (var enemy in session.ActiveEnemies)
-            {
-                Vector3 p = Quaternion.Inverse(rotation) * (enemy.transform.position - next);
-                if (Mathf.Abs(p.y - 1f) < 1.6f && Mathf.Abs(p.x) < 1 + enemy.BodyRadius
-                    && Mathf.Abs(p.z) < 2 + enemy.BodyRadius) return false;
-            }
             return true;
         }
+
+        private void DamageHull(int damage, EncounterSession session, int hits = 0, int kills = 0)
+        {
+            Integrity = Mathf.Max(0, Integrity - damage);
+            if (Integrity == 0)
+            {
+                session.ShowInteractionTooltip("내구도 0%");
+                return;
+            }
+            string impact = kills > 0 ? $"좀비 {kills}마리 처치" : hits > 0 ? $"좀비 {hits}마리 충돌" : "차체 충돌";
+            session.ShowInteractionTooltip($"{impact} · 내구도 -{damage}");
+        }
+
+        private bool PushTargets(Vector3 next, Quaternion rotation, EncounterSession session)
+        {
+            Quaternion inverse = Quaternion.Inverse(rotation);
+            bool clear = true;
+            float speed = Mathf.Abs(Speed);
+            int impacts = 0, previousKills = session.Kills;
+            foreach (var enemy in nearby)
+            {
+                if (enemy.Health.IsDead) continue;
+                Vector3 pos = enemy.transform.position;
+                Vector3 local = inverse * (pos - next);
+                if (Mathf.Abs(local.y - 1f) >= 1.6f) continue;
+                // Circle against oriented rectangle, including the two rounded corner contacts.
+                Vector3 nearest = new(Mathf.Clamp(local.x, -1f, 1f), local.y, Mathf.Clamp(local.z, -2f, 2f));
+                Vector3 offset = local - nearest;
+                float radius = enemy.BodyRadius;
+                if (offset.sqrMagnitude >= radius * radius) continue;
+                Vector3 normal = offset.sqrMagnitude > .000001f ? offset.normalized : Vector3.forward * Mathf.Sign(Speed);
+                Vector3 outward = rotation * normal;
+                float closing = Mathf.Max(0, normal.z * Speed);
+                // Deflect a surviving enemy away from the centre of the bumper.
+                Vector3 throwDir = (outward + rotation * Vector3.right * (.65f * Mathf.Sign(local.x))).normalized;
+                if (enemy.VehicleContact(next, throwDir, closing)) impacts++;
+                if (enemy.Health.IsDead) continue;
+
+                // Resolve the immediate overlap before the next physics frame. A trapped
+                // survivor stops the car, even if there is more knockback queued.
+                float penetration = radius - offset.magnitude;
+                Vector3 moved = ArenaCover.Move(pos, outward * (penetration + .025f), session.GroundBounds, session, enemy);
+                session.FollowStreet(pos, ref moved);
+                enemy.transform.position = moved;
+                session.MarkRoadDisplacement(moved - pos);
+                if (Vector3.Dot(moved - pos, outward) + .001f < penetration) clear = false;
+            }
+            if (impacts > 0)
+            {
+                DamageHull(impacts * Mathf.CeilToInt(speed * .3f), session, impacts, session.Kills - previousKills);
+                Speed *= Mathf.Pow(.84f, impacts);
+                session.EmitNoise(next, 30f);
+            }
+            return clear;
+        }
+
         private static readonly Vector3 contactsHalf = new(.99f, .71f, 2f);
     }
 
