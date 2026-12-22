@@ -91,9 +91,10 @@ namespace ZombieSurvivor
             (.284f, .094f, .073f, -.005f), (.289f, .054f, .054f, -.006f)
         };
         private const float TravelerJacketRoundness = .94f;
-        private static readonly Mesh[,] walkMeshes = new Mesh[ZombieKinds, WalkFrames];
+        private static readonly Mesh[,] walkMeshes = new Mesh[ZombieKinds * 2, WalkFrames];
+        private static readonly Mesh[] zombieFlinch = new Mesh[ZombieKinds];
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
-        private static readonly ModelBuilder[] undeadHeadGeometry = new ModelBuilder[ZombieKinds];
+        private static readonly ModelBuilder[,] undeadHeadGeometry = new ModelBuilder[ZombieKinds, 4];
         private const int AttackFrames = 9;
         private static readonly (Mesh mesh, float wristY)[,] zombieAttack = new (Mesh, float)[ZombieKinds, AttackFrames];
         private const int GrabFrames = 6;
@@ -278,9 +279,9 @@ namespace ZombieSurvivor
             }
         }
 
-        public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase)
+        public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing = false)
         {
-            if (distance > .001f) return WalkPose(kind, distance, ref phase);
+            if (distance > .001f) return WalkPose(kind, distance, ref phase, pursuing);
             int slot = (int)kind;
             return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind, out _);
         }
@@ -319,8 +320,8 @@ namespace ZombieSurvivor
 
         internal static Mesh ZombieHitPose(EnemySettings.EnemyKind kind, float age)
         {
-            float phase = 0f;
-            return HitPose((int)kind, ZombiePose(kind, 0f, ref phase), age, out _);
+            var flinch = zombieFlinch[(int)kind] ??= CreateZombie(kind, out _, hurt: true);
+            return HitPose((int)kind, flinch, age, out _);
         }
 
         private static Mesh HitPose(int index, Mesh idle, float age, out Quaternion tilt)
@@ -352,7 +353,7 @@ namespace ZombieSurvivor
             return hitPoses[index, frame] = mesh;
         }
 
-        private static Mesh WalkPose(EnemySettings.EnemyKind kind, float distance, ref float phase)
+        private static Mesh WalkPose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing)
         {
             float cycle = kind switch
             {
@@ -367,13 +368,14 @@ namespace ZombieSurvivor
             };
             phase = Mathf.Repeat(phase + distance / cycle, 1f);
             int frame = Mathf.Min(WalkFrames - 1, (int)(phase * WalkFrames));
-            var mesh = walkMeshes[(int)kind, frame];
+            int slot = (int)kind + (pursuing ? ZombieKinds : 0);
+            var mesh = walkMeshes[slot, frame];
             if (mesh != null) return mesh;
 
             float gaitPhase = frame / (float)WalkFrames;
-            mesh = CreateZombie(kind, out _, gaitPhase: gaitPhase, cycle: cycle);
+            mesh = CreateZombie(kind, out _, gaitPhase: gaitPhase, cycle: cycle, pursuing: pursuing);
             mesh.name += " (walk)";
-            walkMeshes[(int)kind, frame] = mesh;
+            walkMeshes[slot, frame] = mesh;
             return mesh;
         }
 

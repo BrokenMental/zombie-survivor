@@ -21,6 +21,10 @@ namespace ZombieSurvivor
         [Min(0)] public float sprintMinDistance;
         [Min(0)] public float sprintDistance;
         [Min(1)] public float sprintMultiplier = 1f;
+        [Min(0)] public float interceptSeconds = .55f;
+        [Min(0)] public float callRadius = 22f;
+        [Min(.1f)] public float pursuitWindup = .65f;
+        [Min(1)] public float pursuitCooldown = 8f;
         [Min(.01f)] public float attackWindup = .24f;
         [Min(.01f)] public float attackRecovery = .24f;
         [Range(0, 1)] public float knockbackMultiplier = 1f;

@@ -13,6 +13,9 @@ MonoBehaviour:
   m_Name: TrackerEnemy
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.EnemySettings
   kind: 5
+  callRadius: 22
+  pursuitWindup: 0.8
+  pursuitCooldown: 12
   health: 34
   speed: 2.15
   contactDamage: 10

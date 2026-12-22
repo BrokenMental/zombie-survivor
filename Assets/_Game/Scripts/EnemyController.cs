@@ -37,6 +37,8 @@ namespace ZombieSurvivor
         private bool seesPlayer;
         private bool investigatingLight;
         private Vector3 lastSeenPlayer;
+        private Vector3 intercept, rushDirection;
+        private float lastObservation, prepareUntil, rushUntil, nextPursuit;
         private Vector3 wanderHeading;
         private Vector3 heardPosition;
         private float heardUntil;
@@ -88,7 +90,11 @@ namespace ZombieSurvivor
             Health.Damaged -= ShowHitReaction;
         }
 
-        private void ShowHitReaction() => hitStarted = Time.time;
+        private void ShowHitReaction()
+        {
+            hitStarted = Time.time;
+            prepareUntil = rushUntil = 0f;
+        }
 
         public void Spawn(EncounterSession owner, EnemySettings data, Vector3 position)
         {
@@ -110,6 +116,8 @@ namespace ZombieSurvivor
             seesPlayer = false;
             investigatingLight = false;
             chaseUntil = 0;
+            lastObservation = prepareUntil = rushUntil = nextPursuit = 0f;
+            intercept = rushDirection = Vector3.zero;
             inShelter = false;
             alignedWithDoor = false;
             hasDetour = false;
@@ -298,6 +306,7 @@ namespace ZombieSurvivor
             if (sensesTarget && InAttackRange(position, playerPosition, delta)
                 && (settings.blind || CanSee(playerPosition)))
             {
+                prepareUntil = rushUntil = 0f;
                 bool canGrab = !HasWeapon
                     && settings.kind != EnemySettings.EnemyKind.Brute
                     && settings.kind != EnemySettings.EnemyKind.Armored
@@ -316,6 +325,7 @@ namespace ZombieSurvivor
                 return;
             }
 
+            if (Pursue(position, delta)) return;
             bool turningTowardImpact = Time.time < lookTowardHitUntil;
             if (!IsChasing && !turningTowardImpact && Time.time < lookTowardSoundUntil)
             {
@@ -382,7 +392,8 @@ namespace ZombieSurvivor
                 transform.rotation = Quaternion.RotateTowards(transform.rotation, Quaternion.LookRotation(heading), 540f * Time.deltaTime);
                 float distance = settings.speed * Time.deltaTime * (alerted ? 1f : .45f);
                 float targetDistance = FlatDistanceSquared(position, lastSeenPlayer);
-                if (IsChasing && targetDistance <= settings.sprintDistance * settings.sprintDistance
+                if (IsChasing && settings.kind != EnemySettings.EnemyKind.Charger
+                    && targetDistance <= settings.sprintDistance * settings.sprintDistance
                     && targetDistance >= settings.sprintMinDistance * settings.sprintMinDistance)
                     distance *= settings.sprintMultiplier;
                 if (alerted) distance = Mathf.Min(distance, heading.magnitude);
@@ -400,14 +411,75 @@ namespace ZombieSurvivor
             else SetPose(0f);
         }
 
+        private bool Pursue(Vector3 position, Vector3 delta)
+        {
+            bool charger = settings.kind == EnemySettings.EnemyKind.Charger;
+            if (!charger && settings.kind != EnemySettings.EnemyKind.Tracker) return false;
+            float now = Time.time;
+            if (rushUntil > 0f)
+            {
+                float step = settings.speed * settings.sprintMultiplier * Time.deltaTime;
+                Vector3 moved = ArenaCover.Move(position, rushDirection * step, session.GroundBounds, session, this);
+                session.FollowStreet(position, ref moved);
+                transform.position = moved;
+                SetPose(Vector3.Distance(position, moved));
+                if (now >= rushUntil || Vector3.Dot(moved - position, rushDirection) < step * .6f)
+                {
+                    rushUntil = 0f;
+                    stunnedUntil = now + .85f;
+                    hitStarted = now;
+                }
+                return true;
+            }
+            if (prepareUntil > 0f)
+            {
+                if (now < prepareUntil)
+                {
+                    SetPose(0f, .37f * (1f - (prepareUntil - now) / settings.pursuitWindup));
+                    return true;
+                }
+                prepareUntil = 0f;
+                if (charger) rushUntil = now + 1.45f;
+                else if (seesPlayer && CanSee(session.Player.transform.position))
+                {
+                    session.EmitNoise(position, settings.callRadius);
+                    session.Audio?.PlayZombieAttack(this);
+                    session.ShowInteractionTooltip("추적형이 주변 좀비를 부릅니다.");
+                }
+                return true;
+            }
+            if (!seesPlayer || now < nextPursuit || now < lookTowardHitUntil || delta.sqrMagnitude < 9f) return false;
+            if (charger && (delta.sqrMagnitude > settings.sprintDistance * settings.sprintDistance
+                || delta.sqrMagnitude < settings.sprintMinDistance * settings.sprintMinDistance)) return false;
+            rushDirection = Vector3.ProjectOnPlane(lastSeenPlayer - position, Vector3.up).normalized;
+            if (rushDirection == Vector3.zero || ArenaCover.Blocks(position, lastSeenPlayer)) return false;
+            transform.forward = rushDirection;
+            prepareUntil = now + settings.pursuitWindup;
+            nextPursuit = now + settings.pursuitCooldown;
+            if (charger) session.Audio?.PlayZombieAttack(this);
+            return true;
+        }
+
         private void UpdateAwareness(Vector3 position, Vector3 playerPosition)
         {
             if (Time.time >= nextSight)
             {
                 nextSight = Time.time + SightInterval;
+                bool tracked = seesPlayer;
                 seesPlayer = CanSee(playerPosition);
+                intercept = Vector3.zero;
                 if (seesPlayer)
                 {
+                    if (tracked && settings.kind == EnemySettings.EnemyKind.Runner
+                        && FlatDistanceSquared(position, playerPosition) > 6.25f)
+                    {
+                        float dt = Mathf.Max(.01f, Time.time - lastObservation);
+                        var velocity = Vector3.ProjectOnPlane(playerPosition - lastSeenPlayer, Vector3.up) / dt;
+                        var lead = Vector3.ClampMagnitude(velocity * settings.interceptSeconds, 2.8f);
+                        if (lead.sqrMagnitude > .04f && !ArenaCover.Blocks(position, playerPosition + lead))
+                            intercept = lead;
+                    }
+                    lastObservation = Time.time;
                     if (!IsChasing) hasDetour = false;
                     IsChasing = true;
                     investigatingLight = false;
@@ -473,7 +545,7 @@ namespace ZombieSurvivor
             float hitAge = Time.time - hitStarted;
             Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge)
                 : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress)
-                : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase);
+                : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase, IsChasing || rushUntil > 0f);
             if (model.sharedMesh == pose) return;
             model.sharedMesh = pose;
             if (HasWeapon) AlignClub(pose);
@@ -488,7 +560,7 @@ namespace ZombieSurvivor
 
         private Vector3 AlertedHeading(Vector3 position)
         {
-            Vector3 goal = IsChasing ? lastSeenPlayer : heardPosition;
+            Vector3 goal = IsChasing ? lastSeenPlayer + intercept : heardPosition;
             if (inShelter)
             {
                 if ((position - shelter.Exit).sqrMagnitude <= .85f)

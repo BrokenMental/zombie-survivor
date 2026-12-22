@@ -13,6 +13,7 @@ MonoBehaviour:
   m_Name: FastEnemy
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.EnemySettings
   kind: 1
+  interceptSeconds: 0.55
   health: 20
   speed: 3.5
   contactDamage: 10

@@ -11,7 +11,8 @@ namespace ZombieSurvivor
             new(point.x * .89f, UndeadHip.y + (point.y + .34f) * .85f, point.z * .86f);
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, out float wristY, float raised = 0, float reach = 0,
-            float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f)
+            float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f,
+            bool pursuing = false, bool hurt = false)
         {
             var model = new ModelBuilder();
             bool fast = kind == EnemySettings.EnemyKind.Runner || kind == EnemySettings.EnemyKind.Charger;
@@ -119,11 +120,15 @@ namespace ZombieSurvivor
                 (.008f, .068f, .063f, .005f));
             int neck = model.VertexCount;
             float headScale = brute ? .81f : brawler ? .76f : .73f;
-            ModelUndeadFace(model, kind, Vector3.down * .286f, skin, reach, grab * bite);
+            var expression = hurt ? UndeadMood.Flinch : raised + reach + grab > .05f ? UndeadMood.Snap
+                : pursuing ? UndeadMood.Hunt : UndeadMood.Vacant;
+            float jaw = hurt ? 0f : pursuing ? .43f + .12f * sway :
+                Mathf.Max(.64f * raised, reach, grab * (1f - .8f * bite));
+            ModelUndeadFace(model, kind, Vector3.down * .286f, skin, expression, jaw);
             float list = ambusher || charger ? -9f : brute ? 3f : lunger ? 13f : 6f;
             model.PlaceFrom(neck, collar + Vector3.forward * .023f,
                 Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (12f + bite * 22f),
-                    sway * -8f, list + sway * 4f), headScale);
+                    sway * -8f, (pursuing ? list * .35f : list) + sway * 4f), headScale);
             model.RotateFrom(upperBody, hip, strike);
             if (croucher) model.LowerProfile(croucherScale);
             string name = kind switch
@@ -179,20 +184,24 @@ namespace ZombieSurvivor
                 side, 1.11f * scale, skin, claw: true);
         }
 
+        private enum UndeadMood { Vacant, Hunt, Snap, Flinch }
+
         private static void ModelUndeadFace(ModelBuilder model, EnemySettings.EnemyKind kind, Vector3 origin,
-            Paint skin, float reach, float bite)
+            Paint skin, UndeadMood mood, float jaw)
         {
             int slot = (int)kind;
-            var head = undeadHeadGeometry[slot] ??= CreateUndeadHead(kind, skin);
+            var head = undeadHeadGeometry[slot, (int)mood] ??= CreateUndeadHead(kind, skin, mood);
             model.AppendUndeadHead(head, origin);
             if (kind == EnemySettings.EnemyKind.Ambusher) return;
 
             var style = UndeadHeads[slot];
             var profile = style.Profile;
             Paint socket = UndeadSocket(skin);
-            float mouthHeight = .020f + .027f * Mathf.Max(reach, bite);
+            float mouthHeight = mood == UndeadMood.Flinch ? .011f : .018f + .034f * jaw;
             float mouthY = .453f - mouthHeight * .36f;
-            float slant = style.MouthTilt;
+            float slant = style.MouthTilt + (mood == UndeadMood.Flinch ? -12f : jaw * 5f);
+            model.UndeadFacePatch(origin, profile, Paint.Rust, .004f, mouthY - .002f,
+                .066f, mouthHeight + .010f, slant, .002f, .001f, ragged: true);
             model.UndeadFacePatch(origin, profile, socket, .006f, mouthY, .057f, mouthHeight + .005f, slant, .003f, .003f, ragged: true);
             model.UndeadFacePatch(origin, profile, Paint.Ink, .006f, mouthY, .051f, mouthHeight, slant, .006f, .004f, ragged: true);
             for (int tooth = -3; tooth <= 3; tooth++)
@@ -216,7 +225,7 @@ namespace ZombieSurvivor
             _ => Paint.Rust
         };
 
-        private static ModelBuilder CreateUndeadHead(EnemySettings.EnemyKind kind, Paint skin)
+        private static ModelBuilder CreateUndeadHead(EnemySettings.EnemyKind kind, Paint skin, UndeadMood mood)
         {
             var model = new ModelBuilder();
             Vector3 origin = Vector3.zero;
@@ -229,6 +238,15 @@ namespace ZombieSurvivor
             model.UndeadSkull(origin, skin, profile);
             ModelUndeadHeadwear(model, kind, origin, profile);
             float scarSide = (int)kind % 2 == 0 ? -1f : 1f;
+            // Broken cheek and branching veins follow the skull contour.
+            model.UndeadFacePatch(origin, profile, socket, -scarSide * .073f, .474f,
+                .022f, .030f, scarSide * 25f, .003f, .002f, ragged: true);
+            model.UndeadFacePatch(origin, profile, Paint.Rust, -scarSide * .075f, .475f,
+                .014f, .021f, scarSide * 28f, .007f, .002f, ragged: true);
+            for (int cut = 0; cut < 3; cut++)
+                model.UndeadFacePatch(origin, profile, socket, scarSide * (.032f + .012f * cut),
+                    .616f + .009f * cut, .003f, .014f, scarSide * (cut == 1 ? 41f : -28f),
+                    .003f, .001f, ragged: true);
             model.UndeadFacePatch(origin, profile, socket, scarSide * .077f, .502f,
                 .032f, .009f, scarSide * 39f, .004f, .001f, ragged: true);
             model.UndeadFacePatch(origin, profile, Paint.Rust, scarSide * .081f, .502f,
@@ -247,24 +265,33 @@ namespace ZombieSurvivor
             for (int side = -1; side <= 1; side += 2)
             {
                 float eye = eyeY + side * .005f;
-                float tilt = side * style.EyeTilt;
+                bool flinch = mood == UndeadMood.Flinch;
+                float tilt = side * (style.EyeTilt + (mood == UndeadMood.Hunt ? 18f :
+                    mood == UndeadMood.Snap ? 10f : flinch ? -12f : 0f));
                 float x = side * .049f * style.Width;
                 model.UndeadFacePatch(origin, profile, skin, x, eye + .022f, browWidth,
                     heavy ? .016f : .011f, tilt, .006f, heavy ? .014f : .009f);
                 if (!masked)
                     model.UndeadFacePatch(origin, profile, socket, side * .009f, .506f, .004f, .0025f,
                         side * 18f, .010f, .001f);
-                model.UndeadFacePatch(origin, profile, socket, x, eye - .004f, .034f, .023f, tilt, .005f, .003f);
-                if (blind)
+                model.UndeadFacePatch(origin, profile, socket, x, eye - .007f, .042f, .030f, tilt, .005f, .003f);
+                model.UndeadFacePatch(origin, profile, socket, x + side * .008f, eye - .036f,
+                    .019f, .003f, side * -26f, .004f, .001f, ragged: true);
+                if (blind || flinch)
                 {
                     model.UndeadFacePatch(origin, profile, skin, x, eye, .025f, .010f, tilt, .010f, .003f);
                     model.UndeadFacePatch(origin, profile, Paint.DeepGreen, x, eye - .002f, .021f, .0024f, tilt, .014f, .001f);
                 }
                 else
                 {
-                    model.UndeadFacePatch(origin, profile, Paint.Ink, x, eye, .025f, .014f, tilt, .009f, .003f);
-                    model.UndeadFacePatch(origin, profile, Paint.Bandage, x + side * .003f, eye - .002f,
-                        side < 0 ? .013f : .009f, side < 0 ? .007f : .005f, tilt, .014f, .004f);
+                    float opening = mood == UndeadMood.Snap ? .015f : mood == UndeadMood.Hunt ? .010f :
+                        side == scarSide ? .006f : .011f;
+                    model.UndeadFacePatch(origin, profile, Paint.Ink, x, eye, .031f, opening + .006f, tilt, .009f, .003f);
+                    model.UndeadFacePatch(origin, profile, side == scarSide ? Paint.Silver : Paint.Ivory,
+                        x, eye - .002f, .020f, opening, tilt, .014f, .005f);
+                    if (side != scarSide)
+                        model.UndeadFacePatch(origin, profile, Paint.DeepGreen, x - side * .004f, eye,
+                            .004f, .005f, tilt, .021f, .001f);
                 }
                 if (!masked)
                 {
