@@ -3,7 +3,7 @@ using UnityEngine;
 namespace ZombieSurvivor
 {
     [RequireComponent(typeof(Health))]
-    public sealed class EnemyController : MonoBehaviour
+    public sealed partial class EnemyController : MonoBehaviour
     {
         public Health Health { get; private set; }
         private EncounterSession session;
@@ -118,6 +118,7 @@ namespace ZombieSurvivor
             chaseUntil = 0;
             lastObservation = prepareUntil = rushUntil = nextPursuit = 0f;
             intercept = rushDirection = Vector3.zero;
+            ResetPursuit();
             inShelter = false;
             alignedWithDoor = false;
             hasDetour = false;
@@ -227,9 +228,9 @@ namespace ZombieSurvivor
             inShelter = true;
         }
 
-        internal void Hear(Vector3 source, float range)
+        internal void Hear(Vector3 source, float range, bool engine = false)
         {
-            if (!alive || IsChasing || settings.hearing == EnemySettings.HearingBehavior.Deaf) return;
+            if (!alive || (IsChasing && (!engine || seesPlayer)) || settings.hearing == EnemySettings.HearingBehavior.Deaf) return;
             float distance = (source - transform.position).sqrMagnitude;
             if (distance > range * range) return;
             if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
@@ -243,7 +244,15 @@ namespace ZombieSurvivor
             }
             investigatingLight = false;
             lightPauseUntil = 0f;
+            if (engine)
+            {
+                IsChasing = false;
+                source = FollowEngine(source);
+            }
+            else lastEngineAt = float.NegativeInfinity;
             BeginInvestigation(source, distance);
+            searchEntry = engine ? null : session.SearchEntrance(transform.position, source);
+            sweeping = false;
         }
 
         private void BeginInvestigation(Vector3 source, float distanceSquared)
@@ -336,9 +345,10 @@ namespace ZombieSurvivor
                 return;
             }
             bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
-            if (alerted && Time.time >= nextStairClimb && Mathf.Abs(playerPosition.y - position.y) > 2.5f)
+            float targetHeight = IsChasing ? lastSeenPlayer.y : heardPosition.y;
+            if (alerted && Time.time >= nextStairClimb && Mathf.Abs(targetHeight - position.y) > 2.5f)
             {
-                if (session.TryFindStairClimb(position, playerPosition.y, out Vector3 landing))
+                if (session.TryFindStairClimb(position, targetHeight, out Vector3 landing))
                 {
                     transform.position = landing;
                     nextStairClimb = Time.time + 2.5f;
@@ -364,14 +374,16 @@ namespace ZombieSurvivor
                     SetPose(0f, .25f);
                     return;
                 }
-                if (CanBreakProps)
+                if (CanBreakProps || searchEntry?.Barricade?.CoversDoor == true)
                 {
                     var prop = session.FindBlockingProp(position, transform.forward);
-                    if (prop != null)
+                    if (prop != null && (CanBreakProps || prop == searchEntry?.Barricade &&
+                        session.HasBreachPartner(this, prop)))
                     {
                         attackStarted = Time.time;
-                        int propDamage = settings.contactDamage + (HasWeapon ? 8 : 14);
-                        session.DamageProp(prop, propDamage, HasWeapon);
+                        int propDamage = CanBreakProps ? settings.contactDamage + (HasWeapon ? 8 : 14)
+                            : Mathf.Max(1, settings.contactDamage / 2);
+                        session.DamageProp(prop, propDamage, HasWeapon, !CanBreakProps);
                         SetPose(0f, .25f);
                         return;
                     }
@@ -470,6 +482,8 @@ namespace ZombieSurvivor
                 intercept = Vector3.zero;
                 if (seesPlayer)
                 {
+                    searchEntry = null;
+                    sweeping = false;
                     if (tracked && settings.kind == EnemySettings.EnemyKind.Runner
                         && FlatDistanceSquared(position, playerPosition) > 6.25f)
                     {
@@ -489,8 +503,20 @@ namespace ZombieSurvivor
                     heardUntil = 0;
                     lookTowardSoundUntil = 0;
                 }
-                else if (!IsChasing && session.Vision.BeamAlerts(position, transform.forward))
+                else if (tracked && IsChasing)
                 {
+                    var entry = session.SearchEntrance(position, lastSeenPlayer);
+                    if (entry != null)
+                    {
+                        IsChasing = false;
+                        searchEntry = entry;
+                        BeginInvestigation(lastSeenPlayer, FlatDistanceSquared(position, lastSeenPlayer));
+                    }
+                }
+                else if (!IsChasing && !settings.blind && session.Vision.BeamAlerts(position, transform.forward))
+                {
+                    searchEntry = null;
+                    sweeping = false;
                     investigatingLight = true;
                     lightPauseUntil = 0f;
                     BeginInvestigation(playerPosition, FlatDistanceSquared(position, playerPosition));
@@ -510,12 +536,20 @@ namespace ZombieSurvivor
                 hasDetour = false;
                 nextWanderTurn = lookTowardHitUntil;
             }
+            if (!IsInvestigating)
+            {
+                searchEntry = null;
+                sweeping = false;
+            }
+            if (searchEntry != null && SearchRoom(position)) return;
             float arrivalRadius = settings.blind ? Mathf.Min(TouchRange, settings.contactRadius) : InvestigationRadius;
             if (IsInvestigating && FlatDistanceSquared(position, heardPosition) <= arrivalRadius * arrivalRadius)
             {
                 heardUntil = 0f;
                 investigatingLight = false;
                 hasDetour = false;
+                searchEntry = null;
+                sweeping = false;
                 wanderHeading = transform.forward;
                 nextWanderTurn = Time.time;
             }
@@ -561,6 +595,13 @@ namespace ZombieSurvivor
         private Vector3 AlertedHeading(Vector3 position)
         {
             Vector3 goal = IsChasing ? lastSeenPlayer + intercept : heardPosition;
+            if (seesPlayer && Time.time < flankUntil && FlatDistanceSquared(position, lastSeenPlayer) > 6.25f)
+                goal += flankOffset;
+            if (searchEntry != null && !sweeping) goal = EntryGoal(position);
+            if (searchEntry != null && !sweeping && !inShelter &&
+                Mathf.Abs(position.x - searchEntry.Target.x) <= .55f &&
+                Mathf.Abs(position.z - searchEntry.Target.z) <= 2.5f)
+                return Vector3.ProjectOnPlane(goal - position, Vector3.up);
             if (inShelter)
             {
                 if ((position - shelter.Exit).sqrMagnitude <= .85f)

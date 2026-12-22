@@ -16,6 +16,9 @@ namespace ZombieSurvivor
         public static bool Blocks(Vector3 from, Vector3 to) =>
             Physics.Linecast(from, to, Mask, QueryTriggerInteraction.Ignore);
 
+        internal static bool Reaches(Vector3 from, Vector3 to, Transform target) =>
+            !Physics.Linecast(from, to, out var hit, Mask, QueryTriggerInteraction.Ignore) || hit.transform == target;
+
         internal static bool OccludesActor(Vector3 from, Vector3 point, float radius)
         {
             Vector3 across = Vector3.Cross(Vector3.up, point - from).normalized * radius;

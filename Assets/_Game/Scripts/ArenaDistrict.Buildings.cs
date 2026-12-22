@@ -489,6 +489,7 @@ namespace ZombieSurvivor
                 bool isJammed = side == jammedSide;
                 bool secured = !isJammed && block is 4 or 22;
                 var door = new BuildingDoor(target, doorObj.transform, blocker, closed, open, isJammed, startsClosed: secured);
+                door.SetStreetEntrance(position, size, side);
                 if (secured)
                 {
                     MovableProp cabinet = null;
@@ -498,7 +499,7 @@ namespace ZombieSurvivor
                         cabinet = PlaceMovableProp("봉쇄 캐비닛", 2f, 75, cabinetMesh, parking,
                             new Vector3(1.24f, 1.72f, .72f), 1 << coverLayer);
                     }
-                    door.Secure(block == 4 ? InventoryItem.HouseKey : InventoryItem.ShopKey, side, cabinet);
+                    door.Secure(block == 4 ? InventoryItem.HouseKey : InventoryItem.ShopKey, cabinet);
                 }
                 buildingDoors.Add(door);
                 if (isJammed)

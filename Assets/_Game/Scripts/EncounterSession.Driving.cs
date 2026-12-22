@@ -102,7 +102,10 @@ namespace ZombieSurvivor
             {
                 nextEngineNoise = Time.time + .5f;
                 float load = Mathf.Abs(driverCar.Speed) / RoadVehicle.TopSpeed;
-                EmitNoise(Player.transform.position, driverCar.Electric ? 3 + 17 * load : 12 + 28 * load);
+                float radius = driverCar.Electric ? 3 + 17 * load : 12 + 28 * load;
+                Vector3 source = Player.transform.position;
+                GatherRoadTargets(source, radius, engineListeners);
+                foreach (var enemy in engineListeners) enemy.Hear(source, radius, engine: true);
             }
         }
 

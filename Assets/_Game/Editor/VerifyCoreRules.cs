@@ -99,6 +99,7 @@ namespace ZombieSurvivor.Editor
                 yield return VerifyPauseAndRestart(session);
                 // Ramming restarts the map several times. Keep it outside the continuous gait sample.
                 VerifyRamming(session);
+                yield return VerifyPursuit(session);
                 yield return VerifyNightPerformanceProfile(session);
                 yield return VerifyFoundation.Run(session, Check);
 
@@ -232,6 +233,65 @@ namespace ZombieSurvivor.Editor
                         "restart restores vehicle condition, parking and kills");
                     break;
                 }
+            }
+
+            private IEnumerator VerifyPursuit(EncounterSession session)
+            {
+                var district = FindAnyObjectByType<ArenaDistrict>();
+                var rent = typeof(EncounterSession).GetMethod("RentEnemy", AnyMember);
+                EnemyController Place(EnemySettings settings, Vector3 position, Vector3 direction)
+                {
+                    var enemy = (EnemyController)rent.Invoke(session, null);
+                    enemy.Spawn(session, settings, position);
+                    enemy.transform.forward = direction;
+                    typeof(EnemyController).GetField("nextSight", AnyMember).SetValue(enemy, 0f);
+                    return enemy;
+                }
+
+                session.Restart();
+                session.Player.transform.position = Vector3.up;
+                session.Weapons.enabled = false;
+                Place(session.Settings, new Vector3(0, 1, 4.7f), Vector3.back);
+                var left = Place(session.Settings, new Vector3(-1.5f, 1, 6), Vector3.back);
+                var right = Place(session.Settings, new Vector3(1.5f, 1, 6), Vector3.back);
+                yield return new WaitForSeconds(1.5f);
+                Check(left.transform.position.x < -1.55f && right.transform.position.x > 1.55f,
+                    "three visible pursuers split around the closest attacker");
+
+                session.Restart();
+                session.Weapons.enabled = false;
+                session.Player.transform.position = new Vector3(0, 1, -30);
+                var listener = Place(session.Settings, new Vector3(5, 1, 1), Vector3.left);
+                listener.Hear(new Vector3(0, 1, -3), 16, engine: true);
+                yield return new WaitForSeconds(.5f);
+                listener.Hear(Vector3.up, 16, engine: true);
+                var destination = typeof(EnemyController).GetField("heardPosition", AnyMember);
+                var lead = (Vector3)destination.GetValue(listener);
+                listener.Hear(new Vector3(0, 1, -30), 3, engine: true);
+                Check(lead.z > 2 && lead.z <= 4.5f && (Vector3)destination.GetValue(listener) == lead,
+                    "engine lead uses consecutive audible samples and ignores distant pulses");
+
+                session.Restart();
+                session.Weapons.enabled = false;
+                var door = district.BuildingDoors.First(d => d.RequiredKey == InventoryItem.ShopKey);
+                var cabinet = door.Barricade;
+                session.Player.transform.position = door.Target + Vector3.forward * 4;
+                cabinet.SlideAcrossEntry();
+                district.AdvanceInteractions(2, session);
+                Physics.SyncTransforms();
+                var first = Place(session.FastSettings, door.Target + new Vector3(-.55f, 0, -1), Vector3.forward);
+                var second = Place(session.FastSettings, door.Target + new Vector3(.55f, 0, -1), Vector3.forward);
+                session.EmitNoise(door.Target + Vector3.forward * 3, 20);
+                yield return new WaitForSeconds(.16f);
+                Check(!first.HasPlayerInSight && !second.HasPlayerInSight && door.Health ==
+                    ArenaDistrict.BuildingDoor.MaxHealth - 2 * session.FastSettings.contactDamage
+                    && cabinet.Health == cabinet.MaxHealth, "both attackers hit the door before the barricade");
+                yield return new WaitForSeconds(2f);
+                Check(door.IsBroken && cabinet.Health < cabinet.MaxHealth, "unarmed pair can break a barricade together");
+                session.Restart();
+                session.Weapons.enabled = true;
+                Check(door.Locked && !cabinet.CoversDoor && cabinet.Health == cabinet.MaxHealth && session.ActiveCount == 0,
+                    "restart clears the siege and restores both barriers");
             }
 
             private void VerifyHealthRules()

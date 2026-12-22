@@ -729,10 +729,19 @@ namespace ZombieSurvivor
             internal MovableProp Barricade { get; private set; }
             internal bool Inside(Vector3 point) => (point.z - Target.z) * OutsideSign < 0f;
 
-            internal void Secure(InventoryItem key, int side, MovableProp cabinet)
+            private Bounds streetRoom;
+            internal void SetStreetEntrance(Vector3 center, Vector3 size, int side)
+            {
+                OutsideSign = side;
+                streetRoom = new Bounds(center + Vector3.up * 1.3f, new Vector3(size.x, 2.8f, size.z));
+            }
+
+            internal bool LeadsTo(Vector3 clue) => OutsideSign != 0 && !IsJammed &&
+                (streetRoom.Contains(clue) || (clue - Target).sqrMagnitude <= 2.56f);
+
+            internal void Secure(InventoryItem key, MovableProp cabinet)
             {
                 RequiredKey = key;
-                OutsideSign = side;
                 Barricade = cabinet;
                 if (cabinet != null) cabinet.Entry = this;
                 Reset();
