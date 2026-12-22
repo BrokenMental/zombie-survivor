@@ -1113,6 +1113,27 @@ namespace ZombieSurvivor.Editor
             Check(player.IsGrounded && !player.IsTraversing && Vector3.Distance(player.transform.position, upper.InsidePoint) < .15f,
                 "climbing through the window returns to support");
 
+            // Land on the outer edge, where the deck above limits the step up onto the rail.
+            Vector3 facade = GameObject.Find("Seaview Resort - Floor 4").transform.position;
+            facade.z += GameObject.Find("Seaview Resort - Floor 1").GetComponent<BoxCollider>().size.z * .5f;
+            player.ResetMovement();
+            player.transform.position = facade + new Vector3(-3.55f, 2.145f, 1.72f);
+            player.FaceTravel(Vector3.back);
+            follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+            follow.SnapToTarget();
+            yield return new WaitForSeconds(.35f);
+            Check(player.IsGrounded && player.transform.position.y > facade.y + 1.8f,
+                "player lands on the lower balcony rail");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.8f);
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return null;
+            Vector3 landed = player.transform.position - facade;
+            Check(player.IsGrounded && Mathf.Abs(landed.y - 1.02f) < .05f
+                && Mathf.Abs(landed.x + 3.55f) < .1f && landed.z > .35f && landed.z < .8f,
+                $"walking straight inward reaches the same deck before the locked window, at {landed}");
+            follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+
             var room = GameObject.Find("Seaview Resort - Floor 5").transform.position;
             Vector3 deck = room + new Vector3(-3.55f, 1.025f, GameObject.Find("Seaview Resort - Floor 5")
                 .GetComponents<BoxCollider>().Max(box => box.bounds.max.z) - room.z - .69f);
@@ -1156,6 +1177,9 @@ namespace ZombieSurvivor.Editor
             Check(player.FallRecoveryRemaining == 0f && session.PlayerHealth.Current == 100, "restart clears fall injury");
             yield return VerifyFallRecovery(session);
             session.Restart();
+            // Restart can select a lobby spawn. Start the outdoor checks outside before
+            // the next frame can take control of the keyboard for the lobby dialogue.
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             yield return null;
             Check(!upper.IsBroken && !window.IsBroken && GlassBlocks() && !thick.IsBroken,
                 "restart restores normal, reinforced and upper storey glass");
@@ -1211,6 +1235,7 @@ namespace ZombieSurvivor.Editor
             Destroy(occupied);
             Destroy(cliff);
             session.Restart();
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             yield return null;
 
             var barrier = FindObjectsByType<BoxCollider>()

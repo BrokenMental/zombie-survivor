@@ -225,14 +225,18 @@ namespace ZombieSurvivor
                 if (wallHit && enemy == null
                     && (hit.point.y <= position.y - 1f + StepHeight || hit.normal.y > .35f))
                 {
-                    // A full stair rise puts the head through the lintel at a low threshold.
+                    // On a rail edge the remaining rise can be smaller than the usual step
+                    // allowance. Use only the headroom available under the balcony above.
                     float lift = Mathf.Clamp(hit.point.y - (position.y - 1f) + .06f, .10f, StepHeight);
+                    if (CastBody(position, Vector3.up, lift + Skin, out var ceiling))
+                        lift = Mathf.Max(0f, ceiling.distance - Skin);
                     Vector3 lifted = position + Vector3.up * lift;
-                    if (!Occupies(lifted))
+                    if (lift > .0001f && !Occupies(lifted))
                     {
                         bool upperHit = CastBody(lifted, direction, distance + Skin, out var upHit);
                         float upStop = upperHit ? upHit.distance : distance + Skin;
-                        if (upStop > hit.distance + .015f)
+                        // A slow frame of movement may itself be shorter than the margin.
+                        if (!upperHit || upStop > hit.distance + .015f)
                         {
                             float stepAllowed = Mathf.Clamp(upStop - Skin, 0f, distance);
                             Vector3 stepped = lifted + direction * stepAllowed;

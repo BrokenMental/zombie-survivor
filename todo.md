@@ -1,6 +1,6 @@
 # 작업 기록
 
-현재 단계: Windows PC 프로토타입 완성 및 품질·구조 일괄 개선 완료. 최신 실행본은 `Builds/Windows-Polish/ZombieSurvivor.exe`다.
+현재 단계: Windows PC 프로토타입 완성 및 품질·구조 일괄 개선 완료. [발코니 난간 착지 수정](todo_logs/todo_log_2026-12-22.md#아래층-발코니-난간에서-안쪽으로-이동)을 포함한 최신 실행본은 `Builds/Windows-Balcony/ZombieSurvivor.exe`다. 실행 중이던 Windows-Polish는 그대로 보존했다.
 
 [PC판 우선 진행](todo_logs/todo_log_2026-12-18.md#pc판-우선-진행)에 따라 Windows에서 개발과 검증을 진행하며, [모바일 검증](todo_logs/todo_log_2026-12-19.md#모바일-검증-재개-조건)은 사용자가 명시적으로 요청한 경우에만 진행한다.
 
