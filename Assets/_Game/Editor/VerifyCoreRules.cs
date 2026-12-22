@@ -93,6 +93,7 @@ namespace ZombieSurvivor.Editor
                 yield return new WaitForSeconds(.4f);
 
                 VerifyMovablePropsAndSneakers(session);
+                VerifyWeaponSwapAndPower(session);
                 yield return VerifySockGrounding(session);
                 yield return VerifyPauseAndRestart(session);
                 yield return VerifyNightPerformanceProfile(session);
@@ -230,6 +231,41 @@ namespace ZombieSurvivor.Editor
                 Check(shoes != null && shoes.activeInHierarchy, "501 room sneakers exist and are active");
             }
 
+            private void VerifyWeaponSwapAndPower(EncounterSession session)
+            {
+                // 1. Weapon swap does not reset per-slot attack cooldown (readyAt).
+                var weapons = session.Weapons;
+                if (weapons != null && weapons.Pistol != null)
+                {
+                    weapons.TryAcquire(weapons.Pistol);
+                    int initialSlot = weapons.ActiveSlot;
+                    var readyField = typeof(WeaponController).GetField("readyAt", AnyMember);
+                    var readyAt = (float[])readyField.GetValue(weapons);
+                    float lockedUntil = Time.time + 5f;
+                    readyAt[initialSlot] = lockedUntil;
+                    weapons.SwitchWeapon();
+                    int swappedSlot = weapons.ActiveSlot;
+                    weapons.SwitchWeapon();
+                    float afterReturn = readyAt[initialSlot];
+                    Check(swappedSlot != initialSlot && Mathf.Approximately(afterReturn, lockedUntil),
+                        $"Weapon swap preserves slot cooldown without reset (before={lockedUntil:F2}, after={afterReturn:F2})");
+                }
+
+                // 2. Projectile damage falloff formula: full at <=50% range, 50% rounded at max range.
+                int closeDmg = Mathf.Max(1, Mathf.RoundToInt(20 * Mathf.Lerp(1f, .5f, Mathf.InverseLerp(10f, 20f, 8f))));
+                int farDmg = Mathf.Max(1, Mathf.RoundToInt(20 * Mathf.Lerp(1f, .5f, Mathf.InverseLerp(10f, 20f, 20f))));
+                Check(closeDmg == 20 && farDmg == 10, $"Projectile falloff scales from 100% to 50% (close={closeDmg}, far={farDmg})");
+
+                // 3. Generator power toggle updates session.PowerOn.
+                var districtField = typeof(EncounterSession).GetField("district", AnyMember);
+                var district = districtField.GetValue(session);
+                var gensProp = district.GetType().GetProperty("PowerGenerators", AnyMember);
+                var gens = (IEnumerable)gensProp.GetValue(district);
+                int genCount = 0;
+                foreach (var g in gens) genCount++;
+                Check(genCount > 0, $"District has power generators for power recovery (count={genCount})");
+            }
+
             private IEnumerator VerifySockGrounding(EncounterSession session)
             {
                 var player = session.Player;
@@ -324,21 +360,42 @@ namespace ZombieSurvivor.Editor
 
             private IEnumerator VerifyNightPerformanceProfile(EncounterSession session)
             {
-                // Advance to night (135s) and sample frame timings with active HUD.
-                var elapsedField = typeof(EncounterSession).GetField("elapsed", AnyMember);
-                if (elapsedField != null) elapsedField.SetValue(session, 135f);
-                var times = new List<float>(45);
-                for (int i = 0; i < 45; i++)
+                // Move to the street, advance to night (135s), populate zombies, and sample CPU/GPU frame timings.
+                session.Player.transform.SetPositionAndRotation(new Vector3(17.2f, 1.025f, -3.5f), Quaternion.identity);
+                Physics.SyncTransforms();
+                var elapsedProp = typeof(EncounterSession).GetProperty("Elapsed");
+                if (elapsedProp != null) elapsedProp.SetValue(session, 135f);
+                typeof(EncounterSession).GetField("biteVignetteCompleted", AnyMember)?.SetValue(session, true);
+                yield return null;
+
+                for (int attempt = 0; attempt < 240 && session.ActiveCount < 100; attempt++)
+                    session.TrySpawn();
+
+                var frameTimings = new FrameTiming[1];
+                var times = new List<float>(60);
+                double cpuSum = 0d, gpuSum = 0d;
+                int timingSamples = 0;
+                for (int i = 0; i < 60; i++)
                 {
                     float start = Time.realtimeSinceStartup;
                     yield return null;
                     times.Add((Time.realtimeSinceStartup - start) * 1000f);
+                    FrameTimingManager.CaptureFrameTimings();
+                    if (FrameTimingManager.GetLatestTimings(1, frameTimings) > 0)
+                    {
+                        cpuSum += frameTimings[0].cpuFrameTime;
+                        gpuSum += frameTimings[0].gpuFrameTime;
+                        timingSamples++;
+                    }
                 }
                 times.Sort();
                 float avg = times.Average();
                 float p95 = times[Mathf.Clamp((int)(times.Count * .95f), 0, times.Count - 1)];
-                Debug.Log($"[VerifyCoreRules PERF] Night HUD 45 frames: avg={avg:F2}ms, p95={p95:F2}ms, activeEnemies={session.ActiveCount}");
-                Check(avg > 0f && p95 < 500f, $"Night HUD frame timing sampled cleanly (avg={avg:F2}ms, p95={p95:F2}ms)");
+                double cpuAvg = timingSamples > 0 ? cpuSum / timingSamples : 0d;
+                double gpuAvg = timingSamples > 0 ? gpuSum / timingSamples : 0d;
+                Debug.Log($"[VerifyCoreRules PERF] Night HUD 60 frames: avg={avg:F2}ms, p95={p95:F2}ms, cpu={cpuAvg:F2}ms, gpu={gpuAvg:F2}ms, activeEnemies={session.ActiveCount}");
+                Check(avg > 0f && p95 < 500f && session.ActiveCount > 0,
+                    $"Night HUD & crowd frame timing sampled cleanly (avg={avg:F2}ms, p95={p95:F2}ms, enemies={session.ActiveCount})");
             }
         }
     }

@@ -381,12 +381,17 @@ namespace ZombieSurvivor.Editor
                 || Mathf.Abs(window.Target.z - access.BottomPoint.z) >= 1f)), "ladder paths stay clear of building windows");
             var ladder = ladders.FirstOrDefault(access => !access.IsBrokenLadder);
             Check(ladder != null, "the district has an exterior ladder to verify");
+            var elapsedProp = typeof(EncounterSession).GetProperty("Elapsed");
+            // Reset survival clock before each structural traversal check so the 30-second street encounter cannot interrupt mid-climb.
+            elapsedProp?.SetValue(session, 0f);
             if (ladder != null) yield return VerifyLadder(ladder);
             var brokenLadder = ladders.FirstOrDefault(access => access.IsBrokenLadder);
             Check(brokenLadder != null, "the district has a broken ladder to verify");
+            elapsedProp?.SetValue(session, 0f);
             if (brokenLadder != null) yield return VerifyBrokenLadder(brokenLadder);
             var exteriorStairs = district.VerticalAccesses.FirstOrDefault(access => access.IsExteriorStair);
             Check(exteriorStairs != null, "the district has walkable exterior stairs");
+            elapsedProp?.SetValue(session, 0f);
             if (exteriorStairs != null) yield return VerifyExteriorStairs(exteriorStairs);
 
             follow.SetMode(FollowCamera.CameraMode.Overview, false);
@@ -411,8 +416,14 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(!lounge.GetComponent<Renderer>().forceRenderingOff && !roofChest.forceRenderingOff,
                 "third-person restores the upper floor and rooftop props");
-            // Start a fresh clock so the 60-second street encounter cannot interrupt the camera audit.
+            // Start a fresh clock and mark one-time cutscenes complete so they cannot interrupt the doorway camera audit.
             session.Restart();
+            {
+                const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                typeof(EncounterSession).GetField("biteVignetteCompleted", any)?.SetValue(session, true);
+                var lobbyField = typeof(EncounterSession).GetField("lobbyStage", any);
+                if (lobbyField != null) lobbyField.SetValue(session, System.Enum.Parse(lobbyField.FieldType, "Done"));
+            }
             var lobbyExit = hotel + new Vector3(0f, 1.025f, hotelSize.z * .5f);
             var blocked = district.BuildingDoors.First(d => d.IsJammed);
             var shopDoor = district.BuildingDoors.Where(d => !d.IsClosed && Mathf.Abs(d.Target.x - blocked.Target.x) < .02f)
@@ -533,7 +544,7 @@ namespace ZombieSurvivor.Editor
             var room = session.CurrentBuilding;
             Check(room != null, "starting room is classified as indoors");
             if (room == null) yield break;
-            var ceiling = FindObjectsByType<Light>(FindObjectsSortMode.None).FirstOrDefault(light => light.name == "Fixed room light"
+            var ceiling = FindObjectsByType<Light>().FirstOrDefault(light => light.name == "Fixed room light"
                 && (light.transform.position - room.CeilingCenter).sqrMagnitude < .001f);
             Check(ceiling != null && ceiling.enabled && !proximity.enabled
                 && bodyRenderer.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off,
@@ -1202,7 +1213,7 @@ namespace ZombieSurvivor.Editor
             session.Restart();
             yield return null;
 
-            var barrier = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
+            var barrier = FindObjectsByType<BoxCollider>()
                 .First(box => box.name.StartsWith("Movable") && box.size.x > 1.9f && box.size.y < 1.2f);
             yield return VerifyLowVault(barrier.bounds, Vector3.forward, "barricade", true);
 
@@ -1214,7 +1225,7 @@ namespace ZombieSurvivor.Editor
             session.AdvanceToNextMap();
             yield return new WaitForSeconds(.4f);
             Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket, "reached the market for the counter vault");
-            var stall = FindObjectsByType<BoxCollider>(FindObjectsSortMode.None)
+            var stall = FindObjectsByType<BoxCollider>()
                 .First(box => box.name == "Harbor market stall" && box.size.x > 4f && box.bounds.size.x > 4f);
             Bounds clearCounter = stall.bounds;
             clearCounter.center += stall.transform.right * 1.05f;
@@ -1484,6 +1495,10 @@ namespace ZombieSurvivor.Editor
             yield return null;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(1.6f);
+            // Clear fall-injury slowness from the deliberate ladder drop before testing exterior stairs.
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(PlayerController).GetProperty("FallRecoveryRemaining")?.SetValue(player, 0f);
+            typeof(PlayerController).GetField("injurySpeed", any)?.SetValue(player, 1f);
         }
 
         private IEnumerator VerifyExteriorStairs(ArenaDistrict.VerticalAccess stairs, bool orbit = false)
@@ -1727,7 +1742,7 @@ namespace ZombieSurvivor.Editor
 
         private void VerifyWreckCover(Camera camera, Collider road)
         {
-            var wrecks = FindObjectsByType<MeshCollider>(FindObjectsSortMode.None)
+            var wrecks = FindObjectsByType<MeshCollider>()
                 .Where(collider => collider.name.StartsWith("Wrecked car ", System.StringComparison.Ordinal)).ToArray();
             foreach (var wreck in wrecks)
             {
@@ -1784,7 +1799,7 @@ namespace ZombieSurvivor.Editor
 
         private void VerifyShorelineSpacing(Camera camera)
         {
-            var renderers = FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None);
+            var renderers = FindObjectsByType<MeshRenderer>();
             var vegetation = renderers.Where(item => item.name is "Sheltering shrubs" or "Park tree").ToArray();
             Transform scenery = GameObject.Find("Mountains, tunnel and sea").transform;
             var coast = scenery.GetComponentsInChildren<MeshRenderer>()
