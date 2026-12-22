@@ -2,7 +2,11 @@ using System.Collections.Generic;
 
 namespace ZombieSurvivor
 {
-    internal enum InventoryItem { Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel, Water, Snack }
+    internal enum InventoryItem
+    {
+        Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel, Water, Snack,
+        ShopKey, HouseKey, TraumaKit
+    }
 
     [System.Flags]
     internal enum Clothing { None = 0, Cap = 1, Jacket = 2, Trousers = 4, Shoes = 8 }
@@ -11,7 +15,8 @@ namespace ZombieSurvivor
     {
         internal const int Columns = 4;
         internal static bool CanUse(InventoryItem item) =>
-            item is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy or InventoryItem.Water or InventoryItem.Snack;
+            item is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy or InventoryItem.Water
+                or InventoryItem.Snack or InventoryItem.TraumaKit;
         private readonly List<InventoryItem> items = new();
         private readonly List<InventoryItem> progress = new();
         internal IReadOnlyList<InventoryItem> Items => items;
@@ -47,6 +52,8 @@ namespace ZombieSurvivor
                     Worn |= pieces;
                     return true;
                 case InventoryItem.RoomKey:
+                case InventoryItem.ShopKey:
+                case InventoryItem.HouseKey:
                     if (!progress.Contains(item)) progress.Add(item);
                     return true;
                 default:
@@ -57,6 +64,11 @@ namespace ZombieSurvivor
         }
 
         internal bool HasProgress(InventoryItem item) => progress.Contains(item);
+        internal void LeaveDistrict()
+        {
+            progress.Remove(InventoryItem.ShopKey);
+            progress.Remove(InventoryItem.HouseKey);
+        }
         internal int Count(InventoryItem item)
         {
             int count = 0;
@@ -101,6 +113,9 @@ namespace ZombieSurvivor
             InventoryItem.Fuel => "연료통",
             InventoryItem.Water => "생수",
             InventoryItem.Snack => "간식",
+            InventoryItem.ShopKey => "23번 상점 키",
+            InventoryItem.HouseKey => "5번 주택 키",
+            InventoryItem.TraumaKit => "특수 구급함",
             InventoryItem.Medkit => "응급 키트",
             InventoryItem.Decoy => "소음 유인기",
             InventoryItem.Cap => "야구 모자",

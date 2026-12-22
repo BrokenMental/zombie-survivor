@@ -29,7 +29,8 @@ namespace ZombieSurvivor
                 return false;
             foreach (var item in items)
                 if (!Enum.IsDefined(typeof(InventoryItem), item) || item is InventoryItem.Bag or InventoryItem.RoomKey
-                    or InventoryItem.Cap or InventoryItem.Shoes or InventoryItem.Outfit) return false;
+                    or InventoryItem.Cap or InventoryItem.Shoes or InventoryItem.Outfit
+                    or InventoryItem.ShopKey or InventoryItem.HouseKey) return false;
             var size = ArenaDistrict.SizeFor(theme);
             bool Inside(Vector3 p) => Mathf.Abs(p.x) <= size.x / 2 && Mathf.Abs(p.z) <= size.y / 2 && Mathf.Abs(p.y) < 50;
             return Inside(start) && Inside(destination);

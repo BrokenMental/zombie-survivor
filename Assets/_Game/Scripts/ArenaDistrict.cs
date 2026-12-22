@@ -723,6 +723,22 @@ namespace ZombieSurvivor
             public const int MaxHealth = 45;
             public Vector3 Target { get; }
             public bool IsJammed { get; }
+            internal InventoryItem? RequiredKey { get; private set; }
+            internal bool Locked { get; private set; }
+            internal int OutsideSign { get; private set; }
+            internal MovableProp Barricade { get; private set; }
+            internal bool Inside(Vector3 point) => (point.z - Target.z) * OutsideSign < 0f;
+
+            internal void Secure(InventoryItem key, int side, MovableProp cabinet)
+            {
+                RequiredKey = key;
+                OutsideSign = side;
+                Barricade = cabinet;
+                if (cabinet != null) cabinet.Entry = this;
+                Reset();
+            }
+
+            internal void Unlock() => Locked = false;
             public bool IsClosed => !IsBroken && progress == 0f;
             public bool IsMoving => !IsBroken && progress != goal;
             internal bool Blocked { get; private set; }
@@ -798,7 +814,8 @@ namespace ZombieSurvivor
 
             public void Toggle()
             {
-                if (IsBroken || IsJammed || roomLock == RoomLock.OtherGuest) return;
+                if (Locked || IsBroken || IsJammed || roomLock == RoomLock.OtherGuest
+                    || Barricade?.CoversDoor == true) return;
                 goal = 1f - goal;
                 Blocked = false;
                 closeOnExit = false;
@@ -825,6 +842,7 @@ namespace ZombieSurvivor
                 Health = Mathf.Max(0, Health - amount);
                 if (Health > 0) return false;
                 IsBroken = true;
+                Locked = false;
                 hinge.gameObject.SetActive(false);
                 return true;
             }
@@ -834,6 +852,7 @@ namespace ZombieSurvivor
                 Health = MaxHealth;
                 IsBroken = false;
                 progress = goal = startsClosed ? 0f : 1f;
+                Locked = RequiredKey.HasValue;
                 Blocked = false;
                 closeOnExit = false;
                 hinge.gameObject.SetActive(true);
@@ -904,7 +923,11 @@ namespace ZombieSurvivor
             public bool IsBroken { get; private set; }
             public Transform Transform { get; }
             public Vector3 Target => Transform.position + Vector3.up * .7f;
-            public string Prompt => $"{DisplayName} 밀기";
+            internal BuildingDoor Entry { get; set; }
+            internal bool CoversDoor => Entry != null && !IsBroken &&
+                (pushProgress < 1f || Mathf.Abs(Transform.position.x - initialPosition.x) > .1f);
+            public string Prompt => Entry == null ? $"{DisplayName} 밀기" :
+                CoversDoor ? "봉쇄 풀기" : "캐비닛으로 봉쇄";
             private readonly Vector3 initialPosition;
             private readonly Vector3 halfExtents;
             private readonly BoxCollider blocker;
@@ -931,10 +954,29 @@ namespace ZombieSurvivor
                 Reset();
             }
 
+            internal bool SlideAcrossEntry()
+            {
+                if (Entry == null || IsBroken || pushProgress < 1f || Entry.IsMoving ||
+                    (!Entry.IsClosed && !Entry.IsBroken)) return false;
+                // A blocked move may stop halfway. Always allow returning to the original side.
+                Vector3 destination = initialPosition;
+                if (!CoversDoor) destination.x = Entry.Target.x;
+                Vector3 shift = destination - Transform.position;
+                blocker.enabled = false;
+                bool blocked = Physics.BoxCast(Transform.position + blocker.center, halfExtents - Vector3.one * .025f,
+                    shift.normalized, Transform.rotation, shift.magnitude, coverMask, QueryTriggerInteraction.Ignore);
+                blocker.enabled = true;
+                if (blocked) return false;
+                pushFrom = Transform.position;
+                pushTo = destination;
+                pushProgress = 0f;
+                return true;
+            }
+
             public bool TryPush(Vector3 direction, Bounds groundBounds, out float movedDistance, ArenaDistrict district = null)
             {
                 movedDistance = 0f;
-                if (IsBroken || Transform == null || pushProgress < 1f) return false;
+                if (Entry != null || IsBroken || Transform == null || pushProgress < 1f) return false;
                 Vector3 flat = Vector3.ProjectOnPlane(direction, Vector3.up);
                 if (flat.sqrMagnitude < .01f) return false;
                 Vector3 dir = flat.normalized;
@@ -2188,6 +2230,9 @@ namespace ZombieSurvivor
                 _ => InventoryItem.Battery
             };
             PlaceLooseSupply(parkBench.transform, center + new Vector3(.40f, .51f, .10f), parkSupply);
+            if (row == 1 || (row == 2 && center.x > 0))
+                PlaceLooseSupply(parkBench.transform, center + new Vector3(0f, .485f, .20f),
+                    row == 1 ? InventoryItem.HouseKey : InventoryItem.ShopKey);
             if (row == 3 && activeTheme != Theme.HarborMarket)
                 PlaceLooseSupply(parkBench.transform, center + new Vector3(-.40f, .485f, .06f),
                     activeTheme == Theme.BotanicalGarden ? InventoryItem.Water : InventoryItem.Snack);

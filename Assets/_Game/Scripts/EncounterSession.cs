@@ -554,6 +554,7 @@ namespace ZombieSurvivor
         public void AdvanceToNextMap()
         {
             if (!CanAdvance) return;
+            inventory.LeaveDistrict();
             CurrentTheme++;
             ResetEncounter(true, false, keepInventory: true);
         }
@@ -592,6 +593,7 @@ namespace ZombieSurvivor
             lastFootstepPosition = Player.transform.position;
             footstepDistance = 0;
             Player.ResetMovement();
+            forcedEntry = null;
             Player.FaceTravel(Vector3.forward);
             if (followCamera != null) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
@@ -900,7 +902,7 @@ namespace ZombieSurvivor
                 if (distance > bestDistance || !IsLookingAtTarget(door.Target)) continue;
                 bestDistance = distance;
                 bool locked = door.LockMessage(position, inventory.HasProgress(InventoryItem.RoomKey)) != null;
-                nearest = (locked ? "잠긴 객실" : door.Prompt, null, null, null, null, null, door, null, null, false);
+                nearest = (locked ? "잠긴 객실" : EntryPrompt(door, position), null, null, null, null, null, door, null, null, false);
             }
             foreach (var generator in district.PowerGenerators)
             {
@@ -914,6 +916,7 @@ namespace ZombieSurvivor
             foreach (var prop in district.MovableProps)
             {
                 if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
+                if (prop.Entry != null && !prop.Entry.Inside(position)) continue;
                 float distance = (prop.Target - position).sqrMagnitude;
                 if (distance > bestDistance || !IsLookingAtTarget(prop.Target)) continue;
                 bestDistance = distance;
@@ -1226,6 +1229,7 @@ namespace ZombieSurvivor
                     Audio.PlayDoorThud(interaction.door.Target);
                     return;
                 }
+                if (!TryOpenEntry(interaction.door)) return;
                 interaction.door.Toggle();
                 district.CloseStartingRoomAfterExit(Player.transform.position);
                 Player.TriggerReach(interaction.door.Target);
@@ -1239,9 +1243,69 @@ namespace ZombieSurvivor
             }
             else if (interaction.prop != null)
             {
-                PushProp(interaction.prop);
+                var prop = interaction.prop;
+                if (prop.Entry == null) PushProp(prop);
+                else
+                {
+                    bool clearing = prop.CoversDoor;
+                    if (!prop.SlideAcrossEntry())
+                    {
+                        ShowInteractionTooltip("문을 닫고 캐비닛 앞을 비우세요.");
+                        return;
+                    }
+                    Player.TriggerReach(prop.Target);
+                    EmitNoise(prop.Target, prop.NoiseRange);
+                    Audio.PlayPropScrape(prop.Target, prop.Weight);
+                    ShowInteractionTooltip(clearing ? "캐비닛을 치웁니다." : "출입구를 막습니다.");
+                }
             }
             else if (interaction.prompt != null) Player.TryHang(Player.TravelFacing);
+        }
+
+        private ArenaDistrict.BuildingDoor forcedEntry;
+        private float forceDeadline;
+
+        private string EntryPrompt(ArenaDistrict.BuildingDoor door, Vector3 position)
+        {
+            if (door.Barricade?.CoversDoor == true) return "캐비닛 봉쇄";
+            if (!door.Locked) return door.Prompt;
+            if (door.Inside(position)) return "안에서 열기";
+            if (inventory.HasProgress(door.RequiredKey.Value)) return "열쇠로 열기";
+            if (forcedEntry == door && Time.time < forceDeadline && !Weapons.IsUnarmed) return "강제 개방 · 소음";
+            return door.RequiredKey == InventoryItem.ShopKey ? "23번 상점 잠김" : "5번 주택 잠김";
+        }
+
+        private bool TryOpenEntry(ArenaDistrict.BuildingDoor door)
+        {
+            if (door.Barricade?.CoversDoor == true)
+            {
+                ShowInteractionTooltip("안쪽 캐비닛이 문을 막고 있습니다.");
+                return false;
+            }
+            if (!door.Locked) return true;
+            if (door.Inside(Player.transform.position) || inventory.HasProgress(door.RequiredKey.Value))
+            {
+                door.Unlock();
+                forcedEntry = null;
+                return true;
+            }
+            if (Weapons.IsUnarmed || forcedEntry != door || Time.time >= forceDeadline)
+            {
+                forcedEntry = Weapons.IsUnarmed ? null : door;
+                forceDeadline = Time.time + 3f;
+                string hint = door.RequiredKey == InventoryItem.ShopKey ? "남동쪽 공원 벤치" : "남동쪽 외곽 공원 벤치";
+                ShowInteractionTooltip(Weapons.IsUnarmed ? $"{hint}에서 열쇠를 찾거나 무기로 여세요."
+                    : $"{hint}에 열쇠 · 3초 내 재입력 시 소음 35m");
+                return false;
+            }
+            forcedEntry = null;
+            Player.TriggerReach(door.Target);
+            door.Damage(ArenaDistrict.BuildingDoor.MaxHealth);
+            Audio.PlayDoorThud(door.Target);
+            EmitNoise(door.Target, 35f);
+            Physics.SyncTransforms();
+            ShowInteractionTooltip("문이 부서졌습니다. 소음 35m");
+            return false;
         }
 
         private bool PressPoweredControl(Vector3 button, bool hasPower)
@@ -1255,7 +1319,7 @@ namespace ZombieSurvivor
         private void TryHoldPushProp()
         {
             var interaction = FindInteraction();
-            if (interaction.prop != null) PushProp(interaction.prop);
+            if (interaction.prop != null && interaction.prop.Entry == null) PushProp(interaction.prop);
         }
 
         private void PushProp(ArenaDistrict.MovableProp prop)

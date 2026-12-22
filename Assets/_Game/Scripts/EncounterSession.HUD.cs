@@ -395,6 +395,8 @@ namespace ZombieSurvivor
                     inventoryNotice = WaterNotice();
                 if (selected == InventoryItem.Snack && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = SnackNotice();
+                if (selected == InventoryItem.TraumaKit && string.IsNullOrEmpty(inventoryNotice))
+                    inventoryNotice = "특수 구급함 · 체력 최대 70 회복";
                 if (SurvivorInventory.CanUse(selected)
                     && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), "사용", true, compact: true))
                 {
@@ -467,8 +469,13 @@ namespace ZombieSurvivor
                     inventoryNotice = "사용 · 건전지";
                     break;
                 case InventoryItem.Medkit:
-                    if (!PlayerHealth.Heal(35)) { inventoryNotice = "체력이 가득 찼습니다."; return; }
-                    inventoryNotice = "사용 · 응급 키트";
+                case InventoryItem.TraumaKit:
+                    if (!PlayerHealth.Heal(item == InventoryItem.TraumaKit ? 70 : 35))
+                    {
+                        inventoryNotice = "체력이 가득 찼습니다.";
+                        return;
+                    }
+                    inventoryNotice = "사용 · " + SurvivorInventory.Name(item);
                     break;
                 default:
                     return;

@@ -49,6 +49,14 @@ namespace ZombieSurvivor
                     PlaceLooseSupply(building.transform, position + shelf,
                         activeTheme == Theme.BotanicalGarden ? InventoryItem.Snack : InventoryItem.Water);
                 }
+                if (block is 4 or 22)
+                {
+                    var reward = position + new Vector3(size.x * .5f - 1.15f, 1.095f, size.z * .18f - 1.36f);
+                    PlaceLooseSupply(building.transform, reward, InventoryItem.TraumaKit);
+                    if (block == 4)
+                        Place(building.transform, bed, position + new Vector3(2.7f, 0, -3.15f),
+                            new Vector3(2.1f, .8f, 3.25f), "Residence bed", suiteMaterials);
+                }
                 // Limit the proxy to full-sized shops beyond combat range.
                 if (size.x > 12f) AddDetailLevel(building, KeepDistrict(ArenaModels.DistantShop(size, block)), .10f);
                 if (fracture != null)
@@ -479,7 +487,20 @@ namespace ZombieSurvivor
                 Quaternion open = Quaternion.Euler(0f, side > 0 ? 95f : -95f, 0f);
                 Vector3 target = position + new Vector3(0f, 1.02f, side * facadeOffset);
                 bool isJammed = side == jammedSide;
-                buildingDoors.Add(new BuildingDoor(target, doorObj.transform, blocker, closed, open, isJammed));
+                bool secured = !isJammed && block is 4 or 22;
+                var door = new BuildingDoor(target, doorObj.transform, blocker, closed, open, isJammed, startsClosed: secured);
+                if (secured)
+                {
+                    MovableProp cabinet = null;
+                    if (side < 0)
+                    {
+                        var parking = surroundPosition + new Vector3(2f, 0, .94f);
+                        cabinet = PlaceMovableProp("봉쇄 캐비닛", 2f, 75, cabinetMesh, parking,
+                            new Vector3(1.24f, 1.72f, .72f), 1 << coverLayer);
+                    }
+                    door.Secure(block == 4 ? InventoryItem.HouseKey : InventoryItem.ShopKey, side, cabinet);
+                }
+                buildingDoors.Add(door);
                 if (isJammed)
                 {
                     Vector3 debrisPosition = position + Vector3.forward * (side * (size.z * .5f + .32f));
@@ -592,14 +613,16 @@ namespace ZombieSurvivor
             }
         }
 
-        private void PlaceMovableProp(string displayName, float weight, int maxHealth, Mesh mesh,
+        private MovableProp PlaceMovableProp(string displayName, float weight, int maxHealth, Mesh mesh,
             Vector3 position, Vector3 colliderSize, int coverMask)
         {
             var obj = Place(districtRoot, mesh, position, colliderSize, name: "Movable - " + displayName);
             var box = obj.GetComponent<BoxCollider>();
             int shape = mesh == crateMesh ? 0 : mesh == cabinetMesh ? 1 : 2;
             var wreck = Place(obj.transform, brokenProps[shape], position);
-            movableProps.Add(new MovableProp(displayName, weight, maxHealth, obj.transform, colliderSize * .5f, box, coverMask, wreck));
+            var prop = new MovableProp(displayName, weight, maxHealth, obj.transform, colliderSize * .5f, box, coverMask, wreck);
+            movableProps.Add(prop);
+            return prop;
         }
 
         private void PlaceBuildingSwitch(Vector3 position, Vector3 size, int block, bool isStartingHouse,

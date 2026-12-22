@@ -108,6 +108,16 @@ namespace ZombieSurvivor.Editor
             inventory.TryCollect(InventoryItem.Fuel);
             inventory.TryCollect(InventoryItem.Water);
             inventory.TryCollect(InventoryItem.Snack);
+            inventory.TryCollect(InventoryItem.TraumaKit);
+            int occupied = inventory.Items.Count;
+            inventory.TryCollect(InventoryItem.ShopKey);
+            inventory.TryCollect(InventoryItem.HouseKey);
+            check(inventory.Progress.Count == 3 && inventory.HasProgress(InventoryItem.ShopKey)
+                && inventory.HasProgress(InventoryItem.HouseKey) && inventory.Items.Count == occupied,
+                "district keys use progress slots");
+            inventory.LeaveDistrict();
+            check(inventory.Progress.Count == 1 && inventory.HasProgress(InventoryItem.RoomKey),
+                "leaving removes district keys but preserves 501");
             var first = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.HarborMarket,
                 received = true, start = Vector3.up, destination = new Vector3(194, 0, 166) };
             inventory.Capture(first);
@@ -124,6 +134,7 @@ namespace ZombieSurvivor.Editor
                 && inventory.Count(InventoryItem.Fuel) == 1 && inventory.Count(InventoryItem.Water) == 1,
                 "bag, clothing, quest, fuel and water restored");
             check(inventory.Count(InventoryItem.Snack) == 1, "arrival retains the snack");
+            check(inventory.Count(InventoryItem.TraumaKit) == 1, "arrival retains the trauma kit");
             first.worn = (Clothing)32;
             check(!store.Write(first), "invalid clothing rejected");
             File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{\"version\":2}");

@@ -1543,6 +1543,26 @@ namespace ZombieSurvivor
             var model = new ModelBuilder();
             switch (item)
             {
+                case InventoryItem.ShopKey:
+                case InventoryItem.HouseKey:
+                    Paint tag = item == InventoryItem.ShopKey ? Paint.Cyan : Paint.Amber;
+                    model.SoftBox(-.054f, .021f, 0f, .122f, .042f, .092f, tag, .016f);
+                    model.SoftBox(-.082f, .041f, 0, .024f, .007f, .024f, Paint.Navy, .004f);
+                    model.RoundedBox(.061f, .02f, 0f, .135f, .018f, .036f, Paint.Silver, .006f);
+                    for (int i = 0; i < 3; i++)
+                        model.Box(.064f + i * .027f, .02f, .021f, .014f, .015f, .032f, Paint.Silver, .002f);
+                    break;
+                case InventoryItem.TraumaKit:
+                    model.SoftBox(0f, .095f, 0f, .39f, .19f, .27f, Paint.Rust, .034f);
+                    model.RoundedBox(0f, .126f, 0f, .397f, .023f, .277f, Paint.Navy, .01f);
+                    for (int sign = -1; sign <= 1; sign += 2)
+                    {
+                        model.SoftBox(.124f * sign, .13f, .138f, .046f, .053f, .016f, Paint.Silver, .006f);
+                        model.SoftBox(.125f * sign, .095f, 0f, .025f, .195f, .275f, Paint.Boots, .01f);
+                    }
+                    model.Box(0f, .191f, 0f, .142f, .008f, .046f, Paint.Ivory, .003f);
+                    model.Box(0f, .192f, 0f, .046f, .009f, .142f, Paint.Ivory, .003f);
+                    break;
                 case InventoryItem.Bag:
                     model.Box(0f, .19f, 0f, .42f, .36f, .26f, Paint.Denim, .045f);
                     model.Box(0f, .14f, .135f, .30f, .18f, .08f, Paint.Navy, .024f);

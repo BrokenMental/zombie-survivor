@@ -114,6 +114,8 @@ namespace ZombieSurvivor
                 model.Box(0, doorHeight + .075f, facade + side * .20f, door + .20f, .15f, .30f, trim, .02f);
                 model.RoundedBox(0, doorHeight + .25f, facade + side * .40f, door + .40f, .12f, .82f, canopy, .095f);
                 model.Box(0, doorHeight + .44f, facade + side * .22f, 1.20f, .20f, .12f, Paint.Ivory, .03f);
+                if (block == 4 || (block == 22 && side < 0))
+                    AddressPlate(model, side, facade, block == 4);
                 for (int column = -1; column <= 1; column += 2)
                 {
                     float x = column * (door + wing) * .5f;
@@ -234,6 +236,31 @@ namespace ZombieSurvivor
             model.RoundedBox(.65f, 2.83f, -.21f, 1.52f, 1.34f, 1.45f, Paint.Jacket, .61f);
             model.RoundedBox(.10f, 3.16f, .07f, 1.21f, 1.00f, 1.26f, Paint.GreenSkin, .47f);
             return model.Build("Park tree");
+        }
+
+        private static void AddressPlate(ModelBuilder model, int side, float facade, bool house)
+        {
+            float x = -side * 1.40f;
+            float z = facade + side * (BuildingWallThickness * .5f + .026f);
+            model.SoftBox(x, 1.52f, z, .65f, .46f, .056f, Paint.Navy, .025f);
+            model.SoftBox(x, 1.52f, z + side * .033f, .59f, .40f, .022f,
+                house ? Paint.Amber : Paint.Cyan, .01f);
+            if (house) Digit(0, 5);
+            else { Digit(-.127f, 2); Digit(.127f, 3); }
+
+            void Digit(float offset, int number)
+            {
+                float middle = x - side * offset;
+                for (int row = -1; row <= 1; row++)
+                    model.Box(middle, 1.52f + row * .132f, z + side * .048f,
+                        .172f, .038f, .016f, Paint.Ink, .005f);
+                for (int row = -1; row <= 1; row += 2)
+                {
+                    int right = number == 3 ? 1 : number == 2 ? row : -row;
+                    model.Box(middle - side * right * .067f, 1.52f + row * .066f, z + side * .048f,
+                        .038f, .096f, .016f, Paint.Ink, .005f);
+                }
+            }
         }
 
         internal static Mesh Bench()
