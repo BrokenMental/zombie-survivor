@@ -179,7 +179,18 @@ namespace ZombieSurvivor
             private Mesh Lying => lying != null ? lying : lying = CreateSurvivorBed(clothing, false, 1f, 0f);
             internal Mesh Crouch => crouch != null ? crouch : crouch = CreateSurvivor(clothing, wearPack, crouch: 1f);
             internal Mesh WallCover => wallCover != null ? wallCover : wallCover = CreateSurvivorWallCover(clothing, wearPack);
+            internal bool WearsPack => wearPack;
             internal Mesh Prone => prone != null ? prone : prone = CreateSurvivorProne(clothing, wearPack);
+            private readonly Mesh[] crawl = new Mesh[9];
+
+            internal Mesh Crawl(float stride)
+            {
+                int step = Mathf.RoundToInt(stride * 4f);
+                if (step == 0) return Prone;
+                int index = step + 4;
+                return crawl[index] != null ? crawl[index] :
+                    crawl[index] = CreateSurvivorProne(clothing, wearPack, step * .25f);
+            }
             internal Mesh Hit(float age, out Quaternion tilt) =>
                 HitPose(ZombieKinds + outfitIndex, Idle, age, out tilt);
 
@@ -576,7 +587,7 @@ namespace ZombieSurvivor
             return CombinePose(source, model.Build("Wall cover legs"), hipPivot, tuckOffset, pressBack, "Traveler (wall cover)");
         }
 
-        private static Mesh CreateSurvivorProne(Clothing clothing, bool wearPack)
+        private static Mesh CreateSurvivorProne(Clothing clothing, bool wearPack, float stride = 0f)
         {
             Mesh source = TravelerTorso(clothing, wearPack);
             Vector3 hipPivot = TravelerRig.Pivot;
@@ -588,10 +599,11 @@ namespace ZombieSurvivor
                 float x = side * .125f;
                 var hip = new Vector3(x, -.80f, -.04f);
                 if (side < 0) model.RoundedBox(0f, -.79f, -.03f, .34f, .18f, .25f, Paint.Denim, .075f);
-                var knee = new Vector3(x, -.84f, -.39f);
-                var ankle = new Vector3(x, -.86f, -.74f);
+                float draw = Mathf.Max(0f, stride * side);
+                var knee = new Vector3(x + side * draw * .225f, -.84f, -.39f + draw * .115f);
+                var ankle = new Vector3(x + side * draw * .095f, -.86f + .044f * draw, -.74f + draw * .15f);
                 model.Trousers(hip, knee, ankle);
-                AddTravelerBoot(model, new Vector3(x, -.85f, -.84f), Quaternion.Euler(0f, 180f, 0f));
+                AddTravelerBoot(model, ankle + new Vector3(0f, .01f, -.10f), Quaternion.Euler(0f, 180f - side * 16f * draw, 0f));
             }
             return CombinePose(source, model.Build("Prone legs"), hipPivot, proneOffset, faceDown, "Traveler (prone)");
         }

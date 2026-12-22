@@ -358,6 +358,9 @@ namespace ZombieSurvivor
             bool clubSwing = model == WeaponSettings.WeaponModel.Club && !passivePose && clubAge < ClubRecoveredAt;
             bool punchSwing = fists && !passivePose && clubAge < PunchRecoveredAt;
             bool attacking = !passivePose && (melee ? (clubSwing || punchSwing) : Session.IsRunning && (target != null || age < .20f));
+            bool usingItem = player.UpdateItemGesture(attacking || Session.IsPlayerGrabbed || Session.Driving ||
+                Session.IsCinematicPlaying || player.HitReaction > 0f, firstPerson);
+            hideWeapon |= usingItem || player.ShrubHideBlend > 0f;
             // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.
             if (attacking && age < .075f) attackBlend = 1f;
             else attackBlend = Mathf.MoveTowards(attackBlend, attacking ? 1f : 0f, Time.deltaTime / (attacking ? .14f : .32f));
@@ -514,8 +517,9 @@ namespace ZombieSurvivor
                     {
                         torsoPitch = 82f;
                         torsoOffset = TravelerRig.ProneOffset;
-                        freeRight = new Vector3(.20f, -.85f, .78f);
-                        freeLeft = new Vector3(-.20f, -.85f, .78f);
+                        float stride = player.IsProne ? player.CrawlStride : 0f;
+                        freeRight = new Vector3(.24f, -.84f, .78f - stride * .15f);
+                        freeLeft = new Vector3(-.24f, -.84f, .78f + stride * .15f);
                     }
                     else
                     {
@@ -626,7 +630,13 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }
                 }
-                float fall = Mathf.Max(player.FallBlend, player.LandingReach);
+                float jump = player.JumpTuck;
+                if (jump > 0f && !attacking && !firstPerson)
+                {
+                    if (fists) finalRight = Vector3.Lerp(finalRight, new Vector3(.28f, .22f, .33f), jump);
+                    if (melee && !holdsFlashlight) finalLeft = Vector3.Lerp(finalLeft, new Vector3(-.37f, -.02f, -.24f), jump);
+                }
+                float fall = jump > 0f ? 0f : Mathf.Max(player.FallBlend, player.LandingReach);
                 if (fall > 0f && !attacking && !firstPerson)
                 {
                     // Keep occupied hands on the weapon or lamp.
@@ -655,9 +665,10 @@ namespace ZombieSurvivor
                     if (fists && !holdsFlashlight)
                         finalRight = Vector3.Lerp(finalRight, new Vector3(.46f, -.47f, .025f), weight);
                 }
+                if (usingItem) player.PoseItemHands(ref finalRight, ref finalLeft, ref grasp, holdsFlashlight);
                 player.UpdatePhoneVisual(phone);
                 // A tucked shoulder crosses the eye during a vault. Keep the striking and hanging arms.
-                player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || (player.IsUsingObstacle && !player.IsVaultingObstacle),
+                player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || usingItem || (player.IsUsingObstacle && !player.IsVaultingObstacle),
                     torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp, plant);
             }
         }

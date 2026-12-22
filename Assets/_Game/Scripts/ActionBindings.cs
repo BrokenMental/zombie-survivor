@@ -6,8 +6,8 @@ namespace ZombieSurvivor
     // Only rebind gameplay actions. Keep navigation, movement and accessibility shortcuts available.
     internal static class ActionBindings
     {
-        private static readonly Key[] defaults = { Key.F, Key.G, Key.X, Key.LeftCtrl, Key.C, Key.Space };
-        private static readonly string[] labels = { "F", "G", "X", "Ctrl", "C", "Space" };
+        private static readonly Key[] defaults = { Key.F, Key.G, Key.X, Key.LeftCtrl, Key.C, Key.Space, Key.Z };
+        private static readonly string[] labels = { "F", "G", "X", "Ctrl", "C", "Space", "Z" };
         private static readonly Key[] keys = (Key[])defaults.Clone();
         private static readonly string[] names = (string[])labels.Clone();
         internal static int Count => keys.Length;
@@ -31,7 +31,8 @@ namespace ZombieSurvivor
             Reset();
             if (Application.isBatchMode) return;
             for (int i = 0; i < Count; i++)
-                Assign(i, (Key)PlayerPrefs.GetInt(Preference(i), (int)defaults[i]));
+                // An older profile may already use Z. Keep the swapped key in the new slot.
+                Assign(i, (Key)PlayerPrefs.GetInt(Preference(i), (int)keys[i]));
         }
 
         internal static void Save()

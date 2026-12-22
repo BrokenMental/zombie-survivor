@@ -206,7 +206,7 @@ namespace ZombieSurvivor
         internal float GrabBitePhase => GrabbingEnemy != null ? Mathf.Repeat((Time.time - grabStartedAt) * 1.35f, 1f) : 0f;
         internal bool CanGrabPlayer => !Driving && IsRunning && !IsCinematicPlaying && GrabbingEnemy == null
             && Time.time >= nextGrabAllowedAt && Player != null && !Player.IsRolling
-            && !Player.IsResting && !Player.IsHiding && !Player.IsTraversing;
+            && !Player.IsResting && (!Player.IsHiding || Player.IsProne) && !Player.IsTraversing;
         private float grabStartedAt;
         private float nextBiteAt;
         private float nextGrabAllowedAt;
@@ -1588,7 +1588,7 @@ namespace ZombieSurvivor
             footstepDistance += Vector3.ProjectOnPlane(movement, Vector3.up).magnitude;
             if (footstepDistance < 1.55f) return;
             footstepDistance = 0;
-            float noiseRange = Player.IsInWallCover ? 6f
+            float noiseRange = Player.IsProne ? 4f : Player.IsInWallCover ? 6f
                 : Player.IsCrouching ? 8f
                 : Player.IsSprinting || Player.RollCooldownRemaining > .64f ? 30f : 23f;
             EmitNoise(position, noiseRange);

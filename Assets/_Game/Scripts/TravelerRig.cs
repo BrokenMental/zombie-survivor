@@ -480,7 +480,10 @@ namespace ZombieSurvivor
             float lowest = float.PositiveInfinity;
             foreach (Vector3 point in vertices) lowest = Mathf.Min(lowest, (rotation * point).y);
             // Body roots are one unit above the floor. Keep the tucked mesh on that floor as it rolls.
-            groundOffset = -1f - lowest;
+            // Allow for the loaded pack when its back panel faces the ground.
+            float backDown = Mathf.Clamp01((rotation * torso * Vector3.forward).y);
+            groundOffset = -1f - lowest + (poses is ArenaModels.TravelerPoses { WearsPack: true }
+                ? .025f * backDown * backDown * tuck : 0f);
             UploadPose();
             return Mesh;
         }
@@ -514,6 +517,17 @@ namespace ZombieSurvivor
             UploadPose();
             return Mesh;
         }
+
+        internal Mesh Jump(float speed)
+        {
+            float tuck = JumpFold(speed);
+            Vector3 lead = RestAnkle + feet[0].RestOffset + new Vector3(-.045f, .33f, .21f) * tuck;
+            Vector3 trail = RestAnkle + feet[1].RestOffset + new Vector3(.05f, .20f, -.20f) * tuck;
+            return PoseFeet("Traveler (jump)", lead, trail, 25f * tuck);
+        }
+
+        internal static float JumpFold(float speed) =>
+            Mathf.SmoothStep(1f, .10f, Mathf.InverseLerp(.20f, 1f, Mathf.Abs(speed)));
 
         internal Mesh Fall(float blend, float brace)
         {

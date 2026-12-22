@@ -321,7 +321,7 @@ namespace ZombieSurvivor
                 SetCutaway(null);
                 float drop = player != null
                     ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f
-                        + player.ShrubHideBlend * .74f + player.RollTuck * .50f + player.VaultTuck * .30f
+                        + player.ShrubHideBlend * 1.15f + player.RollTuck * .50f + player.VaultTuck * .30f
                     : 0f;
                 Vector3 standEye = target.position + Vector3.up * (.54f - drop);
                 Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;
@@ -405,6 +405,25 @@ namespace ZombieSurvivor
                 view.fieldOfView = Mathf.Lerp(FieldOfView, introFieldOfView,
                     Mathf.SmoothStep(0f, 1f, introReturn));
             }
+            // When the back faces a wall, film along it from the open side. Let the usual
+            // boom limit angular velocity, shorten at corners and ease out after leaving.
+            bool wallView = player != null && player.IsInWallCover;
+            if (wallView)
+            {
+                Vector3 normal = player.TravelFacing;
+                float behind = Vector3.Dot(anchor - desired, normal);
+                if (behind > 0f)
+                {
+                    Vector3 tangent = Vector3.Cross(Vector3.up, normal);
+                    if (Vector3.Dot(desired - anchor, tangent) < 0f) tangent = -tangent;
+                    Vector3 side = anchor + normal * 1.12f + Vector3.up * .76f;
+                    Vector3 candidate = side + tangent * 2.85f;
+                    if ((ArenaCover.CameraPosition(anchor, candidate) - anchor).sqrMagnitude < 1.44f)
+                        candidate = side - tangent * 2.85f;
+                    desired = Vector3.Lerp(desired, candidate, Mathf.Clamp01(behind / .65f));
+                    rotation = Quaternion.LookRotation(anchor - desired);
+                }
+            }
             float radius = Mathf.Lerp(.25f, .15f, doorwayBlend);
             Vector3 position = ResolveBoom(anchor, desired, panel, radius, dt);
             float clearance = Vector3.ProjectOnPlane(position - target.position, Vector3.up).magnitude;
@@ -429,6 +448,7 @@ namespace ZombieSurvivor
                     desiredPitch = Mathf.LerpAngle(desiredPitch, steepPitch, boomLift);
                 }
             }
+            if (wallView) desiredPitch = Mathf.Min(38f, Mathf.DeltaAngle(0f, desiredPitch));
             boomPitch = boomReady ? Mathf.MoveTowardsAngle(boomPitch, desiredPitch, 150f * dt) : desiredPitch;
             boomReady = true;
             // A fast drag can turn the requested view faster than the collision-safe boom can orbit.

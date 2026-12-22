@@ -2653,6 +2653,27 @@ namespace ZombieSurvivor.Editor
             follow.SnapToTarget();
             yield return null;
 
+            // Move from a known flat spot with enough room for head and heels.
+            yield return Press(Key.Z);
+            yield return new WaitForSeconds(.4f);
+            if (!player.IsProne || player.IsHiddenInShrub || player.VisibilityScale >= .55f)
+                Debug.LogError("Motion audit: Z should enter prone without claiming shrub cover.");
+            var proneStart = player.transform.position;
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
+            yield return new WaitForSeconds(.32f);
+            float crawlDistance = Vector3.Distance(proneStart, player.transform.position);
+            if (!player.IsProne || player.IsSprinting || crawlDistance < .2f || crawlDistance > .42f)
+                Debug.LogError($"Motion audit: unexpected crawl distance {crawlDistance:F3}");
+            SavePortrait(cam, "motion-crawl");
+            InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.2f);
+            yield return Press(Key.Z);
+            yield return new WaitForSeconds(.4f);
+            if (player.IsHiding || player.IsCrouching) Debug.LogError("Motion audit: Z should stand up again.");
+            player.transform.position = street;
+            Physics.SyncTransforms();
+            follow.SnapToTarget();
+
             // Walk forward
             CaptureTraveler(cam, player);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
@@ -2678,9 +2699,19 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
             yield return new WaitForSeconds(.18f);
             SavePortrait(cam, "motion-4-jump");
+            if (player.IsGrounded) Debug.LogError("Motion audit: expected a jump after the takeoff phase.");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+            yield return new WaitForSeconds(.25f);
+            SavePortrait(cam, "motion-jump-apex");
+            if (player.IsGrounded || player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name != "Traveler (jump)")
+                Debug.LogError("Motion audit: missing tucked pose at jump apex.");
             float landingDeadline = Time.time + 1.2f;
             while (!player.IsGrounded && Time.time < landingDeadline) yield return null;
+            if (!player.IsGrounded || player.FallRecoveryRemaining > 0f)
+                Debug.LogError("Motion audit: ordinary jump should land without a high-fall penalty.");
+            yield return new WaitForSeconds(.1f);
+            SavePortrait(cam, "motion-soft-landing");
+            yield return new WaitForSeconds(.2f);
 
             // Shoulder roll mid-tuck
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.X));

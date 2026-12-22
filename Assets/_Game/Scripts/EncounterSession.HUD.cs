@@ -481,6 +481,7 @@ namespace ZombieSurvivor
                     return;
             }
             inventory.ConsumeAt(selectedInventorySlot);
+            Player.QueueItemGesture(item);
             selectedInventorySlot = -1;
         }
 
@@ -611,6 +612,7 @@ namespace ZombieSurvivor
             ("X", "구르기"),
             ("Ctrl", "점프"),
             ("C", "앉기"),
+            ("Z", "엎드리기"),
             ("F", "열기 · 사용"),
             ("G", "줍기"),
             ("Space", "무기 교체"),
@@ -657,6 +659,7 @@ namespace ZombieSurvivor
         internal bool TryStartGrab(EnemyController enemy)
         {
             if (enemy == null || !CanGrabPlayer) return false;
+            Player.StopCrawlForGrab();
             GrabbingEnemy = enemy;
             GrabStruggle = .12f;
             grabStartedAt = Time.time;

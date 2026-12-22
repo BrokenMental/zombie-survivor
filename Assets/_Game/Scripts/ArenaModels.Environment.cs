@@ -216,6 +216,11 @@ namespace ZombieSurvivor
             model.RoundedBox(0, .72f, 0, 3.6f, 1.44f, 1.65f, Paint.DeepGreen, .62f);
             model.RoundedBox(-.86f, 1.29f, 0, 1.68f, 1.15f, 1.86f, Paint.Jacket, .68f);
             model.RoundedBox(.77f, 1.32f, .08f, 1.76f, 1.30f, 1.7f, Paint.GreenSkin, .61f);
+            // Low, non-solid foliage reaches the hiding strip beside the collision core.
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = -2; i <= 2; i++)
+                    model.RoundedBox(i * .58f, .23f, side * (1.14f + .06f * (i & 1)), .84f,
+                        .66f + .12f * (i & 1), 1.02f, (i & 1) == 0 ? Paint.DeepGreen : Paint.Jacket, .29f);
             return model.Build("Sheltering shrubs");
         }
         internal static Mesh Planter()

@@ -31,6 +31,7 @@ namespace ZombieSurvivor
         internal static bool Jump => Press(Key.LeftCtrl, Pad?.buttonSouth);
         internal static bool Roll => Press(Key.X, Pad?.buttonEast);
         internal static bool Crouch => Press(Key.C, Pad?.rightStickButton);
+        internal static bool Prone => Press(Key.Z, Pad?.leftStickButton);
         internal static bool Sprint => Held(Key.LeftShift, Pad?.leftShoulder) || Held(Key.RightShift);
         internal static bool Confirm => Press(Key.Enter, Pad?.buttonSouth);
         internal static bool Pause => Press(Key.Escape, Pad?.startButton);
@@ -43,7 +44,7 @@ namespace ZombieSurvivor
             "Ctrl" or "Enter" => "A", "X" => "B", "Shift" => "LB", "C" => "RS",
             "Space" or "R" => "Y", "G" => "RB", "F" => "X", "M" => "View", "I" => "↑",
             "K" => "LT", "J" => "RT", "L" => "←", "T" => "→", "Esc" => "Start",
-            "WASD" => "LS", "Q/E" => "RS", _ => key
+            "WASD" => "LS", "Q/E" => "RS", "Z" => "LS↓", _ => key
         };
 
         internal static void UpdateDevice()

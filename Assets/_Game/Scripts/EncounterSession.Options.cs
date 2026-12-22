@@ -19,7 +19,7 @@ namespace ZombieSurvivor
         private bool bindingsOpen;
         private int bindingSlot = -1;
         private int bindingIndex;
-        private static readonly string[] Actions = { "상호작용·하차", "줍기", "구르기", "점프", "앉기", "무기 교체" };
+        private static readonly string[] Actions = { "상호작용·하차", "줍기", "구르기", "점프", "앉기", "무기 교체", "엎드리기" };
         private int optionIndex;
         private int gearIndex;
         private bool selectingGear;
@@ -101,11 +101,11 @@ namespace ZombieSurvivor
                 PrototypeGUI.Label(new Rect(panel.x, panel.y + 6, 312, 26), "키보드 설정", PrototypeGUI.Heading);
                 for (int i = 0; i < ActionBindings.Count; i++)
                 {
-                    var button = new Rect(panel.x + 12, panel.y + 38 + i * 36, 288, 31);
+                    var button = new Rect(panel.x + 12, panel.y + 35 + i * 32, 288, 29);
                     string key = bindingSlot == i ? "키 입력 대기" : ActionBindings.Name(i);
                     if (PrototypeGUI.Button(button, Actions[i] + "    " + key, i == bindingIndex))
                         bindingSlot = bindingIndex = i;
-                    if (i == bindingIndex) PrototypeGUI.Fill(new Rect(button.x, button.y, 3, 31), HudPaint.Amber);
+                    if (i == bindingIndex) PrototypeGUI.Fill(new Rect(button.x, button.y, 3, button.height), HudPaint.Amber);
                 }
                 PrototypeGUI.Label(new Rect(panel.x, panel.y + 259, 312, 20),
                     bindingSlot < 0 ? "Enter 선택 · 중복 키는 서로 교환" : "미사용 영문 키 · Ctrl · Space / Esc 취소", PrototypeGUI.Clock);
