@@ -4,6 +4,10 @@ Unity로 만드는 좀비 생존 액션 게임입니다. 현재 Windows PC판을
 
 맨손으로 시작해 좀비를 피하며 장비를 모읍니다. 가까운 적은 자동으로 공격합니다.
 
+Windows에서 Esc → Tab으로 화면 및 조작 설정을 엽니다. Tab을 한 번 더 누르면 상호작용, 줍기, 구르기, 점프, 앉기, 무기 교체 키를 바꿀 수 있습니다. 게임패드는 Start → Y로 화면 설정에 들어갑니다. [게임패드 조작과 구역 저장](docs/GAME_DESIGN.md#4-조작과-카메라)을 참고하세요.
+
+실행본은 구역에 진입할 때 자동 저장합니다. 다음 실행에서 지진 연출 뒤 Enter 또는 게임패드 A를 누르면 해당 구역에 도착했을 때의 상태로 돌아갑니다. R 또는 Y로 새 게임을 시작합니다.
+
 <p align="center">
   <a href="docs/readme/hotel.png"><img src="docs/readme/hotel.png" width="185" alt="호텔에서 시작하는 도입부"></a>
   <a href="docs/readme/harbor.png"><img src="docs/readme/harbor.png" width="185" alt="항구 시장의 생존 장면"></a>

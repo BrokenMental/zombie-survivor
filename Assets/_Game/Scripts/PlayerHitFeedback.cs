@@ -18,7 +18,7 @@ namespace ZombieSurvivor
             float strength = (flashUntil - Time.unscaledTime) / FlashDuration;
             if (strength <= 0 || Event.current.type != EventType.Repaint) return;
             Color tint = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, strength);
+            GUI.color = new Color(1f, 1f, 1f, RuntimeOptions.Steady ? strength * .35f : strength);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), vignette);
             GUI.color = tint;
         }

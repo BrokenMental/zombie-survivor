@@ -131,14 +131,14 @@ namespace ZombieSurvivor
                 return;
             }
             if (Event.current.type != EventType.Repaint) return;
-            Round(rect, new Color(.045f, .05f, .055f, .68f), 6f);
+            Round(rect, new Color(.045f, .05f, .055f, RuntimeOptions.Contrast ? .96f : .68f), 6f);
             Round(rect, new Color32(226, 230, 234, 48), 6f, border: .5f);
         }
 
         internal static void DialoguePanel(Rect rect, float? footerTop = null)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Round(rect, new Color(.045f, .05f, .055f, .80f), 6f);
+            Round(rect, new Color(.045f, .05f, .055f, RuntimeOptions.Contrast ? .97f : .80f), 6f);
             if (footerTop.HasValue)
                 PrototypeGUI.Fill(new Rect(rect.x + 7f, footerTop.Value, rect.width - 14f, .5f), Rim);
             Round(rect, Rim, 6f, border: .5f);
@@ -148,7 +148,8 @@ namespace ZombieSurvivor
         {
             Prepare();
             float radius = Mathf.Min(6f, rect.height * .28f);
-            Round(rect, Color.white, radius, active ? activeGlass : glass);
+            if (RuntimeOptions.Contrast) Round(rect, new Color(.03f, .04f, .05f, .97f), radius);
+            else Round(rect, Color.white, radius, active ? activeGlass : glass);
             Round(rect, active || highlight ? ActiveRim : Rim, radius, border: .5f);
         }
 

@@ -199,6 +199,9 @@ namespace ZombieSurvivor
             }
             var mouse = Mouse.current;
             if (mouse != null && mouse.rightButton.isPressed) look += mouse.delta.ReadValue() * .22f;
+            look += SurvivorInput.Look * (145f * Time.deltaTime);
+            look *= .5f + RuntimeOptions.LookSpeed * .25f;
+            if (RuntimeOptions.Invert) look.y = -look.y;
             if (look.x != 0)
             {
                 if (UsesFacing && !facingLocked)

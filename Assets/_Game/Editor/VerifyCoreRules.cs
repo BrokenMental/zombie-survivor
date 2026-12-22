@@ -100,6 +100,7 @@ namespace ZombieSurvivor.Editor
                 // Ramming restarts the map several times. Keep it outside the continuous gait sample.
                 VerifyRamming(session);
                 yield return VerifyNightPerformanceProfile(session);
+                yield return VerifyFoundation.Run(session, Check);
 
                 Finish();
             }

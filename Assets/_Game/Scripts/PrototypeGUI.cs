@@ -201,6 +201,7 @@ namespace ZombieSurvivor
         internal static void ShortcutHint(Rect button, string key)
         {
             if (Event.current.type != EventType.Repaint || Application.isMobilePlatform || string.IsNullOrEmpty(key)) return;
+            key = SurvivorInput.Hint(key);
             shortcutStyle ??= HudStyle(4, FontStyle.Normal, new Color(.84f, .85f, .86f), TextAnchor.MiddleRight);
             float top = button.height <= 15f ? button.center.y - 3f : button.y + (button.height >= 24f ? 2f : .5f);
             Label(new Rect(button.x, top, button.width - 4f, 6f), key, shortcutStyle);
@@ -320,8 +321,10 @@ namespace ZombieSurvivor
         internal static float PromptWidth(string text, string key)
         {
             HudContent.text = text;
-            return Mathf.Ceil(PromptText(key).CalcSize(HudContent).x) + 20f;
+            return Mathf.Ceil(PromptText(key).CalcSize(HudContent).x) + 10f + BadgeWidth(key);
         }
+
+        private static float BadgeWidth(string key) => Mathf.Max(10, SurvivorInput.Hint(key).Length * 5 + 2);
 
         internal static void PromptControl(Rect rect, string key, string text)
         {
@@ -332,9 +335,9 @@ namespace ZombieSurvivor
             }
             HudFrame(rect, true);
             float inset = Mathf.Max(2f, (rect.width - PromptWidth(text, key)) * .5f + 3f);
-            var badge = new Rect(rect.x + inset, rect.center.y - 5f, 10f, 10f);
+            var badge = new Rect(rect.x + inset, rect.center.y - 5f, BadgeWidth(key), 10f);
             Fill(badge, new Color(.01f, .05f, .09f, .45f));
-            Label(badge, key, IndicatorBadge);
+            Label(badge, SurvivorInput.Hint(key), IndicatorBadge);
             var caption = Rect.MinMaxRect(badge.xMax + 3f, rect.y, rect.xMax - 2f, rect.yMax);
             Label(caption, text, PromptText(key));
         }
@@ -369,9 +372,20 @@ namespace ZombieSurvivor
             ShadowLabel(rect, HudContent, label);
         }
 
+        private static readonly System.Collections.Generic.Dictionary<GUIStyle, GUIStyle> enlarged = new();
+
         private static void ShadowLabel(Rect rect, GUIContent content, GUIStyle label)
         {
             if (Event.current.type != EventType.Repaint) return;
+            if (RuntimeOptions.LargeText && label.fontSize > 0 && label.fontSize < 16)
+            {
+                if (!enlarged.TryGetValue(label, out var larger))
+                {
+                    larger = new GUIStyle(label) { fontSize = label.fontSize + 2 };
+                    enlarged[label] = larger;
+                }
+                if (larger.CalcSize(content).x <= rect.width && larger.lineHeight <= rect.height) label = larger;
+            }
             Color before = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, .85f);
             var shadow = rect;

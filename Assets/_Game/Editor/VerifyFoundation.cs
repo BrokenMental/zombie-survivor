@@ -1,0 +1,122 @@
+using System;
+using System.Collections;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace ZombieSurvivor.Editor
+{
+    internal static class VerifyFoundation
+    {
+        internal static IEnumerator Run(EncounterSession session, Action<bool, string> check)
+        {
+            CheckStorage(check);
+            ActionBindings.Reset();
+            check(ActionBindings.Assign(0, Key.G) && ActionBindings.Resolve(Key.G) == Key.F
+                && ActionBindings.Label("F") == "G", "duplicate action keys swap with their prompts");
+            check(!ActionBindings.Assign(0, Key.W) && !ActionBindings.Assign(0, Key.Escape)
+                && ActionBindings.Resolve(Key.F) == Key.G, "movement and menu keys stay reserved");
+            ActionBindings.Load();
+            var pad = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                session.Restart();
+                session.Player.transform.position = new Vector3(0, 1.025f, 0);
+                session.Player.FaceTravel(Vector3.forward);
+                Physics.SyncTransforms();
+                yield return new WaitForSeconds(.15f);
+                var origin = session.Player.transform.position;
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.up });
+                yield return new WaitForSeconds(.35f);
+                check(Vector3.Distance(origin, session.Player.transform.position) > .2f && SurvivorInput.UsingPad,
+                    "left stick moves the player and switches help");
+                yield return Tap(GamepadButton.Select);
+                check(session.MapOpen && Time.timeScale == 0, "gamepad map pauses gameplay");
+                yield return Tap(GamepadButton.East);
+                check(!session.MapOpen && !session.Player.IsRolling, "closing map does not start a roll");
+                yield return Tap(GamepadButton.DpadUp);
+                check(session.InventoryOpen, "gamepad opens inventory");
+                yield return Tap(GamepadButton.East);
+                yield return Tap(GamepadButton.Start);
+                check(session.SettingsOpen && Time.timeScale == 0, "Start opens settings");
+                yield return Tap(GamepadButton.North);
+                var quality = RuntimeOptions.Selected;
+                yield return Tap(GamepadButton.South);
+                check(RuntimeOptions.Selected != quality, "gamepad changes graphics preset");
+                for (int i = 0; i < 3; i++) RuntimeOptions.Change(0);
+                yield return Tap(GamepadButton.East);
+                yield return Tap(GamepadButton.South);
+                check(!session.SettingsOpen && session.Player.IsGrounded, "resume does not also jump");
+                float before = session.Elapsed;
+                session.SendMessage("OnApplicationPause", true);
+                yield return null;
+                session.SendMessage("OnApplicationPause", false);
+                check(session.SettingsOpen && before == session.Elapsed && Time.timeScale == 0,
+                    "background pause requires explicit resume");
+                session.CloseSettings();
+                yield return null;
+                session.Weapons.TryAcquire(session.Weapons.Pistol);
+                int slot = session.Weapons.ActiveSlot;
+                yield return Tap(GamepadButton.North);
+                check(session.Weapons.ActiveSlot != slot, "gamepad cycles weapons");
+                yield return Tap(GamepadButton.South);
+                yield return new WaitForSeconds(.1f);
+                check(!session.Player.IsGrounded, "gamepad jump");
+                session.Restart();
+                var district = UnityEngine.Object.FindAnyObjectByType<ArenaDistrict>();
+                var car = district.Cars[0];
+                session.SendMessage("Board", car);
+                Vector3 start = car.Body.position;
+                InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.up });
+                yield return new WaitForSeconds(.45f);
+                check(session.Driving && Vector3.Distance(car.Body.position, start) > .1f, "gamepad throttle");
+                yield return Tap(GamepadButton.West);
+                check(!session.Driving, "gamepad leaves car");
+            }
+            finally
+            {
+                InputSystem.RemoveDevice(pad);
+                session.Restart();
+            }
+
+            IEnumerator Tap(GamepadButton button)
+            {
+                InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(button));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(pad, new GamepadState());
+                yield return null;
+            }
+        }
+
+        private static void CheckStorage(Action<bool, string> check)
+        {
+            string path = Path.GetFullPath(Path.Combine("Logs", "Checkpoints", Guid.NewGuid().ToString("N")));
+            var store = new CheckpointStore(path);
+            var inventory = new SurvivorInventory();
+            inventory.TryCollect(InventoryItem.Bag);
+            inventory.TryCollect(InventoryItem.Shoes);
+            inventory.TryCollect(InventoryItem.RoomKey);
+            inventory.TryCollect(InventoryItem.Fuel);
+            var first = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.HarborMarket,
+                received = true, start = Vector3.up, destination = new Vector3(194, 0, 166) };
+            inventory.Capture(first);
+            check(store.Write(first), "first checkpoint written");
+            var second = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.BotanicalGarden, start = Vector3.up };
+            inventory.Capture(second);
+            check(store.Write(second) && new CheckpointStore(path).Latest.theme == second.theme, "newest arrival wins");
+            File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{");
+            var recovery = new CheckpointStore(path);
+            check(recovery.Recovered && recovery.Latest?.theme == first.theme, "torn write falls back to older arrival");
+            inventory.Reset();
+            inventory.Restore(recovery.Latest);
+            check(inventory.HasBag && inventory.HasProgress(InventoryItem.RoomKey) && inventory.Worn == Clothing.Shoes
+                && inventory.Count(InventoryItem.Fuel) == 1, "bag, clothing, quest and supplies restored");
+            first.worn = (Clothing)32;
+            check(!store.Write(first), "invalid clothing rejected");
+            File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{\"version\":2}");
+            check(!new CheckpointStore(path).Write(second), "unknown future version is not overwritten");
+        }
+    }
+}

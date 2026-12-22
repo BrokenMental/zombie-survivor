@@ -128,6 +128,17 @@ namespace ZombieSurvivor
         internal bool ReadViewInput()
         {
             Rect rect = FullRect;
+            if (SurvivorInput.UsingPad)
+            {
+                var pad = SurvivorInput.Pad;
+                float zoom = pad.rightTrigger.ReadValue() - pad.leftTrigger.ReadValue();
+                Vector2 pan = Vector2.Scale(SurvivorInput.Stick, new Vector2(-1, 1));
+                if (pan.sqrMagnitude > 0 || zoom != 0)
+                {
+                    float dt = Mathf.Min(Time.unscaledDeltaTime, .05f);
+                    MoveView(rect, rect.center, rect.center + pan * (dt * rect.width), Mathf.Exp(zoom * dt * 2f));
+                }
+            }
             int count = 0;
             Vector2 first = default, second = default;
             if (Touchscreen.current != null)

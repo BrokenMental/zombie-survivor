@@ -1362,6 +1362,12 @@ namespace ZombieSurvivor
                 // Write soft billboard flame puffs (0..FirePuffCount-1) and rising smoke puffs.
                 for (int p = 0; p < TotalPuffs; p++)
                 {
+                    int budget = RuntimeOptions.PuffBudget;
+                    if (p < FirePuffCount ? p >= (budget + 1) / 2 : p >= FirePuffCount + budget / 2)
+                    {
+                        System.Array.Clear(site.Verts, p * 4, 4);
+                        continue;
+                    }
                     bool isFire = p < FirePuffCount;
                     float speed = isFire ? 1.15f : .34f;
                     float offset = (p / (float)(isFire ? FirePuffCount : SmokePuffCount)) + site.Phase * .17f;
@@ -1392,7 +1398,7 @@ namespace ZombieSurvivor
                 site.Mesh.colors32 = site.Colors;
                 if (site.FireLight != null)
                 {
-                    float flicker = .86f + .24f * Mathf.Sin(t * 11f + site.Phase) * Mathf.Cos(t * 7.3f + site.Phase * 1.7f);
+                    float flicker = RuntimeOptions.Steady ? .86f : .86f + .24f * Mathf.Sin(t * 11f + site.Phase) * Mathf.Cos(t * 7.3f + site.Phase * 1.7f);
                     site.FireLight.intensity = (1.8f + .8f * flicker) * Mathf.Clamp(sc, .75f, 1.8f);
                 }
             }
@@ -1688,6 +1694,7 @@ namespace ZombieSurvivor
             coverLayer = LayerMask.NameToLayer("ArenaCover");
             lamp = Keep(ArenaModels.StreetLight());
             tree = Keep(ArenaModels.ParkTree());
+            distantTree = Keep(ArenaModels.DistantTree());
             planter = Keep(ArenaModels.Planter());
             bench = Keep(ArenaModels.Bench());
             parasol = Keep(ArenaModels.PromenadeParasol());
@@ -2445,6 +2452,7 @@ namespace ZombieSurvivor
             item.transform.SetParent(parent, false);
             item.transform.position = position;
             item.GetComponent<MeshFilter>().sharedMesh = mesh;
+            if (mesh == tree && tree != null) AddDetailLevel(item, distantTree, .065f);
             if (mesh == tree || mesh == shrub) mapMeshes.Add((item.transform, mesh, MapMaterial.Foliage));
             item.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : palette;
             if (size != default)

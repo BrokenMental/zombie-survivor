@@ -87,12 +87,16 @@ namespace ZombieSurvivor
                 && ArenaCover.CanTraverse(point, point - Vector3.forward * 4f);
         }
 
-        internal void SelectRoute(bool shuffle)
+        internal void SelectRoute(bool shuffle, ArrivalCheckpoint resume = null)
         {
             Physics.SyncTransforms();
             Vector3 previous = StartPosition;
             StartPosition = activeTheme == Theme.SeasidePromenade ? suiteStart : At(0, 1, 0);
-            if (shuffle)
+            // Retain only valid authored positions after a layout update.
+            if (resume != null && (resume.start == StartPosition ||
+                (arrivals.Contains(resume.start) && ClearArrival(resume.start))))
+                StartPosition = resume.start;
+            else if (shuffle)
             {
                 int count = 0;
                 foreach (var candidate in arrivals)
@@ -111,6 +115,12 @@ namespace ZombieSurvivor
                 Vector3 center = landing + Vector3.up;
                 if (streetSurface != null && !streetSurface.Raycast(new Ray(center, Vector3.down), out _, 1.1f)) continue;
                 if (ArenaCover.Occupies(center) || !ArenaCover.CanTraverse(center + approach * 12, center)) continue;
+                if (resume != null && landing == resume.destination)
+                {
+                    Destination = landing;
+                    farthest = 0;
+                    break;
+                }
                 float distance = Vector3.ProjectOnPlane(landing - StartPosition, Vector3.up).sqrMagnitude;
                 if (distance <= farthest) continue;
                 farthest = distance;

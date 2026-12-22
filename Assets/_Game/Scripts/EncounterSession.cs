@@ -252,6 +252,7 @@ namespace ZombieSurvivor
                 if (lightsOnRemaining <= 0f) return 1f;
                 // The blackout overlay and the bedside lamp follow the same two attempts to turn on.
                 float t = LightsOnDuration - lightsOnRemaining;
+                if (RuntimeOptions.Steady) return Mathf.SmoothStep(0f, 1f, t / LightsOnDuration);
                 if (t < .30f) return Mathf.SmoothStep(0f, .32f, t / .30f);
                 if (t < .50f) return Mathf.SmoothStep(.32f, .06f, (t - .30f) / .20f);
                 if (t < .84f) return Mathf.SmoothStep(.06f, .54f, (t - .50f) / .34f);
@@ -306,13 +307,16 @@ namespace ZombieSurvivor
         {
             if (!SettingsOpen) return;
             Audio?.SavePreferences();
-            cameraMenuOpen = volumeMouseDrag = false;
+            RuntimeOptions.Save();
+            bindingSlot = -1;
+            bindingsOpen = optionsOpen = cameraMenuOpen = volumeMouseDrag = false;
             volumeTouch = -1;
             if (State == SessionState.Playing)
             {
                 Time.timeScale = resumeTimeScale;
             }
             SetAudioPaused(false);
+            SurvivorInput.ConsumeMenuPress();
             SettingsOpen = false;
         }
 
@@ -331,6 +335,7 @@ namespace ZombieSurvivor
         {
             if (!MapOpen) return;
             Time.timeScale = resumeTimeScale;
+            SurvivorInput.ConsumeMenuPress();
             MapOpen = false;
             SetAudioPaused(false);
         }
@@ -338,6 +343,7 @@ namespace ZombieSurvivor
         private void OpenInventory()
         {
             if (!IsRunning || IsCinematicPlaying || IsPlayerGrabbed || Player.IsTraversing) return;
+            selectingGear = false;
             showProgressItems = false;
             inventoryPage = 0;
             selectedInventorySlot = -1;
@@ -351,6 +357,7 @@ namespace ZombieSurvivor
         private void CloseInventory()
         {
             if (!InventoryOpen) return;
+            SurvivorInput.ConsumeMenuPress();
             InventoryOpen = false;
             Time.timeScale = resumeTimeScale;
             SetAudioPaused(false);
@@ -391,7 +398,9 @@ namespace ZombieSurvivor
 
         private void Start()
         {
-            Application.targetFrameRate = 60;
+            RuntimeOptions.Load();
+            ActionBindings.Load();
+            InitStorage();
             Player.SetArena(this);
             if (Ground != null && Player.BodyVisual != null && Player.BodyVisual.TryGetComponent<Renderer>(out var body))
             {
@@ -421,14 +430,10 @@ namespace ZombieSurvivor
             explorationMap?.Dispose();
             weaponSwitchDisplay.Dispose();
             HudPaint.Release();
+            RuntimeOptions.Restore();
         }
 
         private void OnEnable() => SetAudioPaused(false);
-
-        private void OnApplicationPause(bool paused)
-        {
-            if (paused) Audio?.SavePreferences();
-        }
 
         private void OnDisable()
         {
@@ -534,7 +539,7 @@ namespace ZombieSurvivor
             ResetEncounter(true, false, keepInventory: true);
         }
 
-        private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false)
+        private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false, ArrivalCheckpoint resume = null)
         {
             LeaveCar();
             actionRect = lootRect = default;
@@ -556,7 +561,7 @@ namespace ZombieSurvivor
                 district.ReturnRemote();
                 district.StartingBed?.Blanket?.SetBlend(0f);
                 RefreshGround();
-                district.SelectRoute(play && !playIntro);
+                district.SelectRoute(play && !playIntro, resume);
             }
             gridCount = 0;
             gridFrame = -1;
@@ -633,15 +638,20 @@ namespace ZombieSurvivor
             typedBiteStage = -1;
             dialogueUntil = 0f;
             lowBatteryWarned = false;
+            if (play && resume == null) RecordArrival(playIntro);
         }
 
         private void Update()
         {
+            SurvivorInput.UpdateDevice();
+            UpdatePerformanceDisplay();
+            var pad = SurvivorInput.Pad;
             var keyboard = Keyboard.current;
             if (InventoryOpen)
             {
-                if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.iKey.wasPressedThisFrame))
+                if (SurvivorInput.Back || keyboard?.iKey.wasPressedThisFrame == true)
                     CloseInventory();
+                else if (SurvivorInput.UsingPad) ReadPadInventory(pad);
                 else if (keyboard != null)
                     for (int i = 0; i < ClothingSlots.Length; i++)
                         if (keyboard[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) ToggleClothing(i);
@@ -649,26 +659,31 @@ namespace ZombieSurvivor
             }
             if (MapOpen)
             {
-                if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.mKey.wasPressedThisFrame))
+                if (SurvivorInput.Back || SurvivorInput.Map)
                     CloseMap();
                 else if (!explorationMap.ReadViewInput())
                     ReadActionButtons();
                 return;
             }
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-            {
-                if (SettingsOpen) CloseSettings();
-                else OpenSettings();
-                return;
-            }
             if (SettingsOpen)
             {
-                ReadSettingsInput();
+                ReadPanelControls();
                 return;
             }
-            bool enter = keyboard != null && keyboard.enterKey.wasPressedThisFrame;
+            if (SurvivorInput.Pause)
+            {
+                OpenSettings();
+                return;
+            }
+            bool enter = SurvivorInput.Confirm;
             if (State == SessionState.Ready)
             {
+                if (ShowContinue)
+                {
+                    if (enter) { SurvivorInput.ConsumeMenuPress(); ContinueArrival(); }
+                    else if (SurvivorInput.Retry) { SurvivorInput.ConsumeMenuPress(); StartNewEscape(); }
+                    return;
+                }
                 if (WaitingForQuakeReaction)
                 {
                     openingDialogue.Advance(Time.deltaTime);
@@ -687,8 +702,9 @@ namespace ZombieSurvivor
             }
             if (!IsRunning)
             {
-                if (CanAdvance && enter) AdvanceToNextMap();
-                else if (keyboard != null && keyboard.rKey.wasPressedThisFrame) Restart();
+                if (CanAdvance && enter) { SurvivorInput.ConsumeMenuPress(); AdvanceToNextMap(); }
+                else if (SurvivorInput.Retry) { SurvivorInput.ConsumeMenuPress(); Restart(); }
+                else if (pad?.buttonEast.wasPressedThisFrame == true) ReturnToTitle();
                 return;
             }
             if (IntroPlaying)
@@ -744,23 +760,23 @@ namespace ZombieSurvivor
             {
                 UpdateBiteVignette(Time.deltaTime);
                 if (biteVignetteActive) UpdateBiteDialogue(Time.deltaTime);
-                if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
+                if (SurvivorInput.Back || enter)
                     FinishBiteVignette();
                 return;
             }
-            if (keyboard != null && keyboard.mKey.wasPressedThisFrame)
+            if (SurvivorInput.Map)
             {
                 OpenMap();
                 return;
             }
-            if (keyboard != null && keyboard.iKey.wasPressedThisFrame)
+            if (SurvivorInput.Inventory)
             {
                 OpenInventory();
                 if (InventoryOpen) return;
             }
             if (Driving)
             {
-                Drive(keyboard, Time.deltaTime);
+                Drive(Time.deltaTime);
                 Advance(Time.deltaTime);
                 if (IsRunning) Audio.Tick();
                 return;
@@ -769,20 +785,19 @@ namespace ZombieSurvivor
             if (!IsRunning) return;
             if (IsPlayerGrabbed)
             {
-                if (keyboard != null && (keyboard.spaceKey.wasPressedThisFrame
-                    || keyboard.fKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame))
+                if (SurvivorInput.Switch || SurvivorInput.Use || SurvivorInput.Press(Key.E, pad?.buttonSouth))
                     RegisterStruggleTap();
                 UpdateGrab(Time.deltaTime);
             }
             else
             {
-                if (keyboard != null && keyboard.fKey.wasPressedThisFrame) Interact();
-                else if (keyboard != null && keyboard.fKey.isPressed && Time.time >= nextHoldPush) TryHoldPushProp();
-                if (keyboard != null && keyboard.gKey.wasPressedThisFrame) PickUp();
-                if (keyboard != null && keyboard.lKey.wasPressedThisFrame) ToggleFlashlight();
-                if (keyboard != null && keyboard.kKey.wasPressedThisFrame) CycleFlashlightMount();
-                if (keyboard != null && keyboard.jKey.wasPressedThisFrame) CycleFlashlightStrength();
-                if (keyboard != null && keyboard.tKey.wasPressedThisFrame) UseDecoy();
+                if (SurvivorInput.Use) Interact();
+                else if (SurvivorInput.Held(Key.F, pad?.buttonWest) && Time.time >= nextHoldPush) TryHoldPushProp();
+                if (SurvivorInput.Collect) PickUp();
+                if (SurvivorInput.Press(Key.L, pad?.dpad.left)) ToggleFlashlight();
+                if (SurvivorInput.Press(Key.K, pad?.leftTrigger)) CycleFlashlightMount();
+                if (SurvivorInput.Press(Key.J, pad?.rightTrigger)) CycleFlashlightStrength();
+                if (SurvivorInput.Press(Key.T, pad?.dpad.right)) UseDecoy();
             }
             district?.CloseStartingRoomAfterExit(Player.transform.position);
             ListenToMovement();

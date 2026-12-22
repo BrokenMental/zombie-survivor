@@ -225,6 +225,7 @@ namespace ZombieSurvivor
         private void Awake()
         {
             move = new InputAction("Move", InputActionType.Value);
+            move.AddBinding("<Gamepad>/leftStick");
             move.AddCompositeBinding("2DVector")
                 .With("Up", "<Keyboard>/w").With("Up", "<Keyboard>/upArrow")
                 .With("Down", "<Keyboard>/s").With("Down", "<Keyboard>/downArrow")
@@ -1270,11 +1271,9 @@ namespace ZombieSurvivor
                 : view == null ? Vector3.forward : Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 direction = Vector3.ClampMagnitude(input.x * right + input.y * forward, 1f);
-            var keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.xKey.wasPressedThisFrame) RequestRoll();
-            if (keyboard != null && (keyboard.leftCtrlKey.wasPressedThisFrame || keyboard.rightCtrlKey.wasPressedThisFrame))
-                RequestJump();
-            if (keyboard != null && keyboard.cKey.wasPressedThisFrame) ToggleCrouch();
+            if (SurvivorInput.Roll) RequestRoll();
+            if (SurvivorInput.Jump) RequestJump();
+            if (SurvivorInput.Crouch) ToggleCrouch();
             if (arena != null && arena.IsPlayerGrabbed)
             {
                 ArmSwing = 0f;
@@ -1413,7 +1412,7 @@ namespace ZombieSurvivor
             }
             else transform.forward = TravelFacing;
 
-            bool sprintKeyHeld = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+            bool sprintKeyHeld = SurvivorInput.Sprint;
             bool wantsSprint = FallRecoveryRemaining <= 0f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
             if (wantsSprint) IsCrouching = false;
             CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,

@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 namespace ZombieSurvivor
 {
@@ -84,11 +83,10 @@ namespace ZombieSurvivor
         }
 
         private float nextEngineNoise;
-        private void Drive(Keyboard keyboard, float dt)
+        private void Drive(float dt)
         {
-            if (keyboard == null) return;
-            if (keyboard.fKey.wasPressedThisFrame) { ExitVehicle(); return; }
-            if (driverCar.Integrity > 0 && keyboard.rKey.wasPressedThisFrame)
+            if (SurvivorInput.Use) { ExitVehicle(); return; }
+            if (driverCar.Integrity > 0 && SurvivorInput.Retry)
             {
                 string item = SurvivorInventory.Name(driverCar.Supply);
                 bool full = driverCar.Energy >= 100;
@@ -96,11 +94,8 @@ namespace ZombieSurvivor
                     ? (driverCar.Electric ? "충전 완료" : "주유 완료")
                     : full ? "이미 가득 찼습니다." : item + " 필요");
             }
-            float gas = (keyboard.wKey.isPressed || keyboard.upArrowKey.isPressed ? 1 : 0)
-                - (keyboard.sKey.isPressed || keyboard.downArrowKey.isPressed ? 1 : 0);
-            float turn = (keyboard.dKey.isPressed || keyboard.rightArrowKey.isPressed ? 1 : 0)
-                - (keyboard.aKey.isPressed || keyboard.leftArrowKey.isPressed ? 1 : 0);
-            driverCar.Move(gas, turn, Mathf.Min(dt, .1f), this);
+            Vector2 axes = SurvivorInput.DriveAxes();
+            driverCar.Move(axes.y, axes.x, Mathf.Min(dt, .1f), this);
             Player.transform.SetPositionAndRotation(driverCar.Body.position + Vector3.up, driverCar.Body.rotation);
             Audio.UpdateEngine(driverCar, dt);
             if (driverCar.Powered && Time.time >= nextEngineNoise)
@@ -121,19 +116,20 @@ namespace ZombieSurvivor
                 PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 6, 238, 22),
                     "차량 파손 · 운행 불가", PrototypeGUI.ObjectiveTask);
                 PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 32, 238, 22),
-                    "F 하차", PrototypeGUI.ObjectiveTask);
+                    SurvivorInput.Hint("F") + " 하차", PrototypeGUI.ObjectiveTask);
                 if (Time.time < interactionTooltipUntil) PrototypeGUI.Tooltip(interactionTooltip, 210, panel.y - 3);
                 return;
             }
             string type = driverCar.Electric ? "전기차 · 전력" : "내연차 · 연료";
             string supply = driverCar.Electric ? "건전지 충전" : "연료통 주유";
             PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 2, 238, 20),
-                $"{type} {Mathf.CeilToInt(driverCar.Energy)}%    R {supply} ({inventory.Count(driverCar.Supply)})", PrototypeGUI.ObjectiveTask);
+                $"{type} {Mathf.CeilToInt(driverCar.Energy)}%    {SurvivorInput.Hint("R")} {supply} ({inventory.Count(driverCar.Supply)})", PrototypeGUI.ObjectiveTask);
             HudPaint.Meter(new Rect(panel.x + 16, panel.y + 22, 238, 4), driverCar.Energy / 100,
                 driverCar.Electric ? Color.cyan : HudPaint.Amber);
             string condition = $"내구도 {driverCar.Integrity}%    속도 {Mathf.RoundToInt(Mathf.Abs(driverCar.Speed) * 3.6f)} km/h";
             PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 26, 238, 17), condition, PrototypeGUI.ObjectiveTask);
-            PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 44, 238, 20), "W/S 전진·후진    A/D 조향    F 하차", PrototypeGUI.ObjectiveTask);
+            PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 44, 238, 20),
+                SurvivorInput.UsingPad ? "LS 전진·후진 및 조향    X 하차" : "W/S 전진·후진    A/D 조향    " + SurvivorInput.Hint("F") + " 하차", PrototypeGUI.ObjectiveTask);
             if (Time.time < interactionTooltipUntil) PrototypeGUI.Tooltip(interactionTooltip, 210, panel.y - 3);
         }
     }

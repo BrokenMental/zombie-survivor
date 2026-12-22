@@ -238,7 +238,7 @@ namespace ZombieSurvivor
                 nextScan = 0f;
                 return;
             }
-            if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) SwitchWeapon();
+            if (SurvivorInput.Switch) SwitchWeapon();
             var settings = ActiveWeapon;
             bool melee = IsMeleeWeapon(settings);
             bool fists = settings == Fists || ModelFor(settings) == WeaponSettings.WeaponModel.Fists;

@@ -66,6 +66,25 @@ namespace ZombieSurvivor
         internal int IndexOf(InventoryItem item) => items.IndexOf(item);
         internal void ConsumeAt(int index) => items.RemoveAt(index);
 
+        internal void Capture(ArrivalCheckpoint data)
+        {
+            data.bags = bags;
+            data.owned = Owned;
+            data.worn = Worn;
+            data.items = items.ToArray();
+            data.progress = progress.ToArray();
+        }
+
+        internal void Restore(ArrivalCheckpoint data)
+        {
+            Reset();
+            bags = data.bags;
+            Owned = data.owned;
+            Worn = data.worn;
+            items.AddRange(data.items);
+            progress.AddRange(data.progress);
+        }
+
         internal void Reset()
         {
             Owned = Worn = Clothing.None;

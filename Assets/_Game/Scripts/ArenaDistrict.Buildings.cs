@@ -42,6 +42,8 @@ namespace ZombieSurvivor
                 districtMeshes.Add(mesh);
                 var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
                 AddBoxCover(building, buildingCover);
+                // Limit the proxy to full-sized shops beyond combat range.
+                if (size.x > 12f) AddDetailLevel(building, KeepDistrict(ArenaModels.DistantShop(size, block)), .10f);
                 if (fracture != null)
                     PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
                 PlaceBuildingSwitch(position, size, block, false);
