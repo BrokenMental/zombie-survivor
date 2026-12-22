@@ -999,6 +999,7 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.8f);
             Check(player.IsGrounded && session.PlayerHealth.Current == 100 && player.FallRecoveryRemaining == 0f,
                 "a drop under three metres is safe");
+            Check(player.LandingWeight == 0f, "short drops do not trigger hand support");
 
             player.transform.position = street + Vector3.up * 3f;
             yield return new WaitForSeconds(.2f);
@@ -1007,10 +1008,22 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.55f);
             Check(player.IsGrounded && session.PlayerHealth.Current == 84 && player.FallRecoveryRemaining > 2f,
                 "a three metre fall deals 15 even during contact immunity");
+            float deadline = Time.time + .2f;
+            while (player.LandingWeight < .99f && Time.time < deadline) yield return null;
+            yield return null;
+            float palm = player.Arms.Filter.sharedMesh.vertices.Min(v => v.y);
+            Check(player.LandingWeight > .97f && Mathf.Abs(palm + 1f) < .015f,
+                $"hand reaches the landing plane ({palm + 1f:F3}m)");
+            float support = player.LandingWeight;
+            session.OpenSettings();
+            yield return new WaitForSecondsRealtime(.15f);
+            Check(Mathf.Approximately(player.LandingWeight, support), "pause holds the landing pose");
+            session.CloseSettings();
             var start = player.transform.position;
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftShift, Key.X));
             yield return new WaitForSeconds(.5f);
             float moved = Vector3.Distance(start, player.transform.position);
+            Check(player.LandingWeight == 0f, "landing yields to locomotion before injury wears off");
             Check(moved > .5f && moved < 1f && !player.IsSprinting,
                 $"injured movement remains slow with sprint and roll input ({moved:F3}m)");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
@@ -1201,7 +1214,7 @@ namespace ZombieSurvivor.Editor
             session.Restart();
             player.transform.position = new Vector3(17.2f, 1.025f, 0f);
             yield return null;
-            Check(player.FallRecoveryRemaining == 0f && session.PlayerHealth.Current == 100, "restart clears fall injury");
+            Check(player.LandingWeight == 0f && player.FallRecoveryRemaining == 0f && session.PlayerHealth.Current == 100, "restart clears fall injury and pose");
             yield return VerifyFallRecovery(session);
             session.Restart();
             // Restart can select a lobby spawn. Start the outdoor checks outside before

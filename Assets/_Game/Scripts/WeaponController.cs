@@ -371,7 +371,7 @@ namespace ZombieSurvivor
             Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
             Pose standingCarry = CarryPose(model, player.ArmSwing, false, firearmLowReady);
             float running = player.RunPoseWeight;
-            Pose runTorso = player.RunTorso;
+            Pose runTorso = player.TorsoPose;
             Vector3 torsoPivot = TravelerRig.Pivot;
             bool movingTorso = runTorso.position != Vector3.zero || runTorso.rotation != Quaternion.identity;
             if (movingTorso)
@@ -438,7 +438,7 @@ namespace ZombieSurvivor
                     : Quaternion.Slerp(body.localRotation, player.StanceRotation, draw);
             Vector3 bodyOffset = followBody ? body.localPosition : Vector3.zero;
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
-            if (tuck > 0f && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
+            if ((tuck > 0f || player.LandingWeight > 0f) && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
             bool oneHandedCarry = model == WeaponSettings.WeaponModel.Club && !passivePose;
             bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f || player.IsStrikingWindow);
             bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IsCinematicPlaying && Session.State != EncounterSession.SessionState.Ready;
@@ -626,7 +626,7 @@ namespace ZombieSurvivor
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }
                 }
-                float fall = player.FallBlend;
+                float fall = Mathf.Max(player.FallBlend, player.LandingReach);
                 if (fall > 0f && !attacking && !firstPerson)
                 {
                     // Keep occupied hands on the weapon or lamp.
@@ -636,9 +636,28 @@ namespace ZombieSurvivor
                     if (!holdsFlashlight && melee)
                         finalLeft = Vector3.Lerp(finalLeft, new Vector3(-.72f + .22f * brace, .39f - .22f * brace, .21f + .27f * brace), fall);
                 }
+                float plant = 0f;
+                if (player.LandingWeight > 0f && !firstPerson && !Session.IsPlayerGrabbed && phone == null)
+                {
+                    float weight = player.LandingWeight;
+                    if (!holdsFlashlight)
+                    {
+                        finalLeft = Vector3.Lerp(finalLeft, player.Arms.SupportWrist(-1f, weight), weight);
+                        grasp.y *= 1f - weight;
+                        plant = -weight;
+                    }
+                    else if (fists)
+                    {
+                        finalRight = Vector3.Lerp(finalRight, player.Arms.SupportWrist(1f, weight), weight);
+                        grasp.x *= 1f - weight;
+                        plant = weight;
+                    }
+                    if (fists && !holdsFlashlight)
+                        finalRight = Vector3.Lerp(finalRight, new Vector3(.46f, -.47f, .025f), weight);
+                }
                 player.UpdatePhoneVisual(phone);
                 player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || player.IsUsingObstacle,
-                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp);
+                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp, plant);
             }
         }
 

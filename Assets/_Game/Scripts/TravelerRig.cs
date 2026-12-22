@@ -492,6 +492,29 @@ namespace ZombieSurvivor
             return PoseFeet("Traveler (ladder climb)", left, right, -8f * contactWeight);
         }
 
+        internal static Pose LandingTorso(float weight) =>
+            new(new Vector3(0f, -.49f, -.065f) * weight, Quaternion.Euler(66f * weight, 0f, 0f));
+
+        internal Mesh Land(float weight)
+        {
+            posingPhone = false;
+            needsStandingTorso = true;
+            Pose torso = LandingTorso(weight);
+            int end = poses.Legs[0].start;
+            for (int i = 0; i < end; i++)
+            {
+                Vector3 rest = restVertices[i];
+                float bend = Mathf.SmoothStep(1f, 0f, pelvisWeights[i]);
+                vertices[i] = torso.position + Vector3.Lerp(rest, Pivot + torso.rotation * (rest - Pivot), bend);
+                normals[i] = Vector3.Lerp(restNormals[i], torso.rotation * restNormals[i], bend).normalized;
+            }
+            // Stagger the feet around the supporting hand without rotating the soles into the floor.
+            SkinLeg(0, torso.position, RestAnkle + feet[0].RestOffset + new Vector3(-.065f, 0, -.25f) * weight, Quaternion.identity);
+            SkinLeg(1, torso.position, RestAnkle + feet[1].RestOffset + new Vector3(.075f, 0, .09f) * weight, Quaternion.identity);
+            UploadPose();
+            return Mesh;
+        }
+
         internal Mesh Fall(float blend, float brace)
         {
             // Keep one knee high and extend the other leg to brace for landing.

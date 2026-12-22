@@ -99,7 +99,7 @@ namespace ZombieSurvivor
         private Vector3 FollowTorso(Vector3 local)
         {
             var player = session.Player;
-            Pose gait = player.RunTorso;
+            Pose gait = player.TorsoPose;
             return gait.position + PlayerController.TiltPoint(local, player.HitTilt * gait.rotation);
         }
         internal MeshFilter VisibleFlashlight => flashlightRenderer != null && !flashlightRenderer.forceRenderingOff ? flashlightModel : null;

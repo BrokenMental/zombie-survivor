@@ -78,9 +78,28 @@ namespace ZombieSurvivor
         private bool jumpRequested;
         private float verticalSpeed;
         private float fallDistance;
+        private float landingStarted = float.NegativeInfinity;
+        private float landingDuration;
+        private float landingBrace;
+        internal float LandingReach => LandingWeight > 0f
+            ? 1f - Mathf.SmoothStep(0f, 1f, (Time.time - landingStarted) / .14f) : 0f;
+        internal float LandingWeight { get; private set; }
+        internal Pose TorsoPose => LandingWeight > 0f ? TravelerRig.LandingTorso(LandingWeight) : RunTorso;
+
+        private void UpdateLanding()
+        {
+            LandingWeight = 0f;
+            if (!IsGrounded || IsRolling)
+                landingStarted = float.NegativeInfinity;
+            float age = Time.time - landingStarted;
+            if (age >= landingDuration) return;
+            // Feet touch first, knees compress, the palm carries weight, then the hips rise.
+            LandingWeight = age < .14f ? Mathf.SmoothStep(.16f, 1f, age / .14f)
+                : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.26f, landingDuration, age));
+        }
         internal float FallBlend => IsGrounded || IsTraversing ? 0f : Mathf.SmoothStep(0f, 1f,
             Mathf.InverseLerp(.04f, 1.1f, fallDistance));
-        internal float FallBrace => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 9f, fallDistance));
+        internal float FallBrace => LandingWeight > 0f ? landingBrace : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.1f, 9f, fallDistance));
         private int elevatorDamagePaid;
         public float FallRecoveryRemaining { get; private set; }
         private float injurySpeed = 1f;
@@ -199,7 +218,7 @@ namespace ZombieSurvivor
         internal Vector3 RestTorsoOffset => IsWakingUp ? Vector3.zero
             : TravelerRig.SeatOffset * (BedMountBlend > 0f || LieBlend > 0f ? 1f : SitBlend);
         internal float LieBlend { get; private set; }
-        internal float CrouchPoseBlend => !IsGrounded || HitReaction > 0f ? 0f : ArenaModels.CrouchPoseWeight(CrouchBlend);
+        internal float CrouchPoseBlend => LandingWeight > 0f || !IsGrounded || HitReaction > 0f ? 0f : ArenaModels.CrouchPoseWeight(CrouchBlend);
         internal float RestGripBlend => furniture.HasValue
             ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(restProgress / (furniture.Value.Lying ? .35f : 1f)))
             : 0f;
@@ -301,6 +320,7 @@ namespace ZombieSurvivor
 
         private void ShowHitReaction()
         {
+            landingStarted = float.NegativeInfinity;
             hitStarted = Time.time;
             strikeWindow = null;
             avatarRig?.TriggerHit();
@@ -339,7 +359,8 @@ namespace ZombieSurvivor
             rollRequested = false;
             jumpRequested = false;
             verticalSpeed = 0;
-            fallDistance = FallRecoveryRemaining = 0f;
+            fallDistance = FallRecoveryRemaining = LandingWeight = 0f;
+            landingStarted = float.NegativeInfinity;
             elevatorDamagePaid = 0;
             injurySpeed = 1f;
             IsGrounded = true;
@@ -1210,6 +1231,11 @@ namespace ZombieSurvivor
         private void Update()
         {
             IsMoving = false;
+            if (LandingWeight > 0f && (IsTraversing || IsResting || IsHiding || arena?.Driving == true))
+            {
+                LandingWeight = 0f;
+                landingStarted = float.NegativeInfinity;
+            }
             if (arena != null && arena.Driving) return;
             float dt = Time.deltaTime;
             if (dt <= 0) return;
@@ -1460,6 +1486,7 @@ namespace ZombieSurvivor
             transform.position = nextPosition;
             Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
             IsMoving = direction.sqrMagnitude > .01f && Vector3.Dot(travel, direction) > .001f;
+            UpdateLanding();
             UpdateStamina(dt, IsSprinting && IsGrounded && Vector3.Dot(travel, direction.normalized) > .1f * dt);
 
             if (bodyModel != null)
@@ -1468,11 +1495,11 @@ namespace ZombieSurvivor
                 float walked = rollingTime > 0 || direction.sqrMagnitude <= .01f ? 0f : moved;
                 float hitAge = Time.time - hitStarted;
                 bool posingRoll = rollVisualRemaining > 0f && IsGrounded;
-                useStandingRig = IsGrounded && rollingTime <= 0f && CrouchBlend <= .01f
+                useStandingRig = LandingWeight <= 0f && IsGrounded && rollingTime <= 0f && CrouchBlend <= .01f
                     && hitAge >= ArenaModels.HitDuration;
                 canTurnInPlace = moved <= .001f;
                 gaitTravel = walked > .001f ? travel : Vector3.zero;
-                if (!useStandingRig && !posingRoll)
+                if (!useStandingRig && !posingRoll && LandingWeight <= 0f)
                 {
                     if (hitAge < ArenaModels.HitDuration)
                     {
@@ -1590,6 +1617,16 @@ namespace ZombieSurvivor
                 return;
             }
 
+            if (LandingWeight > 0f && travelerRig != null)
+            {
+                visualYaw = yaw;
+                BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+                travelerRig.Reset(transform.position, yaw);
+                bodyModel.sharedMesh = travelerRig.Land(LandingWeight);
+                SyncFaceOverlay();
+                return;
+            }
+
             float fall = FallBlend;
             if (fall > 0f && travelerRig != null && HitReaction <= 0f)
             {
@@ -1677,6 +1714,12 @@ namespace ZombieSurvivor
                 rot = Quaternion.Euler(prone ? 82f : 22f, 0f, 0f);
                 offset = prone ? TravelerRig.ProneOffset : new Vector3(0f, -.24f, .04f);
             }
+            else if (LandingWeight > 0f)
+            {
+                Pose landing = TorsoPose;
+                rot = landing.rotation;
+                offset = landing.position;
+            }
             else if (CrouchPoseBlend > .001f)
             {
                 rot = Quaternion.Euler(ArenaModels.CrouchTorsoPitch * CrouchPoseBlend, 0f, 0f);
@@ -1735,6 +1778,10 @@ namespace ZombieSurvivor
             if (damage > 0) health.TakeFallDamage(damage);
             if (health.IsDead) return;
 
+            hitStarted = float.NegativeInfinity;
+            landingBrace = FallBrace;
+            landingStarted = Time.time;
+            landingDuration = Mathf.Lerp(.55f, .78f, severity);
             IsSprinting = false;
             injurySpeed = Mathf.Min(injurySpeed, Mathf.Lerp(.6f, .35f, severity));
             FallRecoveryRemaining = Mathf.Max(FallRecoveryRemaining, Mathf.Lerp(3f, 8f, severity));
