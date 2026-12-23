@@ -10,7 +10,10 @@ namespace ZombieSurvivor
         internal readonly BoxCollider Hull;
         private readonly Vector3 parking;
         private readonly Transform frontAxle, rearAxle;
-        internal const float TopSpeed = 13f;
+        internal float TopSpeed => Electric ? 12f : 15f;
+        internal float Acceleration => Electric ? 11f : 7f;
+        internal float TurnPerMeter => Electric ? 11f : 8f;
+        internal float Braking => Electric ? 19f : 16f;
         internal float Energy, Speed;
         internal int Integrity { get; private set; }
         internal const int TrunkCapacity = 4;
@@ -98,10 +101,10 @@ namespace ZombieSurvivor
                 float step = Mathf.Min(dt, .01f);
                 dt -= step;
                 Speed = Mathf.MoveTowards(Speed, throttle * (throttle < 0 ? 5 : TopSpeed),
-                    step * (throttle * Speed <= 0 ? 16 : 8));
+                    step * (throttle == 0 || throttle * Speed < 0 ? Braking : Acceleration));
                 if (Speed == 0) break;
                 float travel = Mathf.Clamp(Speed * step, -Energy * 3, Energy * 3);
-                Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * 9, 0);
+                Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * TurnPerMeter, 0);
                 Vector3 next = Body.position + rotation * Vector3.forward * travel;
                 next.y = session.StreetHeight(next);
                 if (!Clear(next, rotation, session))

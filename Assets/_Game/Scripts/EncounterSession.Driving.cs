@@ -103,7 +103,7 @@ namespace ZombieSurvivor
             if (driverCar.Powered && Time.time >= nextEngineNoise)
             {
                 nextEngineNoise = Time.time + .5f;
-                float load = Mathf.Abs(driverCar.Speed) / RoadVehicle.TopSpeed;
+                float load = Mathf.Abs(driverCar.Speed) / driverCar.TopSpeed;
                 float radius = driverCar.Electric ? 3 + 17 * load : 12 + 28 * load;
                 Vector3 source = Player.transform.position;
                 GatherRoadTargets(source, radius, engineListeners);
@@ -131,7 +131,7 @@ namespace ZombieSurvivor
                 $"{type} {Mathf.CeilToInt(driverCar.Energy)}%    {SurvivorInput.Hint("R")} {supply} ({inventory.Count(driverCar.Supply)})", PrototypeGUI.ObjectiveTask);
             HudPaint.Meter(new Rect(panel.x + 16, panel.y + 22, 238, 4), driverCar.Energy / 100,
                 driverCar.Electric ? Color.cyan : HudPaint.Amber);
-            string condition = $"내구도 {driverCar.Integrity}%    속도 {Mathf.RoundToInt(Mathf.Abs(driverCar.Speed) * 3.6f)} km/h";
+            string condition = $"{(driverCar.Electric ? "민첩형" : "고속형")}    내구도 {driverCar.Integrity}%    속도 {Mathf.RoundToInt(Mathf.Abs(driverCar.Speed) * 3.6f)} km/h";
             PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 26, 238, 17), condition, PrototypeGUI.ObjectiveTask);
             PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 44, 238, 20),
                 SurvivorInput.UsingPad ? "LS 전진·후진 및 조향    X 하차" : "W/S 전진·후진    A/D 조향    " + SurvivorInput.Hint("F") + " 하차", PrototypeGUI.ObjectiveTask);

@@ -431,7 +431,7 @@ namespace ZombieSurvivor
                 engine.pitch = .8f;
                 engine.Play();
             }
-            float load = Mathf.Abs(vehicle.Speed) / RoadVehicle.TopSpeed;
+            float load = Mathf.Abs(vehicle.Speed) / vehicle.TopSpeed;
             float target = electric ? .025f + .25f * load : .18f + .23f * load;
             engine.pitch = Mathf.MoveTowards(engine.pitch, .8f + load * (electric ? 1.9f : 1.55f), dt * 3.5f);
             engine.volume = Mathf.MoveTowards(engine.volume, target * combatGain, dt * 1.6f);
