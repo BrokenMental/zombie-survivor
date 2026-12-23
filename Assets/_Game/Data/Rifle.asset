@@ -15,6 +15,11 @@ MonoBehaviour:
   model: 4
   displayName: Rifle
   damage: 27
+  magazineSize: 8
+  reserveRounds: 16
+  reloadSeconds: 1.65
+  durability: 20
+  sweepDamage: 0
   interval: 0.82
   range: 29
   projectileSpeed: 44

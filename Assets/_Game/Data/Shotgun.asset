@@ -14,6 +14,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.WeaponSettings
   displayName: Shotgun
   damage: 10
+  magazineSize: 5
+  reserveRounds: 10
+  reloadSeconds: 1.8
+  durability: 13
+  sweepDamage: 0
   interval: 1
   range: 12
   projectileSpeed: 20

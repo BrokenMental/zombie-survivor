@@ -47,6 +47,7 @@ namespace ZombieSurvivor
         private int lastFlashlightStrengthFrame = -1;
         internal bool CoversInteractionControl(Vector2 point) =>
             InventoryOpen || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
+            || (ShowSupply && SupplyPanel.Contains(point))
             || (actionRect.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (lootRect.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
@@ -1232,7 +1233,7 @@ namespace ZombieSurvivor
                 {
                     if (!Player.TryVaultWindow(window)) ShowVaultBlocked();
                 }
-                else if (window.IsBroken && Weapons.IsUnarmed)
+                else if (window.IsBroken && !Weapons.CanStrike)
                     ShowInteractionTooltip("무기로 창틀의 유리 파편을 치우세요.");
                 else if (!Player.TryStrikeWindow(window)) ShowInteractionTooltip("창 가까이에서 유리를 향해 시도하세요.");
             }
@@ -1278,7 +1279,7 @@ namespace ZombieSurvivor
 
         private string EntryPrompt(ArenaDistrict.BuildingDoor door, Vector3 position)
         {
-            bool armed = !Weapons.IsUnarmed;
+            bool armed = Weapons.CanStrike;
             if (door.IsMoving) return "문 이동 중";
             if (door.HasOpening && !(armed && SurvivorInput.Sprint)) return "구멍으로 통과";
             if (door.IsDamaged)
@@ -1297,13 +1298,13 @@ namespace ZombieSurvivor
         {
             if (door.IsMoving) return false;
             Vector3 from = Player.transform.position;
-            if (door.HasOpening && (Weapons.IsUnarmed || !SurvivorInput.Sprint))
+            if (door.HasOpening && (!Weapons.CanStrike || !SurvivorInput.Sprint))
             {
                 if (door.Barricade?.CoversDoor == true || !Player.TryPassDoor(door))
                     ShowInteractionTooltip("구멍 정면과 반대편 공간을 확인하세요.");
                 return false;
             }
-            if (door.IsClosed && !Weapons.IsUnarmed && (SurvivorInput.Sprint || NeedsForce(door, from)))
+            if (door.IsClosed && Weapons.CanStrike && (SurvivorInput.Sprint || NeedsForce(door, from)))
             {
                 if (!Player.TryStrikeDoor(door)) ShowInteractionTooltip("문 앞에서 무기를 휘두를 공간이 필요합니다.");
                 return false;
@@ -1326,8 +1327,9 @@ namespace ZombieSurvivor
 
         internal void StrikeDoorAtContact(ArenaDistrict.BuildingDoor door)
         {
-            if (!IsRunning || Weapons.IsUnarmed || !door.IsClosed || door.IsMoving ||
+            if (!IsRunning || !Weapons.CanStrike || !door.IsClosed || door.IsMoving ||
                 !ArenaCover.Reaches(Player.transform.position, door.Passage, door.ClosedPanel.transform)) return;
+            Weapons.Supply.SpendCondition();
             bool destroyed = door.Damage(ArenaDistrict.BuildingDoor.StrikeDamage, playerStrike: true);
             Audio.PlayDoorThud(door.Target);
             EmitNoise(door.Target, 35f);
@@ -1373,7 +1375,8 @@ namespace ZombieSurvivor
 
         internal void StrikeWindowAtContact(ArenaDistrict.BuildingWindow window)
         {
-            if (!IsRunning || Weapons == null || Weapons.IsUnarmed || window.Cleared) return;
+            if (!IsRunning || Weapons == null || !Weapons.CanStrike || window.Cleared) return;
+            Weapons.Supply.SpendCondition();
             Vector3 impact = window.ApproachTarget(Player.transform.position);
             if (window.IsBroken)
             {
@@ -1537,6 +1540,19 @@ namespace ZombieSurvivor
                 return true;
             }
             return false;
+        }
+
+        internal bool TryRepairWeapon()
+        {
+            int slot = inventory.IndexOf(InventoryItem.RepairKit);
+            if (slot < 0)
+            {
+                ShowInteractionTooltip("무기 수리에 수리 공구가 필요합니다.");
+                return false;
+            }
+            inventory.ConsumeAt(slot);
+            ShowInteractionTooltip("무기 수리 완료");
+            return true;
         }
 
         private void PickUp()
@@ -1804,6 +1820,7 @@ namespace ZombieSurvivor
                 return;
             }
             if (PrototypeGUI.MiniMap.Contains(point)) OpenMap();
+            else if (ShowSupply && SupplyPanel.Contains(point)) Weapons.ServiceFrame = Time.frameCount;
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.CrouchButton.Contains(point)) Player.ToggleCrouch();

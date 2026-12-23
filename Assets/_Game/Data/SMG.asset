@@ -15,6 +15,11 @@ MonoBehaviour:
   model: 3
   displayName: SMG
   damage: 7
+  magazineSize: 24
+  reserveRounds: 48
+  reloadSeconds: 1.5
+  durability: 60
+  sweepDamage: 0
   interval: 0.17
   range: 16.5
   projectileSpeed: 32

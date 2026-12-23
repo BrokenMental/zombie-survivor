@@ -691,7 +691,7 @@ namespace ZombieSurvivor
 
         internal bool TryStrikeDoor(ArenaDistrict.BuildingDoor door)
         {
-            if (!CanStartObstacle || !door.IsClosed || door.IsMoving || arena.Weapons.IsUnarmed) return false;
+            if (!CanStartObstacle || !door.IsClosed || door.IsMoving || !arena.Weapons.CanStrike) return false;
             Vector3 target = door.Passage;
             Vector3 from = transform.position;
             Vector3 facing = door.Normal * Mathf.Sign(Vector3.Dot(target - from, door.Normal));
@@ -726,7 +726,7 @@ namespace ZombieSurvivor
 
         internal bool TryStrikeWindow(ArenaDistrict.BuildingWindow window)
         {
-            if (!CanStartObstacle || window.Cleared || arena.Weapons == null || (window.IsBroken && arena.Weapons.IsUnarmed)) return false;
+            if (!CanStartObstacle || window.Cleared || arena.Weapons == null || arena.Weapons.Broken || (window.IsBroken && !arena.Weapons.CanStrike)) return false;
             Vector3 position = transform.position;
             Vector3 target = window.ApproachTarget(position);
             Vector3 inward = (window.InsidePoint - window.OutsidePoint).normalized;

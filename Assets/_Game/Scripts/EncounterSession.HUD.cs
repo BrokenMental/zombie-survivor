@@ -151,6 +151,7 @@ namespace ZombieSurvivor
                     DrawDriver(width, height);
                     return;
                 }
+                if (ShowSupply && Event.current.type == EventType.Repaint) DrawSupply();
                 bool low = Player.IsCrouching || Player.IsHiding || Player.IsResting;
                 PrototypeGUI.HudControl(PrototypeGUI.CrouchButton, low ? "일어서기" : "앉기", low, shortcut: "C");
                 PrototypeGUI.HudControl(PrototypeGUI.JumpButton, Player.IsHanging ? "손 놓기" : "점프", shortcut: PrototypeGUI.ControlKeyLabel);
@@ -505,6 +506,36 @@ namespace ZombieSurvivor
 
         private int lastMapDistance = -1;
         private string mapDistance;
+
+        private Rect SupplyPanel => new(PrototypeGUI.MiniMap.x,
+            PrototypeGUI.MiniMap.yMax + (routeDisplay > 0 ? 151 : 4), 98, 36);
+        private bool ShowSupply => Weapons != null && !Weapons.IsUnarmed && !Driving;
+        private (WeaponSettings weapon, int loaded, int spare, int condition, bool reload, bool pad) lastSupply;
+        private string supplyTitle, supplyDetail;
+
+        private void DrawSupply()
+        {
+            var supply = Weapons.Supply;
+            var panel = SupplyPanel;
+            var key = (Weapons.ActiveWeapon, supply.Loaded, supply.Reserve, supply.Condition, supply.Reloading, SurvivorInput.UsingPad);
+            if (key != lastSupply)
+            {
+                lastSupply = key;
+                var weapon = Weapons.ActiveWeapon;
+                string button = SurvivorInput.UsingPad ? "↓" : "R";
+                supplyTitle = WeaponController.WeaponName(Weapons.ModelFor(weapon)) +
+                    (weapon.magazineSize > 0 ? $"   {supply.Loaded} / {supply.Reserve}" : "   휩쓸기");
+                supplyDetail = Weapons.Broken ? $"파손 · {button} 공구 수리" : supply.Reloading ? "재장전 중" :
+                    weapon.magazineSize > 0 && supply.Loaded + supply.Reserve == 0 ? "탄약 소진 · 교체" :
+                    $"내구 {supply.Condition}" + (supply.Loaded < weapon.magazineSize && supply.Reserve > 0 ? $"   {button} 장전" : "");
+            }
+            HudPaint.DialoguePanel(panel);
+            PrototypeGUI.Label(new Rect(panel.x + 6, panel.y + 1, 88, 15), supplyTitle, PrototypeGUI.ObjectiveTask);
+            PrototypeGUI.Label(new Rect(panel.x + 6, panel.y + 15, 88, 14), supplyDetail, PrototypeGUI.HudDetail);
+            HudPaint.Meter(new Rect(panel.x + 6, panel.yMax - 6, 86, 3),
+                supply.Reloading ? supply.ReloadProgress : (float)supply.Condition / Weapons.ActiveWeapon.durability,
+                supply.Reloading ? Color.cyan : supply.Condition < 4 ? HudPaint.Coral : HudPaint.Amber);
+        }
 
         private void DrawMiniMap()
         {

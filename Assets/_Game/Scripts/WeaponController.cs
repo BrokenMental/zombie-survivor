@@ -53,6 +53,11 @@ namespace ZombieSurvivor
         private readonly List<WeaponSettings> loadout = new List<WeaponSettings>(5);
         private readonly List<WeaponSettings> firearms = new List<WeaponSettings>(4);
         private float[] readyAt;
+        private WeaponSupply[] supplies;
+        internal int ServiceFrame { get; set; } = -1;
+        internal WeaponSupply Supply => supplies[ActiveSlot];
+        internal bool Broken => !IsUnarmed && Supply.Condition == 0;
+        internal bool CanStrike => !IsUnarmed && !Broken;
         private float nextShot;
         private float nextScan;
         private EnemyController target;
@@ -116,6 +121,7 @@ namespace ZombieSurvivor
                 if (weapon != null && weapon != Club && weapon != Fists && !firearms.Contains(weapon)) firearms.Add(weapon);
             loadout.Add(Fists);
             readyAt = new float[firearms.Count + 2];
+            supplies = new WeaponSupply[readyAt.Length];
             if (Session != null && Session.ArenaCamera != null) Session.ArenaCamera.TryGetComponent(out view);
             shotAudio = gameObject.AddComponent<AudioSource>();
             shotAudio.playOnAwake = false;
@@ -174,6 +180,7 @@ namespace ZombieSurvivor
             if (!Session.IsRunning || weapon == null) return false;
             bool allowed = weapon == Club || firearms.Contains(weapon);
             if (!allowed || loadout.Contains(weapon)) return false;
+            supplies[SlotCount] = new WeaponSupply(weapon);
             loadout.Add(weapon);
             return true;
         }
@@ -211,6 +218,7 @@ namespace ZombieSurvivor
             SwitchSequence = 0;
             ShotsFired = 0;
             System.Array.Clear(readyAt, 0, readyAt.Length);
+            System.Array.Clear(supplies, 0, supplies.Length);
             nextShot = nextScan = 0;
             target = null;
             AimDirection = transform.forward;
@@ -220,6 +228,7 @@ namespace ZombieSurvivor
         public void SwitchWeapon()
         {
             if (!Session.IsRunning || Session.Player.IsUsingObstacle || SlotCount < 2) return;
+            Supply?.CancelReload();
             ActiveSlot = NextSlot;
             SwitchSequence++;
             CancelClubSwing();
@@ -242,6 +251,19 @@ namespace ZombieSurvivor
             var settings = ActiveWeapon;
             bool melee = IsMeleeWeapon(settings);
             bool fists = settings == Fists || ModelFor(settings) == WeaponSettings.WeaponModel.Fists;
+            bool service = ServiceFrame == Time.frameCount || SurvivorInput.Press(Key.R, SurvivorInput.Pad?.dpad.down);
+            if (Broken)
+            {
+                if (service && Session.TryRepairWeapon()) Supply.Repair();
+                target = null;
+                return;
+            }
+            if (!melee && !Supply.ReadyToFire(Time.deltaTime, service))
+            {
+                target = null;
+                nextScan = 0f;
+                return;
+            }
             if (melee && Session.Player.IsRolling)
             {
                 CancelClubSwing();
@@ -264,7 +286,16 @@ namespace ZombieSurvivor
             if (towardTarget.sqrMagnitude > .0001f) AimDirection = towardTarget.normalized;
             if (impact)
             {
+                // Death can swap-remove the primary from the enemy list. Pick both before applying damage.
+                var secondary = settings.sweepDamage > 0 ? SweepTarget(origin, settings.range) : null;
                 target.TakeHit(settings.damage, origin, settings.knockback, AimDirection, melee: true);
+                if (secondary != null)
+                {
+                    secondary.TakeHit(settings.sweepDamage, origin, settings.knockback,
+                        (secondary.transform.position - origin).normalized, melee: true);
+                    Session.ShowInteractionTooltip("휩쓸기 · 두 번째 적 타격");
+                }
+                Supply?.SpendUse();
                 return;
             }
             if (Time.time < nextShot || Time.time < readyAt[ActiveSlot]) return;
@@ -276,6 +307,7 @@ namespace ZombieSurvivor
                 clubImpactPending = true;
                 return;
             }
+            Supply.SpendUse();
             lastVisualShot = Time.time;
 
             for (int i = 0; i < settings.pellets; i++)
@@ -295,6 +327,23 @@ namespace ZombieSurvivor
                 shotAudio.pitch = settings.shotPitch;
                 shotAudio.PlayOneShot(settings.shotSound);
             }
+        }
+
+        private EnemyController SweepTarget(Vector3 origin, float range)
+        {
+            EnemyController nearest = null;
+            float best = range * range;
+            foreach (var enemy in Session.ActiveEnemies)
+            {
+                if (enemy == target || enemy.Health.IsDead) continue;
+                Vector3 point = enemy.transform.position;
+                Vector3 delta = point - origin;
+                if (delta.sqrMagnitude > best || Vector3.Dot(delta.normalized, AimDirection) < .707107f
+                    || ArenaCover.Blocks(origin, point) || !Session.Vision.CanSee(point)) continue;
+                best = delta.sqrMagnitude;
+                nearest = enemy;
+            }
+            return nearest;
         }
 
         private void CancelClubSwing()
@@ -419,6 +468,12 @@ namespace ZombieSurvivor
                 Pose strike = ClubSwingPose(clubAge, carry, viewOffset + crouchOffset, pitch);
                 mount = strike.position;
                 rotation = strike.rotation;
+            }
+            if (!melee && Supply.Reloading && !passivePose)
+            {
+                float tilt = Mathf.Sin(Mathf.PI * Supply.ReloadProgress);
+                rotation *= Quaternion.Euler(-18f * tilt, 0f, -32f * tilt);
+                mount += Vector3.up * (.10f * tilt);
             }
             float tuck = player.RollTuck;
             if (tuck > 0f)
