@@ -6,6 +6,7 @@ namespace ZombieSurvivor
     {
         private float takeoff, softLanding, crawlPhase;
         private bool jumping;
+        internal int CrawlSide { get; private set; }
         internal float CrawlStride { get; private set; }
         internal float JumpTuck => jumping && fallDistance < 1.65f ? TravelerRig.JumpFold(verticalSpeed / JumpSpeed) : 0f;
         private float JumpCompression => takeoff > 0f ? .42f * (1f - takeoff / .10f)
@@ -21,7 +22,7 @@ namespace ZombieSurvivor
         // Effects and inventory counts belong to the inventory transaction. Only queue
         // the matching gesture while the menu has the simulation paused.
         private readonly System.Collections.Generic.Queue<InventoryItem> gestures = new();
-        private readonly Mesh[] itemMeshes = new Mesh[3];
+        private readonly Mesh[] itemMeshes = new Mesh[4];
         private MeshFilter heldItem;
         private InventoryItem? gesture;
         private float gestureTime;
@@ -66,9 +67,11 @@ namespace ZombieSurvivor
                     heldItem = obj.GetComponent<MeshFilter>();
                     obj.GetComponent<MeshRenderer>().sharedMaterial = BodyVisual.GetComponent<MeshRenderer>().sharedMaterial;
                 }
-                int i = gesture == InventoryItem.Water ? 0 : gesture == InventoryItem.Snack ? 1 : 2;
+                int i = gesture == InventoryItem.Water ? 0 : gesture == InventoryItem.Snack ? 1 :
+                    gesture == InventoryItem.TraumaKit ? 3 : 2;
                 if (itemMeshes[i] == null)
-                    itemMeshes[i] = i == 0 ? ArenaModels.WaterBottle() : i == 1 ? ArenaModels.SnackBar() : ArenaModels.Medkit();
+                    itemMeshes[i] = i == 0 ? ArenaModels.WaterBottle() : i == 1 ? ArenaModels.SnackBar() :
+                        i == 2 ? ArenaModels.Medkit() : ArenaModels.HotelLoot(InventoryItem.TraumaKit);
                 heldItem.sharedMesh = itemMeshes[i];
                 heldItem.transform.localScale = Vector3.one * (i == 0 ? .83f : i == 1 ? .68f : .54f);
                 heldItem.gameObject.SetActive(true);
@@ -90,7 +93,18 @@ namespace ZombieSurvivor
             Vector3 start = new(.25f, -.10f, .23f);
             Vector3 center;
             Quaternion rotation;
-            if (treatment)
+            if (gesture == InventoryItem.TraumaKit)
+            {
+                // Brace the case across the chest and pull the fastening strap sideways.
+                Vector3 target = firstPerson ? new Vector3(.012f, .39f, .48f) : new Vector3(.018f, .18f, .265f);
+                float pull = Phase(t, .37f, .66f) * (1f - Phase(t, .68f, .86f));
+                rotation = Quaternion.Euler(firstPerson ? -31f : 18f, 8f, 14f * raise);
+                center = offset + Vector3.Lerp(start, target, raise);
+                supportWrist = center + rotation * new Vector3(-.098f, -.042f, .015f);
+                itemWrist = center + rotation * new Vector3(.105f - .155f * raise + .21f * pull, .074f, -.008f);
+                center -= rotation * Vector3.up * .05f;
+            }
+            else if (treatment)
             {
                 // Hold the kit at the left forearm, press twice and ease the hand away.
                 Vector3 target = firstPerson ? new Vector3(-.06f, .385f, .475f) : new Vector3(-.10f, .115f, .255f);
@@ -187,9 +201,12 @@ namespace ZombieSurvivor
             FaceTravel(facing);
             float distance = Vector3.Distance(start, next);
             IsMoving = distance > .0001f;
+            float side = Vector3.Dot(next - start, transform.right);
+            if (IsMoving) CrawlSide = Mathf.Abs(side) > distance * .65f ? (int)Mathf.Sign(side) : 0;
+            else if (CrawlStride == 0f) CrawlSide = 0;
             crawlPhase = Mathf.Repeat(crawlPhase + distance * (Mathf.PI * 2f / 1.08f), Mathf.PI * 2f);
             CrawlStride = Mathf.MoveTowards(CrawlStride, IsMoving ? Mathf.Sin(crawlPhase) : 0f, dt * 7f);
-            if (bodyModel != null) bodyModel.sharedMesh = poses.Crawl(CrawlStride);
+            if (bodyModel != null) bodyModel.sharedMesh = poses.Crawl(CrawlStride, CrawlSide);
             if (BodyVisual != null)
                 BodyVisual.SetLocalPositionAndRotation(Vector3.right * (.032f * CrawlStride),
                     Quaternion.Euler(0f, 4f * CrawlStride, 0f));

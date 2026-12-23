@@ -648,7 +648,8 @@ namespace ZombieSurvivor
                     Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
                 if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 if (bodyModel != null)
-                    bodyModel.sharedMesh = t >= .50f ? poses.Prone : t >= .15f ? poses.Crouch : poses.Idle;
+                    bodyModel.sharedMesh = t < .15f ? poses.Idle : t < .50f ? poses.Crouch :
+                        IsHiddenInShrub ? ArenaModels.Outfit(worn, false).Prone : poses.Prone;
             }
         }
 

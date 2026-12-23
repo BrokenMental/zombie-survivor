@@ -30,6 +30,7 @@ namespace ZombieSurvivor
         private Vector3 boomOffset;
         private float boomLift, boomPitch;
         private float releaseDelay;
+        private Vector3 coverNormal, coverTangent;
         private float introReturn;
         private float introFieldOfView;
         private float introYawOffset, introPitch;
@@ -141,6 +142,7 @@ namespace ZombieSurvivor
             if (introReturn > 0f) view.fieldOfView = FieldOfView;
             boomReady = false;
             releaseDelay = 0f;
+            coverNormal = coverTangent = Vector3.zero;
             introReturn = 0f;
         }
 
@@ -408,24 +410,49 @@ namespace ZombieSurvivor
             // When the back faces a wall, film along it from the open side. Let the usual
             // boom limit angular velocity, shorten at corners and ease out after leaving.
             bool wallView = player != null && player.IsInWallCover;
-            if (wallView)
+            if (wallView) coverNormal = player.TravelFacing;
+            if (coverNormal != Vector3.zero)
             {
-                Vector3 normal = player.TravelFacing;
+                Vector3 normal = coverNormal;
                 float behind = Vector3.Dot(anchor - desired, normal);
                 if (behind > 0f)
                 {
                     Vector3 tangent = Vector3.Cross(Vector3.up, normal);
-                    if (Vector3.Dot(desired - anchor, tangent) < 0f) tangent = -tangent;
+                    if (Vector3.Dot(coverTangent == Vector3.zero ? desired - anchor : coverTangent, tangent) < 0f)
+                        tangent = -tangent;
                     Vector3 side = anchor + normal * 1.12f + Vector3.up * .76f;
                     Vector3 candidate = side + tangent * 2.85f;
                     if ((ArenaCover.CameraPosition(anchor, candidate) - anchor).sqrMagnitude < 1.44f)
-                        candidate = side - tangent * 2.85f;
-                    desired = Vector3.Lerp(desired, candidate, Mathf.Clamp01(behind / .65f));
-                    rotation = Quaternion.LookRotation(anchor - desired);
+                        tangent = -tangent;
+                    coverTangent = tangent;
+                    // Retain the side view until the normal boom clears the wall.
+                    // A shop awning extends beyond the wall collider. Check past the camera
+                    // and turn back only once the shoulder view has room for that overhang.
+                    Vector3 outward = (desired - anchor).normalized;
+                    float clear = (ArenaCover.CameraPosition(anchor, desired + outward * 1.1f, panel) - anchor).magnitude;
+                    float weight = Mathf.Clamp01(behind / .65f) * (wallView ? 1f :
+                        1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(2.25f, 4.6f, clear)));
+                    desired = Vector3.Lerp(desired, side + tangent * 2.85f, weight);
+                    if (weight > 0f) rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(anchor - desired), weight);
+                    else coverNormal = coverTangent = Vector3.zero;
                 }
+                else coverNormal = coverTangent = Vector3.zero;
             }
             float radius = Mathf.Lerp(.25f, .15f, doorwayBlend);
             Vector3 position = ResolveBoom(anchor, desired, panel, radius, dt);
+            if (!wallView && coverNormal != Vector3.zero)
+            {
+                Vector3 ray = position - anchor;
+                float towardsWall = -Vector3.Dot(ray.normalized, coverNormal);
+                if (towardsWall > .1f)
+                {
+                    float margin = .8f * towardsWall;
+                    Vector3 limit = ArenaCover.CameraPosition(anchor, position + ray.normalized * margin, panel, radius);
+                    float length = Mathf.Max(.5f, Vector3.Distance(limit, anchor) - margin);
+                    boomOffset = Vector3.ClampMagnitude(ray, length);
+                    position = anchor + boomOffset;
+                }
+            }
             float clearance = Vector3.ProjectOnPlane(position - target.position, Vector3.up).magnitude;
             // Even at a closed sliding window the camera must not settle inside the head.
             float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.6f, .38f, clearance));
@@ -448,7 +475,7 @@ namespace ZombieSurvivor
                     desiredPitch = Mathf.LerpAngle(desiredPitch, steepPitch, boomLift);
                 }
             }
-            if (wallView) desiredPitch = Mathf.Min(38f, Mathf.DeltaAngle(0f, desiredPitch));
+            if (coverNormal != Vector3.zero) desiredPitch = Mathf.Min(38f, Mathf.DeltaAngle(0f, desiredPitch));
             boomPitch = boomReady ? Mathf.MoveTowardsAngle(boomPitch, desiredPitch, 150f * dt) : desiredPitch;
             boomReady = true;
             // A fast drag can turn the requested view faster than the collision-safe boom can orbit.
