@@ -448,6 +448,9 @@ namespace ZombieSurvivor
             playerHit?.Dispose();
             CleanupBiteVignette(destroyVictim: true);
             explorationMap?.Dispose();
+            workerRig?.Dispose();
+            workerArms?.Dispose();
+            if (workerExpression != null) Destroy(workerExpression);
             weaponSwitchDisplay.Dispose();
             HudPaint.Release();
             RuntimeOptions.Restore();
@@ -665,6 +668,8 @@ namespace ZombieSurvivor
             typedBiteStage = -1;
             dialogueUntil = 0f;
             lowBatteryWarned = false;
+            if (play) ResetWorker(start);
+            else if (worker != null) worker.gameObject.SetActive(false);
             if (play && resume == null) RecordArrival(playIntro);
         }
 
@@ -809,6 +814,7 @@ namespace ZombieSurvivor
                 if (IsRunning) Audio.Tick();
                 return;
             }
+            UpdateWorker(Time.deltaTime);
             CoordinatePursuit();
             ReadActionButtons();
             if (!IsRunning) return;
@@ -840,6 +846,7 @@ namespace ZombieSurvivor
             ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) FindInteraction()
         {
             nearbyCar = null;
+            facingWorker = false;
             if (Driving) return default;
             if (Player.IsHanging) return ("올라가기", null, null, null, null, null, null, null, null, false);
             if (Player.IsTraversing) return default;
@@ -940,6 +947,11 @@ namespace ZombieSurvivor
             Vector3 tvButton = district.TvButtonTarget;
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
+            if (nearest.prompt == null && CanTalkToWorker())
+            {
+                facingWorker = true;
+                nearest.prompt = joined ? "건전지 → 특수 구급함" : "구조하고 동행";
+            }
             if (nearest.prompt == null && (nearbyCar = FindCar()) != null)
                 nearest.prompt = CarPrompt(nearbyCar);
             if (nearest.prompt == null && Player.CanHang(Player.TravelFacing))
@@ -1177,6 +1189,11 @@ namespace ZombieSurvivor
                 return;
             }
             var interaction = FindInteraction();
+            if (facingWorker)
+            {
+                TalkToWorker();
+                return;
+            }
             if (nearbyCar != null)
             {
                 if (WantsTrunk(nearbyCar)) OpenTrunk(nearbyCar);
@@ -1679,10 +1696,13 @@ namespace ZombieSurvivor
         private int GridZ(float z) => Mathf.Clamp((int)((z - gridOrigin.z) * InvGridCellSize), 0, gridDepth - 1);
 
         internal void LimitActorMovement(EnemyController mover, Vector3 position, Vector3 direction, ref float distance,
-            ref Vector3 normal)
+            ref Vector3 normal, bool companion = false)
         {
             float radius = mover != null ? mover.BodyRadius : ArenaCover.BodyRadius;
-            if (mover != null)
+            if (!companion && WorkerOnFoot)
+                ArenaCover.LimitBodySweep(position, direction, worker.transform.position, radius + ArenaCover.BodyRadius,
+                    ref distance, ref normal);
+            if (mover != null || companion)
                 ArenaCover.LimitBodySweep(position, direction, Player.transform.position, radius + ArenaCover.BodyRadius,
                     ref distance, ref normal);
             if (gridDirty || gridFrame != Time.frameCount) RebuildSpatialGrid();
@@ -1713,6 +1733,16 @@ namespace ZombieSurvivor
         internal float LimitPlayerHeight(Vector3 origin, float height)
         {
             bool rising = height > origin.y;
+            if (WorkerOnFoot)
+            {
+                Vector3 other = worker.transform.position;
+                float boundary = other.y + (rising ? -ArenaCover.BodyHeight : ArenaCover.BodyHeight);
+                if (Vector3.ProjectOnPlane(origin - other, Vector3.up).sqrMagnitude < 4f * ArenaCover.BodyRadius * ArenaCover.BodyRadius)
+                {
+                    if (rising && origin.y <= boundary) height = Mathf.Min(height, boundary);
+                    if (!rising && origin.y >= boundary) height = Mathf.Max(height, boundary);
+                }
+            }
             foreach (var enemy in activeEnemies)
             {
                 Vector3 other = enemy.transform.position;
@@ -1727,6 +1757,8 @@ namespace ZombieSurvivor
 
         internal bool IsPlayerSpaceFree(Vector3 position)
         {
+            if (WorkerOnFoot && ArenaCover.BodiesOverlap(position, worker.transform.position, 2f * ArenaCover.BodyRadius))
+                return false;
             foreach (var enemy in activeEnemies)
                 if (ArenaCover.BodiesOverlap(position, enemy.transform.position, ArenaCover.BodyRadius + enemy.BodyRadius))
                     return false;
@@ -2114,6 +2146,8 @@ namespace ZombieSurvivor
 
         private bool HasNeighborAtSpawn(Vector3 point, float radius)
         {
+            if (WorkerOnFoot && ArenaCover.BodiesOverlap(point, worker.transform.position, radius + ArenaCover.BodyRadius))
+                return true;
             for (int i = 0; i < activeEnemies.Count; i++)
                 if (ArenaCover.BodiesOverlap(point, activeEnemies[i].transform.position, radius + activeEnemies[i].BodyRadius))
                     return true;

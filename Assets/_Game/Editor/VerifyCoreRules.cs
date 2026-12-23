@@ -95,6 +95,7 @@ namespace ZombieSurvivor.Editor
                 VerifyRoadSuppliesAndRoute(session);
                 VerifyMovablePropsAndSneakers(session);
                 VerifyWeaponSwapAndPower(session);
+                VerifyFieldSupplies(session);
                 yield return VerifySockGrounding(session);
                 yield return VerifyPauseAndRestart(session);
                 // Ramming restarts the map several times. Keep it outside the continuous gait sample.
@@ -103,6 +104,7 @@ namespace ZombieSurvivor.Editor
                 yield return VerifyPursuit(session);
                 yield return VerifyNightPerformanceProfile(session);
                 yield return VerifyFoundation.Run(session, Check);
+                yield return VerifyMarketRescue(session);
 
                 Finish();
             }
@@ -460,6 +462,100 @@ namespace ZombieSurvivor.Editor
 
                 var shoes = GameObject.Find("Loot - 운동화");
                 Check(shoes != null && shoes.activeInHierarchy, "501 room sneakers exist and are active");
+            }
+
+            private IEnumerator VerifyMarketRescue(EncounterSession session)
+            {
+                session.Restart();
+                session.Player.transform.position = Vector3.up;
+                session.Advance(181);
+                session.AdvanceToNextMap();
+                yield return null;
+                var worker = GameObject.Find("Market volunteer");
+                Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket && worker != null, "market rescue request");
+                if (worker == null) yield break;
+                Vector3 from = worker.transform.position;
+                session.Player.transform.position = from - Vector3.forward * 1.5f;
+                session.Player.FaceTravel(Vector3.forward);
+                Camera.main.GetComponent<FollowCamera>().SnapToTarget();
+                Physics.SyncTransforms();
+                yield return null;
+                session.SendMessage("Interact");
+                yield return null;
+                session.PlayerHealth.TakeDamage(70);
+                yield return null;
+                Check(session.PlayerHealth.Current == 55, "nearby companion treats a critical injury once");
+                var bag = (SurvivorInventory)typeof(EncounterSession).GetField("inventory", AnyMember).GetValue(session);
+                bag.TryCollect(InventoryItem.Battery);
+                bag.TryCollect(InventoryItem.Battery);
+                session.SendMessage("Interact");
+                yield return null;
+                session.SendMessage("Interact");
+                Check(bag.Count(InventoryItem.TraumaKit) == 1 && bag.Count(InventoryItem.Battery) == 1,
+                    "companion trades once per encounter");
+                session.Advance(181);
+                session.AdvanceToNextMap();
+                Check(!worker.activeSelf && bag.Count(InventoryItem.TraumaKit) == 1,
+                    "worker stays in the market and the traded item travels");
+            }
+
+            private void VerifyFieldSupplies(EncounterSession session)
+            {
+                var weapons = session.Weapons;
+                foreach (var gun in weapons.Firearms)
+                {
+                    var supply = new WeaponSupply(gun);
+                    int total = supply.Loaded + supply.Reserve;
+                    supply.SpendUse();
+                    Check(!supply.ReadyToFire(0, true) && !supply.ReadyToFire(gun.reloadSeconds * .5f, false)
+                        && supply.Loaded == gun.magazineSize - 1, gun.name + " partial reload waits");
+                    supply.CancelReload();
+                    Check(supply.ReadyToFire(0, false) && supply.Loaded + supply.Reserve == total - 1,
+                        gun.name + " cancellation preserves rounds");
+                    for (int i = 1; i < gun.magazineSize; i++) supply.SpendUse();
+                    Check(!supply.ReadyToFire(0, false) && supply.ReadyToFire(gun.reloadSeconds, false)
+                        && supply.Loaded == gun.magazineSize && supply.Reserve == gun.reserveRounds - gun.magazineSize,
+                        gun.name + " auto reload conserves ammunition");
+                    for (int i = 0; i < gun.durability; i++) supply.SpendCondition();
+                    Check(supply.Condition == 0 && !supply.ReadyToFire(10f, true), gun.name + " broken fire gate");
+                    supply.Repair();
+                    Check(supply.Condition == gun.durability && supply.Loaded == gun.magazineSize,
+                        gun.name + " repair does not change ammunition");
+                    for (int i = 0; i < gun.reserveRounds; i++)
+                    {
+                        if (!supply.ReadyToFire(0, false)) supply.ReadyToFire(gun.reloadSeconds, false);
+                        supply.SpendUse();
+                    }
+                    Check(supply.Loaded == 0 && supply.Reserve == 0 && !supply.ReadyToFire(10f, true)
+                        && !supply.Reloading && supply.Condition > 0, gun.name + " no firing on empty");
+                }
+                var pack = new SurvivorInventory();
+                Check(!pack.ExchangeBattery(), "trade requires payment");
+                pack.TryCollect(InventoryItem.Battery);
+                while (!pack.IsFull) pack.TryCollect(InventoryItem.Water);
+                Check(pack.ExchangeBattery() && pack.IsFull && pack.Count(InventoryItem.TraumaKit) == 1
+                    && !pack.ExchangeBattery(), "trade swaps one item in a full bag");
+                var cars = FindAnyObjectByType<ArenaDistrict>().Cars;
+                var ev = cars.First(c => c.Electric);
+                var petrol = cars.First(c => !c.Electric);
+                Check(petrol.TopSpeed > ev.TopSpeed && petrol.Braking < ev.Braking
+                    && petrol.TurnPerMeter < ev.TurnPerMeter, "distinct vehicle profiles");
+                ev.Move(1, 0, .1f, session);
+                petrol.Move(1, 0, .1f, session);
+                Check(ev.Speed > petrol.Speed && petrol.Speed > 0, "electric accelerates faster");
+                ev.Reset();
+                petrol.Reset();
+                foreach (var car in new[] { ev, petrol })
+                {
+                    // Use the same unobstructed lane. The opposite lane ends at a wreck.
+                    car.Body.position = new Vector3(2.4f, 0f, -9f);
+                    Physics.SyncTransforms();
+                    for (int i = 0; i < 24; i++) car.Move(1, 0, .1f, session);
+                    Check(Mathf.Abs(car.Speed - car.TopSpeed) < .05f && car.Integrity == 100,
+                        $"straight-line top speed {car.Speed} without a collision");
+                    car.Reset();
+                }
+                Physics.SyncTransforms();
             }
 
             private void VerifyWeaponSwapAndPower(EncounterSession session)

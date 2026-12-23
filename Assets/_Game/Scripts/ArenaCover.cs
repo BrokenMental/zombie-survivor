@@ -212,7 +212,7 @@ namespace ZombieSurvivor
         }
 
         public static Vector3 Move(Vector3 origin, Vector3 displacement, Bounds ground, EncounterSession session,
-            EnemyController enemy = null)
+            EnemyController enemy = null, bool companion = false)
         {
             Vector3 position = origin;
             Vector3 min = ground.min + Vector3.one;
@@ -225,7 +225,7 @@ namespace ZombieSurvivor
                 if (distance < .0001f) break;
                 Vector3 direction = displacement / distance;
                 bool wallHit = CastBody(position, direction, distance + Skin, out var hit);
-                if (wallHit && enemy == null
+                if (wallHit && enemy == null && !companion
                     && (hit.point.y <= position.y - 1f + StepHeight || hit.normal.y > .35f))
                 {
                     // On a rail edge the remaining rise can be smaller than the usual step
@@ -252,7 +252,7 @@ namespace ZombieSurvivor
                 }
                 float stop = wallHit ? hit.distance : distance + Skin;
                 Vector3 normal = wallHit ? hit.normal : Vector3.zero;
-                if (session != null) session.LimitActorMovement(enemy, position, direction, ref stop, ref normal);
+                if (session != null) session.LimitActorMovement(enemy, position, direction, ref stop, ref normal, companion);
                 float allowed = Mathf.Clamp(stop - Skin, 0, distance);
                 position += direction * allowed;
                 displacement = Vector3.ProjectOnPlane(direction * (distance - allowed), Vector3.ProjectOnPlane(normal, Vector3.up));

@@ -107,6 +107,12 @@ namespace ZombieSurvivor
                 Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * TurnPerMeter, 0);
                 Vector3 next = Body.position + rotation * Vector3.forward * travel;
                 next.y = session.StreetHeight(next);
+                if (session.WorkerBlocksCar(next, rotation))
+                {
+                    Speed = 0f;
+                    session.ShowInteractionTooltip("앞에 생존자가 있습니다.");
+                    break;
+                }
                 if (!Clear(next, rotation, session))
                 {
                     float speed = Mathf.Abs(Speed);

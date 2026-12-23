@@ -225,7 +225,7 @@ namespace ZombieSurvivor
             var pickup = FindPickup();
             DrawNearbyIndicators(interaction, pickup);
             Vector3 pos = Player.transform.position;
-            Vector3 anchor = interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
+            Vector3 anchor = facingWorker ? WorkerAnchor : interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
                 ?? interaction.vertical?.ControlTarget(pos) ?? interaction.window?.ApproachTarget(pos)
                 ?? interaction.door?.Target ?? interaction.generator?.ButtonTarget ?? interaction.prop?.Target
                 ?? (interaction.television ? district.TvButtonTarget : nearbyCar?.Anchor ?? pos);

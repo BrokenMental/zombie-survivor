@@ -47,6 +47,12 @@ namespace ZombieSurvivor
                 return;
             }
             interactionTooltipUntil = pickupNoticeUntil = 0;
+            if (joined && WorkerOnFoot && (worker.transform.position - Player.transform.position).sqrMagnitude < 16f
+                && !ArenaCover.Blocks(worker.transform.position, Player.transform.position))
+            {
+                passenger = true;
+                worker.gameObject.SetActive(false);
+            }
             driverCar = car;
             nextEngineNoise = 0;
             nearbyCar = null;

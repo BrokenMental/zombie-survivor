@@ -63,6 +63,15 @@ namespace ZombieSurvivor
             }
         }
 
+        // Both items occupy one general slot, including when the bag is full.
+        internal bool ExchangeBattery()
+        {
+            int slot = items.IndexOf(InventoryItem.Battery);
+            if (slot < 0) return false;
+            items[slot] = InventoryItem.TraumaKit;
+            return true;
+        }
+
         internal bool HasProgress(InventoryItem item) => progress.Contains(item);
         internal void LeaveDistrict()
         {
