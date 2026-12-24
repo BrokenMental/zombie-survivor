@@ -7,9 +7,10 @@ namespace ZombieSurvivor
     internal static partial class ArenaModels
     {
         internal static Mesh Building(Vector3 size, int block, List<Bounds> cover, int damagedSide,
-            out Mesh damagedSections, float? exteriorStairLanding = null)
+            out Mesh damagedSections, out Mesh cutaway, float? exteriorStairLanding = null)
         {
             var model = new ModelBuilder();
+            var plan = block == 22 ? new ModelBuilder() : null;
             var damage = new ModelBuilder();
             Paint wall = block % 3 == 0 ? Paint.Rust : block % 3 == 1 ? Paint.Steel : Paint.Peach;
             Paint trim = block % 2 == 0 ? Paint.Navy : Paint.Boots;
@@ -45,6 +46,8 @@ namespace ZombieSurvivor
             }
             model.Box(0, .023f, 0, w, .046f, d, Paint.Silver, .02f);
             model.Box(0, .052f, 0, door + .25f, .018f, d - .18f, Paint.OchreSkin, .008f);
+            plan?.Box(0, .023f, 0, w, .046f, d, Paint.Silver, .02f);
+            plan?.Box(0, .052f, 0, door + .25f, .018f, d - .18f, Paint.OchreSkin, .008f);
             model.Box(0, h - .36f, 0, .34f, .14f, d * .42f, Paint.Boots, .035f);
             model.Box(0, h - .443f, 0, .24f, .042f, d * .39f, Paint.Ivory, .013f);
             int stories = Mathf.RoundToInt(h / BuildingStoryHeight);
@@ -173,10 +176,16 @@ namespace ZombieSurvivor
                 }
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);
-                model.RoundedBox(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .085f);
-                for (int i = -1; i <= 1; i++)
-                    model.SoftBox(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
-                        i == 0 ? Paint.Amber : Paint.Jacket, .045f);
+                Display(model);
+                if (plan != null) Display(plan);
+
+                void Display(ModelBuilder builder)
+                {
+                    builder.RoundedBox(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .085f);
+                    for (int i = -1; i <= 1; i++)
+                        builder.SoftBox(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
+                            i == 0 ? Paint.Amber : Paint.Jacket, .045f);
+                }
 
                 void SideWall(int end, float length, float z)
                 {
@@ -188,8 +197,45 @@ namespace ZombieSurvivor
                         damage.BrokenWall(new Vector3(sideX, solidHeight, z), length, h - solidHeight, thickness, 90f, wall, block + 43);
                 }
             }
+            if (block == 22)
+            {
+                // Leave the central aisle, window landing and north rubble clear.
+                float west = -w * .5f + thickness, north = d * .5f - thickness;
+                const float east = -2.22f, south = 2.05f, opening = 2.1f;
+                float jamb = east - opening;
+                float middle = (jamb + west) * .5f;
+                Part(new Vector3(east, 1.55f, (north + south) * .5f), new Vector3(.18f, 3.1f, north - south), Paint.Steel);
+                Part(new Vector3(middle, 1.55f, south), new Vector3(jamb - west, 3.1f, .18f), Paint.Steel);
+                Part(new Vector3((jamb + east) * .5f - .045f, 2.77f, south),
+                    new Vector3(opening - .09f, .66f, .18f), Paint.Navy);
+                model.RoundedBox(middle, 1.63f, south - .12f, 1.46f, .62f, .09f, Paint.Navy, .04f);
+                model.Box(middle - .34f, 1.63f, south - .17f, .36f, .11f, .02f, Paint.Ivory);
+                model.Box(middle - .34f, 1.63f, south - .18f, .11f, .36f, .02f, Paint.Ivory);
+                model.Limb(new Vector3(middle + .04f, 1.63f, south - .19f), new Vector3(middle + .5f, 1.63f, south - .19f), .036f, Paint.Amber);
+                for (int side = -1; side <= 1; side += 2)
+                    model.Limb(new Vector3(middle + .33f, 1.63f + side * .16f, south - .19f),
+                        new Vector3(middle + .5f, 1.63f, south - .19f), .036f, Paint.Amber);
+                // The service shutter sits in front of the decorative wall trim.
+                cover.Add(new Bounds(new Vector3(ServiceX, 1.27f, north - .15f), new Vector3(2.14f, 2.54f, .30f)));
+                Shutter(model, north - .22f);
+                Shutter(plan, north - .22f);
+            }
+            cutaway = plan?.Build("Workshop floor");
             damagedSections = damage.Build("Fractured masonry");
             return model.Build("Walk-in street shop");
+
+            static void Shutter(ModelBuilder model, float z)
+            {
+                const float x = ServiceX;
+                model.RoundedBox(x, 1.29f, z, 2.14f, 2.48f, .14f, Paint.Navy, .052f);
+                for (int i = 0; i < 14; i++)
+                    model.RoundedBox(x, .17f + i * .17f, z - .075f, 1.92f, .163f, .045f, Paint.Silver, .015f);
+                model.RoundedBox(x, 1.36f, z - .115f, .67f, .88f, .095f, Paint.Rust, .045f);
+                model.RoundedBox(x, 1.5f, z - .166f, .54f, .44f, .035f, Paint.Boots, .016f);
+                for (int i = -2; i <= 2; i++)
+                    model.RoundedBox(x, 1.5f + .072f * i, z - .19f, .42f, .03f, .02f, Paint.Steel, .009f);
+                model.RoundedBox(x, 1.1f, z - .18f, .29f, .14f, .06f, Paint.Amber, .03f);
+            }
 
             void RoofSection(float x, float z, float width, float depth)
             {
@@ -200,6 +246,11 @@ namespace ZombieSurvivor
             void Part(Vector3 center, Vector3 extent, Paint paint)
             {
                 cover.Add(new Bounds(center, extent));
+                if (plan != null && center.y - extent.y * .5f < .01f)
+                {
+                    float height = Mathf.Min(extent.y, paint == Paint.Boots ? 1.04f : .62f);
+                    plan.Box(center.x, height * .5f, center.z, extent.x, height, extent.z, paint, .045f);
+                }
                 if (center.y + extent.y * .5f >= h - .001f)
                 {
                     // Keep the structural collider continuous, but cap visible masonry under the slab.
@@ -209,6 +260,8 @@ namespace ZombieSurvivor
                 model.Box(center.x, center.y, center.z, extent.x, extent.y, extent.z, paint, .045f);
             }
         }
+
+        internal const float ServiceX = -4.48f;
 
         internal static Mesh Shrub()
         {

@@ -333,15 +333,65 @@ namespace ZombieSurvivor.Editor
                 var second = Place(session.FastSettings, door.Target + new Vector3(.55f, 0, -1), Vector3.forward);
                 session.EmitNoise(door.Target + Vector3.forward * 3, 20);
                 yield return new WaitForSeconds(.16f);
-                Check(!first.HasPlayerInSight && !second.HasPlayerInSight && door.Health ==
-                    ArenaDistrict.BuildingDoor.MaxHealth - 2 * session.FastSettings.contactDamage
-                    && cabinet.Health == cabinet.MaxHealth, "both attackers hit the door before the barricade");
-                yield return new WaitForSeconds(2f);
+                var partner = typeof(EnemyController).GetField("ramPartner", AnyMember);
+                Check(!first.HasPlayerInSight && !second.HasPlayerInSight && door.Health == ArenaDistrict.BuildingDoor.MaxHealth
+                    && ReferenceEquals(partner.GetValue(first), second) && cabinet.Health == cabinet.MaxHealth,
+                    "pair telegraphs a ram before damaging either barrier");
+                var bag = (SurvivorInventory)typeof(EncounterSession).GetField("inventory", AnyMember).GetValue(session);
+                bag.TryCollect(InventoryItem.Decoy);
+                session.SendMessage("UseDecoy");
+                Check(partner.GetValue(first) == null && partner.GetValue(second) == null && session.DecoyCount == 0,
+                    "audible decoy cancels both sides of a pending ram");
+                yield return new WaitForSeconds(2.8f);
+                Check(door.Health == ArenaDistrict.BuildingDoor.MaxHealth, "repeated pulses interrupt door attacks");
+                session.EmitNoise(door.Target + Vector3.forward * 3, 20);
+                float deadline = Time.time + 5f;
+                while (!door.IsBroken && Time.time < deadline) yield return null;
+                Check(door.IsBroken && !first.HasPlayerInSight && cabinet.Health == cabinet.MaxHealth,
+                    "both attackers hit the door before the barricade");
+                yield return new WaitForSeconds(1.8f);
                 Check(door.IsBroken && cabinet.Health < cabinet.MaxHealth, "unarmed pair can break a barricade together");
                 session.Restart();
                 session.Weapons.enabled = true;
                 Check(door.Locked && !cabinet.CoversDoor && cabinet.Health == cabinet.MaxHealth && session.ActiveCount == 0,
                     "restart clears the siege and restores both barriers");
+                var chest = district.WeaponContainers.Single(c => c.OpenPrompt == "비상 공구함 열기");
+                Check(!chest.IsOpen && !chest.LootItem.IsAvailable, "workshop tools require opening the chest");
+                chest.SetOpen(true);
+                chest.Advance(.5f);
+                Check(chest.LootItem.TryCollect(session) && !chest.LootItem.TryCollect(session),
+                    "workshop tools can only be taken once");
+                var button = district.ServiceButton;
+                session.Player.transform.position = button + new Vector3(0, -.24f, -1.42f);
+                session.Player.FaceTravel(Vector3.forward);
+                Camera.main.GetComponent<FollowCamera>().SnapToTarget();
+                Physics.SyncTransforms();
+                yield return null;
+                session.SendMessage("Interact");
+                yield return null;
+                session.SendMessage("Interact");
+                yield return null;
+                Check(session.DecoyCount == 1 && bag.Count(InventoryItem.RepairKit) == 0, "rescue trades tools for a decoy");
+                session.SendMessage("Interact");
+                yield return null;
+                Check(bag.Count(InventoryItem.TraumaKit) == 0, "missing supplies preserve the offer");
+                bag.TryCollect(InventoryItem.Water);
+                bag.TryCollect(InventoryItem.Water);
+                bag.TryCollect(InventoryItem.Battery);
+                session.SendMessage("Interact");
+                yield return null;
+                session.SendMessage("Interact");
+                Check(bag.IsFull && bag.Count(InventoryItem.Water) == 1 && bag.Count(InventoryItem.TraumaKit) == 1,
+                    "one workshop exchange in a full backpack");
+                session.Restart();
+                Check(!chest.IsOpen && !chest.LootItem.IsAvailable && session.DecoyCount == 0, "reset workshop supplies");
+                var shell = GameObject.Find("Building 23").GetComponent<MeshFilter>();
+                var exterior = shell.sharedMesh;
+                district.UpdateStoreyCutaway(button, true);
+                Check(shell.sharedMesh != exterior && ArenaCover.Blocks(button - Vector3.forward, button + Vector3.forward),
+                    "overview opens the workshop roof without removing wall collision");
+                district.UpdateStoreyCutaway(Vector3.up, true);
+                Check(shell.sharedMesh == exterior, "workshop roof returns outside");
             }
 
             private void VerifyHealthRules()

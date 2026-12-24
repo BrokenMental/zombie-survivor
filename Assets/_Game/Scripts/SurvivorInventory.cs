@@ -64,11 +64,13 @@ namespace ZombieSurvivor
         }
 
         // Both items occupy one general slot, including when the bag is full.
-        internal bool ExchangeBattery()
+        internal bool ExchangeBattery() => ExchangeSupply(InventoryItem.Battery, InventoryItem.TraumaKit);
+
+        internal bool ExchangeSupply(InventoryItem payment, InventoryItem reward)
         {
-            int slot = items.IndexOf(InventoryItem.Battery);
+            int slot = items.IndexOf(payment);
             if (slot < 0) return false;
-            items[slot] = InventoryItem.TraumaKit;
+            items[slot] = reward;
             return true;
         }
 

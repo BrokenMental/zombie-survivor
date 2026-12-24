@@ -38,13 +38,25 @@ namespace ZombieSurvivor
             {
                 buildingCover.Clear();
                 float? stairLanding = exteriorStairs ? -damagedSide * (size.z * .5f - 1.7f) : null;
-                var mesh = ArenaModels.Building(size, block, buildingCover, damagedSide, out var fracture, stairLanding);
+                var mesh = ArenaModels.Building(size, block, buildingCover, damagedSide, out var fracture, out var plan, stairLanding);
                 districtMeshes.Add(mesh);
                 var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
                 AddBoxCover(building, buildingCover);
-                // Free end of the west display in the shop east of the hotel block.
                 if (block == 22)
                 {
+                    workshop = building.GetComponent<MeshFilter>();
+                    workshopShell = mesh;
+                    workshopFloor = KeepDistrict(plan);
+                    workshopInterior = new Bounds(position + Vector3.up * 2,
+                        new Vector3(size.x - .36f, 4f, size.z - .36f));
+                    ServiceButton = position + new Vector3(ArenaModels.ServiceX, 1.24f,
+                        size.z * .5f - ArenaModels.BuildingWallThickness - .48f);
+                    var box = Place(building.transform, chestBase, position + new Vector3(-5.84f, .046f, 2.84f),
+                        new Vector3(1.06f, .52f, .64f), name: "Workshop supplies");
+                    var lid = Place(box.transform, chestLid, box.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
+                        name: "Workshop lid");
+                    AddSupplyContainer(box, lid.transform, false, "비상 공구함 열기", new Vector3(0, .72f, .04f),
+                        KeepDistrict(ArenaModels.RepairKit()), InventoryItem.RepairKit);
                     var shelf = new Vector3(1.15f - size.x * .5f, 1.095f, 1.36f - size.z * .18f);
                     PlaceLooseSupply(building.transform, position + shelf,
                         activeTheme == Theme.BotanicalGarden ? InventoryItem.Snack : InventoryItem.Water);
@@ -60,7 +72,10 @@ namespace ZombieSurvivor
                 // Limit the proxy to full-sized shops beyond combat range.
                 if (size.x > 12f) AddDetailLevel(building, KeepDistrict(ArenaModels.DistantShop(size, block)), .10f);
                 if (fracture != null)
-                    PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
+                {
+                    var debris = PlaceBuildingDebris(fracture, position, $"Fractured facade - Building {block + 1}{suffix}");
+                    if (block == 22) workshopDebris = debris.GetComponent<Renderer>();
+                }
                 PlaceBuildingSwitch(position, size, block, false);
                 if (stairLanding.HasValue) PlaceExteriorStairs(position, size, block, stairLanding.Value);
                 else PlaceVerticalAccess(position, size, block, damagedSide);
@@ -242,6 +257,7 @@ namespace ZombieSurvivor
             }
         }
 
+        internal Vector3 ServiceButton { get; private set; }
         internal void CloseStartingRoomAfterExit(Vector3 playerPosition) => startingRoomDoor?.CloseAfterExit(playerPosition);
         internal BuildingDoor SuiteDoor => startingRoomDoor;
 
@@ -662,8 +678,24 @@ namespace ZombieSurvivor
                 stackedStorey: parent != null));
         }
 
+        private MeshFilter workshop;
+        private Mesh workshopShell, workshopFloor;
+        private Renderer workshopDebris;
+        private Bounds workshopInterior;
+
         internal void UpdateStoreyCutaway(Vector3 playerPosition, bool overview)
         {
+            // Only swap the visible shell. The real walls still stop movement, shots and sight.
+            if (workshop != null)
+            {
+                bool inside = overview && workshopInterior.Contains(playerPosition);
+                var mesh = inside ? workshopFloor : workshopShell;
+                if (workshop.sharedMesh != mesh)
+                {
+                    workshop.sharedMesh = mesh;
+                    if (workshopDebris != null) workshopDebris.forceRenderingOff = inside;
+                }
+            }
             int floor = overview ? HotelFloorAt(playerPosition) : 0;
             StoreyCutaway building = floor > 0 ? hotelCutaway : null;
             if (overview && building == null)

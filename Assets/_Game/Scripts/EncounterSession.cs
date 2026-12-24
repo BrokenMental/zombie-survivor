@@ -602,6 +602,9 @@ namespace ZombieSurvivor
             engineListeners.Clear();
             pursuitGroup.Clear();
             doorAttackers.Clear();
+            serviceStage = ServiceStage.Call;
+            pulsesLeft = 0;
+            warnedAttacker = null;
             Player.FaceTravel(Vector3.forward);
             if (followCamera != null) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);
@@ -807,6 +810,7 @@ namespace ZombieSurvivor
                 OpenInventory();
                 if (InventoryOpen) return;
             }
+            if (pulsesLeft > 0 && Time.time >= nextPulse) PulseDecoy();
             if (Driving)
             {
                 Drive(Time.deltaTime);
@@ -847,6 +851,7 @@ namespace ZombieSurvivor
         {
             nearbyCar = null;
             facingWorker = false;
+            facingService = false;
             if (Driving) return default;
             if (Player.IsHanging) return ("올라가기", null, null, null, null, null, null, null, null, false);
             if (Player.IsTraversing) return default;
@@ -947,6 +952,18 @@ namespace ZombieSurvivor
             Vector3 tvButton = district.TvButtonTarget;
             if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
+            if (nearest.prompt == null && serviceStage != ServiceStage.Done && Player.IsGrounded && !Player.IsRolling
+                && (district.ServiceButton - position).sqrMagnitude <= reachSquared
+                && IsLookingAtTarget(district.ServiceButton) && !ArenaCover.Blocks(eye, district.ServiceButton))
+            {
+                facingService = true;
+                nearest.prompt = serviceStage switch
+                {
+                    ServiceStage.Call => "구조 요청 확인",
+                    ServiceStage.Repair => "비상구 수리 · 공구 1",
+                    _ => $"{SurvivorInventory.Name(TradeFood)} → 특수 구급함"
+                };
+            }
             if (nearest.prompt == null && CanTalkToWorker())
             {
                 facingWorker = true;
@@ -1177,6 +1194,44 @@ namespace ZombieSurvivor
             PrototypeGUI.Fill(new Rect(screen.x - .5f, screen.y - .5f, 1f, 1f), frame);
         }
 
+        private enum ServiceStage { Call, Repair, Trade, Done }
+        private ServiceStage serviceStage;
+        private bool facingService;
+        private InventoryItem TradeFood => CurrentTheme == ArenaDistrict.Theme.BotanicalGarden
+            ? InventoryItem.Snack : InventoryItem.Water;
+
+        private void AnswerServiceCall()
+        {
+            Player.TriggerReach(district.ServiceButton);
+            switch (serviceStage)
+            {
+                case ServiceStage.Call:
+                    serviceStage = ServiceStage.Repair;
+                    ShowInteractionTooltip("정비사 “비상구가 걸렸어요! 공구를 주세요.”");
+                    break;
+                case ServiceStage.Repair:
+                    if (!inventory.ExchangeSupply(InventoryItem.RepairKit, InventoryItem.Decoy))
+                    {
+                        ShowInteractionTooltip("수리 공구가 필요합니다. 보급실 상자를 확인하세요.");
+                        return;
+                    }
+                    serviceStage = ServiceStage.Trade;
+                    Audio.PlayDoorThud(district.ServiceButton);
+                    EmitNoise(district.ServiceButton, 24f);
+                    ShowInteractionTooltip("정비사 “뒤쪽 문이 열렸어요! 유인기를 받으세요.”");
+                    break;
+                case ServiceStage.Trade:
+                    if (!inventory.ExchangeSupply(TradeFood, InventoryItem.TraumaKit))
+                    {
+                        ShowInteractionTooltip($"정비사 “{SurvivorInventory.Name(TradeFood)} 하나와 바꿔 드릴게요.”");
+                        return;
+                    }
+                    serviceStage = ServiceStage.Done;
+                    ShowInteractionTooltip("특수 구급함 획득 · 정비사가 대피했습니다.");
+                    break;
+            }
+        }
+
         private void Interact()
         {
             if (!IsRunning || lastInteractionFrame == Time.frameCount) return;
@@ -1189,6 +1244,11 @@ namespace ZombieSurvivor
                 return;
             }
             var interaction = FindInteraction();
+            if (facingService)
+            {
+                AnswerServiceCall();
+                return;
+            }
             if (facingWorker)
             {
                 TalkToWorker();
@@ -1429,6 +1489,9 @@ namespace ZombieSurvivor
         {
             if (inventory.TryCollect(item))
             {
+                if ((serviceStage == ServiceStage.Repair && item == InventoryItem.RepairKit)
+                    || (serviceStage == ServiceStage.Trade && item == TradeFood))
+                    interactionTooltipUntil = 0f;
                 if (item is InventoryItem.Bag or InventoryItem.Outfit or InventoryItem.Cap or InventoryItem.Shoes)
                     Player.SetOutfit(inventory.HasBag, inventory.Worn);
                 return true;
@@ -1444,13 +1507,32 @@ namespace ZombieSurvivor
             DeployDecoy(index);
         }
 
+        private Vector3 decoyPoint;
+        private int pulsesLeft;
+        private float nextPulse;
+
         private void DeployDecoy(int index)
         {
+            if (pulsesLeft > 0)
+            {
+                ShowInteractionTooltip("이미 유인기가 작동 중입니다.");
+                return;
+            }
             inventory.ConsumeAt(index);
-            Vector3 dropPoint = Player.transform.position + Player.TravelFacing * 4.5f;
-            EmitNoise(dropPoint, 40f);
-            Audio.PlayImpact(dropPoint, melee: true);
-            ShowDialogue("나레이션", $"소음 유인기가 큰 소리를 내며 좀비들을 유인합니다. (남음 {DecoyCount}개)", 2.5f);
+            Vector3 origin = Player.transform.position, direction = Player.TravelFacing;
+            float hit = ArenaCover.StopDistance(origin, direction, 4.5f);
+            decoyPoint = origin + direction * Mathf.Clamp(hit - .15f, 0f, 4.5f);
+            pulsesLeft = 3;
+            PulseDecoy();
+            ShowInteractionTooltip($"유인기 작동 · 소음 3회 · 남음 {DecoyCount}개");
+        }
+
+        private void PulseDecoy()
+        {
+            pulsesLeft--;
+            nextPulse = Time.time + 1.25f;
+            Audio.PlayImpact(decoyPoint, melee: true);
+            for (int i = 0; i < activeEnemies.Count; i++) activeEnemies[i].Hear(decoyPoint, 40f, decoy: true);
         }
 
         internal ArenaDistrict.BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)

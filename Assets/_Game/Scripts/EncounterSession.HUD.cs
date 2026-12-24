@@ -225,7 +225,8 @@ namespace ZombieSurvivor
             var pickup = FindPickup();
             DrawNearbyIndicators(interaction, pickup);
             Vector3 pos = Player.transform.position;
-            Vector3 anchor = facingWorker ? WorkerAnchor : interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
+            Vector3 anchor = facingService ? district.ServiceButton : facingWorker ? WorkerAnchor :
+                interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
                 ?? interaction.vertical?.ControlTarget(pos) ?? interaction.window?.ApproachTarget(pos)
                 ?? interaction.door?.Target ?? interaction.generator?.ButtonTarget ?? interaction.prop?.Target
                 ?? (interaction.television ? district.TvButtonTarget : nearbyCar?.Anchor ?? pos);
@@ -251,7 +252,8 @@ namespace ZombieSurvivor
 
             // Short notices replace the key guide, keeping clickable actions available.
             float bottom = height - (Application.isMobilePlatform ? 115f : 6f);
-            if (Time.unscaledTime < vitalTipUntil) DrawVitalTip(bottom);
+            if (warnedAttacker != null) PrototypeGUI.Tooltip(breachWarning, 320f, bottom);
+            else if (Time.unscaledTime < vitalTipUntil) DrawVitalTip(bottom);
             else if (Time.time < interactionTooltipUntil) PrototypeGUI.Tooltip(interactionTooltip, 320f, bottom);
             else if (Player.IsElevatorWaiting) PrototypeGUI.Tooltip("엘리베이터 문 닫히는 중…", 250f, bottom);
             else if (Time.time < dialogueUntil && !string.IsNullOrEmpty(timedDialogue.Visible))

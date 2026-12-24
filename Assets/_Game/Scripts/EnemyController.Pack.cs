@@ -8,9 +8,15 @@ namespace ZombieSurvivor
         private float lastEngineAt, flankUntil, closeInUntil;
         private ArenaDistrict.BuildingDoor searchEntry;
         private bool sweeping;
+        private EnemyController ramPartner;
+        private ArenaDistrict.BuildingDoor ramDoor;
+        private float ramAt, distractedUntil;
+        private const float RamWindup = 1.4f;
 
         private void ResetPursuit()
         {
+            CancelRam();
+            distractedUntil = 0;
             lastEngineAt = float.NegativeInfinity;
             flankUntil = closeInUntil = 0f;
             flankOffset = Vector3.zero;
@@ -49,6 +55,68 @@ namespace ZombieSurvivor
                 || ArenaCover.Blocks(lastSeenPlayer, destination)) return;
             flankOffset = offset;
             flankUntil = Time.time + EncounterSession.PackInterval;
+        }
+
+        private void CancelRam()
+        {
+            if (ramDoor != null) session.EndRamWarning(this);
+            if (ramPartner != null && ramPartner.ramPartner == this)
+            {
+                session.EndRamWarning(ramPartner);
+                ramPartner.ramPartner = null;
+                ramPartner.ramDoor = null;
+            }
+            ramPartner = null;
+            ramDoor = null;
+        }
+
+        private bool PressingDoor(ArenaDistrict.BuildingDoor door)
+        {
+            // A later arrival can recruit a recovering partner if it will be ready at impact.
+            if (!IsInvestigating || searchEntry != door || door.Inside(transform.position) || !door.IsClosed
+                || door.IsMoving || IsGrabbingPlayer || attackPending || Time.time < stunnedUntil
+                || Time.time < distractedUntil || Time.time < lookTowardHitUntil || HasPlayerInSight
+                || Time.time - attackStarted + RamWindup < settings.attackWindup + settings.attackRecovery) return false;
+            Vector3 offset = door.Target - transform.position;
+            return offset.sqrMagnitude <= 1.55f * 1.55f && Vector3.Dot(transform.forward, offset.normalized) > .2f
+                && ArenaCover.Reaches(transform.position, door.Target, door.ClosedPanel.transform);
+        }
+
+        internal bool ReadyToRam(ArenaDistrict.BuildingDoor door) => ramPartner == null && PressingDoor(door);
+
+        private bool BeginRam(ArenaDistrict.BuildingDoor door)
+        {
+            if (!ReadyToRam(door)) return false;
+            var partner = session.FindRamPartner(this, door);
+            if (partner == null) return false;
+            ramPartner = partner;
+            partner.ramPartner = this;
+            ramDoor = partner.ramDoor = door;
+            ramAt = partner.ramAt = Time.time + RamWindup;
+            return true;
+        }
+
+        private bool ContinueRam()
+        {
+            if (ramDoor == null) return false;
+            if (ramPartner == null || !PressingDoor(ramDoor) || !ramPartner.PressingDoor(ramDoor))
+            {
+                CancelRam();
+                return false;
+            }
+            if (Time.time < ramAt)
+            {
+                SetPose(0f, .42f * (1f - (ramAt - Time.time) / RamWindup));
+                return true;
+            }
+            // Commit both recoveries before either participant can deliver another blow.
+            attackStarted = Time.time - settings.attackWindup;
+            ramPartner.attackStarted = Time.time - ramPartner.settings.attackWindup;
+            int damage = settings.contactDamage + ramPartner.settings.contactDamage + 25;
+            session.DamageDoor(ramDoor, damage);
+            CancelRam();
+            SetPose(0f, .5f);
+            return true;
         }
 
         internal bool Pressing(ArenaDistrict.MovableProp prop)

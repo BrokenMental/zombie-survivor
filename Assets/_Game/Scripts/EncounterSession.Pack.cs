@@ -78,6 +78,32 @@ namespace ZombieSurvivor
             return best;
         }
 
+        private EnemyController warnedAttacker;
+        private string breachWarning;
+
+        internal void EndRamWarning(EnemyController attacker)
+        {
+            if (warnedAttacker == attacker) warnedAttacker = null;
+        }
+
+        internal EnemyController FindRamPartner(EnemyController attacker, ArenaDistrict.BuildingDoor door)
+        {
+            GatherRoadTargets(door.Target, 2f, doorAttackers);
+            foreach (var other in doorAttackers)
+            {
+                if (other == attacker || !other.ReadyToRam(door)) continue;
+                if ((Player.transform.position - door.Target).sqrMagnitude < 144f)
+                {
+                    warnedAttacker = attacker;
+                    breachWarning = DecoyCount > 0
+                        ? $"문 돌파 임박!  {SurvivorInput.Hint("T")} 유인기로 저지"
+                        : "문 돌파 임박! 출입구에서 벗어나세요.";
+                }
+                return other;
+            }
+            return null;
+        }
+
         internal bool HasBreachPartner(EnemyController attacker, ArenaDistrict.MovableProp prop)
         {
             if (prop.Entry == null || !prop.CoversDoor || prop.Entry.IsClosed || !attacker.Pressing(prop)) return false;

@@ -251,7 +251,7 @@ namespace ZombieSurvivor
             float width = textWidth + 2f * padding;
             float height = Mathf.Max(14f, tooltip.CalcHeight(HudContent, textWidth) + 1f);
             var rect = new Rect((Width - width) * .5f, bottom - height, width, height);
-            HudFrame(rect, false);
+            HudPaint.GuidancePanel(rect);
             ShadowLabel(new Rect(rect.x + padding, rect.y, textWidth, rect.height), HudContent, tooltip);
         }
 

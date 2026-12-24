@@ -228,9 +228,9 @@ namespace ZombieSurvivor
             inShelter = true;
         }
 
-        internal void Hear(Vector3 source, float range, bool engine = false)
+        internal void Hear(Vector3 source, float range, bool engine = false, bool decoy = false)
         {
-            if (!alive || (IsChasing && (!engine || seesPlayer)) || settings.hearing == EnemySettings.HearingBehavior.Deaf) return;
+            if (!alive || (IsChasing && (seesPlayer || (!engine && !decoy))) || settings.hearing == EnemySettings.HearingBehavior.Deaf) return;
             float distance = (source - transform.position).sqrMagnitude;
             if (distance > range * range) return;
             if (distance > range * range * .56f && ArenaCover.Blocks(transform.position, source)) return;
@@ -244,6 +244,12 @@ namespace ZombieSurvivor
             }
             investigatingLight = false;
             lightPauseUntil = 0f;
+            if (decoy)
+            {
+                CancelRam();
+                IsChasing = false;
+                distractedUntil = Time.time + 1.5f;
+            }
             if (engine)
             {
                 IsChasing = false;
@@ -289,6 +295,7 @@ namespace ZombieSurvivor
             Vector3 playerPosition = session.Player.transform.position;
             Vector3 delta = Vector3.ProjectOnPlane(playerPosition - position, Vector3.up);
             UpdateAwareness(position, playerPosition);
+            if (ContinueRam()) return;
             float attackAge = Time.time - attackStarted;
             float windup = settings.attackWindup;
             float recovery = settings.attackRecovery;
@@ -358,9 +365,10 @@ namespace ZombieSurvivor
             }
             if (alerted && attackAge >= windup + recovery)
             {
-                var door = session.FindBlockingDoor(position, transform.forward);
+                var door = Time.time < distractedUntil ? null : session.FindBlockingDoor(position, transform.forward);
                 if (door != null)
                 {
+                    if (BeginRam(door)) return;
                     attackStarted = Time.time;
                     session.DamageDoor(door, settings.contactDamage);
                     SetPose(0f, .25f);
@@ -564,6 +572,7 @@ namespace ZombieSurvivor
 
         internal void ApplyGrabBreak(Vector3 pushDirection, float knockback, float stunDuration)
         {
+            CancelRam();
             stunnedUntil = Time.time + stunDuration;
             attackPending = false;
             attackStarted = float.NegativeInfinity;
@@ -709,6 +718,7 @@ namespace ZombieSurvivor
         private void OnDeath()
         {
             if (!alive) return;
+            CancelRam();
             alive = false;
             IsChasing = false;
             session.UnregisterActiveEnemy(this);
