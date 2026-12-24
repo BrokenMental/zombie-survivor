@@ -100,11 +100,13 @@ namespace ZombieSurvivor
             {
                 float step = Mathf.Min(dt, .01f);
                 dt -= step;
-                Speed = Mathf.MoveTowards(Speed, throttle * (throttle < 0 ? 5 : TopSpeed),
-                    step * (throttle == 0 || throttle * Speed < 0 ? Braking : Acceleration));
+                float decel = throttle * Speed < 0 ? Braking * 1.25f : (throttle == 0 ? Braking : Acceleration);
+                Speed = Mathf.MoveTowards(Speed, throttle * (throttle < 0 ? 5 : TopSpeed), step * decel);
                 if (Speed == 0) break;
                 float travel = Mathf.Clamp(Speed * step, -Energy * 3, Energy * 3);
-                Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * TurnPerMeter, 0);
+                float speedRatio = Mathf.Clamp01(Mathf.Abs(Speed) / TopSpeed);
+                float steerScale = Electric ? Mathf.Lerp(.85f, .58f, speedRatio) : Mathf.Lerp(1f, .52f, speedRatio);
+                Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * TurnPerMeter * steerScale, 0);
                 Vector3 next = Body.position + rotation * Vector3.forward * travel;
                 next.y = session.StreetHeight(next);
                 if (session.WorkerBlocksCar(next, rotation))

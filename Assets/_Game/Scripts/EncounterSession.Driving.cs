@@ -47,11 +47,16 @@ namespace ZombieSurvivor
                 return;
             }
             interactionTooltipUntil = pickupNoticeUntil = 0;
-            if (joined && WorkerOnFoot && (worker.transform.position - Player.transform.position).sqrMagnitude < 16f
-                && !ArenaCover.Blocks(worker.transform.position, Player.transform.position))
+            bool companionLeftBehind = false;
+            if (joined && WorkerOnFoot)
             {
-                passenger = true;
-                worker.gameObject.SetActive(false);
+                if ((worker.transform.position - Player.transform.position).sqrMagnitude < 16f
+                    && !ArenaCover.Blocks(worker.transform.position, Player.transform.position))
+                {
+                    passenger = true;
+                    worker.gameObject.SetActive(false);
+                }
+                else companionLeftBehind = true;
             }
             driverCar = car;
             nextEngineNoise = 0;
@@ -59,6 +64,7 @@ namespace ZombieSurvivor
             Player.BodyVisual.gameObject.SetActive(false);
             Player.transform.SetPositionAndRotation(car.Body.position + Vector3.up, car.Body.rotation);
             actionRect = lootRect = default;
+            if (companionLeftBehind) ShowInteractionTooltip("동료가 멀어 탑승하지 못했습니다.");
         }
 
         private void LeaveCar()

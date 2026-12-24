@@ -256,16 +256,16 @@ namespace ZombieSurvivor
         internal static Vector3 WeaponGrip(WeaponSettings.WeaponModel weapon, bool support)
         {
             if (!support) return weapon == WeaponSettings.WeaponModel.Club
-                ? new Vector3(.06f, -.09f, .012f) : new Vector3(.076f, -.12f, .01f);
+                ? new Vector3(.052f, -.085f, .012f) : new Vector3(.056f, -.105f, .01f);
             float length = weapon switch
             {
                 WeaponSettings.WeaponModel.Club => .25f,
-                WeaponSettings.WeaponModel.Shotgun => .38f,
-                WeaponSettings.WeaponModel.Smg => .36f,
-                WeaponSettings.WeaponModel.Rifle => .47f,
+                WeaponSettings.WeaponModel.Shotgun => .36f,
+                WeaponSettings.WeaponModel.Smg => .33f,
+                WeaponSettings.WeaponModel.Rifle => .43f,
                 _ => .07f
             };
-            return new Vector3(weapon == WeaponSettings.WeaponModel.Club ? .02f : -.077f, -.10f, length);
+            return new Vector3(weapon == WeaponSettings.WeaponModel.Club ? .018f : -.056f, -.090f, length);
         }
 
         public static Mesh WeaponHands(WeaponSettings.WeaponModel weapon, bool twoHanded)
@@ -681,8 +681,8 @@ namespace ZombieSurvivor
                 Vector3 joint = new(spread * .020f, .035f - .002f * spread * spread, .005f);
                 int first = model.VertexCount;
                 TravelerDigit(model, joint + Vector3.up * (length * .38f), length,
-                    .010f - finger * .0006f, .010f, grasp ? .034f : .019f + finger * .002f);
-                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? 60f + finger * 4f : finger * 3f, 0f, grasp ? 0f : -spread * 3f));
+                    .010f - finger * .0006f, .010f, grasp ? .034f : .023f + finger * .0025f);
+                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? 60f + finger * 4f : 14f + finger * 4.5f, 0f, grasp ? 0f : -spread * 1.4f));
             }
             Vector3 thumb = new(-.027f, -.005f, .015f);
             int thumbStart = model.VertexCount;
@@ -733,7 +733,7 @@ namespace ZombieSurvivor
                     (length * .51f, .008f, .008f, curl * .30f),
                     (length * .76f, .007f, .007f, curl * .72f),
                     (length * .93f, .005f, .005f, curl), (length, .001f, .002f, curl * 1.07f));
-                model.RotateFrom(digit, joint, Quaternion.Euler(0f, 0f, -spread * (claw ? 10f : 5f)));
+                model.RotateFrom(digit, joint, Quaternion.Euler(claw ? 18f + finger * 4f : 8f + finger * 2f, 0f, -spread * (claw ? 5.5f : 3.5f)));
             }
             Vector3 thumb = new Vector3(-side * .025f, .002f, .012f);
             int thumbStart = model.VertexCount;
@@ -1676,15 +1676,15 @@ namespace ZombieSurvivor
         internal static Vector3 ZombieGrip(Mesh pose) => ClubGrips[pose];
 
         // Match the sculpted coat, shoulder sockets and neckline in the same rest space.
-        private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance, bool traveler = false)
+        private static void AddWalkingLeg(ModelBuilder model, int side, float swing, float lift, float stance, bool traveler = false, int legStyle = 0)
         {
             float step = side * swing;
             float raise = Mathf.Max(0, side * lift) * .125f;
-            AddLeg(model, side * stance, step * .21f, raise, .045f + step * .10f, traveler);
+            AddLeg(model, side * stance, step * .21f, raise, .045f + step * .10f, traveler, legStyle);
         }
 
         private static void AddGaitLeg(ModelBuilder model, int side, float phase, float cycle, float stance,
-            float stanceTime, float clearance)
+            float stanceTime, float clearance, int legStyle = 0)
         {
             float legPhase = Mathf.Repeat(phase + (side > 0 ? .5f : 0f), 1f);
             float swing = Mathf.InverseLerp(stanceTime, 1f, legPhase);
@@ -1692,26 +1692,41 @@ namespace ZombieSurvivor
             float forward = cycle * (stanceTime * .5f - Mathf.Min(legPhase, stanceTime)
                 + stanceTime * Mathf.SmoothStep(0f, 1f, swing));
             float raise = Mathf.Sin(swing * Mathf.PI) * clearance;
-            AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .43f, traveler: false);
+            AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .43f, traveler: false, legStyle: legStyle);
         }
 
-        private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler)
+        private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler, int legStyle = 0)
         {
             var hip = new Vector3(x, traveler ? TravelerRig.HipY : UndeadHip.y, 0);
             var knee = new Vector3(x, (traveler ? TravelerRig.KneeY : -.55f) + raise * .5f, kneeForward);
             var ankle = new Vector3(x, -.90f + raise, forward);
             if (traveler) model.Trousers(hip, knee, ankle);
-            else model.Trousers(hip, knee, ankle, 12, Mathf.Abs(x) > .14f ? 1.31f : 1f);
+            else
+            {
+                float width = legStyle == 2 ? 1.31f : legStyle == 1 ? .88f : 1f;
+                model.Trousers(hip, knee, ankle, 12, width);
+                if (legStyle == 2)
+                {
+                    // Knee pad accent for heavy zombie types (Brute / Armored).
+                    model.RoundedBox(knee.x, knee.y, knee.z + .078f * width, .105f * width, .115f, .055f, Paint.Steel, .022f);
+                }
+                else if (legStyle == 1)
+                {
+                    // Torn cuff ring for lean/fast zombie types.
+                    model.Profile(ankle + Vector3.up * .06f, Paint.Ink, .8f, 10,
+                        (-.018f, .062f, .062f, 0f), (.018f, .066f, .066f, 0f));
+                }
+            }
             int boot = model.VertexCount;
             if (traveler) AddTravelerBoot(model, new Vector3(x, -.931f + raise, .065f + forward));
             else
             {
                 var foot = new Vector3(x, -.931f + raise, forward);
                 model.Profile(foot, Paint.Steel, .68f, 12,
-                    (-.065f, .063f, .125f, .062f), (-.048f, .067f, .130f, .062f));
+                    (-.065f, .061f, .124f, .060f), (-.046f, .066f, .129f, .060f));
                 model.Profile(foot, Paint.Boots, .68f, 12,
-                    (-.049f, .067f, .130f, .062f), (-.020f, .064f, .123f, .057f),
-                    (.029f, .058f, .086f, .023f), (.069f, .057f, .064f, 0f));
+                    (-.047f, .065f, .127f, .059f), (-.018f, .062f, .120f, .054f),
+                    (.029f, .056f, .084f, .021f), (.069f, .055f, .062f, 0f));
             }
             return boot;
         }
@@ -1733,66 +1748,6 @@ namespace ZombieSurvivor
             model.RoundedBox(ankle.x, ankle.y - .047f, ankle.z + .052f, .105f, .106f, .212f, Paint.Ivory, .046f);
             model.RoundedBox(ankle.x, ankle.y + .006f, ankle.z, .100f, .134f, .104f, Paint.Ivory, .039f);
             if (rotation.HasValue) model.RotateFrom(first, ankle, rotation.Value);
-        }
-
-        private static Mesh CreateWeapon(bool shotgun)
-        {
-            var model = new ModelBuilder();
-            model.Box(0, -.088f, -.005f, .145f, .245f, .174f, Paint.Boots, .027f, new Vector3(14f, 0, 0));
-            if (shotgun)
-            {
-                model.RoundedBox(0, -.024f, -.174f, .184f, .194f, .366f, Paint.Rust, .062f);
-                model.Box(0, -.027f, -.36f, .184f, .21f, .042f, Paint.Boots, .012f);
-                model.Box(0, .047f, .146f, .218f, .166f, .322f, Paint.Steel, .024f);
-                model.Barrel(0, .103f, .243f, .785f, .065f, Paint.Steel);
-                model.Box(0, .167f, .510f, .055f, .012f, .467f, Paint.Silver, .003f);
-                model.RoundedBox(0, -.004f, .437f, .246f, .145f, .287f, Paint.Rust, .040f);
-                for (int i = 0; i < 4; i++)
-                    model.Box(0, -.004f, .352f + i * .053f, .249f, .102f, .013f, Paint.Boots, .005f);
-                model.Box(0, .17f, .72f, .037f, .035f, .034f, Paint.Amber, .008f);
-                AddReceiverDetail(model, .111f, .06f, .158f);
-            }
-            else
-            {
-                model.Box(0, .021f, .132f, .194f, .111f, .432f, Paint.Steel, .020f);
-                model.RoundedBox(0, .105f, .142f, .185f, .112f, .520f, Paint.Silver, .027f);
-                model.Barrel(0, .105f, .373f, .443f, .054f, Paint.Steel);
-                model.Box(0, .171f, .355f, .039f, .034f, .042f, Paint.Amber, .006f);
-                model.Box(0, .169f, -.081f, .095f, .034f, .048f, Paint.Boots, .007f);
-                for (int i = 0; i < 4; i++)
-                    model.Box(0, .102f, -.060f + i * .035f, .191f, .058f, .009f, Paint.Steel, .003f,
-                        new Vector3(13f, 0, 0));
-                model.Box(0, -.11f, .129f, .132f, .031f, .153f, Paint.Boots, .008f);
-                model.Box(0, -.056f, .204f, .130f, .116f, .034f, Paint.Boots, .008f,
-                    new Vector3(-13f, 0, 0));
-                AddReceiverDetail(model, .093f, .114f, .127f);
-            }
-            return model.Build(shotgun ? "Shotgun" : "Pistol");
-        }
-
-        private static Mesh CreateClub()
-        {
-            var model = new ModelBuilder();
-            model.RoundedBox(.06f, -.09f, .20f, .105f, .11f, .57f, Paint.Rust, .026f);
-            model.RoundedBox(.06f, -.09f, .54f, .18f, .18f, .41f, Paint.OchreSkin, .05f);
-            model.RoundedBox(.06f, -.09f, -.013f, .118f, .121f, .17f, Paint.Boots, .03f);
-            for (int i = 0; i < 4; i++)
-                model.RoundedBox(.06f, -.09f, -.069f + i * .041f, .122f, .126f, .011f, Paint.Denim, .005f);
-            model.Box(.103f, -.012f, .56f, .013f, .007f, .20f, Paint.Rust, .002f, new Vector3(0f, 8f, 0f));
-            model.Box(.047f, .001f, .53f, .009f, .005f, .25f, Paint.Rust, .002f, new Vector3(0f, -4f, 0f));
-            return model.Build("Club");
-        }
-
-        private static Mesh CreateFistIcon()
-        {
-            var model = new ModelBuilder();
-            // Stylized clenched fist silhouette for the weapon switcher preview.
-            model.RoundedBox(0f, 0f, .04f, .15f, .14f, .17f, Paint.TravelerSkin, .042f);
-            for (int i = 0; i < 4; i++)
-                model.RoundedBox(-.051f + i * .034f, .025f, .115f, .031f, .078f, .048f, Paint.Peach, .012f);
-            model.RoundedBox(-.068f, -.018f, .095f, .042f, .052f, .095f, Paint.TravelerSkin, .016f);
-            model.RoundedBox(0f, -.02f, -.095f, .115f, .11f, .13f, Paint.Jacket, .026f);
-            return model.Build("Fists");
         }
 
         internal static Mesh SearchableContainerBase(bool chest, bool street = false)
@@ -2061,44 +2016,6 @@ namespace ZombieSurvivor
             model.Box(0, .10f, .04f, .53f, .085f, .22f, Paint.Amber, .038f, new Vector3(0, 0, 41));
             model.Box(0, .10f, .04f, .53f, .085f, .22f, Paint.Amber, .038f, new Vector3(0, 0, -41));
             return model.Build("Muzzle burst");
-        }
-
-        private static Mesh CreateLongGun(bool compact)
-        {
-            var model = new ModelBuilder();
-            float muzzle = compact ? .66f : 1f;
-            model.Box(0, -.076f, .012f, .148f, .227f, .137f, Paint.Boots, .024f, new Vector3(17f, 0, 0));
-            model.Box(0, .048f, .216f, compact ? .224f : .183f, .151f, .548f, Paint.Steel, .025f);
-            model.Box(0, .099f, .206f, .183f, .074f, .523f, Paint.Silver, .022f);
-            model.Barrel(0, .099f, muzzle - .43f, muzzle - .046f, .045f, Paint.Silver);
-            model.Barrel(0, .099f, muzzle - .075f, muzzle, .060f, Paint.Steel);
-            model.Box(0, -.123f, compact ? .28f : .189f, .127f, compact ? .296f : .222f,
-                compact ? .105f : .165f, Paint.Ink, .016f, new Vector3(compact ? -5f : -16f, 0, 0));
-            float stock = compact ? -.188f : -.249f;
-            model.RoundedBox(0, .046f, stock, .155f, compact ? .104f : .143f, compact ? .286f : .402f,
-                compact ? Paint.Navy : Paint.Rust, .042f);
-            model.Box(0, .021f, stock * 1.76f, .153f, .149f, .049f, Paint.Boots, .012f);
-            model.Box(0, .046f, compact ? .424f : .511f, compact ? .226f : .185f, .133f,
-                compact ? .172f : .283f, compact ? Paint.Navy : Paint.Rust, .018f);
-            for (int i = 0; i < 3; i++)
-                model.Box(0, .064f, (compact ? .37f : .442f) + i * .058f,
-                    compact ? .229f : .189f, .031f, .017f, Paint.Ink, .005f);
-            if (compact)
-            {
-                model.RoundedBox(0, .154f, .103f, .10f, .045f, .081f, Paint.Boots, .016f);
-                model.Box(0, .158f, .475f, .055f, .062f, .056f, Paint.Steel, .009f);
-            }
-            else
-            {
-                model.Box(0, .145f, .23f, .115f, .061f, .182f, Paint.Steel, .012f);
-                model.Barrel(0, .207f, .079f, .352f, .049f, Paint.Boots);
-                model.Barrel(0, .207f, .303f, .367f, .061f, Paint.Steel, Paint.Cyan);
-                model.Box(0, .259f, .221f, .046f, .029f, .036f, Paint.Silver, .008f);
-            }
-            AddReceiverDetail(model, compact ? .113f : .093f, .064f, .28f);
-            for (int i = 0; i < 4; i++)
-                model.Box(0, .137f, .308f + i * .031f, .099f, .016f, .012f, Paint.Steel, .003f);
-            return model.Build(compact ? "SMG" : "Rifle");
         }
 
         private static void AddReceiverDetail(ModelBuilder model, float width, float y, float z)

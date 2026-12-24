@@ -43,12 +43,13 @@ namespace ZombieSurvivor
             float sway = gaitPhase < 0f ? 0f : Mathf.Sin(gaitPhase * Mathf.PI * 2f);
             float stanceTime = fast ? .50f : brute || croucher ? .65f : .61f;
             float lift = fast ? .145f : brute ? .078f : .104f;
+            int legStyle = brute ? 2 : (kind == EnemySettings.EnemyKind.Runner || ambusher || lunger) ? 1 : 0;
             for (int side = -1; side <= 1; side += 2)
             {
                 float stance = brute ? .141f : .094f;
                 if (gaitPhase >= 0f)
-                    AddGaitLeg(model, side, gaitPhase, cycle, stance, stanceTime, side > 0 && !fast ? lift * .62f : lift);
-                else AddWalkingLeg(model, side, fast ? .47f : .26f, 0f, stance);
+                    AddGaitLeg(model, side, gaitPhase, cycle, stance, stanceTime, side > 0 && !fast ? lift * .62f : lift, legStyle);
+                else AddWalkingLeg(model, side, fast ? .47f : .26f, 0f, stance, legStyle: legStyle);
             }
             float hips = brute ? .203f : .157f;
             model.Profile(Vector3.zero, Paint.Denim, .90f, 16,

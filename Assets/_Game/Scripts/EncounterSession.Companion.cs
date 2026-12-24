@@ -11,7 +11,8 @@ namespace ZombieSurvivor
         private TravelerRig workerRig;
         private TravelerArms workerArms;
         private bool joined, traded, aided, passenger, facingWorker;
-        private readonly Queue<Vector3> footsteps = new(64);
+        private float tradeGestureUntil;
+        private readonly List<Vector3> footsteps = new(64);
         private Vector3 lastStep;
         private bool WorkerOnFoot => worker != null && worker.gameObject.activeSelf;
         private Vector3 WorkerAnchor => worker.transform.position + Vector3.up * .78f;
@@ -19,6 +20,7 @@ namespace ZombieSurvivor
         private void ResetWorker(Vector3 start)
         {
             joined = traded = aided = passenger = facingWorker = false;
+            tradeGestureUntil = 0f;
             footsteps.Clear();
             if (worker != null) worker.gameObject.SetActive(false);
             if (CurrentTheme != ArenaDistrict.Theme.HarborMarket || district == null || Player.BodyVisual == null) return;
@@ -78,6 +80,7 @@ namespace ZombieSurvivor
             else if (inventory.ExchangeBattery())
             {
                 traded = true;
+                tradeGestureUntil = Time.time + .75f;
                 ShowInteractionTooltip("건전지 1개를 건네고 특수 구급함을 받았습니다.");
             }
             else ShowInteractionTooltip("특수 구급함을 받으려면 건전지 1개가 필요합니다.");
@@ -100,14 +103,24 @@ namespace ZombieSurvivor
                 // Save actual turns while following. Never warp across a wall to catch up.
                 if (Player.IsGrounded && (player - lastStep).sqrMagnitude > .36f)
                 {
-                    if (footsteps.Count == 64) footsteps.Dequeue();
-                    footsteps.Enqueue(lastStep = player);
+                    if (footsteps.Count == 64) footsteps.RemoveAt(0);
+                    footsteps.Add(lastStep = player);
                 }
                 bool direct = ArenaCover.CanTraverse(from, player);
                 if (direct) footsteps.Clear();
-                while (footsteps.Count > 0 && (footsteps.Peek() - from).sqrMagnitude < .36f)
-                    footsteps.Dequeue();
-                Vector3 goal = !direct && footsteps.Count > 0 ? footsteps.Peek() : player;
+                else if (footsteps.Count > 1)
+                {
+                    // Skip ahead to the most recent directly reachable waypoint to avoid corner zigzags.
+                    for (int i = footsteps.Count - 1; i > 0; i--)
+                    {
+                        if (!ArenaCover.CanTraverse(from, footsteps[i])) continue;
+                        footsteps.RemoveRange(0, i);
+                        break;
+                    }
+                }
+                while (footsteps.Count > 0 && (footsteps[0] - from).sqrMagnitude < .36f)
+                    footsteps.RemoveAt(0);
+                Vector3 goal = !direct && footsteps.Count > 0 ? footsteps[0] : player;
                 Vector3 path = Vector3.ProjectOnPlane(goal - from, Vector3.up);
                 float gap = goal == player ? 1.55f : 0f;
                 // Make room when the traveler reverses into their companion.
@@ -155,6 +168,11 @@ namespace ZombieSurvivor
             float swing = travel.sqrMagnitude > .00001f ? Mathf.Sin(workerRig.Phase * Mathf.PI * 2f) * .21f : 0f;
             Vector3 right = joined ? new Vector3(.255f, -.21f + swing * .32f, .11f + swing)
                 : new Vector3(.33f + .10f * Mathf.Sin(Time.time * 5), .64f, .11f);
+            if (Time.time < tradeGestureUntil)
+            {
+                float give = Mathf.Sin(Mathf.Clamp01(1f - (tradeGestureUntil - Time.time) / .75f) * Mathf.PI);
+                right = Vector3.Lerp(right, new Vector3(.18f, .08f, .46f), give);
+            }
             workerArms.Pose(right, new Vector3(-.255f, -.21f - swing * .32f, .11f - swing),
                 0f, true, torsoOffset: pose.position, torsoTurn: pose.rotation);
         }

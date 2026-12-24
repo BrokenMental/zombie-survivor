@@ -10,8 +10,8 @@ namespace ZombieSurvivor
         private const int CuffStart = 15;
         private static readonly float[] SleeveRadii =
         {
-            .060f, .067f, .063f, .059f, .056f, .054f, .052f, .055f, .052f, .051f,
-            .050f, .047f, .044f, .047f, .041f, .041f, .042f, .036f, .030f
+            .044f, .056f, .059f, .057f, .054f, .052f, .051f, .053f, .051f, .050f,
+            .049f, .046f, .044f, .046f, .041f, .041f, .042f, .036f, .030f
         };
         private static readonly float[] BareArmRadii =
         {

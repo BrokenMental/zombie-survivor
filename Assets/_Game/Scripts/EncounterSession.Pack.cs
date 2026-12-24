@@ -79,11 +79,16 @@ namespace ZombieSurvivor
         }
 
         private EnemyController warnedAttacker;
+        private ArenaDistrict.BuildingDoor warnedDoor;
+        private float warnedRamAt;
         private string breachWarning;
 
         internal void EndRamWarning(EnemyController attacker)
         {
-            if (warnedAttacker == attacker) warnedAttacker = null;
+            if (warnedAttacker != attacker) return;
+            warnedAttacker = null;
+            warnedDoor = null;
+            warnedRamAt = 0f;
         }
 
         internal EnemyController FindRamPartner(EnemyController attacker, ArenaDistrict.BuildingDoor door)
@@ -95,9 +100,12 @@ namespace ZombieSurvivor
                 if ((Player.transform.position - door.Target).sqrMagnitude < 144f)
                 {
                     warnedAttacker = attacker;
+                    warnedDoor = door;
+                    warnedRamAt = Time.time + EnemyController.RamWindup;
                     breachWarning = DecoyCount > 0
                         ? $"문 돌파 임박!  {SurvivorInput.Hint("T")} 유인기로 저지"
                         : "문 돌파 임박! 출입구에서 벗어나세요.";
+                    Audio?.PlayBreachCue(door.Target);
                 }
                 return other;
             }

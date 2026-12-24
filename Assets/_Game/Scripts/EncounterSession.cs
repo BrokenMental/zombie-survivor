@@ -605,6 +605,8 @@ namespace ZombieSurvivor
             serviceStage = ServiceStage.Call;
             pulsesLeft = 0;
             warnedAttacker = null;
+            warnedDoor = null;
+            warnedRamAt = 0f;
             Player.FaceTravel(Vector3.forward);
             if (followCamera != null) followCamera.SnapToTarget();
             PlayerHealth.ResetHealth(100, .75f);

@@ -380,6 +380,9 @@ namespace ZombieSurvivor
         internal void PlayDoorThud(Vector3 position) =>
             PlaySpatial(impactVoices, position, doorThud, .78f, RandomPitch(.90f, 1.06f), firstChannel: 0);
 
+        internal void PlayBreachCue(Vector3 position) =>
+            PlaySpatial(impactVoices, position, doorThud, .48f, .74f, firstChannel: 0);
+
         internal void PlayGeneratorStart(Vector3 position) =>
             PlaySpatial(impactVoices, position, generatorHum, .74f, 1f, firstChannel: 0);
 

@@ -11,7 +11,7 @@ namespace ZombieSurvivor
         private EnemyController ramPartner;
         private ArenaDistrict.BuildingDoor ramDoor;
         private float ramAt, distractedUntil;
-        private const float RamWindup = 1.4f;
+        internal const float RamWindup = 1.4f;
 
         private void ResetPursuit()
         {

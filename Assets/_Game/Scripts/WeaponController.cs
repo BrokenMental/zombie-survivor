@@ -63,6 +63,9 @@ namespace ZombieSurvivor
         private EnemyController target;
         private MeshFilter gunModel;
         private MeshRenderer gunRenderer;
+        private MaterialPropertyBlock weaponTint;
+        private int lastTintState = -1;
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private MeshFilter handsModel;
         private MeshRenderer handsRenderer;
         private Renderer muzzleFlash;
@@ -131,6 +134,7 @@ namespace ZombieSurvivor
             gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
             if (gunModel == null) return;
             gunRenderer = gunModel.GetComponent<MeshRenderer>();
+            weaponTint = new MaterialPropertyBlock();
             Material modelMaterial = gunRenderer.sharedMaterial;
             ModelPalette = modelMaterial.mainTexture as Texture2D;
 
@@ -159,14 +163,15 @@ namespace ZombieSurvivor
             handsModel.sharedMesh = ArenaModels.WeaponHands(model, false);
             float muzzle = model switch
             {
-                WeaponSettings.WeaponModel.Shotgun => .79f,
-                WeaponSettings.WeaponModel.Smg => .66f,
-                WeaponSettings.WeaponModel.Rifle => 1f,
-                _ => .44f
+                WeaponSettings.WeaponModel.Shotgun => .74f,
+                WeaponSettings.WeaponModel.Smg => .58f,
+                WeaponSettings.WeaponModel.Rifle => .88f,
+                _ => .38f
             };
             muzzleFlash.transform.localPosition = Vector3.forward * muzzle;
             muzzleFlash.enabled = false;
             lastVisualShot = float.NegativeInfinity;
+            lastTintState = -1;
             CancelClubSwing();
         }
 
@@ -501,6 +506,16 @@ namespace ZombieSurvivor
             bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f || player.IsStrikingWindow);
             bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IsCinematicPlaying && Session.State != EncounterSession.SessionState.Ready;
             gunRenderer.forceRenderingOff = hideWeapon || (firstPerson && !showFirstPersonWeapon);
+            int tintState = IsUnarmed || Supply == null ? 0 : Broken ? 2
+                : (ActiveWeapon.durability > 0 && Supply.Condition * 4 <= ActiveWeapon.durability) ? 1 : 0;
+            if (tintState != lastTintState && weaponTint != null)
+            {
+                lastTintState = tintState;
+                Color tint = tintState == 2 ? new Color(.56f, .44f, .44f, 1f)
+                    : tintState == 1 ? new Color(.84f, .78f, .74f, 1f) : Color.white;
+                weaponTint.SetColor(BaseColorId, tint);
+                gunRenderer.SetPropertyBlock(weaponTint);
+            }
             handsRenderer.enabled = (firstPerson && showFirstPersonWeapon && !player.IsStrikingWindow) || showFirstPersonPunch;
             bool holdsFlashlight = Session.Vision.HoldingFlashlight;
             if (handsRenderer.enabled)
