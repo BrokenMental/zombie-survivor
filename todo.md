@@ -42,6 +42,8 @@
 
 ## 최근 완료 항목
 
+- [x] 2026-12-26 [좀비 도감](docs/review/zombies.html)과 [플레이어 동작](docs/review/player.html) — Windows 브라우저에서 좀비 10종과 여행자 동작 19개를 세 방향으로 검수할 수 있다. [촬영과 검증 기록](todo_logs/todo_log_2026-12-26.md#좀비와-플레이어-검수-페이지)
+
 - [x] 2026-12-25 [모델링·피드백·차량 조향·동료 추종 및 스크립트 구조 일괄 개선](todo_logs/todo_log_2026-12-25.md#일괄-개선-구현-및-검증-결과) — 여행자 어깨·손 보정, 총기 5종 슬림화·마모 색조, 좀비 하체 3종·갈고리 손, 공동 돌파 방향·카운트다운·예고음, 유인기 착지·잔여 횟수 표시, 차량 고속 조향 감쇠·제동 분리, 동료 Waypoint Skipping·동승 안내·교환 손동작, `ArenaModels.Weapons`/`EncounterSession.InventoryUI` 분할, `README` 호텔 이미지 갱신. Unity 핵심 130/130, 동작·도입·얼굴/조명 검증 통과, Windows 빌드 완료.
 
 - [x] 2026-12-24 [보급실과 공동 돌파 및 정비사 구조](todo_logs/todo_log_2026-12-24.md#23번-상점-보급실과-공동-돌파-및-정비사-구조) — 세 구역의 공구함·호출기와 교환, 공동 문 공격과 유인기 3회 작동, 직교 실내 표시. Unity 130개, Windows 두 해상도 59개·52개 통과.
@@ -64,6 +66,7 @@
 
 ## 상세 작업 기록
 
+- [2026-12-26](todo_logs/todo_log_2026-12-26.md)
 - [2026-12-25](todo_logs/todo_log_2026-12-25.md) · [2026-12-24](todo_logs/todo_log_2026-12-24.md) · [2026-12-23](todo_logs/todo_log_2026-12-23.md)
 - [2026-12-22](todo_logs/todo_log_2026-12-22.md) · [2026-12-21](todo_logs/todo_log_2026-12-21.md) · [2026-12-20](todo_logs/todo_log_2026-12-20.md) · [2026-12-19](todo_logs/todo_log_2026-12-19.md) · [2026-12-18](todo_logs/todo_log_2026-12-18.md) · [2026-12-17](todo_logs/todo_log_2026-12-17.md)
 - [2026-12-15](todo_logs/todo_log_2026-12-15.md) · [2026-12-14](todo_logs/todo_log_2026-12-14.md) · [2026-12-13](todo_logs/todo_log_2026-12-13.md) · [2026-12-12](todo_logs/todo_log_2026-12-12.md) · [2026-12-11](todo_logs/todo_log_2026-12-11.md) · [2026-12-09](todo_logs/todo_log_2026-12-09.md)
