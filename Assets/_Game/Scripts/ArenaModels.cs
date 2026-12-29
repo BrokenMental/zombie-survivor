@@ -122,6 +122,9 @@ namespace ZombieSurvivor
             _ => (0f, Vector3.zero)
         };
         internal const float HitDuration = .24f;
+        private static readonly Dictionary<Mesh,Vector3> Collars = new();
+        internal static Vector3 Collar(Mesh mesh) => Collars.TryGetValue(mesh,out var p) ? p : Vector3.zero;
+        private static readonly Mesh[,,] directionalHits = new Mesh[ZombieKinds,HitFrames,4];
         private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + OutfitCount, HitFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
         internal enum FaceExpression { Normal, Surprised, Sleeping, Yawning, DockWorker }
@@ -358,13 +361,13 @@ namespace ZombieSurvivor
             return zombieGrab[slot, frame] = mesh;
         }
 
-        internal static Mesh ZombieHitPose(EnemySettings.EnemyKind kind, float age)
+        internal static Mesh ZombieHitPose(EnemySettings.EnemyKind kind, float age, int direction = -1)
         {
             var flinch = zombieFlinch[(int)kind] ??= CreateZombie(kind, out _, hurt: true);
-            return HitPose((int)kind, flinch, age, out _);
+            return HitPose((int)kind, flinch, age, out _,direction);
         }
 
-        private static Mesh HitPose(int index, Mesh idle, float age, out Quaternion tilt)
+        private static Mesh HitPose(int index, Mesh idle, float age, out Quaternion tilt, int direction = -1)
         {
             int frame = Mathf.Clamp(Mathf.FloorToInt(age / HitDuration * HitFrames), 0, HitFrames - 1);
             // Attachments need the same discrete pose even when the mesh is cached.
@@ -374,7 +377,14 @@ namespace ZombieSurvivor
                 recoil = Mathf.SmoothStep(1f, 0f, t / .72f) - .16f * Mathf.Sin(Mathf.PI * t);
             Vector3 hip = index >= ZombieKinds ? TravelerRig.Pivot : Vector3.down * .36f;
             tilt = Quaternion.Euler(-20f * recoil, index >= ZombieKinds ? 0f : 13f * recoil, 9f * recoil);
-            if (hitPoses[index, frame] != null) return hitPoses[index, frame];
+            if (direction >= 0)
+            {
+                if (directionalHits[index,frame,direction] != null) return directionalHits[index,frame,direction];
+                float side=direction==0 ? -1f : 1f;
+                tilt = Quaternion.Euler((direction==2 ? -31f : direction==3 ? 12f : -13f)*recoil,
+                    side*18f*recoil,side*(direction<2 ? 21f : 5f)*recoil);
+            }
+            else if (hitPoses[index, frame] != null) return hitPoses[index, frame];
             Mesh mesh = Object.Instantiate(idle);
             mesh.name = idle.name + " (hit)";
             Vector3[] points = idle.vertices;
@@ -390,6 +400,7 @@ namespace ZombieSurvivor
             mesh.vertices = points;
             mesh.RecalculateBounds();
             mesh.RecalculateNormals();
+            if (direction>=0) return directionalHits[index,frame,direction]=mesh;
             return hitPoses[index, frame] = mesh;
         }
 
@@ -732,12 +743,12 @@ namespace ZombieSurvivor
                 int first = model.VertexCount;
                 TravelerDigit(model, joint + Vector3.up * (length * .38f), length,
                     .010f - finger * .0006f, .010f, grasp ? .034f : .023f + finger * .0025f);
-                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? 60f + finger * 4f : 14f + finger * 4.5f, 0f, grasp ? 0f : -spread * 1.4f));
+                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? (VisualTrial.Motion ? 49f + finger * 7.5f : 60f + finger * 4f) : 14f + finger * 4.5f, 0f, grasp ? 0f : -spread * 1.4f));
             }
             Vector3 thumb = new(-.027f, -.005f, .015f);
             int thumbStart = model.VertexCount;
             TravelerDigit(model, thumb + Vector3.up * .018f, .062f, .0125f, .0135f, grasp ? .024f : .017f);
-            model.RotateFrom(thumbStart, thumb, grasp ? Quaternion.Euler(50f, 0f, -12f) : Quaternion.Euler(18f, 6f, 36f));
+            model.RotateFrom(thumbStart, thumb, grasp ? (VisualTrial.Motion ? Quaternion.Euler(56f, 13f, -21f) : Quaternion.Euler(50f, 0f, -12f)) : Quaternion.Euler(18f, 6f, 36f));
             return model.Build(grasp ? "Traveler grasp" : "Traveler hand");
         }
 
@@ -1069,6 +1080,16 @@ namespace ZombieSurvivor
                     Color c = skin;
                     // Subtle forehead & cheek lighting and nose/chin shadows, fading cleanly to exact skin at borders.
                     float borderFade = SStep(0f, 1f, Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) * 7f);
+                    if (VisualTrial.Anatomy && !worker)
+                    {
+                        float pores = Mathf.PerlinNoise(u*93f,v*93f);
+                        float grit = Mathf.PerlinNoise(u*17f+3f,v*12f)*.22f;
+                        float cheek = SoftEllipse(u,v,.24f,.435f,.11f,.075f);
+                        c = Color.Lerp(c,skinShadow,(.13f*pores+grit+.38f*cheek)*borderFade);
+                        float mark = SoftEllipse(u,v+(u-.21f)*.55f,.21f,.45f,.048f,.005f);
+                        c = Color.Lerp(c,upperLip,mark*.71f);
+                        c = Color.Lerp(c,skinLight,.78f*SoftEllipse(u,v,.77f,.79f,.009f,.027f));
+                    }
                     float browShade = SoftEllipse(u, v, .5f, .70f, .28f, .08f);
                     c = Color.Lerp(c, skinShadow, browShade * .18f * borderFade);
                     float noseBridgeLight = SoftEllipse(u, v, .5f, .57f, .035f, .12f);
@@ -1185,10 +1206,10 @@ namespace ZombieSurvivor
                     }
 
                     // Mouth & lips.
-                    if (surprised || yawning)
+                    if (surprised || yawning || gaze == 4)
                     {
                         float mx = dx / (worker ? .123f : yawning ? .087f : .098f);
-                        float my = (v - (yawning ? .254f : .275f)) / (worker ? .067f : yawning ? .093f : .040f);
+                        float my = (v - (yawning ? .254f : .275f)) / (worker ? .067f : yawning ? .093f : gaze == 4 ? .028f : .040f);
                         if (!yawning) my = (my + .46f * mx * mx) * (1f + .72f * mx * mx);
                         float md = Mathf.Sqrt(mx * mx + my * my);
                         float lipRim = 1f - SStep(.82f, 1.12f, md);
@@ -2290,6 +2311,12 @@ namespace ZombieSurvivor
                         float thickness = (Mathf.Lerp(.006f, .016f, climb)
                             + volume * (.010f + .014f * forehead * length + .004f * wave)
                             - .004f * partSoft * climb) * (1f - .44f * crownBlend);
+                        if (VisualTrial.Anatomy)
+                        {
+                            float strand = Mathf.Sin(angle*23f + climb*9f + wave*1.7f);
+                            thickness += (.004f+.0045f*strand)*top;
+                            y += .003f*strand*top;
+                        }
                         vertices.Add(new Vector3(scalp.x + side * thickness, y, scalp.z + front * thickness));
                         float taper = (1f - forehead) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .34f, climb)));
                         uv.Add(Vector2.Lerp(color, taperColor, taper));

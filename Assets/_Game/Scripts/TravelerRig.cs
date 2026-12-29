@@ -43,6 +43,10 @@ namespace ZombieSurvivor
         private int firstStoppingFoot;
         private int turningFoot = -1;
         private Vector3 packOffset;
+        private readonly TravelerSkeleton skeleton;
+        private float exertion;
+        private float hairSwing;
+        private readonly bool[] hair;
 
         private sealed class Foot
         {
@@ -68,8 +72,17 @@ namespace ZombieSurvivor
             this.poses = poses;
             Mesh = Object.Instantiate(poses.Idle);
             Mesh.MarkDynamic();
+            if (VisualTrial.Skeleton && poses is ArenaModels.TravelerPoses)
+                skeleton = new TravelerSkeleton(body, poses);
             restVertices = Mesh.vertices;
             restNormals = Mesh.normals;
+            if (VisualTrial.Motion)
+            {
+                hair=new bool[restVertices.Length];
+                var uv=Mesh.uv;
+                for (int i=0;i<poses.Legs[0].start;i++)
+                    hair[i]=restVertices[i].y>.552f && uv[i].y<.25f && uv[i].x>.0625f;
+            }
             vertices = (Vector3[])restVertices.Clone();
             normals = (Vector3[])restNormals.Clone();
             legWeights = new Vector3[vertices.Length];
@@ -100,6 +113,7 @@ namespace ZombieSurvivor
         {
             Phase = .65f;
             packOffset = Vector3.zero;
+            exertion = hairSwing = breath = 0f;
             FootPlanted = false;
             RunTorso = Pose.identity;
             gaitBlend = runBlend = hipDrop = stopTime = 0f;
@@ -289,17 +303,31 @@ namespace ZombieSurvivor
                     ResetTurn(yaw);
                     gaitBlend = runBlend = 0f;
                     RunTorso = Pose.identity;
-                    return poses.Idle;
+                    return Breathe(dt);
                 }
                 Mesh.name = "Traveler (settling)";
             }
             else
             {
-                if (!canTurn || !Turn(root, yaw, dt)) return poses.Idle;
+                if (!canTurn || !Turn(root, yaw, dt)) return Breathe(dt);
                 Mesh.name = "Traveler (turn step)";
             }
 
             AnimateTorso(out Vector3 hips);
+            skeleton?.Begin(hips, RunTorso);
+            if (VisualTrial.Motion)
+            {
+                exertion = Mathf.MoveTowards(exertion,runBlend,dt*.75f);
+                hairSwing = Mathf.Lerp(hairSwing,.00165f*gaitBlend*Mathf.Sin(Phase*6.283f-.8f),1-Mathf.Exp(-17f*dt));
+                for (int i=0;i<poses.Legs[0].start;i++)
+                {
+                    Vector3 p=restVertices[i];
+                    if(hair[i]) vertices[i].x += hairSwing*Mathf.InverseLerp(.552f,.617f,p.y);
+                    if(p.y>-.108f && p.y<.04f && Mathf.Abs(p.z)>.055f)
+                        vertices[i].z += .0035f*Mathf.Sin(109*p.y+14*p.x)*gaitBlend;
+                }
+                needsStandingTorso=true;
+            }
             if (VisualTrial.Stage >= 4 && poses is ArenaModels.TravelerPoses { WearsPack: true })
             {
                 // The harness stays against the shoulders. Only the volume behind it can lag.
@@ -321,9 +349,30 @@ namespace ZombieSurvivor
                 SkinLeg(i, hips, body.InverseTransformPoint(foot.Position),
                     inverseBody * Quaternion.Euler(foot.Pitch, foot.Yaw, 0f));
             }
-            UploadPose();
+            if (skeleton == null || !skeleton.Bake(Mesh)) UploadPose();
             return Mesh;
         }
+
+        private Mesh Breathe(float dt)
+        {
+            if (!VisualTrial.Motion) return poses.Idle;
+            exertion = Mathf.MoveTowards(exertion,0f,.23f*dt);
+            breath += dt * Mathf.Lerp(1.75f,3.6f,exertion);
+            float expand = (.5f-.5f*Mathf.Cos(breath)) * (.0035f+.006f*exertion);
+            Array.Copy(restVertices,vertices,vertices.Length);
+            Array.Copy(restNormals,normals,normals.Length);
+            for (int i=0;i<poses.Legs[0].start;i++)
+            {
+                Vector3 p=restVertices[i];
+                float weight=Mathf.Clamp01(1-Mathf.Abs(p.y-.153f)*5.8f);
+                vertices[i].z += expand*weight*Mathf.InverseLerp(.01f,.11f,p.z);
+                vertices[i].y += expand*weight*.27f;
+            }
+            UploadPose();
+            needsStandingTorso=true;
+            return Mesh;
+        }
+        private float breath;
 
         private void PlaceOnStairs(Foot foot, ArenaDistrict.VerticalAccess stairs, Vector3 origin,
             Vector3 direction, float cycle, float phase, float stance, float yaw)
@@ -673,12 +722,17 @@ namespace ZombieSurvivor
             Vector3 posedKnee = posedHip + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, Thigh * Thigh - along * along));
             Quaternion upper = Quaternion.FromToRotation(knee - hip, posedKnee - posedHip);
             Quaternion lower = Quaternion.FromToRotation(ankle - knee, posedAnkle - posedKnee);
+            skeleton?.Leg(side,posedHip,upper,posedKnee,lower,posedAnkle,boot);
+            float crease = VisualTrial.Motion ? Mathf.Clamp01(Quaternion.Angle(upper,lower)/70f) : 0f;
             var leg = poses.Legs[side];
             for (int i = leg.start; i < leg.boot; i++)
             {
                 var weight = legWeights[i];
                 Vector3 point = restVertices[i];
                 Vector3 normal = restNormals[i];
+                if (crease>0f && Mathf.Abs(point.y-knee.y)<.094f)
+                    point += normal*(.005f*crease*Mathf.Sin((point.y-knee.y)*96f)*
+                        (1f-Mathf.Abs(point.y-knee.y)/.094f));
                 // Blend the cuff onto the boot joint so it stays closed at large side angles.
                 vertices[i] = (point + hips) * (1f - weight.x - weight.y)
                     + (posedHip + upper * (point - hip)) * weight.x
@@ -693,6 +747,10 @@ namespace ZombieSurvivor
             }
         }
 
-        public void Dispose() => Object.Destroy(Mesh);
+        public void Dispose()
+        {
+            skeleton?.Dispose();
+            Object.Destroy(Mesh);
+        }
     }
 }

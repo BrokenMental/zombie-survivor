@@ -273,6 +273,7 @@ namespace ZombieSurvivor
         internal sealed class WeaponContainer
         {
             private readonly Transform movingPart;
+            internal Transform Grip => movingPart;
             private readonly bool isDrawer;
             private readonly Vector3 closedLocalPos;
             private readonly float openDuration;
@@ -647,6 +648,7 @@ namespace ZombieSurvivor
             }
             private readonly GameObject glassObject;
             private readonly GameObject glassFragments;
+            internal Transform Fragments => glassFragments ? glassFragments.transform : null;
 
             internal BuildingWindow(Vector3 target, Vector3 outsidePoint, Vector3 insidePoint,
                 bool isThick, bool startsBroken, GameObject glassObject, GameObject glassFragments,
@@ -764,6 +766,13 @@ namespace ZombieSurvivor
             public int Health { get; private set; } = MaxHealth;
             public string Prompt => IsJammed ? "잔해에 막힌 문" : goal == 0f ? openPrompt : closePrompt;
             private readonly Transform hinge;
+            internal Transform Grip => hinge;
+            internal Vector3 Handle(Vector3 actor)
+            {
+                if(isSliding || OutsideSign==0) return Target;
+                float side=Mathf.Sign(hinge.InverseTransformPoint(actor).z);
+                return hinge.TransformPoint(ArenaModels.ShopDoorWidth-.214f,1.02f,.09f*side);
+            }
             private readonly BoxCollider blocker;
             private readonly Quaternion closedRotation;
             private readonly Quaternion openRotation;
@@ -1419,6 +1428,11 @@ namespace ZombieSurvivor
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             UpdateTvScreen(Time.time);
+            if (VisualTrial.Atmosphere && Time.time>=nextGust)
+            {
+                nextGust=Time.time+.042f;
+                foreach(var surface in windSurfaces) surface.Sway(Time.time);
+            }
             if (fireSites.Count == 0) return;
             Camera cam = Camera.main;
             Vector3 camRight = cam != null ? cam.transform.right : Vector3.right;
@@ -1607,6 +1621,7 @@ namespace ZombieSurvivor
             Vector3 half = startingHouseInterior.extents;
             var room = ArenaModels.HotelRoom(new Vector2(half.x, half.z), roomCover);
             districtMeshes.Add(room);
+            if (VisualTrial.Atmosphere) windSurfaces.Add(new WindSurface(room,1));
             Transform suite = hotelFloors[HotelFloors - 1];
             var interior = Place(suite, room, suite.position, material: suiteMaterials);
             AddBoxCover(interior, roomCover);
@@ -1832,6 +1847,12 @@ namespace ZombieSurvivor
             startingRoomLight = null;
             shelters.Clear();
             mapStructures.Clear();
+            windSurfaces.Clear();
+            if (VisualTrial.Atmosphere)
+            {
+                tree.vertices=stillTree ??= tree.vertices;
+                windSurfaces.Add(new WindSurface(tree,0));
+            }
             mapMeshes.Clear();
             mapRoofs.Clear();
             mapParks.Clear();

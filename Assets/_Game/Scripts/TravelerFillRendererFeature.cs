@@ -9,9 +9,12 @@ namespace ZombieSurvivor
     {
         public Material SightMaterial;
         private TravelerFillPass fillPass;
+        private FinishPass finish;
 
         public override void Create()
         {
+            finish = new FinishPass { renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing };
+            finish.ConfigureInput(ScriptableRenderPassInput.Depth);
             fillPass = new TravelerFillPass
             {
                 renderPassEvent = RenderPassEvent.BeforeRenderingPostProcessing
@@ -24,6 +27,41 @@ namespace ZombieSurvivor
             if (SightMaterial == null || !camera.TryGetComponent<FollowCamera>(out _)) return;
             fillPass.Material = SightMaterial;
             renderer.EnqueuePass(fillPass);
+            if (!VisualTrial.Lighting) return;
+            finish.Material = SightMaterial;
+            renderer.EnqueuePass(finish);
+        }
+
+        private sealed class FinishPass : ScriptableRenderPass
+        {
+            public Material Material;
+            private sealed class Data
+            {
+                public Material material;
+                public TextureHandle source;
+                public int pass;
+            }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                var res = frame.Get<UniversalResourceData>();
+                int index = Material.FindPass("DistrictFinish");
+                if (index < 0 || res.isActiveTargetBackBuffer || !res.cameraDepthTexture.IsValid()) return;
+                var desc = graph.GetTextureDesc(res.activeColorTexture);
+                desc.name = "District colour";
+                desc.clearBuffer = false;
+                var output = graph.CreateTexture(desc);
+                using var builder = graph.AddRasterRenderPass<Data>("District finish", out var data);
+                data.material = Material;
+                data.pass = index;
+                data.source = res.activeColorTexture;
+                builder.UseTexture(data.source);
+                builder.UseTexture(res.cameraDepthTexture);
+                builder.SetRenderAttachment(output, 0);
+                builder.SetRenderFunc(static (Data d, RasterGraphContext ctx) =>
+                    Blitter.BlitTexture(ctx.cmd, d.source, new Vector4(1,1,0,0), d.material, d.pass));
+                res.cameraColor = output;
+            }
         }
 
         private sealed class TravelerFillPass : ScriptableRenderPass

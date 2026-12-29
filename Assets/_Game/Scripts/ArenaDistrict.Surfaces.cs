@@ -7,6 +7,51 @@ namespace ZombieSurvivor
         private Texture2D suiteFinish, suiteGrain, exposure;
         private Material shards, wetFilm;
         private Material dryRoad;
+        private readonly System.Collections.Generic.List<WindSurface> windSurfaces=new();
+        private float nextGust;
+        private Vector3[] stillTree;
+
+        // Only foliage, loose curtain hems and the shop awning fringe move.
+        private sealed class WindSurface
+        {
+            private readonly Mesh mesh;
+            private readonly Vector3[] rest, points;
+            private readonly int[] movable;
+            private readonly int kind;
+            internal WindSurface(Mesh mesh,int kind,float edge=0)
+            {
+                this.mesh=mesh;
+                this.kind=kind;
+                rest=mesh.vertices;
+                points=(Vector3[])rest.Clone();
+                var selected=new System.Collections.Generic.List<int>();
+                for(int i=0;i<rest.Length;i++)
+                {
+                    var p=rest[i];
+                    if (kind==0 ? p.y>2.2f : kind==1 ? Mathf.Abs(p.x+7.1f)>1.1f &&
+                        Mathf.Abs(p.x+7.1f)<1.65f && Mathf.Abs(p.z-8)<.15f && p.y>.65f && p.y<2.5f
+                        : Mathf.Abs(p.z)>edge+.34f && p.y>2 && p.y<2.48f)
+                        selected.Add(i);
+                }
+                movable=selected.ToArray();
+            }
+
+            internal void Sway(float time)
+            {
+                if(!mesh) return;
+                float gust=Mathf.Sin(time*1.7f)+.36f*Mathf.Sin(time*4.2f);
+                foreach(int i in movable)
+                {
+                    Vector3 p=rest[i];
+                    float wave=.32f*Mathf.Sin(time*3.1f+3*p.x+2*p.y)+gust;
+                    if(kind==0) p.x+=.054f*(p.y-2.2f)*wave;
+                    else if(kind==1) p.z+=.034f*(2.5f-p.y)*wave;
+                    else p.y+=.012f*wave;
+                    points[i]=p;
+                }
+                mesh.SetVertices(points,0,points.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
+            }
+        }
 
         private void FinishSuite()
         {
@@ -23,6 +68,12 @@ namespace ZombieSurvivor
                 float fiber = Mathf.Sin(x * 2.42f + Mathf.Sin(.19f * y));
                 float cross = Mathf.Sin(y * (cloth ? 1.8f : .43f) + .45f * Mathf.Sin(.25f * x));
                 float gloss = (cloth ? .16f : metal ? .68f : .35f) + .065f * cross;
+                if (VisualTrial.Materials)
+                {
+                    float thread = Mathf.PerlinNoise(x*.18f, y*.44f) - .5f;
+                    gloss = cloth ? .066f + .026f*thread : gloss + .085f*thread;
+                    cross = cloth ? cross*.42f + thread : cross*.8f + thread*1.3f;
+                }
                 packed[y*w+x] = new Color(metal ? .86f : 0, 1, 0, gloss);
                 grain[y*w+x] = new Color(.5f + (cloth ? .045f : .009f) * fiber, .5f + .046f * cross, 1, 1);
             }
@@ -74,10 +125,21 @@ namespace ZombieSurvivor
             {
                 int x0 = Mathf.Max(0, Mathf.FloorToInt((roof.min.x - bounds.min.x) * sx));
                 int x1 = Mathf.Min(resolution, Mathf.CeilToInt((roof.max.x - bounds.min.x) * sx));
-                int z0 = Mathf.Max(0, Mathf.FloorToInt((roof.min.z - bounds.min.z - .85f) * sz));
-                int z1 = Mathf.Min(resolution, Mathf.CeilToInt((roof.max.z - bounds.min.z) * sz));
+                int z0 = Mathf.Max(0, Mathf.FloorToInt((roof.min.z - bounds.min.z - (VisualTrial.Materials ? .65f : .85f)) * sz));
+                int z1 = Mathf.Min(resolution, Mathf.CeilToInt((roof.max.z - bounds.min.z + (VisualTrial.Materials ? .65f : 0f)) * sz));
                 for (int z = z0; z < z1; z++)
-                for (int x = x0; x < x1; x++) mask[z*resolution+x] = new Color32(255,0,0,255);
+                for (int x = x0; x < x1; x++)
+                {
+                    if (VisualTrial.Materials)
+                    {
+                        float outside = Mathf.Abs(bounds.min.z+(z+.5f)/sz-roof.center.z)-roof.extents.z;
+                        float along = Mathf.Abs(bounds.min.x+(x+.5f)/sx-roof.center.x);
+                        float windowCenter = .5f*roof.extents.x + .25f*ArenaModels.ShopDoorWidth;
+                        bool awning = Mathf.Abs(along-windowCenter)<.885f;
+                        if (outside > (along < .5f*ArenaModels.ShopDoorWidth+.20f ? .62f : awning ? .54f : .02f)) continue;
+                    }
+                    mask[z*resolution+x] = new Color32(255,0,0,255);
+                }
             }
             if (exposure != null) Destroy(exposure);
             exposure = MakeDataMap(mask, resolution, resolution);

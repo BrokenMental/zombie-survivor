@@ -140,6 +140,22 @@ namespace ZombieSurvivor
                             windowWidth - .12f, .047f, .023f, Paint.Ivory, .008f);
                         model.Box(x, windowY, windowZ + side * .085f, .05f, BuildingWindowHeight - .14f, .026f, Paint.Ivory, .009f);
                         model.Box(x, windowY - BuildingWindowHeight * .5f, windowZ + side * .092f, windowWidth + .10f, .075f, .22f, Paint.Silver, .025f);
+                        if (VisualTrial.Materials && !fractured)
+                        {
+                            int style = (block + floor + (column > 0 ? 2 : 0)) % 4;
+                            float z = windowZ + side*.085f;
+                            if (style == 0)
+                            {
+                                for (int i=0; i<5; i++)
+                                    model.Box(x,windowY+.19f-i*.078f,z,windowWidth-.18f,.045f,.013f,trim,.004f);
+                            }
+                            if (style == 1 || style == 2)
+                            {
+                                for (int i=0;i<4;i++)
+                                    model.Box(x+column*(windowWidth*.5f-.12f-i*.046f),windowY,z,
+                                        .043f,BuildingWindowHeight-.24f,.034f,i%2==0 ? canopy : trim,.011f);
+                            }
+                        }
                         if (floor == 0 && !fractured)
                         {
                             float top = windowY + BuildingWindowHeight * .5f + .19f;
@@ -148,6 +164,62 @@ namespace ZombieSurvivor
                             model.Box(x, top - .108f, windowZ + side * .526f, windowWidth + .24f,
                                 .115f, .038f, trim, .012f);
                         }
+                    }
+                    if (VisualTrial.Materials && !fractured)
+                    {
+                        float edge = column*(w*.5f-.26f);
+                        float outZ = facade + side*(thickness*.5f+.052f);
+                        if (side > 0 || column < 0)
+                        {
+                            model.Pipe(new Vector3(edge,.14f,outZ),new Vector3(edge,h-.13f,outZ),.047f,Paint.Steel);
+                            for(int n=0;n<3;n++)
+                                model.RoundedBox(edge,.32f+n*.85f,outZ,.13f,.05f,.12f,Paint.Boots,.009f);
+                            model.Pipe(new Vector3(edge,.14f,outZ),new Vector3(edge,.078f,outZ+side*.13f),.046f,Paint.Steel);
+                        }
+                        if (stories > 1 && column < 0)
+                        {
+                            float ventY = BuildingStoryHeight+.32f;
+                            model.RoundedBox(x,ventY,outZ,.76f,.42f,.26f,Paint.Silver,.031f);
+                            for(int i=0;i<7;i++)
+                                model.Box(x,ventY-.135f+i*.045f,outZ+side*.131f,.65f,.019f,.012f,Paint.Steel,.003f);
+                            model.Pipe(new Vector3(x,ventY,outZ),new Vector3(edge,ventY-.22f,outZ),.012f,Paint.Boots);
+                        }
+                        for (int j=0;j<4;j++)
+                        {
+                            float y = .19f + j*.11f;
+                            float offset = (j%2)*.065f;
+                            model.Pipe(new Vector3(x+offset,y,outZ-side*.05f),
+                                new Vector3(x+.065f-offset,y+.11f,outZ-side*.05f),.006f,Paint.Boots);
+                        }
+                        // A short worn section of brick plinth, staggered joints below the sill.
+                        if (block%3==0 || block==22)
+                        {
+                            float left=x-.92f;
+                            for(int row=0;row<3;row++)
+                            for(int col=0;col<5;col++)
+                            {
+                                float px=left+col*.41f+(row%2)*.205f;
+                                model.Box(px,.157f+row*.154f,outZ-side*.048f,.398f,.143f,.02f,
+                                    (col+row+block)%5==0 ? Paint.Steel : Paint.Rust,.006f);
+                            }
+                        }
+                        else
+                        {
+                            // Panel seams and bolt caps are confined to the solid wall.
+                            for(int band=0;band<2;band++)
+                            {
+                                float px=x+column*(.82f+band*.09f);
+                                model.Box(px,.46f,outZ-side*.048f,.017f,.71f,.014f,Paint.Steel,.004f);
+                            }
+                        }
+                        if(block%2==0)
+                            for(int drip=0;drip<3;drip++)
+                                model.Box(edge+.072f+.014f*drip,.19f+.038f*drip,outZ-side*.046f,
+                                    .012f,.24f-.035f*drip,.015f,Paint.Rust,.002f);
+                        // Papers under the interior display, outside the doorway.
+                        for (int i=0;i<3;i++)
+                            model.Box(x-.18f+i*.23f,.061f,facade-side*(.52f+.08f*i),.17f,.008f,.22f,
+                                i==0 ? Paint.Bandage : Paint.Ivory,.002f,new Vector3(0,i*32f,0));
                     }
                     model.Box(x, .45f, facade - side * .22f, wing, .81f, .075f, trim, .035f);
                     model.Box(x, 2.11f, facade - side * .229f, windowWidth * .76f, .49f, .09f, Paint.Boots, .033f);
@@ -173,6 +245,19 @@ namespace ZombieSurvivor
                     var fallen = new Vector3(damagedWing * w * .34f, .19f, facade + side * .68f);
                     damage.BrokenSlab(fallen, new Vector3(1.85f, 1.20f, .24f), new Vector3(81f, side * 19f, -9f), wall, block);
                     damage.ScatterRubble(fallen - Vector3.up * fallen.y, new Vector2(1.16f, .56f), 8, block, wall);
+                    if (VisualTrial.Materials && block%3==1)
+                    {
+                        // Tip the chair into the existing rubble footprint.
+                        Vector3 p=fallen+new Vector3(.21f,.065f,.035f);
+                        damage.RoundedBox(p.x,p.y,p.z,.39f,.42f,.055f,Paint.Rust,.018f);
+                        damage.RoundedBox(p.x,p.y-.185f,p.z-.235f,.38f,.046f,.42f,Paint.Steel,.019f);
+                        for(int leg=-1;leg<=1;leg+=2)
+                        for(int edge=-1;edge<=1;edge+=2)
+                        {
+                            Vector3 joint=p+new Vector3(leg*.165f,edge*.165f,.02f);
+                            damage.Pipe(joint,joint+Vector3.forward*.38f,.016f,Paint.Boots);
+                        }
+                    }
                 }
                 float interiorX = side * (w * .5f - 1.15f);
                 Part(new Vector3(interiorX, .52f, side * d * .18f), new Vector3(.95f, 1.04f, 3.45f), Paint.Boots);

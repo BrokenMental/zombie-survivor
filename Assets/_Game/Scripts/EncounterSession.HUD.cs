@@ -267,6 +267,7 @@ namespace ZombieSurvivor
 
         private void LateUpdate()
         {
+            Effects?.Render();
             // Keep the advance key consumed through WeaponController.Update (Space switches weapons).
             if (lobbyStage == LobbyStage.Closing && IsRunning) FinishLobbyScene();
             if (IsRunning)

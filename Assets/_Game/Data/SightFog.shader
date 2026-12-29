@@ -10,6 +10,7 @@ Shader "ZombieSurvivor/SightFog"
 
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin;
+            float4 _DistrictFinish;
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
@@ -237,7 +238,88 @@ Shader "ZombieSurvivor/SightFog"
                     fill = lerp(.56, .38, _SurvivorSightLighting.y) + .22 * key;
                 half sun = saturate(dot(normalize(input.normalWS), _SurvivorSunDirection.xyz));
                 half weight = _FillReduction * sun * (1 - saturate(_SurvivorSightLighting.y));
+                if (_DistrictFinish.x > 0 && _FillReduction > 0)
+                {
+                    half skin = step(input.uv.y,.25) * step(input.uv.x,.0625);
+                    weight = saturate(weight * lerp(1.85,1.18,skin));
+                    fill *= lerp(.94,1.02,skin);
+                }
                 return half4(albedo * fill, SightShade(input.positionWS, _SurvivorSightLighting.y) * (1 - weight));
+            }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "DistrictFinish"
+            ZWrite Off ZTest Always Cull Off
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment District
+            float Eye(float2 uv)
+            {
+                float z = SampleSceneDepth(saturate(uv));
+                return unity_OrthoParams.w > .5 ? LinearDepthToEyeDepth(z) : LinearEyeDepth(z,_ZBufferParams);
+            }
+
+            half4 District(Varyings input) : SV_Target
+            {
+                float2 uv = input.texcoord;
+                half4 src = SAMPLE_TEXTURE2D_X(_BlitTexture,sampler_LinearClamp,uv);
+                if (_SurvivorSightOrigin.w < .5) return src;
+                float eye = Eye(uv);
+                half day = 1 - _SurvivorSightLighting.y;
+                half outdoors = 1 - max(_SurvivorBuildingLight.x, _SurvivorBuildingLight.y);
+                half cloud = _SurvivorWeatherHaze.x;
+                float2 px = rcp(_ScaledScreenParams.xy);
+                half3 c = src.rgb;
+                if (_DistrictFinish.x > 1 && eye < 24)
+                {
+                    // Opposed pairs reject flat ramps and the far side of depth discontinuities.
+                    float2 spread = px * clamp(34 / max(eye,1),2,9);
+                    half occ = 0;
+                    [unroll] for(int axis=0; axis<4; ++axis)
+                    {
+                        float2 dir = axis==0 ? float2(1,0) : axis==1 ? float2(0,1)
+                            : axis==2 ? float2(.71,.71) : float2(.71,-.71);
+                        float a = eye - Eye(uv + spread*dir), b = eye - Eye(uv - spread*dir);
+                        occ += smoothstep(.014,.12,a+b) * (1-smoothstep(.22,.62,max(abs(a),abs(b))));
+                    }
+                    c *= 1 - .072 * occ * (1-smoothstep(14,24,eye));
+                }
+                if (_DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > 3.4)
+                {
+                    half3 blur = 0;
+                    [unroll] for(int k=0;k<4;k++)
+                    {
+                        float2 off = float2((k&1)?1:-1,(k&2)?1:-1)*px*1.85;
+                        blur += SAMPLE_TEXTURE2D_X(_BlitTexture,sampler_LinearClamp,uv+off).rgb;
+                    }
+                    c = lerp(c,blur*.25,.56*smoothstep(3.4,6,eye));
+                }
+                half3 balance = lerp(half3(1.03,1.006,.96),half3(.96,1,1.027),cloud);
+                c *= lerp(half3(.98,1,1.018),balance,day);
+                half l = dot(c,half3(.2126,.7152,.0722));
+                c = lerp(l.xxx,c,.91);
+                c /= 1 + max(0,c-.65)*.42;
+                half air = outdoors * day * smoothstep(16,85,eye) * (1-step(_ProjectionParams.z*.96,eye));
+                c = lerp(c,half3(.41,.51,.59),air*(.12+.1*cloud));
+                // Sample the sky along the sun direction. No colour from hidden geometry is used.
+                float3 sunVS = mul((float3x3)UNITY_MATRIX_V,_SurvivorSunDirection.xyz);
+                if (_DistrictFinish.x > 2 && day > .2 && sunVS.z < -.25 && unity_OrthoParams.w < .5)
+                {
+                    float2 lightUV = sunVS.xy * float2(UNITY_MATRIX_P._m00,UNITY_MATRIX_P._m11*_ProjectionParams.x)
+                        * (-.5/sunVS.z) + .5;
+                    float2 ray = lightUV - uv;
+                    half shaft = 0;
+                    [unroll] for(int j=1;j<=6;j++)
+                    {
+                        float2 tap = uv + ray * (.032*j);
+                        shaft += all(tap==saturate(tap)) ? step(_ProjectionParams.z*.96,Eye(tap)) : 0;
+                    }
+                    c += half3(.013,.011,.008)*shaft*day*(1-cloud)*saturate(1-length(ray))*smoothstep(1,6,eye);
+                }
+                return half4(c,src.a);
             }
             ENDHLSL
         }

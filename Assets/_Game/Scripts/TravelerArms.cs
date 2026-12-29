@@ -295,6 +295,8 @@ namespace ZombieSurvivor
             {
                 Vector3 normal = point.x * frame + point.y * across;
                 float fold = !bareArms && (ring is 6 or 8 or 12 or 13) ? .008f * point.x : 0f;
+                if (VisualTrial.Motion && !bareArms && ring >= 5 && ring <= 9)
+                    fold += (ring%2==0 ? .006f : -.006f)*point.y;
                 positions[start] = center + normal * (bareArms ? BareArmRadii : SleeveRadii)[ring] + tangent * fold;
                 normals[start++] = (normal + tangent * (bareArms ? slope * .32f : slope)).normalized;
             }

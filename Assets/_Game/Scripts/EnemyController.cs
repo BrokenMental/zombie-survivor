@@ -14,6 +14,10 @@ namespace ZombieSurvivor
         private MeshFilter model;
         private EnemySettings.EnemyKind modelKind;
         private float walkPhase;
+        private float lastStride, settlePhase;
+        private int impactSide;
+        private Vector3 impactDirection;
+        private float impactLevel;
         private Renderer modelRenderer;
         private Renderer weaponRenderer;
         private bool alive;
@@ -108,6 +112,9 @@ namespace ZombieSurvivor
             transform.position = position;
             Health.ResetHealth(data.health, 0);
             lastVehicleTouch = float.NegativeInfinity;
+            impactSide=-1;
+            lastStride=float.NegativeInfinity;
+            impactDirection=Vector3.zero;
             alive = true;
             NearPose = false;
             cinematicControl = cinematic;
@@ -135,6 +142,7 @@ namespace ZombieSurvivor
             knockbackRemaining = Vector3.zero;
             transform.rotation = Quaternion.Euler(0, Random.Range(0f, 360f), 0);
             walkPhase = transform.eulerAngles.y / 360f;
+            fray=VisualTrial.Horde ? Mathf.FloorToInt(Mathf.Repeat(walkPhase*13.9f,1f)*3)-1 : 0;
             wanderHeading = transform.forward;
             nextWanderTurn = Time.time + Random.Range(1.2f, 2.6f);
             lookTowardHitUntil = 0;
@@ -146,6 +154,7 @@ namespace ZombieSurvivor
                 modelKind = data == owner.FastSettings ? EnemySettings.EnemyKind.Runner : data.kind;
                 model.sharedMesh = ArenaModels.ZombiePose(modelKind, 0, ref walkPhase);
                 float tint = VisualTrial.Detailed(modelKind) ? .12f + .16f * walkPhase : .2f;
+                if (VisualTrial.Horde) tint = .065f + .30f * Mathf.Repeat(walkPhase*17.23f,1f);
                 appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, tint));
             }
             else appearance.SetColor("_BaseColor", data.color);
@@ -315,7 +324,8 @@ namespace ZombieSurvivor
                         && (delta.sqrMagnitude < .0001f || Vector3.Dot(transform.forward, delta.normalized) >= .25f))
                     {
                         float wristY = ArenaModels.StrikeWristY(useCharacterModel ? modelKind : settings.kind);
-                        session.DamagePlayerAtHeight(settings.contactDamage, transform.TransformPoint(0f, wristY, 0f).y);
+                        if (session.DamagePlayerAtHeight(settings.contactDamage, transform.TransformPoint(0f, wristY, 0f).y))
+                            session.Incoming(position);
                     }
                 }
                 return;
@@ -589,7 +599,22 @@ namespace ZombieSurvivor
         {
             if (!useCharacterModel) return;
             float hitAge = Time.time - hitStarted;
-            Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge)
+            bool stopping=false;
+            if (VisualTrial.Horde && modelKind == EnemySettings.EnemyKind.Runner)
+            {
+                if (distance > .001f) { lastStride=Time.time; settlePhase=walkPhase; }
+                else if (attackProgress < 0f && hitAge >= ArenaModels.HitDuration && Time.time-lastStride<.19f)
+                {
+                    float progress = (Time.time-lastStride)/.19f;
+                    float phase = Mathf.Repeat(settlePhase+Mathf.SmoothStep(0,1,progress),1);
+                    var step=ArenaModels.ZombiePose(modelKind,.002f,ref phase,false,NearPose);
+                    if(model.sharedMesh!=step) model.sharedMesh=step;
+                    stopping=true;
+                }
+                else lastStride=float.NegativeInfinity;
+            }
+            if(stopping) return;
+            Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge, impactSide)
                 : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress, NearPose)
                 : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase, IsChasing || rushUntil > 0f, NearPose);
             if (model.sharedMesh == pose) return;
@@ -671,6 +696,13 @@ namespace ZombieSurvivor
         internal void TakeHit(int damage, Vector3 source, float knockback = 0f, Vector3 pushDirection = default,
             bool melee = false)
         {
+            if (alive && VisualTrial.Horde)
+            {
+                impactDirection = Vector3.ProjectOnPlane(transform.position-source,Vector3.up).normalized;
+                float side=Vector3.Dot(transform.right,impactDirection);
+                impactSide = Mathf.Abs(side) > .42f ? (side<0 ? 1 : 0) : impactLevel>.18f ? 2 : impactLevel<-.25f ? 3 : -1;
+                impactLevel=0;
+            }
             if (!alive || !Health.TakeDamage(damage)) return;
             session.Audio?.PlayImpact(transform.position, melee);
             if (Health.IsDead) return;
@@ -718,12 +750,16 @@ namespace ZombieSurvivor
             wanderHeading = Quaternion.Euler(0, turn, 0) * wanderHeading;
         }
 
+        internal void ImpactHeight(float height) => impactLevel=height-transform.position.y;
+
         private void OnDeath()
         {
             if (!alive) return;
             CancelRam();
             alive = false;
             IsChasing = false;
+            if(VisualTrial.Horde && VisibleToPlayer && model.sharedMesh != null)
+                session.Effects?.Fall(transform,model.sharedMesh,modelRenderer.sharedMaterial,impactDirection);
             session.UnregisterActiveEnemy(this);
             session.RegisterKill();
             gameObject.SetActive(false);

@@ -27,7 +27,13 @@ namespace ZombieSurvivor
         private float yawVelocity;
         private float doorwayBlend;
         private Vector3 walkLead, lastPosition;
-        private float driveLead;
+        private float driveLead, brakeHold, lastSpeed, shoulderShift, cabinBlend;
+        private Vector2 kick;
+        internal void Kick(float vertical, float horizontal)
+        {
+            if (RuntimeOptions.Steady || Mode==CameraMode.FirstPerson || Mode==CameraMode.Overview) return;
+            kick=Vector2.ClampMagnitude(kick+new Vector2(-vertical,horizontal),1.4f);
+        }
         private bool boomReady;
         private Vector3 boomOffset;
         private float boomLift, boomPitch;
@@ -72,7 +78,11 @@ namespace ZombieSurvivor
                     pitch = mode == CameraMode.FirstPerson ? 0f : DefaultPitch;
                 if (mode == CameraMode.FirstPerson && player != null && !player.IsUsingObstacle) player.FaceTravel(Heading);
             }
-            if (mode != Mode) hangingView = false;
+            if (mode != Mode)
+            {
+                hangingView = false;
+                kick = Vector2.zero;
+            }
             Mode = mode;
             ResetBoom();
             yawVelocity = 0;
@@ -144,6 +154,8 @@ namespace ZombieSurvivor
             if (introReturn > 0f) view.fieldOfView = FieldOfView;
             boomReady = false;
             releaseDelay = 0f;
+            kick=Vector2.zero;
+            lastSpeed=brakeHold=shoulderShift=cabinBlend=0;
             walkLead = Vector3.zero;
             driveLead = 0f;
             if (target != null) lastPosition = target.position;
@@ -270,7 +282,7 @@ namespace ZombieSurvivor
                 SetCutaway(null);
                 view.orthographic = false;
                 view.fieldOfView = 60;
-                var pivot = target.position + Vector3.up * .95f;
+                var pivot = target.position + Vector3.up * (VisualTrial.CameraWork ? .61f : .95f);
                 var arm = Vector3.up * 3.4f - target.forward * 6.6f;
                 float distance = arm.magnitude;
                 if (Physics.SphereCast(pivot, .2f, arm.normalized, out var obstruction, distance,
@@ -280,6 +292,13 @@ namespace ZombieSurvivor
                 if (VisualTrial.Stage >= 3)
                 {
                     float desiredLead = RuntimeOptions.Steady ? 0f : .5f * Session.ForwardSpeedRatio;
+                    if (VisualTrial.CameraWork)
+                    {
+                        float speed=Session.ForwardSpeedRatio;
+                        brakeHold=speed<lastSpeed-.0001f ? .19f : Mathf.Max(0,brakeHold-Time.deltaTime);
+                        if(brakeHold>0) desiredLead=0;
+                        lastSpeed=speed;
+                    }
                     driveLead = Mathf.MoveTowards(driveLead, desiredLead, Time.deltaTime * 2.5f);
                     walkLead = Vector3.zero;
                     lastPosition = target.position;
@@ -389,7 +408,14 @@ namespace ZombieSurvivor
             // Aim just below the collar so the feet clear the bottom row of controls.
             Vector3 aimPoint = focus + Heading * .6f + Vector3.up * (.33f - .25f * low)
                 + Vector3.Cross(Vector3.up, Heading) * .62f;
-            Vector3 desired = aimPoint - rotation * Vector3.forward * BoomLength;
+            if (VisualTrial.CameraWork)
+            {
+                float shift = !RuntimeOptions.Steady && Session?.Vision?.CloseThreatAhead == true ? .27f : 0f;
+                shoulderShift=Mathf.MoveTowards(shoulderShift,shift,Time.deltaTime*1.2f);
+                cabinBlend=Mathf.MoveTowards(cabinBlend,Session?.CurrentBuilding!=null ? 1 : 0,Time.deltaTime*3f);
+                aimPoint+=Vector3.Cross(Vector3.up,Heading)*(shoulderShift-.12f*cabinBlend);
+            }
+            Vector3 desired = aimPoint - rotation * Vector3.forward * (BoomLength-.64f*cabinBlend);
             Vector3 anchor = target.position + Vector3.up * (.17f - .25f * low);
             // A high boom hits the lintel even when the doorway is open. Bring both
             // ends below the lintel and keep the player's chosen pitch through the crossing.
@@ -515,7 +541,9 @@ namespace ZombieSurvivor
                 float margin = Mathf.SmoothStep(0f, 9f, Mathf.InverseLerp(.5f, 3f, clearance));
                 viewYaw = bearing + Mathf.Clamp(offset, -margin, margin);
             }
-            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch, viewYaw, 0f));
+            if (VisualTrial.CameraWork)
+                kick=RuntimeOptions.Steady ? Vector2.zero : kick*Mathf.Exp(-15f*dt);
+            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch+kick.x, viewYaw+kick.y, 0f));
         }
 
         private Vector3 ResolveBoom(Vector3 anchor, Vector3 desired, Collider panel, float radius, float dt)

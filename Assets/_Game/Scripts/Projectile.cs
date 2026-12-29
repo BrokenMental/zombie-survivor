@@ -64,6 +64,7 @@ namespace ZombieSurvivor
                 float traveled = range - remaining + closestDistance;
                 float falloff = Mathf.InverseLerp(range * .5f, range, traveled);
                 int hitDamage = Mathf.Max(1, Mathf.RoundToInt(damage * Mathf.Lerp(1f, .5f, falloff)));
+                if (VisualTrial.Horde) closest.ImpactHeight(transform.position.y);
                 closest.TakeHit(hitDamage, firedFrom, knockback, direction);
                 gameObject.SetActive(false);
                 return;
@@ -71,6 +72,7 @@ namespace ZombieSurvivor
             if (closestDistance <= travel)
             {
                 transform.position = start + direction * closestDistance;
+                if (VisualTrial.Atmosphere) session.Effects?.Impact(transform.position,direction);
                 gameObject.SetActive(false);
                 return;
             }

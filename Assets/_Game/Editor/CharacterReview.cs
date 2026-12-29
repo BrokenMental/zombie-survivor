@@ -44,7 +44,9 @@ namespace ZombieSurvivor.Editor
     [DefaultExecutionOrder(10000)]
     public sealed class CharacterReviewProbe : MonoBehaviour
     {
-        private static string Folder => VisualTrial.Stage == 0 ? "Logs/CharacterReview" : "Logs/Realism/CharacterReview";
+        private static string Folder => VisualTrial.Skeleton ? "Logs/Realism/RigReview"
+            : VisualTrial.Refinement>0 ? "Logs/Realism/RefinedReview"
+            : VisualTrial.Stage == 0 ? "Logs/CharacterReview" : "Logs/Realism/CharacterReview";
         private const int Size = 512, Layer = 30;
         private static readonly float[] Angles = { 24, 90, 163 };
         private static readonly Vector3 Street = new(17.2f, 1.025f, -3.5f);

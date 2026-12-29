@@ -7,6 +7,17 @@ namespace ZombieSurvivor
     public sealed partial class EnemyController
     {
         internal Mesh DisplayPose => model.sharedMesh;
+        private int fray;
+        internal void DrawFray(Mesh cloth,Camera camera)
+        {
+            if(fray==0 || !VisibleToPlayer || !modelRenderer.enabled) return;
+            Vector3 collar=ArenaModels.Collar(DisplayPose);
+            if(collar==Vector3.zero) return;
+            Vector3 offset=new Vector3(fray*.128f,-.08f,.064f);
+            var pose=Matrix4x4.TRS(transform.TransformPoint(collar+offset),
+                transform.rotation*Quaternion.Euler(2,0,fray*16),Vector3.one);
+            Graphics.DrawMesh(cloth,pose,modelRenderer.sharedMaterial,0,camera,0,null,ShadowCastingMode.Off,false);
+        }
         internal bool NearPose { get; set; }
         internal bool PreparingAttack => attackPending || Time.time < prepareUntil;
         internal void CastSunShadow(bool cast)
@@ -32,9 +43,11 @@ namespace ZombieSurvivor
             triangles = new[]{0,1,2, 2,3,0}
         };
         private int count;
+        private readonly Mesh frayedCloth=VisualTrial.Horde ? ArenaModels.FrayedCloth() : null;
 
         internal void Release()
         {
+            if(frayedCloth) Object.Destroy(frayedCloth);
             Object.Destroy(shade);
             Object.Destroy(patch);
         }
@@ -47,6 +60,8 @@ namespace ZombieSurvivor
             for (int i = 0; i < count; i++)
                 if (selected[i] != null && VisualTrial.SunShadows) selected[i].CastSunShadow(false);
             count = 0;
+            if (VisualTrial.Vehicles && VisualTrial.Contacts)
+                session.DrawTyres(patch,shade);
             var active = session.ActiveEnemies;
             for (int i = 0; i < active.Count; i++)
             {
@@ -78,6 +93,7 @@ namespace ZombieSurvivor
                 var enemy = selected[i];
                 int detailLimit = quality == RuntimeOptions.Quality.Detail ? 4 : quality == RuntimeOptions.Quality.Balanced ? 2 : 0;
                 enemy.NearPose = i < detailLimit && VisualTrial.Detailed(enemy.Definition.kind);
+                if (frayedCloth && enemy.NearPose) enemy.DrawFray(frayedCloth,camera);
                 if (!VisualTrial.Contacts) continue;
                 Transform body = enemy.transform;
                 if (VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail && i < 3

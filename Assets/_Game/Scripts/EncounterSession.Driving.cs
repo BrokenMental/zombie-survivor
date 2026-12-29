@@ -5,6 +5,23 @@ namespace ZombieSurvivor
     public sealed partial class EncounterSession
     {
         private RoadVehicle nearbyCar, driverCar;
+
+        internal void DrawTyres(Mesh patch, Material shade)
+        {
+            if(district==null || ArenaCamera==null) return;
+            foreach(var car in district.Cars)
+            {
+                var t=car.Body;
+                if((t.position-Player.transform.position).sqrMagnitude>196f) continue;
+                for(int side=-1;side<=1;side+=2)
+                for(int end=-1;end<=1;end+=2)
+                {
+                    Vector3 point=t.TransformPoint(side*.84f,.012f,end*1.25f);
+                    Graphics.DrawMesh(patch,Matrix4x4.TRS(point,t.rotation,new Vector3(.22f,1,.39f)),
+                        shade,0,ArenaCamera,0,null,UnityEngine.Rendering.ShadowCastingMode.Off,false);
+                }
+            }
+        }
         internal bool Driving => driverCar != null;
         internal float ForwardSpeedRatio => Driving ? Mathf.Clamp01(driverCar.Speed / driverCar.TopSpeed) : 0f;
 
@@ -59,6 +76,7 @@ namespace ZombieSurvivor
                 }
                 else companionLeftBehind = true;
             }
+            car.Cabin?.Enter(Player, passenger, worker ? worker.transform.position : Player.transform.position);
             driverCar = car;
             nextEngineNoise = 0;
             nearbyCar = null;
@@ -71,6 +89,7 @@ namespace ZombieSurvivor
         private void LeaveCar()
         {
             if (!Driving) return;
+            driverCar.Cabin?.Leave(Player.transform.position);
             driverCar.Speed = 0;
             driverCar.Settle();
             interactionTooltipUntil = 0;

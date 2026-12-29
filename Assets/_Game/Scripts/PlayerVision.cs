@@ -370,6 +370,7 @@ namespace ZombieSurvivor
 
         internal void ResetSight()
         {
+            CloseThreatAhead = false;
             HasFlashlight = false;
             FlashlightOn = false;
             Battery = 100f;
@@ -380,6 +381,7 @@ namespace ZombieSurvivor
         }
 
         private ContactShadows contacts;
+        internal bool CloseThreatAhead { get; private set; }
 
         private void LateUpdate()
         {
@@ -393,6 +395,9 @@ namespace ZombieSurvivor
                 }
             }
             float night = NightBlend;
+            if (VisualTrial.Lighting)
+                Shader.SetGlobalVector("_DistrictFinish", new Vector4(
+                    (int)RuntimeOptions.Effective, VisualTrial.Refinement, Time.time, session.IntroPlaying ? 1 : 0));
             Vector3 facing = Facing;
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
             UpdateLighting(night, facing, rayOrigin);
@@ -447,11 +452,22 @@ namespace ZombieSurvivor
 
             float sqrRadius = radius * radius;
             float coneCos = CosDegrees(halfAngle);
+            // Cache a shoulder cue for the next camera update during the existing sight pass.
+            CloseThreatAhead = false;
+            bool checkShoulder = VisualTrial.CameraWork && !RuntimeOptions.Steady && session.ArenaCamera;
+            Vector3 heading = checkShoulder
+                ? Vector3.ProjectOnPlane(session.ArenaCamera.transform.forward, Vector3.up).normalized
+                : Vector3.zero;
+            Vector3 origin = checkShoulder ? session.Player.transform.position : Vector3.zero;
             var active = session.ActiveEnemies;
             for (int i = 0; i < active.Count; i++)
             {
                 var enemy = active[i];
-                enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, enemy.transform.position, sqrRadius, coneCos, night, currentRoom));
+                Vector3 position = enemy.transform.position;
+                enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, position, sqrRadius, coneCos, night, currentRoom));
+                if (!checkShoulder || CloseThreatAhead || !enemy.VisibleToPlayer) continue;
+                Vector3 delta = position - origin;
+                CloseThreatAhead = delta.sqrMagnitude < 10f && Vector3.Dot(delta, heading) > .15f;
             }
             if ((VisualTrial.Contacts || VisualTrial.Stage >= 5) && session.ArenaCamera != null && session.Ground != null)
                 (contacts ??= new ContactShadows()).Draw(session);

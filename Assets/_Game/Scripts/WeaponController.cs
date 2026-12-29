@@ -323,6 +323,8 @@ namespace ZombieSurvivor
                 bullet.Launch(Session, origin, PelletDirection(settings, AimDirection, i), settings);
             }
             ShotsFired++;
+            if (VisualTrial.CameraWork) Session.ShotKick(settings.pellets>1 ? .84f :
+                settings.recoilPushback>.1f ? .48f : .26f);
             if (settings.recoilPushback > 0f && Session.Player != null)
                 Session.Player.ApplyRecoilPushback(-AimDirection, settings.recoilPushback);
             Session.EmitNoise(origin, settings.pellets > 1 ? 54f : 44f);
@@ -470,6 +472,8 @@ namespace ZombieSurvivor
                 float step = player.StepAngle;
                 mount += new Vector3(.012f * Mathf.Sin(step), -.009f * Mathf.Cos(2f * step), 0f);
             }
+            if (VisualTrial.CameraWork && firstPerson && !RuntimeOptions.Steady && draw<=0 && !passivePose && !clubSwing)
+                mount.y += .004f*Mathf.Sin(Time.time*2.6f);
             float reachAround = Mathf.Sin(draw * Mathf.PI);
             mount += reachAround * new Vector3(firearmLowReady ? .035f : .12f, .04f, 0f);
             Quaternion rotation = Quaternion.Slerp(carry.rotation, aim, draw);
@@ -704,7 +708,7 @@ namespace ZombieSurvivor
                         Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
                         reachLocal = Vector3.ClampMagnitude(reachLocal - TravelerRig.Shoulder, .66f)
                             + TravelerRig.Shoulder;
-                        grasp.x *= 1f - reachBlend;
+                        grasp.x = Mathf.Lerp(grasp.x,player.FollowingHandle ? .6f : 0f,reachBlend);
                         finalRight = Vector3.Lerp(finalRight, reachLocal, reachBlend);
                     }
                 }

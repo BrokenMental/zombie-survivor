@@ -12,6 +12,7 @@ namespace ZombieSurvivor
         private readonly Transform frontAxle, rearAxle;
         private readonly Transform chassis;
         private readonly MeshRenderer paint;
+        internal readonly CarCabin Cabin;
         private readonly MaterialPropertyBlock damage;
         internal float TopSpeed => Electric ? 12f : 15f;
         internal float Acceleration => Electric ? 11f : 7f;
@@ -48,12 +49,18 @@ namespace ZombieSurvivor
                 paint.sharedMaterials = original.sharedMaterials;
                 original.enabled = false;
                 damage = new MaterialPropertyBlock();
+                if (VisualTrial.Vehicles)
+                {
+                    Cabin=shell.AddComponent<CarCabin>();
+                    Cabin.Prepare(electric);
+                }
             }
             Reset();
         }
 
         internal void Reset()
         {
+            Cabin?.ResetCabin();
             Speed = 0;
             Integrity = 100;
             cargo.Clear();
@@ -74,6 +81,7 @@ namespace ZombieSurvivor
         {
             if (paint == null) return;
             float wear = 1f - Integrity * .01f;
+            Cabin?.Damage(wear,Speed<0 ? -1 : 1);
             damage.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(.32f,.28f,.25f), wear));
             damage.SetFloat("_Smoothness", Mathf.Lerp(.56f, .12f, wear));
             paint.SetPropertyBlock(damage, 0);
@@ -88,7 +96,9 @@ namespace ZombieSurvivor
             Quaternion rotation = Quaternion.Slerp(chassis.localRotation, Quaternion.Euler(pitch, 0, roll),
                 1f - Mathf.Exp(-9f * dt));
             Vector3 pivot = Vector3.up * .47f;
-            chassis.SetLocalPositionAndRotation(pivot - rotation * pivot, rotation);
+            float bounce=VisualTrial.Vehicles && !Electric && Powered && Cabin.InUse
+                ? .0024f*Mathf.Sin(Time.time*37f) : 0f;
+            chassis.SetLocalPositionAndRotation(pivot - rotation * pivot+Vector3.up*bounce, rotation);
         }
 
         internal bool AtRear(Vector3 position)
@@ -138,8 +148,16 @@ namespace ZombieSurvivor
         internal void Move(float throttle, float steer, float dt, EncounterSession session)
         {
             if (!Powered) { Speed = 0; Settle(); return; }
-            if (Speed == 0 && throttle == 0) { Tilt(0, 0, dt); return; }
+            if (Speed == 0 && throttle == 0)
+            {
+                Cabin?.Brake(false);
+                session.Effects?.Wheels(this);
+                Tilt(0,0,dt);
+                return;
+            }
             float before = Speed, duration = dt;
+            Cabin?.Brake(throttle*Speed<0 || (throttle==0 && Mathf.Abs(Speed)>.2f));
+            session.Effects?.Wheels(this);
             // Snapshot candidates before any lethal hit swaps the active list's last entry.
             session.GatherRoadTargets(Body.position, 3f + TopSpeed * dt, nearby);
             // Bound translation and rotation together so a slow frame cannot skip a wall.
@@ -279,7 +297,9 @@ namespace ZombieSurvivor
                     mat.SetFloat("_Smoothness", smoothness);
                     return mat;
                 }
-                carFinishes = new[] {Finish(.08f,.56f), Finish(.76f,.43f), Finish(0,.81f), Finish(0,.14f)};
+                carFinishes = new[] {Finish(.08f,.56f), Finish(.76f,.43f),
+                    VisualTrial.Vehicles ? new Material(Resources.Load<Shader>("Glazing")) : Finish(0,.81f),
+                    Finish(0,.14f)};
             }
             car.GetComponent<MeshRenderer>().sharedMaterials = carFinishes;
         }
@@ -376,7 +396,25 @@ namespace ZombieSurvivor
             Paint finish = electric ? Paint.Cyan : Paint.Amber;
             m.RoundedBox(0,.58f,0,1.82f,.63f,3.91f,finish,.20f);
             m.RoundedBox(0,.36f,0,1.85f,.14f,3.95f,Paint.Boots,.06f);
-            m.RoundedBox(0,1.04f,-.16f,1.65f,.88f,electric ? 2.45f : 2.18f,Paint.Navy,.31f);
+            if (VisualTrial.Vehicles)
+            {
+                m.RoundedBox(0,1.11f,-.16f,1.65f,.62f,electric ? 2.45f : 2.18f,Paint.Navy,.18f);
+                for (int side=-1;side<=1;side+=2)
+                {
+                    float x=side*.736f;
+                    m.Pipe(new Vector3(x,.86f,.91f),new Vector3(x,.1f+1.32f,.66f),.045f,finish);
+                    m.Pipe(new Vector3(x,.84f,-1.21f),new Vector3(x,1.42f,-.96f),.056f,finish);
+                    m.RoundedBox(side*.35f,.99f,-.41f,.47f,.35f,.1f,Paint.Boots,.048f);
+                    m.RoundedBox(side*.35f,1.23f,-.43f,.25f,.14f,.10f,Paint.Boots,.037f);
+                }
+                m.RoundedBox(0,.90f,.74f,1.52f,.098f,.24f,Paint.Ink,.043f);
+                Vector3 hub=new(-.35f,1.018f,.24f);
+                m.Pipe(hub,hub+new Vector3(0,-.09f,.48f),.033f,Paint.Ink);
+                m.Pipe(hub-Vector3.right*.15f,hub+Vector3.right*.15f,.016f,Paint.Boots);
+                Vector3 Rim(float a) => hub+new Vector3(.152f*Mathf.Cos(a),.14f*Mathf.Sin(a),.06f*Mathf.Sin(a));
+                for(int i=0;i<16;i++) m.Pipe(Rim(i*Mathf.PI/8),Rim((i+1)*Mathf.PI/8),.015f,Paint.Boots);
+            }
+            else m.RoundedBox(0,1.04f,-.16f,1.65f,.88f,electric ? 2.45f : 2.18f,Paint.Navy,.31f);
             m.RoundedBox(0,1.445f,-.19f,1.42f,.10f,electric ? 1.98f : 1.71f,finish,.05f);
             m.RoundedBox(0,.61f,1.95f,.77f,.17f,.04f,electric ? Paint.Silver : Paint.Ink,.018f);
             m.RoundedBox(0,.59f,-1.96f,.46f,.16f,.032f,Paint.Ivory,.012f);

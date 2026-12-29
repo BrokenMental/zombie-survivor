@@ -42,6 +42,8 @@ namespace ZombieSurvivor
                 districtMeshes.Add(mesh);
                 var building = Place(districtRoot, mesh, position, name: "Building " + (block + 1) + suffix);
                 AddBoxCover(building, buildingCover);
+                if (VisualTrial.Atmosphere && block==22)
+                    windSurfaces.Add(new WindSurface(mesh,2,size.z*.5f));
                 if (block == 22)
                 {
                     workshop = building.GetComponent<MeshFilter>();

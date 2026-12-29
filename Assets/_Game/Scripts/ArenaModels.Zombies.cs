@@ -10,6 +10,15 @@ namespace ZombieSurvivor
         private static Vector3 FitUndeadTorso(Vector3 point) =>
             new(point.x * .89f, UndeadHip.y + (point.y + .34f) * .85f, point.z * .86f);
 
+        internal static Mesh FrayedCloth()
+        {
+            var model=new ModelBuilder();
+            for(int i=0;i<3;i++)
+                model.Box((i-1)*.021f,-i*.018f,.013f,.019f,.11f+i*.022f,.012f,
+                    i==1 ? Paint.Rust : Paint.Bandage,.004f,new Vector3(0,0,i*7));
+            return model.Build("Frayed cuff");
+        }
+
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, out float wristY, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f,
             bool pursuing = false, bool hurt = false, float attackPhase = -1f)
@@ -87,6 +96,16 @@ namespace ZombieSurvivor
                 if (brawler) twist += 14f * (anticipation - recovery);
                 if (brute && !armored) lean += 9f * recovery;
             }
+            if (VisualTrial.Horde && detailed)
+            {
+                if (walker) roll += 3.8f*counter - 2f*sway;
+                if (ambusher) twist += 12f*anticipation;
+                if (brute && !armored) roll -= 4f*sway*Mathf.Abs(sway);
+                if (charger) lean += 6f*anticipation - 7f*recovery;
+                if (tracker) lean -= 10f*anticipation;
+                if (brawler) roll += 6f*(anticipation-recovery);
+                if (lunger) lean += 8f*recovery;
+            }
             Quaternion chest = Quaternion.Euler(lean + sway * sway * (fast ? 3f : 1.5f), 0f,
                 fast ? -4f : lunger ? 9f : ambusher ? -7f : brute ? 2f : 5f);
             Quaternion strike = Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (14f + bite * 12f),
@@ -127,7 +146,8 @@ namespace ZombieSurvivor
                 Vector3 joint = ChestPoint(socket);
                 float scale = brute ? 1.24f : brawler ? 1.11f : fast && !charger ? .80f : .89f;
                 if (armored)
-                    model.Profile(joint, Paint.Steel, .8f, 12,
+                    model.Profile(joint + (VisualTrial.Horde ? new Vector3(0,-.012f*recovery,
+                        side*.026f*(sway+anticipation-recovery)) : Vector3.zero), Paint.Steel, .8f, 12,
                         (-.043f, .151f, .163f, 0f), (-.021f, .157f, .169f, 0f),
                         (.088f, .136f, .152f, 0f), (.134f, .091f, .103f, 0f));
                 if (grab <= .01f)
@@ -156,9 +176,11 @@ namespace ZombieSurvivor
                 : pursuing ? UndeadMood.Hunt : UndeadMood.Vacant;
             float jaw = hurt ? 0f : pursuing ? .43f + .12f * sway :
                 Mathf.Max(.64f * raised, reach, grab * (1f - .8f * bite));
+            if (VisualTrial.Horde && tracker) jaw = Mathf.Max(jaw, anticipation);
             ModelUndeadFace(model, kind, Vector3.down * .286f, skin, expression, jaw);
             float list = ambusher || charger ? -9f : brute ? 3f : lunger ? 13f : 6f;
             if (detailed && croucher) list += 9f + sway * 6f;
+            if (VisualTrial.Horde && croucher) list += 6f*counter + 9f*anticipation;
             if (detailed && tracker) twist += 7f * sway;
             model.PlaceFrom(neck, collar + Vector3.forward * .023f,
                 Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (12f + bite * 22f),
@@ -174,6 +196,7 @@ namespace ZombieSurvivor
                 _ => kind.ToString()
             };
             Mesh mesh = model.Build(name);
+            if (VisualTrial.Horde) Collars[mesh] = strike * (collar-hip) + hip;
             ClubGrips[mesh] = grip;
             return mesh;
         }

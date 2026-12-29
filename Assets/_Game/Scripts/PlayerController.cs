@@ -351,6 +351,7 @@ namespace ZombieSurvivor
         }
 
         private Clothing worn;
+        internal Clothing Wardrobe => worn;
         internal void SetOutfit(bool hasBag, Clothing clothing)
         {
             worn = clothing;
@@ -412,6 +413,7 @@ namespace ZombieSurvivor
             SitBlend = 0f;
             LieBlend = 0f;
             BedMountBlend = 0f;
+            handAnchor = null;
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
             traversalDuration = traversalElapsed = traversalDelay = 0f;
@@ -494,8 +496,20 @@ namespace ZombieSurvivor
             if (!IsResting && !IsHiding) transform.forward = TravelFacing;
         }
 
+        private Transform handAnchor;
+        internal bool FollowingHandle => handAnchor != null;
+
+        internal void FollowHandle(Vector3 worldPoint, Transform anchor)
+        {
+            TriggerReach(worldPoint);
+            if (anchor==null) return;
+            handAnchor=anchor;
+            reachTarget=anchor.InverseTransformPoint(worldPoint);
+        }
+
         internal void TriggerReach(Vector3 worldPoint)
         {
+            handAnchor=null;
             reachTarget = worldPoint;
             reachStarted = Time.time;
         }
@@ -509,7 +523,7 @@ namespace ZombieSurvivor
                 blend = 0f;
                 return false;
             }
-            worldPoint = reachTarget;
+            worldPoint = handAnchor ? handAnchor.TransformPoint(reachTarget) : reachTarget;
             blend = Mathf.Sin((age / ReachDuration) * Mathf.PI);
             return true;
         }
@@ -1229,6 +1243,8 @@ namespace ZombieSurvivor
                 || expression == ArenaModels.FaceExpression.Surprised))
             {
                 int gaze = IsWakingUp ? wakeRig.Gaze : phonePoseMode != PhonePoseMode.None && !HasAnsweredPhone ? 3 : 0;
+                if (VisualTrial.Anatomy && HasAnsweredPhone && Mathf.Sin(Time.time*19f)+Mathf.Sin(Time.time*7f)>.36f)
+                    gaze=4;
                 if (expression == ArenaModels.FaceExpression.Normal && Mathf.Repeat(Time.time + 1.2f, 3.73f) < .105f)
                     tex = ArenaModels.TravelerFaceSleeping;
                 else if (gaze != 0) tex = ArenaModels.TravelerLook(expression, gaze);

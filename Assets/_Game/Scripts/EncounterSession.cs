@@ -391,6 +391,7 @@ namespace ZombieSurvivor
 
         private void Awake()
         {
+            if (VisualTrial.Horde) Effects = new SceneReactions(this);
             if (!TryGetComponent(out rangeOverlay)) rangeOverlay = gameObject.AddComponent<BattleRangeOverlay>();
             if (ArenaCamera != null) ArenaCamera.TryGetComponent(out followCamera);
             if (followCamera != null) followCamera.Session = this;
@@ -452,6 +453,7 @@ namespace ZombieSurvivor
             workerArms?.Dispose();
             if (workerExpression != null) Destroy(workerExpression);
             weaponSwitchDisplay.Dispose();
+            Effects?.Dispose();
             HudPaint.Release();
             RuntimeOptions.Restore();
         }
@@ -566,6 +568,7 @@ namespace ZombieSurvivor
 
         private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false, ArrivalCheckpoint resume = null)
         {
+            Effects?.Clear();
             LeaveCar();
             actionRect = lootRect = default;
             routeDisplay = 0;
@@ -1265,7 +1268,8 @@ namespace ZombieSurvivor
             if (interaction.container != null)
             {
                 interaction.container.SetOpen(!interaction.container.IsOpen);
-                Player.TriggerReach(interaction.container.Target);
+                if (VisualTrial.Motion) Player.FollowHandle(interaction.container.Target,interaction.container.Grip);
+                else Player.TriggerReach(interaction.container.Target);
             }
             else if (interaction.rest.HasValue)
             {
@@ -1321,7 +1325,8 @@ namespace ZombieSurvivor
                 if (!TryOpenEntry(interaction.door)) return;
                 interaction.door.Toggle();
                 district.CloseStartingRoomAfterExit(Player.transform.position);
-                Player.TriggerReach(interaction.door.Target);
+                if (VisualTrial.Motion) Player.FollowHandle(interaction.door.Handle(Player.transform.position),interaction.door.Grip);
+                else Player.TriggerReach(interaction.door.Target);
             }
             else if (interaction.generator != null && interaction.generator.TryStart())
             {
@@ -1466,6 +1471,11 @@ namespace ZombieSurvivor
                 return;
             }
             window.TryBreak();
+            if(VisualTrial.Atmosphere)
+            {
+                Effects.Rattle(window.Fragments);
+                Effects.Burst(impact,(Player.transform.position-impact).normalized,false);
+            }
             EmitNoise(impact, 28f);
             Audio.PlayGlassBreak(impact);
             ShowInteractionTooltip($"유리창이 깨졌습니다. {SurvivorInput.Hint("F")}로 파편 제거");
@@ -1555,7 +1565,14 @@ namespace ZombieSurvivor
         internal void DamageDoor(ArenaDistrict.BuildingDoor door, int damage)
         {
             Audio.PlayDoorThud(door.Target);
-            if (door.Damage(damage))
+            bool broken = door.Damage(damage);
+            if (VisualTrial.Atmosphere)
+            {
+                var normal=door.Normal*Mathf.Sign(Vector3.Dot(Player.transform.position-door.Target,door.Normal));
+                Effects?.Burst(door.Target+normal*.09f,normal,false);
+                if(!broken) Effects?.Rattle(door.ClosedPanel);
+            }
+            if (broken)
                 ShowDialogue("주인공", "문이 부서졌어! 빨리 다른 길로 빠져나가야 해!", 2.6f);
         }
 
