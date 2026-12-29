@@ -167,7 +167,7 @@ namespace ZombieSurvivor
             var pose = dt > 0f ? workerRig.RunTorso : Pose.identity;
             var pivot = TravelerRig.Pivot;
             Quaternion look = Quaternion.identity;
-            if (VisualTrial.Stage >= 4 && dt > 0f)
+            if (VisualTrial.Person && dt > 0f)
             {
                 Vector3 direction = travel.sqrMagnitude > .00001f ? travel : Player.transform.position - worker.transform.position;
                 float remaining = Vector3.SignedAngle(worker.transform.forward,

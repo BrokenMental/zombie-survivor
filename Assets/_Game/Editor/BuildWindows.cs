@@ -8,9 +8,11 @@ namespace ZombieSurvivor.Editor
 {
     public static class BuildWindows
     {
-        public static void Build()
+        public static void Build() => BuildRelease("Builds/Windows-Polish");
+        public static void BuildEdition() => BuildRelease("Builds/Windows-Edition");
+
+        private static void BuildRelease(string dir)
         {
-            string dir = "Builds/Windows-Polish";
             Directory.CreateDirectory(dir);
             var result = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {

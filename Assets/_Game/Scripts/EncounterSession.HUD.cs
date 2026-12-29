@@ -1072,7 +1072,7 @@ namespace ZombieSurvivor
                 Vector3 aim = Vector3.Lerp(Vector3.down * .14f, new Vector3(.25f, -.44f, 0f), seated);
                 Vector3 focus = p + Vector3.Lerp(aim, Vector3.up * .26f, stand);
                 float framing = 55f;
-                if (VisualTrial.Stage >= 3 && !RuntimeOptions.Steady)
+                if (VisualTrial.View && !RuntimeOptions.Steady)
                 {
                     // Start wide, then settle on the traveler's face without extending the dialogue.
                     framing = Mathf.Lerp(61f, 53f, seated);

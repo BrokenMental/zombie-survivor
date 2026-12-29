@@ -6,9 +6,37 @@ namespace ZombieSurvivor
     {
         private Texture2D suiteFinish, suiteGrain, exposure;
         private Material shards, wetFilm;
-        private Material dryRoad;
+        private Material dryRoad, blanketCloth;
+
+        // The cover uses the room's colour atlas, but not the metal or high-gloss channels.
+        private Material BlanketCloth()
+        {
+            if (!VisualTrial.Linen) return suiteMaterials;
+            if (blanketCloth) return blanketCloth;
+            blanketCloth = new Material(suiteMaterials) { name = "Brushed linen" };
+            blanketCloth.DisableKeyword("_METALLICSPECGLOSSMAP");
+            blanketCloth.DisableKeyword("_NORMALMAP");
+            blanketCloth.SetTexture("_MetallicGlossMap", null);
+            blanketCloth.SetTexture("_BumpMap", null);
+            blanketCloth.SetFloat("_Metallic", 0);
+            blanketCloth.SetFloat("_Smoothness", .055f);
+            blanketCloth.SetFloat("_SpecularHighlights", 0);
+            blanketCloth.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            return blanketCloth;
+        }
         private readonly System.Collections.Generic.List<WindSurface> windSurfaces=new();
         private float nextGust;
+        private const int WetResolution = 1024;
+        private System.Collections.BitArray sheltered;
+
+        // Use the same roof and doorway texels for footprints and road shading.
+        internal bool RainExposed(Vector3 point)
+        {
+            if (activeTheme != Theme.BotanicalGarden || sheltered == null) return false;
+            int x = Mathf.FloorToInt((point.x - bounds.min.x) * WetResolution / bounds.size.x);
+            int z = Mathf.FloorToInt((point.z - bounds.min.z) * WetResolution / bounds.size.z);
+            return (uint)x < WetResolution && (uint)z < WetResolution && !sheltered[z*WetResolution+x];
+        }
         private Vector3[] stillTree;
 
         // Only foliage, loose curtain hems and the shop awning fringe move.
@@ -118,7 +146,12 @@ namespace ZombieSurvivor
             }
 
             // A shared mask for roofs and the apron protected by each storefront.
-            const int resolution = 1024;
+            const int resolution = WetResolution;
+            if (VisualTrial.Atmosphere)
+            {
+                sheltered ??= new System.Collections.BitArray(resolution*resolution);
+                sheltered.SetAll(false);
+            }
             var mask = new Color32[resolution * resolution];
             float sx = resolution / bounds.size.x, sz = resolution / bounds.size.z;
             foreach (var roof in mapStructures)
@@ -139,12 +172,14 @@ namespace ZombieSurvivor
                         if (outside > (along < .5f*ArenaModels.ShopDoorWidth+.20f ? .62f : awning ? .54f : .02f)) continue;
                     }
                     mask[z*resolution+x] = new Color32(255,0,0,255);
+                    if (sheltered != null) sheltered[z*resolution+x] = true;
                 }
             }
             if (exposure != null) Destroy(exposure);
             exposure = MakeDataMap(mask, resolution, resolution);
             if (wetFilm == null) wetFilm = new Material(Resources.Load<Shader>("WetFilm"));
             wetFilm.SetTexture("_Roof", exposure);
+            wetFilm.SetFloat("_RoadHeight", bounds.max.y);
             wetFilm.SetVector("_Area", new Vector4(bounds.min.x, bounds.min.z, 1 / bounds.size.x, 1 / bounds.size.z));
             renderer.sharedMaterials = new[]{ dryRoad, wetFilm };
         }
@@ -155,6 +190,7 @@ namespace ZombieSurvivor
                 foreach (var finish in carFinishes) Destroy(finish);
             if (wetFilm != null) Destroy(wetFilm);
             if (shards != null) Destroy(shards);
+            if (blanketCloth) Destroy(blanketCloth);
             if (suiteFinish != null) Destroy(suiteFinish);
             if (suiteGrain != null) Destroy(suiteGrain);
             if (exposure != null) Destroy(exposure);

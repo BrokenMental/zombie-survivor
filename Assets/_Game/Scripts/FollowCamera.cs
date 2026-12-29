@@ -289,7 +289,7 @@ namespace ZombieSurvivor
                     vehicleCameraMask, QueryTriggerInteraction.Ignore))
                     distance = Mathf.Max(.2f, obstruction.distance - .1f);
                 Vector3 eye = pivot + arm.normalized * distance;
-                if (VisualTrial.Stage >= 3)
+                if (VisualTrial.View)
                 {
                     float desiredLead = RuntimeOptions.Steady ? 0f : .5f * Session.ForwardSpeedRatio;
                     if (VisualTrial.CameraWork)
@@ -332,7 +332,9 @@ namespace ZombieSurvivor
                     bool lead = Mode == CameraMode.FollowFacing && !RuntimeOptions.Steady && player != null
                         && player.IsSprinting && player.IsGrounded && player.IsMoving && !player.IsHiding
                         && !player.IsRolling && !player.IsUsingObstacle && !player.IsClimbingLadder;
-                    Vector3 goal = lead ? motion.normalized * VisualTrial.Lead : Vector3.zero;
+                    float speedWeight = VisualTrial.CameraWork
+                        ? Mathf.SmoothStep(0f, 1f, Mathf.Min(1f, motion.magnitude / (Time.deltaTime * 4.2f))) : 1f;
+                    Vector3 goal = lead ? motion.normalized * (VisualTrial.Lead * speedWeight) : Vector3.zero;
                     walkLead = Vector3.Lerp(walkLead, goal, 1f - Mathf.Exp(-21f * Time.deltaTime));
                 }
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
@@ -410,9 +412,13 @@ namespace ZombieSurvivor
                 + Vector3.Cross(Vector3.up, Heading) * .62f;
             if (VisualTrial.CameraWork)
             {
-                float shift = !RuntimeOptions.Steady && Session?.Vision?.CloseThreatAhead == true ? .27f : 0f;
+                float pressure = Session?.Vision?.ThreatProximity ?? 0f;
+                float shift = RuntimeOptions.Steady ? 0f : .42f * pressure;
                 shoulderShift=Mathf.MoveTowards(shoulderShift,shift,Time.deltaTime*1.2f);
-                cabinBlend=Mathf.MoveTowards(cabinBlend,Session?.CurrentBuilding!=null ? 1 : 0,Time.deltaTime*3f);
+                var room = Session?.CurrentBuilding;
+                float indoor = room == null ? 0f : Mathf.Lerp(1.28f, .68f,
+                    Mathf.InverseLerp(3f, 9f, Mathf.Min(room.Interior.size.x, room.Interior.size.z)));
+                cabinBlend = Mathf.MoveTowards(cabinBlend, indoor, Time.deltaTime*3f);
                 aimPoint+=Vector3.Cross(Vector3.up,Heading)*(shoulderShift-.12f*cabinBlend);
             }
             Vector3 desired = aimPoint - rotation * Vector3.forward * (BoomLength-.64f*cabinBlend);
@@ -542,7 +548,7 @@ namespace ZombieSurvivor
                 viewYaw = bearing + Mathf.Clamp(offset, -margin, margin);
             }
             if (VisualTrial.CameraWork)
-                kick=RuntimeOptions.Steady ? Vector2.zero : kick*Mathf.Exp(-15f*dt);
+                kick = RuntimeOptions.Steady || kick.sqrMagnitude < .0001f ? Vector2.zero : kick*Mathf.Exp(-16f*dt);
             transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch+kick.x, viewYaw+kick.y, 0f));
         }
 
@@ -573,7 +579,8 @@ namespace ZombieSurvivor
             {
                 // Ignore tiny releases at contact and ease back only along a tested ray.
                 float gap = distance - previous;
-                float step = Mathf.Min(7f * dt, gap * (1f - Mathf.Exp(-14f * dt)));
+                float speed = VisualTrial.CameraWork ? Mathf.Lerp(3.2f, 7f, Mathf.InverseLerp(.05f, .95f, gap)) : 7f;
+                float step = Mathf.Min(speed * dt, gap * (1f - Mathf.Exp(-14f * dt)));
                 if (releaseDelay > 0f) step = 0f;
                 safe *= (previous + step) / distance;
             }

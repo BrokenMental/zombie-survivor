@@ -138,12 +138,23 @@ namespace ZombieSurvivor
             if (weight <= .01f) return;
             var rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(body.forward, hit.normal), hit.normal);
             Vector3 offset = Vector3.up * .07f;
-            for (int j = 0; j < 4; j++)
+            // Keep a smaller footprint at a stair edge, never project it onto the floor below.
+            bool supported = false;
+            for (int pass = 0; pass < 3; pass++)
             {
-                Vector3 edge = rot * new Vector3((j & 1) == 0 ? .145f : -.145f, 0, j < 2 ? .225f : -.225f) * weight;
-                if (!hit.collider.Raycast(new Ray(hit.point + edge + offset, Vector3.down), out var end, .14f)
-                    || Mathf.Abs(end.distance - .07f) > .005f) return;
+                supported = true;
+                for (int j = 0; j < 4; j++)
+                {
+                    Vector3 edge = rot * new Vector3((j & 1) == 0 ? .145f : -.145f, 0, j < 2 ? .225f : -.225f) * weight;
+                    if (hit.collider.Raycast(new Ray(hit.point + edge + offset, Vector3.down), out var end, .14f)
+                        && Mathf.Abs(end.distance - .07f) <= .005f) continue;
+                    supported = false;
+                    break;
+                }
+                if (supported) break;
+                weight *= .56f;
             }
+            if (!supported) return;
             var matrix = Matrix4x4.TRS(hit.point + hit.normal * .004f, rot, new Vector3(.145f, 1f, .225f) * weight);
             Graphics.DrawMesh(patch, matrix, shade, 0, session.ArenaCamera, 0, null, ShadowCastingMode.Off, false);
         }

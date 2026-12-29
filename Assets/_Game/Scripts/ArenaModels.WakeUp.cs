@@ -78,7 +78,7 @@ namespace ZombieSurvivor
                 float glance = Ease(t, 1.33f, 1.9f) * (1f - pivot);
                 // Hold the braced pose while looking from the window to the desk and floor.
                 float seated = 1f - Ease(t, SeatedAt, SeatedAt + .48f);
-                if (VisualTrial.Stage >= 4)
+                if (VisualTrial.Person)
                 {
                     Gaze = seated < .5f || scan <= 0f ? 0 : scan < .43f ? 1 : scan >= .87f && scan < 1.43f ? 2
                         : scan >= 1.88f && scan < 2.26f ? 3 : 0;

@@ -742,7 +742,7 @@ namespace ZombieSurvivor
                 Vector3 joint = new(spread * .020f, .035f - .002f * spread * spread, .005f);
                 int first = model.VertexCount;
                 TravelerDigit(model, joint + Vector3.up * (length * .38f), length,
-                    .010f - finger * .0006f, .010f, grasp ? .034f : .023f + finger * .0025f);
+                    .010f - finger * .0006f, .010f, grasp ? (VisualTrial.Motion ? .030f + finger * .003f : .034f) : .023f + finger * .0025f);
                 model.RotateFrom(first, joint, Quaternion.Euler(grasp ? (VisualTrial.Motion ? 49f + finger * 7.5f : 60f + finger * 4f) : 14f + finger * 4.5f, 0f, grasp ? 0f : -spread * 1.4f));
             }
             Vector3 thumb = new(-.027f, -.005f, .015f);
@@ -924,6 +924,29 @@ namespace ZombieSurvivor
 
         private static float FaceTilt(float t) => Mathf.Lerp(-.34f, .18f, t) - .40f * Mathf.Exp(-t * 16f);
 
+        private static readonly Mesh[] SpeakingFaces = new Mesh[2];
+
+        internal static Mesh SpeechFace(int opening)
+        {
+            if (opening == 0) return TravelerFaceShell;
+            int slot = Mathf.Clamp(opening, 1, 2) - 1;
+            if (SpeakingFaces[slot]) return SpeakingFaces[slot];
+            Mesh face = Object.Instantiate(TravelerFaceShell);
+            var p = face.vertices;
+            var uv = face.uv;
+            for (int i = 0; i < p.Length; i++)
+            {
+                float x = Mathf.Abs(uv[i].x - .5f);
+                float y = uv[i].y;
+                float weight = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.39f, .20f, y))
+                    * Mathf.Clamp01(y * 11f) * Mathf.Clamp01(1f - x * 3.4f);
+                p[i] += new Vector3(0, -.0028f, .0011f) * ((slot + 1) * weight);
+            }
+            face.vertices = p;
+            face.RecalculateBounds();
+            return SpeakingFaces[slot] = face;
+        }
+
         private static Mesh CreateTravelerFaceShell()
         {
             const int cols = 56;
@@ -1009,7 +1032,9 @@ namespace ZombieSurvivor
                 float lid = .002f * Falloff((x - .039f) / .019f, (y - .480f) / .011f);
                 float lips = .004f * Falloff(x / .026f, (y - .399f) / .014f);
                 float chin = .004f * Falloff(x / .033f, (y - .365f) / .018f);
-                return bridge + tip + wing + cheek + brow + lid + lips + chin;
+                float plane = VisualTrial.Anatomy ? .0028f * Falloff((x-.041f)/.019f, (y-.455f)/.012f)
+                    + .0022f * Falloff(x/.015f, (y-.407f)/.006f) : 0;
+                return bridge + tip + wing + cheek + brow + lid + lips + chin + plane;
             }
 
             static float Falloff(float x, float y) => Mathf.Exp(-x * x - y * y);
@@ -1120,6 +1145,13 @@ namespace ZombieSurvivor
 
                     // Eyebrows: arched and tapered outward.
                     float browArch = surprised ? .805f : yawning ? .749f : .756f;
+                    if (VisualTrial.Anatomy && !worker)
+                    {
+                        float sockets = SoftEllipse(su,v,.66f,.587f,.086f,.021f);
+                        c = Color.Lerp(c, skinShadow, sockets * .32f);
+                        c = Color.Lerp(c, skinLight, .21f * SoftEllipse(su,v,.714f,.552f,.079f,.026f));
+                        browArch += gaze == 5 ? (dx > 0 ? .022f : .008f) : gaze == 3 ? -.012f : 0;
+                    }
                     float browT = Mathf.InverseLerp(.565f, .765f, su);
                     if (browT > 0f && browT < 1f)
                     {
@@ -1206,10 +1238,10 @@ namespace ZombieSurvivor
                     }
 
                     // Mouth & lips.
-                    if (surprised || yawning || gaze == 4)
+                    if (surprised || yawning || gaze == 4 || gaze == 5)
                     {
                         float mx = dx / (worker ? .123f : yawning ? .087f : .098f);
-                        float my = (v - (yawning ? .254f : .275f)) / (worker ? .067f : yawning ? .093f : gaze == 4 ? .028f : .040f);
+                        float my = (v - (yawning ? .254f : .275f)) / (worker ? .067f : yawning ? .093f : gaze == 4 ? .023f : gaze == 5 ? .046f : .040f);
                         if (!yawning) my = (my + .46f * mx * mx) * (1f + .72f * mx * mx);
                         float md = Mathf.Sqrt(mx * mx + my * my);
                         float lipRim = 1f - SStep(.82f, 1.12f, md);
@@ -1430,6 +1462,20 @@ namespace ZombieSurvivor
                 model.Box(0f, -halfHeight - .065f, sillDepth, BuildingWindowWidth + 2f * bar + .12f,
                     .095f, .116f, Paint.Silver, .023f);
             }
+            if (VisualTrial.Hardware)
+            {
+                // Cut faces on the sill, clear of the pane and vault opening.
+                foreach (int side in new[] { -1, 1 })
+                {
+                    float front = side > 0 ? .089f : -BuildingWallThickness - .089f;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float x = side * (halfWidth - .041f - i * .073f);
+                        model.Box(x, -halfHeight - .051f - i * .009f, front,
+                            .042f + i * .01f, .006f, .004f, i == 1 ? Paint.Rust : Paint.Steel, .001f);
+                    }
+                }
+            }
             return model.Build(thick ? "Reinforced window frame" : "Window frame");
         }
 
@@ -1492,11 +1538,21 @@ namespace ZombieSurvivor
             model.RoundedBox(width - .15f, 1.02f, 0f, .048f, .048f, .174f, Paint.Amber, .02f);
             for (int side = -1; side <= 1; side += 2)
                 model.RoundedBox(width - .214f, 1.02f, side * .083f, .17f, .036f, .024f, Paint.Amber, .012f);
-            if (VisualTrial.Stage >= 2)
+            if (VisualTrial.Hardware || VisualTrial.Stage >= 2)
             {
                 for (int hinge = 0; hinge < 3; hinge++)
                     model.RoundedBox(.044f, .32f + hinge * .75f, .054f, .048f, .16f, .026f, Paint.Steel, .011f);
                 model.RoundedBox(width - .146f, .98f, .067f, .064f, .167f, .008f, Paint.Silver, .004f);
+            }
+            if (VisualTrial.Hardware)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    model.RoundedBox(width-.242f, 1.032f, side*.094f, .085f,.008f,.005f,Paint.Silver,.002f);
+                    for (int i = 0; i < 4; i++)
+                        model.Box(width * (.26f + .128f*i), .16f + .027f*Mathf.Sin(i*3.6f), side*.058f,
+                            .07f+i*.014f, .006f, .003f, Paint.Silver,.001f, new Vector3(0,0,7-i*4));
+                }
             }
             return model.Build("Building door");
         }
@@ -2303,7 +2359,7 @@ namespace ZombieSurvivor
                         float top = Mathf.Sin(climb * Mathf.PI);
                         float volume = top * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.495f, .592f, y));
                         float wave = .5f + .5f * Mathf.Cos(angle * 7f - climb * 6f + side * 1.3f);
-                        if (VisualTrial.Stage >= 4)
+                        if (VisualTrial.Person)
                             y += .0035f * top * Mathf.Cos(angle * 18f - climb * 8f + .55f * wave);
                         float length = Mathf.Lerp(.85f, 1.32f, .5f - .5f * side);
                         y += volume * (1f - climb) * (.012f + .016f * forehead * length + .003f * wave);

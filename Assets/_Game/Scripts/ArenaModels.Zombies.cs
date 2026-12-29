@@ -98,7 +98,12 @@ namespace ZombieSurvivor
             }
             if (VisualTrial.Horde && detailed)
             {
-                if (walker) roll += 3.8f*counter - 2f*sway;
+                // Use changes that decay to zero at the authored contact frame.
+                float drag = Mathf.Max(0f, -counter);
+                if (walker) { roll += 3.8f*counter - 2f*sway; lean += 3.5f*drag; }
+                if (kind == EnemySettings.EnemyKind.Runner) twist += 5f * counter;
+                if (croucher) twist -= 4f*sway;
+                if (armored) lean += 3.2f*(sway*sway+recovery);
                 if (ambusher) twist += 12f*anticipation;
                 if (brute && !armored) roll -= 4f*sway*Mathf.Abs(sway);
                 if (charger) lean += 6f*anticipation - 7f*recovery;
@@ -140,6 +145,18 @@ namespace ZombieSurvivor
                         -.322f - .066f * drag + (fast ? .095f : 0f) + armSwing + raised * .64f * lead + reach * .35f,
                         .303f - drag * .205f + walkReach * 1.4f + armSwing * 1.6f - raised * .13f + reach * (lunger ? .62f : .46f));
                 }
+                if (VisualTrial.Horde && detailed && grab <= .01f)
+                {
+                    // The free hand recovers first. The weapon socket still follows the actual wrist.
+                    float late = recovery * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.50f, .78f, attackPhase));
+                    if (side < 0) wrist.y += late * (brute ? .046f : .081f);
+                    if (brawler) wrist.x += side * .096f * anticipation;
+                    if (charger) elbow.x += side * .07f * recovery;
+                    if (tracker) elbow.y += .082f * anticipation;
+                    if (lunger) wrist.y -= late * .083f;
+                    if (ambusher) elbow.z -= .05f * anticipation;
+                    if (walker && side > 0) wrist.y -= .038f * Mathf.Abs(sway);
+                }
                 if (detailed && lunger) wrist += Vector3.forward * (.13f * recovery);
                 if (detailed && brawler) elbow.z += side * .065f * (anticipation - recovery);
                 Vector3 socket = new Vector3(side * shoulder * .91f, brute ? .18f : .123f, .024f);
@@ -147,7 +164,7 @@ namespace ZombieSurvivor
                 float scale = brute ? 1.24f : brawler ? 1.11f : fast && !charger ? .80f : .89f;
                 if (armored)
                     model.Profile(joint + (VisualTrial.Horde ? new Vector3(0,-.012f*recovery,
-                        side*.026f*(sway+anticipation-recovery)) : Vector3.zero), Paint.Steel, .8f, 12,
+                        side*.026f*(sway-.32f*counter+anticipation-recovery)) : Vector3.zero), Paint.Steel, .8f, 12,
                         (-.043f, .151f, .163f, 0f), (-.021f, .157f, .169f, 0f),
                         (.088f, .136f, .152f, 0f), (.134f, .091f, .103f, 0f));
                 if (grab <= .01f)
@@ -182,6 +199,14 @@ namespace ZombieSurvivor
             if (detailed && croucher) list += 9f + sway * 6f;
             if (VisualTrial.Horde && croucher) list += 6f*counter + 9f*anticipation;
             if (detailed && tracker) twist += 7f * sway;
+            if (VisualTrial.Horde && detailed)
+            {
+                list += (armored ? 2f : 4f) * counter;
+                if (ambusher) twist += 19f * anticipation;
+                if (tracker) list -= 13f * anticipation;
+                if (croucher) twist += 9f * counter;
+                if (charger) list += 15f * recovery;
+            }
             model.PlaceFrom(neck, collar + Vector3.forward * .023f,
                 Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (12f + bite * 22f),
                     twist * (pursuing ? .85f : .48f), (pursuing ? list * .35f : list) + sway * 4f), headScale);

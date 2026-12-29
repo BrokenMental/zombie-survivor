@@ -9,12 +9,13 @@ namespace ZombieSurvivor
         private Mesh pristine, dented, doorMesh, cracks;
         private bool seated;
         private Vector3[] original, deformed;
-        private Transform door, fracture;
+        private Transform door, otherDoor, fracture;
+        private float frontWear, rearWear;
         private readonly Transform[] people = new Transform[2];
         private readonly TravelerArms[] arms = new TravelerArms[2];
         private readonly Material[] faces = new Material[2];
         private readonly Vector3[] approach = new Vector3[2];
-        private Light headlamp, stop;
+        private Light headlamp, stop, rightStop;
         private bool passenger;
         private float transition;
         private Vector3 exit;
@@ -34,9 +35,18 @@ namespace ZombieSurvivor
             }
             door=Part("Driver door",doorMesh=ArenaModels.DriverDoor(electric));
             door.localPosition=new Vector3(-.925f,.69f,.65f);
+            otherDoor = Part("Passenger door", doorMesh);
+            otherDoor.localPosition = new Vector3(.925f,.69f,.65f);
+            otherDoor.localScale = new Vector3(-1,1,1);
             fracture=Part("Cracked windshield",cracks=ArenaModels.Cracks());
             fracture.localPosition=new Vector3(.26f,1.1f,electric ? 1.073f : .937f);
             fracture.gameObject.SetActive(false);
+        }
+
+        internal void SetFinish(MaterialPropertyBlock props)
+        {
+            door.GetComponent<Renderer>().SetPropertyBlock(props);
+            otherDoor.GetComponent<Renderer>().SetPropertyBlock(props);
         }
 
         private Light Lamp(string label,Vector3 at,Color color,bool beam)
@@ -48,7 +58,7 @@ namespace ZombieSurvivor
             l.transform.localRotation=Quaternion.Euler(8,0,0);
             l.range=beam ? 12f : 2.1f;
             l.spotAngle=68;
-            l.intensity=beam ? 5f : 1.25f;
+            l.intensity=beam ? 5f : .54f;
             l.color=color;
             l.shadows=LightShadows.None;
             l.enabled=false;
@@ -65,7 +75,8 @@ namespace ZombieSurvivor
             if (!headlamp)
             {
                 headlamp=Lamp("Headlights",new Vector3(0,.68f,2.03f),new Color(1,.91f,.76f),true);
-                stop=Lamp("Brake",new Vector3(0,.59f,-2.05f),Color.red,false);
+                stop=Lamp("Left brake",new Vector3(-.63f,.59f,-2.05f),Color.red,false);
+                rightStop=Lamp("Right brake",new Vector3(.63f,.59f,-2.05f),Color.red,false);
             }
             headlamp.enabled=true;
             for(int i=0;i<2;i++)
@@ -84,16 +95,17 @@ namespace ZombieSurvivor
                     arms[i]=new TravelerArms(people[i],material,i==1);
                     var face=ArenaModels.AddTravelerFace(people[i],material,
                         i==0 ? ArenaModels.TravelerFaceNormal : ArenaModels.DockWorker.Face,"Face");
-                    face.transform.localPosition=i==0 ? TravelerRig.SeatOffset : Vector3.zero;
+                    face.transform.localPosition = TravelerRig.SeatOffset;
                     faces[i]=face.sharedMaterial;
                 }
                 var t=people[i];
                 t.gameObject.SetActive(true);
-                t.GetComponent<MeshFilter>().sharedMesh=i==0 ? ArenaModels.Outfit(player.Wardrobe,false).SitPose(1) : ArenaModels.DockWorker.Idle;
+                t.GetComponent<MeshFilter>().sharedMesh=i==0 ? ArenaModels.Outfit(player.Wardrobe,false).SitPose(1) : ArenaModels.DockWorker.Seated;
                 if(i==0) arms[i].SetSleepwear((player.Wardrobe & Clothing.Jacket)==0);
-                Vector3 wrist=new Vector3(.18f,i==0 ? .012f : -.13f,i==0 ? .36f : .23f);
+                // Transform the wheel's physical rim into the scaled driver's seated frame.
+                Vector3 wrist = i == 0 ? new Vector3(.166f, .013f, .403f) : new Vector3(.135f, -.278f, .256f);
                 arms[i].Pose(wrist,Vector3.Scale(wrist,new Vector3(-1,1,1)),0,true,
-                    torsoOffset:i==0 ? TravelerRig.SeatOffset : Vector3.zero,grasp:i==0 ? Vector2.one : Vector2.zero);
+                    torsoOffset:TravelerRig.SeatOffset,grasp:i==0 ? Vector2.one : Vector2.zero);
                 approach[i]=transform.InverseTransformPoint(i==0 ? player.transform.position : worker);
                 approach[i].x=i==0 ? -1.32f : 1.32f;
                 approach[i].z=Mathf.Clamp(approach[i].z,-.25f,.27f);
@@ -101,9 +113,19 @@ namespace ZombieSurvivor
             }
         }
 
+        internal void Steer(float angle)
+        {
+            if (!InUse || arms[0] == null) return;
+            var rotation = Quaternion.AngleAxis(-angle * 1.8f, new Vector3(0,-.39f,1));
+            Vector3 center = new Vector3(0,.007f,.403f);
+            Vector3 radial = rotation * Vector3.right * .166f;
+            arms[0].Pose(center + radial, center - radial, 0, true,
+                torsoOffset: TravelerRig.SeatOffset, grasp: Vector2.one);
+        }
+
         internal void Brake(bool on)
         {
-            if(stop) stop.enabled=InUse && on;
+            if(stop) stop.enabled=rightStop.enabled=InUse && on;
         }
 
         internal void Leave(Vector3 point)
@@ -111,7 +133,7 @@ namespace ZombieSurvivor
             exit=transform.InverseTransformPoint(point);
             InUse=false;
             transition=.36f;
-            if(headlamp) headlamp.enabled=stop.enabled=false;
+            if(headlamp) headlamp.enabled=stop.enabled=rightStop.enabled=false;
             foreach(var person in people) if(person) person.gameObject.SetActive(false);
         }
 
@@ -119,7 +141,8 @@ namespace ZombieSurvivor
         {
             Leave(transform.position);
             transition=0;
-            door.localRotation=Quaternion.identity;
+            frontWear = rearWear = 0f;
+            door.localRotation = otherDoor.localRotation = Quaternion.identity;
         }
 
         private void LateUpdate()
@@ -127,24 +150,32 @@ namespace ZombieSurvivor
             if(Time.deltaTime<=0 || (!InUse && transition<=0)) return;
             transition=InUse ? Mathf.Min(.36f,transition+Time.deltaTime) : Mathf.Max(0,transition-Time.deltaTime);
             float t=transition/.36f;
-            float open=Mathf.Sin(t*Mathf.PI);
-            if(!InUse && exit.x>0) open=0;
-            door.localRotation=Quaternion.Euler(0,open*51f,0);
+            float open = Mathf.Sin(t*Mathf.PI);
+            door.localRotation = Quaternion.Euler(0, !InUse && exit.x > 0 ? 0 : open*58f, 0);
+            otherDoor.localRotation = Quaternion.Euler(0, passenger || (!InUse && exit.x>0) ? -open*58f : 0, 0);
             if(!InUse || seated) return;
             seated=t>=1;
             for(int i=0;i<(passenger?2:1);i++)
             {
-                var seat=new Vector3(i==0 ? -.35f : .35f,i==0 ? 1.012f : .864f,-.12f);
-                float s=Mathf.SmoothStep(0,1,t);
-                people[i].localPosition=Vector3.Lerp(approach[i],seat,s);
-                people[i].localRotation=Quaternion.Euler(6f*open,(i==0?70f:-70f)*(1-s),0);
+                var seat = new Vector3(i==0 ? -.35f : .35f, 1.012f, -.12f);
+                float s = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.93f,t));
+                var path = Vector3.Lerp(approach[i],seat,s);
+                path.y += .058f * open;
+                path.z -= .16f * open;
+                people[i].localPosition = path;
+                people[i].localRotation=Quaternion.Euler(16f*open,(i==0?70f:-70f)*(1-s),0);
                 people[i].localScale=Vector3.one*Mathf.Lerp(.95f,.84f,s);
             }
         }
 
         internal void Damage(float wear,int end)
         {
-            fracture.gameObject.SetActive(wear>.36f);
+            // Repairs relax both dents. A second impact cannot move the first dent to the opposite end.
+            frontWear = Mathf.Min(frontWear, wear);
+            rearWear = Mathf.Min(rearWear, wear);
+            if (end > 0) frontWear = wear;
+            else if (end < 0) rearWear = wear;
+            fracture.gameObject.SetActive(frontWear>.36f);
             if (wear<=0) { shell.sharedMesh=pristine; return; }
             if(!dented)
             {
@@ -155,7 +186,8 @@ namespace ZombieSurvivor
             for(int i=0;i<original.Length;i++)
             {
                 var p=original[i];
-                float crush=wear*Mathf.InverseLerp(1.2f,1.94f,end*p.z);
+                end = p.z >= 0 ? 1 : -1;
+                float crush = (end > 0 ? frontWear : rearWear) * Mathf.InverseLerp(1.2f,1.94f,Mathf.Abs(p.z));
                 deformed[i]=p+new Vector3(.031f*Mathf.Cos(19*p.y),.082f*Mathf.Sin(p.x*9f),-.27f*end)*crush;
             }
             dented.vertices=deformed;

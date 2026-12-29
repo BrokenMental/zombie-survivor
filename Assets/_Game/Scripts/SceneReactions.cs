@@ -5,6 +5,7 @@ namespace ZombieSurvivor
 {
     public sealed partial class EncounterSession
     {
+        internal bool RainAt(Vector3 p) => district != null && district.RainExposed(p);
         internal SceneReactions Effects { get; private set; }
         internal void ShotKick(float strength) => followCamera?.Kick(strength,0);
         internal void Incoming(Vector3 source)
@@ -155,7 +156,11 @@ namespace ZombieSurvivor
             spray=timer+.055f;
             for(int i=-1;i<=1;i+=2)
             {
-                ref var f=ref Add(Kind.Splash,car.Body.TransformPoint(i*.84f,.12f,-1.36f),.33f,new Color(.64f,.78f,.88f,.62f));
+                float rear = car.Speed > 0 ? -1.36f : 1.36f;
+                var origin = car.Body.TransformPoint(i*.84f,.12f,rear);
+                if (!session.RainAt(origin)) continue;
+                origin.y = session.StreetHeight(origin) + .11f;
+                ref var f=ref Add(Kind.Splash,origin,.33f,new Color(.64f,.78f,.88f,.62f));
                 f.velocity=car.Body.right*i*.62f+Vector3.up*1.54f-car.Body.forward*car.Speed*.24f;
             }
         }
@@ -182,8 +187,9 @@ namespace ZombieSurvivor
             Vector3 pos=ground.point+Vector3.up*.012f;
             if(session.CurrentTheme==ArenaDistrict.Theme.BotanicalGarden)
             {
+                if (!session.RainAt(pos)) return;
                 ref var print=ref Add(Kind.Print,pos,2.1f,new Color(.015f,.023f,.035f,.55f));
-                print.rotation=Quaternion.LookRotation(Vector3.up,t.forward);
+                print.rotation=Quaternion.LookRotation(ground.normal,Vector3.ProjectOnPlane(t.forward,ground.normal));
                 ref var ring=ref Add(Kind.Ring,pos+Vector3.up*.003f,.38f,new Color(.7f,.83f,.94f,.5f));
                 ring.rotation=print.rotation;
             }
@@ -217,11 +223,18 @@ namespace ZombieSurvivor
                 if(f.kind==Kind.Body)
                 {
                     if(!f.mesh || !f.surface) continue;
-                    float a=Mathf.SmoothStep(0,82,Mathf.Min(1,t*1.4f));
+                    float fall = Mathf.Clamp01(t / .73f);
+                    float a = 82f * fall * fall;
+                    if (t > .73f) a -= 4f*Mathf.Sin((t-.73f)*Mathf.PI/.27f);
                     var tip=Quaternion.AngleAxis(a,Vector3.Cross(Vector3.up,f.velocity));
                     Vector3 basePoint=f.point-Vector3.up;
                     Vector3 offset=tip*Vector3.up;
-                    if(ArenaCover.Blocks(f.point,f.point+offset*1.5f)) continue;
+                    if (ArenaCover.Blocks(f.point, f.point+offset*1.5f))
+                    {
+                        tip = Quaternion.AngleAxis(a * .20f,Vector3.Cross(Vector3.up,f.velocity));
+                        offset = tip * Vector3.up;
+                        if (ArenaCover.Blocks(f.point, f.point+offset*1.5f)) continue;
+                    }
                     p=basePoint+offset+Vector3.up*(.105f*t);
                     Graphics.DrawMesh(f.mesh,Matrix4x4.TRS(p,tip*q,Vector3.one),f.surface,0,cam,0,null,ShadowCastingMode.Off,false);
                     continue;
@@ -233,7 +246,7 @@ namespace ZombieSurvivor
                 var tint=f.tint;
                 tint.a*=1-t*t;
                 properties.SetColor(Tint,tint);
-                properties.SetFloat(Style,f.kind==Kind.Ring ? 1 : f.kind==Kind.Mark ? 2 : 0);
+                properties.SetFloat(Style,f.kind==Kind.Ring ? 1 : f.kind==Kind.Mark ? 2 : f.kind==Kind.Print ? 3 : 0);
                 var scale=new Vector3(size,f.kind==Kind.Print ? .125f : size,1);
                 Graphics.DrawMesh(quad,Matrix4x4.TRS(p,q,scale),ink,0,cam,0,properties,ShadowCastingMode.Off,false);
             }

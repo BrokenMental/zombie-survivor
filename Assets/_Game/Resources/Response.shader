@@ -27,6 +27,14 @@ Shader "ZombieSurvivor/Response"
                 float d=length(i.delta);
                 float a=_Style>1.5 ? 1-smoothstep(.5,.96,d) : _Style>.5 ?
                     1-smoothstep(.014,.088,abs(d-.84)) : 1-smoothstep(.16,1,d);
+                if (_Style > 2.5)
+                {
+                    float2 foot = i.delta;
+                    float ball = length((foot-float2(0,.36))*float2(1.18,1.62));
+                    float heel = length((foot+float2(0,.57))*float2(1.53,2.69));
+                    float tread = .74 + .26*smoothstep(.2,.8,abs(sin(foot.y*18+abs(foot.x)*3)));
+                    a = (1-smoothstep(.79,1,min(ball,heel)))*tread;
+                }
                 return half4(_Tint.rgb,_Tint.a*a);
             }
             ENDHLSL

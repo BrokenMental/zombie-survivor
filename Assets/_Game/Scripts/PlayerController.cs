@@ -182,6 +182,7 @@ namespace ZombieSurvivor
         private Transform faceOverlay;
         private MeshRenderer faceRenderer;
         private Material faceMaterial;
+        private MeshFilter faceFilter;
         private Material travelerMaterial;
         private (Renderer renderer, UnityEngine.Rendering.ShadowCastingMode mode)[] shadowCasters;
         private bool indoorShadows;
@@ -302,6 +303,7 @@ namespace ZombieSurvivor
 
                     faceRenderer = ArenaModels.AddTravelerFace(BodyVisual, body.sharedMaterial, ArenaModels.TravelerFaceNormal, "Traveler Face");
                     faceMaterial = faceRenderer.sharedMaterial;
+                    faceFilter = faceRenderer.GetComponent<MeshFilter>();
                     faceOverlay = faceRenderer.transform;
                 }
                 if (humanoidPrefab != null)
@@ -412,7 +414,7 @@ namespace ZombieSurvivor
             stanceRotation = Quaternion.identity;
             SitBlend = 0f;
             LieBlend = 0f;
-            BedMountBlend = 0f;
+            BedMountBlend = dismountUntil = 0f;
             handAnchor = null;
             reachStarted = float.NegativeInfinity;
             recoilRemaining = Vector3.zero;
@@ -494,6 +496,14 @@ namespace ZombieSurvivor
         {
             TravelFacing = direction.normalized;
             if (!IsResting && !IsHiding) transform.forward = TravelFacing;
+        }
+
+        private float dismountUntil;
+        private Vector3 dismountAxis;
+        internal void BeginDismount(Vector3 axis)
+        {
+            dismountUntil = Time.time + .27f;
+            dismountAxis = axis;
         }
 
         private Transform handAnchor;
@@ -1232,6 +1242,7 @@ namespace ZombieSurvivor
         private void ApplyFaceTexture(ArenaModels.FaceExpression expression)
         {
             if (faceMaterial == null) return;
+            int jaw = 0;
             Texture2D tex = expression switch
             {
                 ArenaModels.FaceExpression.Surprised => ArenaModels.TravelerFaceSurprised,
@@ -1239,15 +1250,26 @@ namespace ZombieSurvivor
                 ArenaModels.FaceExpression.Yawning => ArenaModels.TravelerFaceYawning,
                 _ => ArenaModels.TravelerFaceNormal
             };
-            if (VisualTrial.Stage >= 4 && (expression == ArenaModels.FaceExpression.Normal
+            if (VisualTrial.Person && (expression == ArenaModels.FaceExpression.Normal
                 || expression == ArenaModels.FaceExpression.Surprised))
             {
                 int gaze = IsWakingUp ? wakeRig.Gaze : phonePoseMode != PhonePoseMode.None && !HasAnsweredPhone ? 3 : 0;
-                if (VisualTrial.Anatomy && HasAnsweredPhone && Mathf.Sin(Time.time*19f)+Mathf.Sin(Time.time*7f)>.36f)
-                    gaze=4;
+                if (VisualTrial.Anatomy && HasAnsweredPhone)
+                {
+                    float age = Time.time - phonePoseStarted - PhoneAnswerTime;
+                    float phrase = Mathf.Repeat(age, 1.62f);
+                    float voice = phrase < 1.21f ? Mathf.Sin(phrase * 18f) + .55f * Mathf.Sin(phrase * 33f) : -1f;
+                    jaw = voice > .73f ? 2 : voice > -.20f ? 1 : 0;
+                    if (jaw > 0) gaze = jaw + 3;
+                }
                 if (expression == ArenaModels.FaceExpression.Normal && Mathf.Repeat(Time.time + 1.2f, 3.73f) < .105f)
                     tex = ArenaModels.TravelerFaceSleeping;
                 else if (gaze != 0) tex = ArenaModels.TravelerLook(expression, gaze);
+            }
+            if (VisualTrial.Anatomy && faceFilter)
+            {
+                Mesh shell = ArenaModels.SpeechFace(jaw);
+                if (faceFilter.sharedMesh != shell) faceFilter.sharedMesh = shell;
             }
             if (faceMaterial.mainTexture == tex) return;
             faceMaterial.mainTexture = tex;
@@ -1830,6 +1852,13 @@ namespace ZombieSurvivor
             Mesh pose = travelerRig.Advance(rigRoot, gaitTravel, renderedYaw, IsSprinting,
                 canTurnInPlace, Time.deltaTime, stairs);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
+            if (VisualTrial.Vehicles && Time.time < dismountUntil && stairs == null)
+            {
+                float t = Mathf.SmoothStep(0,1,(dismountUntil-Time.time)/.27f);
+                Vector3 local = transform.InverseTransformDirection(dismountAxis);
+                BodyVisual.localPosition = -local * (.23f*t);
+                BodyVisual.localRotation *= Quaternion.Euler(10*t,local.x*19*t,-local.x*6*t);
+            }
             SyncFaceOverlay();
             if (avatarRig != null && avatarRig.IsValid)
             {
@@ -1850,7 +1879,7 @@ namespace ZombieSurvivor
             bool show = !hiddenByAvatar && !firstPerson;
             faceRenderer.enabled = show;
             if (!show) return;
-            if (VisualTrial.Stage >= 4) ApplyFaceTexture(faceExpression);
+            if (VisualTrial.Person) ApplyFaceTexture(faceExpression);
 
             if (HitTilt != Quaternion.identity)
             {

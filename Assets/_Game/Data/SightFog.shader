@@ -285,9 +285,11 @@ Shader "ZombieSurvivor/SightFog"
                         float a = eye - Eye(uv + spread*dir), b = eye - Eye(uv - spread*dir);
                         occ += smoothstep(.014,.12,a+b) * (1-smoothstep(.22,.62,max(abs(a),abs(b))));
                     }
-                    c *= 1 - .072 * occ * (1-smoothstep(14,24,eye));
+                    // A steep depth jump usually marks the silhouette of a railing or hair.
+                    float contour = saturate(fwidth(eye) / max(.06, .07*eye));
+                    c *= 1 - .067 * occ * (1-smoothstep(14,24,eye)) * (1-contour);
                 }
-                if (_DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > 3.4)
+                if (_DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > _DistrictFinish.w)
                 {
                     half3 blur = 0;
                     [unroll] for(int k=0;k<4;k++)
@@ -295,7 +297,7 @@ Shader "ZombieSurvivor/SightFog"
                         float2 off = float2((k&1)?1:-1,(k&2)?1:-1)*px*1.85;
                         blur += SAMPLE_TEXTURE2D_X(_BlitTexture,sampler_LinearClamp,uv+off).rgb;
                     }
-                    c = lerp(c,blur*.25,.56*smoothstep(3.4,6,eye));
+                    c = lerp(c,blur*.25,.48*smoothstep(_DistrictFinish.w,_DistrictFinish.w+2.7,eye));
                 }
                 half3 balance = lerp(half3(1.03,1.006,.96),half3(.96,1,1.027),cloud);
                 c *= lerp(half3(.98,1,1.018),balance,day);

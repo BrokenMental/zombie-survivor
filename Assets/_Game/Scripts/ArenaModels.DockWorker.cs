@@ -8,7 +8,8 @@ namespace ZombieSurvivor
 
         internal sealed class DockWorkerBody : WalkingBody
         {
-            private Mesh idle;
+            private Mesh idle, seated;
+            internal Mesh Seated => seated ? seated : seated = BuildDockWorker(null);
             private Texture2D face;
             internal override Mesh Idle => idle != null ? idle : idle = BuildDockWorker(Legs);
             internal Texture2D Face => face != null ? face : face = CreateTravelerFaceTexture(FaceExpression.DockWorker);
@@ -67,20 +68,26 @@ namespace ZombieSurvivor
                 (.065f, .068f, .069f, .004f), (.086f, .029f, .031f, .01f));
             m.FitHead(head);
 
-            for (int i = 0; i < legs.Length; i++)
+            bool seated = legs == null;
+            if (seated) m.ApplyPose(new Pose(TravelerRig.SeatOffset, Quaternion.identity));
+            for (int i = 0; i < 2; i++)
             {
                 float x = i == 0 ? -.09f : .09f;
                 int start = m.VertexCount;
-                m.Trousers(new(x, TravelerRig.HipY, 0f), new(x, TravelerRig.KneeY, .045f),
-                    new(x, -.90f, 0f), scale: 1.05f, fabric: Paint.Navy);
+                if (seated)
+                    m.Trousers(new(x, -.35f, .01f), new(x, -.415f, .34f),
+                        new(x, -.78f, .39f), scale: 1.05f, fabric: Paint.Navy);
+                else
+                    m.Trousers(new(x, TravelerRig.HipY, 0f), new(x, TravelerRig.KneeY, .045f),
+                        new(x, -.90f, 0f), scale: 1.05f, fabric: Paint.Navy);
                 int boot = m.VertexCount;
-                var foot = new Vector3(x, -.931f, 0f);
+                var foot = seated ? new Vector3(x, -.81f, .39f) : new Vector3(x, -.931f, 0f);
                 m.Profile(foot, Paint.Boots, .74f, 20,
                     (-.065f, .068f, .13f, .06f), (-.04f, .07f, .134f, .06f),
                     (.003f, .065f, .12f, .054f), (.057f, .061f, .077f, .011f),
                     (.145f, .071f, .081f, .01f));
                 m.Profile(foot, Paint.Amber, .84f, 20, (.112f, .071f, .083f, .01f), (.132f, .073f, .084f, .01f));
-                legs[i] = (start, boot, m.VertexCount);
+                if (!seated) legs[i] = (start, boot, m.VertexCount);
             }
             return m.Build("Dock worker");
         }

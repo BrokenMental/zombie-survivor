@@ -17,6 +17,7 @@ namespace ZombieSurvivor
                 for(int end=-1;end<=1;end+=2)
                 {
                     Vector3 point=t.TransformPoint(side*.84f,.012f,end*1.25f);
+                    point.y = StreetHeight(point) + .009f;
                     Graphics.DrawMesh(patch,Matrix4x4.TRS(point,t.rotation,new Vector3(.22f,1,.39f)),
                         shade,0,ArenaCamera,0,null,UnityEngine.Rendering.ShadowCastingMode.Off,false);
                 }
@@ -111,6 +112,7 @@ namespace ZombieSurvivor
                     || ArenaCover.Blocks(point, point - axis * .55f)) continue;
                 Player.transform.position = lastFootstepPosition = point;
                 Player.FaceTravel(body.forward);
+                if (VisualTrial.Vehicles) Player.BeginDismount(axis);
                 LeaveCar();
                 return;
             }

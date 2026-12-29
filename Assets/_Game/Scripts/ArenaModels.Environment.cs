@@ -143,11 +143,12 @@ namespace ZombieSurvivor
                         if (VisualTrial.Materials && !fractured)
                         {
                             int style = (block + floor + (column > 0 ? 2 : 0)) % 4;
-                            float z = windowZ + side*.085f;
+                            // Leave the slats outside the glass and behind the sash.
+                            float z = windowZ + side*.09f;
                             if (style == 0)
                             {
                                 for (int i=0; i<5; i++)
-                                    model.Box(x,windowY+.19f-i*.078f,z,windowWidth-.18f,.045f,.013f,trim,.004f);
+                                    model.Box(x,windowY+.18f-i*.078f,z,windowWidth-.20f,.037f,.011f,trim,.004f);
                             }
                             if (style == 1 || style == 2)
                             {
@@ -186,10 +187,11 @@ namespace ZombieSurvivor
                         }
                         for (int j=0;j<4;j++)
                         {
-                            float y = .19f + j*.11f;
-                            float offset = (j%2)*.065f;
-                            model.Pipe(new Vector3(x+offset,y,outZ-side*.05f),
-                                new Vector3(x+.065f-offset,y+.11f,outZ-side*.05f),.006f,Paint.Boots);
+                            float y = .615f + j*.074f;
+                            float start = x - column * (.48f + j*.043f);
+                            float jog = (j % 2) * .063f;
+                            model.Pipe(new Vector3(start+jog,y,outZ-side*.05f),
+                                new Vector3(start+.063f-jog-column*.043f,y+.074f,outZ-side*.05f),.006f,Paint.Boots);
                         }
                         // A short worn section of brick plinth, staggered joints below the sill.
                         if (block%3==0 || block==22)
@@ -200,7 +202,7 @@ namespace ZombieSurvivor
                             {
                                 float px=left+col*.41f+(row%2)*.205f;
                                 model.Box(px,.157f+row*.154f,outZ-side*.048f,.398f,.143f,.02f,
-                                    (col+row+block)%5==0 ? Paint.Steel : Paint.Rust,.006f);
+                                    (col+row+block)%5==0 ? Paint.OchreSkin : Paint.Rust,.006f);
                             }
                         }
                         else
@@ -218,7 +220,7 @@ namespace ZombieSurvivor
                                     .012f,.24f-.035f*drip,.015f,Paint.Rust,.002f);
                         // Papers under the interior display, outside the doorway.
                         for (int i=0;i<3;i++)
-                            model.Box(x-.18f+i*.23f,.061f,facade-side*(.52f+.08f*i),.17f,.008f,.22f,
+                            model.Box(x-.31f+i*.31f,.051f,facade-side*(.52f+.08f*i),.17f,.008f,.22f,
                                 i==0 ? Paint.Bandage : Paint.Ivory,.002f,new Vector3(0,i*32f,0));
                     }
                     model.Box(x, .45f, facade - side * .22f, wing, .81f, .075f, trim, .035f);
@@ -247,15 +249,15 @@ namespace ZombieSurvivor
                     damage.ScatterRubble(fallen - Vector3.up * fallen.y, new Vector2(1.16f, .56f), 8, block, wall);
                     if (VisualTrial.Materials && block%3==1)
                     {
-                        // Tip the chair into the existing rubble footprint.
-                        Vector3 p=fallen+new Vector3(.21f,.065f,.035f);
+                        // Keep the chair beside the slab, away from the entrance.
+                        Vector3 p = fallen + new Vector3(damagedWing * 1.23f,.023f,side*.07f);
                         damage.RoundedBox(p.x,p.y,p.z,.39f,.42f,.055f,Paint.Rust,.018f);
-                        damage.RoundedBox(p.x,p.y-.185f,p.z-.235f,.38f,.046f,.42f,Paint.Steel,.019f);
+                        damage.RoundedBox(p.x,p.y-.185f,p.z-side*.235f,.38f,.046f,.42f,Paint.OchreSkin,.019f);
                         for(int leg=-1;leg<=1;leg+=2)
                         for(int edge=-1;edge<=1;edge+=2)
                         {
-                            Vector3 joint=p+new Vector3(leg*.165f,edge*.165f,.02f);
-                            damage.Pipe(joint,joint+Vector3.forward*.38f,.016f,Paint.Boots);
+                            Vector3 joint=p+new Vector3(leg*.165f,edge*.165f,side*.02f);
+                            damage.Pipe(joint,joint+Vector3.forward*(side*.38f),.016f,Paint.Boots);
                         }
                     }
                 }

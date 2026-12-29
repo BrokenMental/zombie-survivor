@@ -113,6 +113,7 @@ namespace ZombieSurvivor
             Health.ResetHealth(data.health, 0);
             lastVehicleTouch = float.NegativeInfinity;
             impactSide=-1;
+            impactLevel = settlePhase = 0;
             lastStride=float.NegativeInfinity;
             impactDirection=Vector3.zero;
             alive = true;
@@ -606,9 +607,14 @@ namespace ZombieSurvivor
                 else if (attackProgress < 0f && hitAge >= ArenaModels.HitDuration && Time.time-lastStride<.19f)
                 {
                     float progress = (Time.time-lastStride)/.19f;
-                    float phase = Mathf.Repeat(settlePhase+Mathf.SmoothStep(0,1,progress),1);
+                    float planted = Mathf.Ceil(settlePhase * 2f + .1f) * .5f;
+                    float phase = Mathf.Repeat(Mathf.SmoothStep(settlePhase, planted, progress), 1f);
                     var step=ArenaModels.ZombiePose(modelKind,.002f,ref phase,false,NearPose);
-                    if(model.sharedMesh!=step) model.sharedMesh=step;
+                    if (model.sharedMesh != step)
+                    {
+                        model.sharedMesh = step;
+                        if (HasWeapon) AlignClub(step);
+                    }
                     stopping=true;
                 }
                 else lastStride=float.NegativeInfinity;

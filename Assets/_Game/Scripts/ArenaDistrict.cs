@@ -1540,7 +1540,7 @@ namespace ZombieSurvivor
                 headboard.size = new Vector3(2.1f, 1.36f, .22f);
                 var blanket = new ArenaModels.BedBlanket();
                 districtMeshes.Add(blanket.Mesh);
-                Place(bedObject.transform, blanket.Mesh, bedObject.transform.position, name: "Bed blanket", material: suiteMaterials);
+                Place(bedObject.transform, blanket.Mesh, bedObject.transform.position, name: "Bed blanket", material: BlanketCloth());
                 restSpots.Add(new RestSpot(bedObject.transform, new Vector3(0f, 1.32f, .30f),
                     new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1.035f, .1f), true,
                     new Vector3(.96f, 1.30f, .15f), Vector3.right, blanket));

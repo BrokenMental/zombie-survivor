@@ -466,7 +466,7 @@ namespace ZombieSurvivor
             }
             Vector3 mount = Vector3.Lerp(carry.position, ready, draw);
             bool oneHandedCarry = model == WeaponSettings.WeaponModel.Club && !passivePose;
-            if (VisualTrial.Stage >= 3 && firstPerson && oneHandedCarry && player.IsMoving && !RuntimeOptions.Steady
+            if (VisualTrial.View && firstPerson && oneHandedCarry && player.IsMoving && !RuntimeOptions.Steady
                 && !clubSwing && !player.IsStrikingWindow && !passivePose && !player.IsRolling && draw <= 0f)
             {
                 float step = player.StepAngle;

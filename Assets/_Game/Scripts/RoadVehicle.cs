@@ -67,6 +67,12 @@ namespace ZombieSurvivor
             nearby.Clear();
             Energy = 35;
             frontAxle.localRotation = rearAxle.localRotation = Quaternion.identity;
+            if (VisualTrial.Vehicles)
+            {
+                wheelAngle = steeringAngle = 0;
+                frontAxle.localPosition = new Vector3(0,.32f,1.25f);
+                rearAxle.localPosition = new Vector3(0,.32f,-1.25f);
+            }
             Body.SetPositionAndRotation(parking, Quaternion.identity);
             Settle();
             ShowCondition();
@@ -77,14 +83,15 @@ namespace ZombieSurvivor
             if (chassis != null) chassis.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
         }
 
-        private void ShowCondition()
+        private void ShowCondition(int end = 0)
         {
             if (paint == null) return;
             float wear = 1f - Integrity * .01f;
-            Cabin?.Damage(wear,Speed<0 ? -1 : 1);
-            damage.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(.32f,.28f,.25f), wear));
+            Cabin?.Damage(wear, end);
+            damage.SetColor("_BaseColor", Color.Lerp(Color.white, VisualTrial.Vehicles ? new Color(.53f,.45f,.39f) : new Color(.32f,.28f,.25f), wear));
             damage.SetFloat("_Smoothness", Mathf.Lerp(.56f, .12f, wear));
             paint.SetPropertyBlock(damage, 0);
+            Cabin?.SetFinish(damage);
         }
 
         private void Tilt(float before, float steer, float dt)
@@ -205,7 +212,28 @@ namespace ZombieSurvivor
             }
             Tilt(before, steer, duration);
             var spin = Quaternion.AngleAxis(distance * Mathf.Rad2Deg / .31f, Vector3.right);
-            frontAxle.localRotation = rearAxle.localRotation *= spin;
+            if (!VisualTrial.Vehicles) frontAxle.localRotation = rearAxle.localRotation *= spin;
+            else
+            {
+                wheelAngle = Mathf.Repeat(wheelAngle + distance * Mathf.Rad2Deg / .31f, 360f);
+                steeringAngle = Mathf.MoveTowards(steeringAngle, steer * 21f, 140f * duration);
+                Cabin?.Steer(steeringAngle);
+                PoseAxle(session, frontAxle, 1.25f);
+                PoseAxle(session, rearAxle, -1.25f);
+            }
+        }
+
+        private float wheelAngle, steeringAngle;
+
+        // Sample each contact, then fit the two ends of a rigid axle to the road.
+        private void PoseAxle(EncounterSession session, Transform axle, float z)
+        {
+            float left = session.StreetHeight(Body.TransformPoint(-.84f,0,z)) - Body.position.y;
+            float right = session.StreetHeight(Body.TransformPoint(.84f,0,z)) - Body.position.y;
+            float height = Mathf.Clamp((right + left) * .5f, -.11f, .11f);
+            float roll = Mathf.Clamp(Mathf.Atan2(right-left,1.68f)*Mathf.Rad2Deg,-6f,6f);
+            axle.SetLocalPositionAndRotation(new Vector3(0,.32f+height,z),
+                Quaternion.Euler(0,0,roll) * Quaternion.AngleAxis(wheelAngle, Vector3.right));
         }
 
         private bool Clear(Vector3 next, Quaternion rotation, EncounterSession session)
@@ -223,7 +251,7 @@ namespace ZombieSurvivor
         private void DamageHull(int damage, EncounterSession session, int hits = 0, int kills = 0)
         {
             Integrity = Mathf.Max(0, Integrity - damage);
-            ShowCondition();
+            ShowCondition(Speed < 0 ? -1 : 1);
             if (Integrity == 0)
             {
                 session.ShowInteractionTooltip("내구도 0%");

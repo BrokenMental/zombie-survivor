@@ -14,6 +14,7 @@ Shader "ZombieSurvivor/WetFilm"
             TEXTURE2D(_Roof);
             SAMPLER(sampler_Roof);
             float4 _DistrictFinish;
+            float _RoadHeight;
             float4 _Area, _SurvivorSunDirection, _SurvivorSightLighting;
             struct V { float4 p : SV_POSITION; float3 world : TEXCOORD0; };
             V Vert(float3 pos : POSITION)
@@ -35,12 +36,15 @@ Shader "ZombieSurvivor/WetFilm"
                     float2 tile = floor(p), f = smoothstep(0,1,frac(p));
                     float4 taps = frac(sin(dot(tile,float2(19.27,73.14))+float4(0,19.27,73.14,92.41))*7221.1);
                     float noise = lerp(lerp(taps.x,taps.y,f.x),lerp(taps.z,taps.w,f.x),f.y);
-                    depth = depth*.16 + 1.55*noise - .25;
+                    float trough = smoothstep(.015,.12,_RoadHeight-i.world.y);
+                    depth = depth*.07 + 1.42*noise - .24 + .20*trough;
                     if (_DistrictFinish.y >= 8)
                     {
-                        float2 cell = frac(i.world.xz*1.63)-.5;
-                        float phase = frac(_DistrictFinish.z*1.45 + dot(floor(i.world.xz*1.63),float2(.36,.83)));
-                        depth += .14*(1-phase)*(1-smoothstep(.008,.034,abs(length(cell)-phase*.43)));
+                        float2 id = floor(i.world.xz*1.63);
+                        float2 jitter = frac(sin(float2(dot(id,float2(7.3,21.7)),dot(id,float2(19.2,5.3))))*5217.1);
+                        float2 cell = frac(i.world.xz*1.63)-.5 + .31*(jitter-.5);
+                        float phase = frac(_DistrictFinish.z*1.45 + jitter.x);
+                        depth += .14*(1-phase)*(1-smoothstep(.008,.034,abs(length(cell)-phase*.30)));
                     }
                 }
                 float pool = smoothstep(.28,1.06,depth);
