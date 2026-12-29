@@ -22,6 +22,7 @@ namespace ZombieSurvivor
         // Use the previous Windows presentation as an independent performance reference.
         internal static readonly bool Finish = Edition && Array.IndexOf(Arguments, "-baseEdition") < 0;
         internal static readonly bool Surfaces = Finish && Array.IndexOf(Arguments, "-plainActors") < 0;
+        internal static readonly bool Forms = Surfaces && Array.IndexOf(Arguments, "-baseForm") < 0;
         internal static readonly bool Lighting = Finish || Refinement >= 1;
         internal static readonly bool Facades = Finish || Refinement >= 2;
         internal static readonly bool Breeze = Finish || Refinement >= 8;

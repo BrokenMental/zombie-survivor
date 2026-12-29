@@ -163,10 +163,20 @@ namespace ZombieSurvivor
                 Vector3 joint = ChestPoint(socket);
                 float scale = brute ? 1.24f : brawler ? 1.11f : fast && !charger ? .80f : .89f;
                 if (armored)
-                    model.Profile(joint + (VisualTrial.Horde ? new Vector3(0,-.012f*recovery,
-                        side*.026f*(sway-.32f*counter+anticipation-recovery)) : Vector3.zero), Paint.Steel, .8f, 12,
-                        (-.043f, .151f, .163f, 0f), (-.021f, .157f, .169f, 0f),
-                        (.088f, .136f, .152f, 0f), (.134f, .091f, .103f, 0f));
+                {
+                    var pad = joint + (VisualTrial.Horde ? new Vector3(0, -.012f * recovery,
+                        side * .026f * (sway - .32f * counter + anticipation - recovery)) : Vector3.zero);
+                    if (VisualTrial.Forms)
+                        model.Profile(pad, Paint.ArmorPlate, .8f, 16,
+                            (-.043f, .151f, .163f, 0f), (-.036f, .158f, .170f, 0f),
+                            (-.025f, .158f, .170f, 0f), (-.018f, .151f, .163f, 0f),
+                            (.064f, .143f, .157f, 0f), (.095f, .130f, .146f, 0f),
+                            (.124f, .093f, .104f, 0f), (.135f, .057f, .062f, 0f), (.139f, .024f, .026f, 0f));
+                    else
+                        model.Profile(pad, Paint.Steel, .8f, 12,
+                            (-.043f, .151f, .163f, 0f), (-.021f, .157f, .169f, 0f),
+                            (.088f, .136f, .152f, 0f), (.134f, .091f, .103f, 0f));
+                }
                 if (grab <= .01f)
                 {
                     elbow += joint - socket;
@@ -410,7 +420,7 @@ namespace ZombieSurvivor
                 EnemySettings.EnemyKind.Tracker => (Paint.Navy, .34f, .622f, .026f),
                 EnemySettings.EnemyKind.Brawler => (Paint.Boots, .489f, .619f, .009f),
                 EnemySettings.EnemyKind.Charger => (Paint.Amber, .587f, .615f, .020f),
-                EnemySettings.EnemyKind.Armored => (Paint.Navy, .465f, .613f, .026f),
+                EnemySettings.EnemyKind.Armored => (VisualTrial.Forms ? Paint.ArmorPlate : Paint.Navy, .465f, .613f, .026f),
                 EnemySettings.EnemyKind.Lunger => (Paint.Boots, .500f, .649f, .008f),
                 _ => (Paint.TravelerHair, .473f, .605f, .009f)
             };
@@ -449,7 +459,7 @@ namespace ZombieSurvivor
                     (.687f, .028f, .082f, -.008f), (.702f, .019f, .061f, -.012f));
             }
             if (kind == EnemySettings.EnemyKind.Armored)
-                model.Profile(origin, Paint.Steel, .94f, 32,
+                model.Profile(origin, VisualTrial.Forms ? Paint.ArmorPlate : Paint.Steel, .94f, 32,
                     (.603f, .162f, .127f, .009f), (.617f, .168f, .134f, .010f), (.627f, .158f, .126f, .009f));
         }
 

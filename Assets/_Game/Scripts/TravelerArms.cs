@@ -60,10 +60,12 @@ namespace ZombieSurvivor
         internal MeshFilter Filter { get; }
 
         private readonly bool driver;
+        private readonly bool roundShoulders;
 
         internal TravelerArms(Transform body, Material material, bool dockWorker = false, bool driving = false)
         {
             driver = driving;
+            roundShoulders = VisualTrial.Forms && !dockWorker && !driving;
             var armObject = new GameObject("Traveler arms", typeof(MeshFilter), typeof(MeshRenderer));
             armObject.transform.SetParent(body, false);
             Filter = armObject.GetComponent<MeshFilter>();
@@ -217,12 +219,18 @@ namespace ZombieSurvivor
             Vector3 outward = torso * Vector3.right * side;
             Vector3 cap = Vector3.Slerp(outward, upper, .43f);
             int shoulderStart = start;
-            WriteRing(socket, outward, frame, 0, ref start);
-            WriteRing(shoulder + upper * .020f - outward * .008f, cap, frame, 1, ref start);
-            WriteRing(shoulder + upper * .050f + outward * .004f, Vector3.Slerp(cap, upper, .49f),
-                frame, 2, ref start);
-            WriteRing(shoulder + upper * .095f + outward * .006f, Vector3.Slerp(cap, upper, .80f),
-                frame, 3, ref start, .02f);
+            // Transport the cross section through the shoulder bend. Projecting the
+            // elbow frame directly onto the socket can flip the seam during a reach.
+            Vector3 FrameAt(Vector3 direction) => roundShoulders
+                ? Quaternion.FromToRotation(upper, direction) * frame : frame;
+            var middle = Vector3.Slerp(cap, upper, .49f);
+            var lower = Vector3.Slerp(cap, upper, .80f);
+            WriteRing(socket, outward, FrameAt(outward), 0, ref start);
+            WriteRing(shoulder + upper * .020f - outward * (roundShoulders ? .020f : .008f),
+                cap, FrameAt(cap), 1, ref start);
+            WriteRing(shoulder + upper * .050f + outward * (roundShoulders ? -.003f : .004f),
+                middle, FrameAt(middle), 2, ref start);
+            WriteRing(shoulder + upper * .095f + outward * .006f, lower, FrameAt(lower), 3, ref start, .02f);
             WriteRing(Vector3.Lerp(shoulder, elbow, .56f) + outward * .008f, upper, frame, 4, ref start, .10f);
             WriteRing(Vector3.Lerp(shoulder, elbow, .74f), upper, frame, 5, ref start, .12f);
             ShapeShoulder(shoulderStart, shoulder, torso, hip, torsoOffset, side);
@@ -276,6 +284,23 @@ namespace ZombieSurvivor
             Quaternion inverse = Quaternion.Inverse(torso);
             for (int i = first + Sides; i < first + 6 * Sides; i++)
             {
+                if (roundShoulders && i < first + 4 * Sides)
+                {
+                    // Blend the upper deltoid into the chest while leaving the underarm free.
+                    Vector3 local = inverse * (positions[i] - shoulder);
+                    float top = Mathf.InverseLerp(-.062f, .026f, local.y);
+                    float inner = Mathf.InverseLerp(.058f, -.033f, local.x * side);
+                    var dome = new Vector3(local.x + .028f * side, local.y + .054f, local.z * .89f);
+                    normals[i] = Vector3.Slerp(normals[i], torso * dome.normalized, top * (.55f + .35f * inner));
+                    if (bareArms)
+                    {
+                        var rest = local + new Vector3(TravelerRig.Shoulder.x * side, TravelerRig.ShoulderY, 0f);
+                        float weight = Mathf.InverseLerp(.220f, .163f, Mathf.Abs(rest.x))
+                            * Mathf.InverseLerp(.185f, .249f, rest.y);
+                        normals[i] = Vector3.Lerp(normals[i], torso * ArenaModels.ShoulderNormal(rest), weight).normalized;
+                    }
+                    if (i < first + 2 * Sides) continue;
+                }
                 if (i < first + 2 * Sides)
                 {
                     normals[i] = Vector3.Slerp(normals[i], (positions[i] - shoulder).normalized, .65f);
@@ -307,7 +332,9 @@ namespace ZombieSurvivor
                 float fold = !bareArms && (ring is 6 or 8 or 12 or 13) ? .008f * point.x : 0f;
                 if (VisualTrial.Motion && !bareArms && ring >= 5 && ring <= 9)
                     fold += (ring%2==0 ? .006f : -.006f)*point.y;
-                positions[start] = center + normal * (bareArms ? BareArmRadii : SleeveRadii)[ring] + tangent * fold;
+                float radius = (bareArms ? BareArmRadii : SleeveRadii)[ring];
+                if (roundShoulders && ring is 1 or 2) radius += ring == 1 ? .006f : .004f;
+                positions[start] = center + normal * radius + tangent * fold;
                 normals[start++] = (normal + tangent * (bareArms ? slope * .32f : slope)).normalized;
             }
         }

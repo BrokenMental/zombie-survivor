@@ -55,7 +55,22 @@ namespace ZombieSurvivor.Editor
                 float u=Mathf.Clamp01((s-tile-.125f)/.75f);
                 float v=Mathf.Clamp01(lower ? (t-.035f)/.18f : (t-.345f)/.31f);
                 float grain=Grain(x,y);
-                if (index is >= 17 and <= 21)
+                if (undead && lower && tile is >= 6 and <= 9)
+                {
+                    // Four unused cells below the cloth row. Expose bare alloy on worn edges.
+                    float across = Mathf.Clamp01((s - 6.25f) / 3.5f);
+                    float brushed = Noise(across * 9f, v * 63f);
+                    float scuff = Noise(across * 27f, v * 19f);
+                    float scratch = Band(Mathf.Repeat(across * 9f - v * 2.7f, 1f) - .5f, .025f);
+                    float rim = Band(v - .065f, .054f) + .32f * Band(v - .915f, .05f);
+                    float wear = Mathf.Clamp01(rim * (.85f + scuff) + scratch * Mathf.Max(0, brushed + .1f)
+                        + Mathf.Max(0, scuff - .27f) * 2f);
+                    c = Color.Lerp(Rgb(0x425570), Rgb(0xb8c8ce), wear);
+                    c *= 1f + .17f * brushed + .08f * grain - .23f * Band(v - .14f, .024f);
+                    metal = .48f + .4f * wear;
+                    gloss = .405f + .145f * wear + .10f * brushed;
+                }
+                else if (index is >= 17 and <= 21)
                 {
                     // Root-to-tip flow, with a break on the part and a soft crown.
                     float across=Mathf.Clamp01((s-1.25f)/4.5f);

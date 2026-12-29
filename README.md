@@ -2,7 +2,7 @@
 
 Unity로 만드는 좀비 생존 액션 게임입니다. 현재 Windows PC판을 먼저 개발합니다. 프로젝트 이름은 가칭입니다.
 
-**Windows 개선판** · [기본 적용 범위와 비교 방법](docs/REALISM_REFINEMENT.md#windows-개선판-적용-범위)을 참고하세요. Unity의 `ZombieSurvivor.Editor.BuildWindows.BuildEdition`으로 빌드하면 `Builds/Windows-Edition/ZombieSurvivor.exe`가 생성됩니다. 실행 인수 없이 열면 [여행자와 좀비 재질](docs/CHARACTER_PIPELINE.md#windows-인물-재질), 창가와 외벽, 접촉 음영, 바람, 차량 실내와 조향이 적용됩니다. `-plainActors`로 인물 재질만 이전 상태로 돌려 비교하거나 `-baseEdition`으로 그래픽 개선 전 구성을 비교할 수 있습니다.
+**Windows 개선판** · [기본 적용 범위와 비교 방법](docs/REALISM_REFINEMENT.md#windows-개선판-적용-범위)을 참고하세요. Unity의 `ZombieSurvivor.Editor.BuildWindows.BuildEdition`으로 빌드하면 `Builds/Windows-Edition/ZombieSurvivor.exe`가 생성됩니다. 실행 인수 없이 열면 [여행자와 좀비 재질](docs/CHARACTER_PIPELINE.md#windows-인물-재질), 창가와 외벽, 접촉 음영, 바람, 차량 실내와 조향이 적용됩니다. `-baseForm`은 얼굴·어깨·머리카락과 장갑형 보호구를 직전 상태로 보여 줍니다. `-plainActors`는 인물 재질까지, `-baseEdition`은 창가와 화면 효과까지 이전 구성으로 비교할 수 있습니다.
 
 **캐릭터 검수** · [좀비 도감](docs/review/zombies.html)에서 10종을 비교하고 [플레이어 동작](docs/review/player.html)에서 19개 동작을 살펴볼 수 있습니다. 저장소를 내려받은 뒤 HTML 파일을 브라우저로 여세요. [조작법과 촬영본 갱신 방법](docs/review/README.md)
 

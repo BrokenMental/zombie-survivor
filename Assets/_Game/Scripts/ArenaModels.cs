@@ -9,17 +9,20 @@ namespace ZombieSurvivor
         {
             Boots, Denim, Jacket, GreenSkin, DeepGreen, Ivory, Ink, Bandage,
             Rust, OchreSkin, Cyan, Navy, Peach, Steel, Silver, Amber,
-            TravelerSkin, TravelerHair, TravelerHairTaper = 21
+            TravelerSkin, TravelerHair, TravelerHairTaper = 21, ArmorPlate = 22
         }
 
         private static Vector2 PaletteSwatch(Paint paint)
         {
+            if (paint == Paint.ArmorPlate) return new Vector2(.5f, .125f);
             int index = (int)paint;
             return new Vector2(((index % 16) + .5f) / 16f, index < 16 ? .5f : .125f);
         }
 
         private static Vector2 TexturedSwatch(Paint paint, float u, float v) =>
-            PaletteSwatch(paint) + new Vector2((u - .5f) * .75f / 16f, (v - .5f) * .31f);
+            paint == Paint.ArmorPlate
+                ? new Vector2((6.25f + 3.5f * u) / 16f, .035f + .18f * v)
+                : PaletteSwatch(paint) + new Vector2((u - .5f) * .75f / 16f, (v - .5f) * .31f);
 
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
         private const int WalkFrames = 16;
@@ -439,6 +442,15 @@ namespace ZombieSurvivor
             return mesh;
         }
 
+        // Evaluate the same broad surface on both sides of the moving skin seam.
+        internal static Vector3 ShoulderNormal(Vector3 p)
+        {
+            float outward = Mathf.InverseLerp(.118f, .233f, Mathf.Abs(p.x));
+            float slope = Mathf.InverseLerp(.207f, .353f, p.y);
+            return new Vector3(Mathf.Sign(p.x) * (.13f + .93f * outward),
+                slope * (.98f - .49f * outward), (p.z - .002f) * 10f).normalized;
+        }
+
         private static void AddTravelerTorso(ModelBuilder model, bool wearPack)
         {
             if (model.BareChest)
@@ -448,13 +460,16 @@ namespace ZombieSurvivor
                     (.055f, .186f, .120f, .009f), (.122f, .198f, .125f, .011f),
                     (.176f, .206f, .119f, .004f), (.211f, .205f, .110f, .001f),
                     (.241f, .182f, .097f, -.004f), (.264f, .130f, .084f, -.005f),
-                    (.284f, .077f, .063f, -.005f), (.289f, .052f, .054f, -.006f));
+                    (.284f, .077f, .063f, -.005f), VisualTrial.Forms
+                        ? (.289f, .043f, .041f, -.006f) : (.289f, .052f, .054f, -.006f));
             else
                 model.Profile(Vector3.zero, Paint.Jacket, TravelerJacketRoundness, 32, true, TravelerJacket);
+            int torsoEnd = model.VertexCount;
             // The neckline tapers into the jacket surface. Leave skin between the lapels and jaw.
             model.Profile(Vector3.zero, Paint.TravelerSkin, 1f, 24,
                 (.253f, .076f, .068f, -.007f), (.281f, .058f, .057f, -.006f),
-                (.306f, .047f, .047f, -.005f), (.320f, .046f, .046f, -.005f));
+                VisualTrial.Forms ? (.306f, .040f, .039f, -.005f) : (.306f, .047f, .047f, -.005f),
+                VisualTrial.Forms ? (.320f, .036f, .037f, -.005f) : (.320f, .046f, .046f, -.005f));
             // Smooth waist & hips (wide enough to fully enclose both thigh sockets without seam gaps).
             model.Profile(Vector3.zero, Paint.Denim, .95f, 24, true,
                 (-.420f, .066f, .047f, 0f), (-.405f, .138f, .082f, .008f),
@@ -506,6 +521,7 @@ namespace ZombieSurvivor
                     (-.020f, .003f, .003f, 0f), (0f, .007f, .006f, 0f), (.019f, .004f, .003f, 0f));
             }
             model.FitJacket(0, headStart);
+            if (VisualTrial.Forms && model.BareChest) model.BlendShoulders(torsoEnd);
             model.FitHead(headStart);
             int detailsStart = model.VertexCount;
             for (int side = -1; side <= 1; side += 2)
@@ -955,6 +971,11 @@ namespace ZombieSurvivor
             return SpeakingFaces[slot] = face;
         }
 
+        // Use the same jaw taper on both surfaces. The undead profiles share the source rings.
+        private static float JawWidth(float y) => VisualTrial.Forms
+            ? 1f - .09f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.446f, .342f, y))
+            : 1f;
+
         private static Mesh CreateTravelerFaceShell()
         {
             const int cols = 56;
@@ -976,7 +997,7 @@ namespace ZombieSurvivor
                 var lower = TravelerHead[ring - 1];
                 var upper = TravelerHead[ring];
                 float blend = Mathf.InverseLerp(lower.y, upper.y, y);
-                float width = Mathf.Lerp(lower.width, upper.width, blend);
+                float width = Mathf.Lerp(lower.width * JawWidth(lower.y), upper.width * JawWidth(upper.y), blend);
                 float depth = Mathf.Lerp(lower.depth, upper.depth, blend);
                 float forward = Mathf.Lerp(lower.forward, upper.forward, blend);
                 for (int c = 0; c <= cols; c++)
@@ -1002,7 +1023,7 @@ namespace ZombieSurvivor
                     float ny = (Sculpt(px, y - step) - Sculpt(px, y + step)) / (2f * step);
                     float tilt = FaceTilt(vt);
                     faceNormals[v] = (new Vector3(sx * .88f, tilt, cz)
-                        + new Vector3(nx, ny, 0f) * (.37f * edge)).normalized;
+                        + new Vector3(nx, ny, 0f) * ((VisualTrial.Forms ? .55f : .37f) * edge)).normalized;
                     uvs[v] = new Vector2(ut, vt);
                     v++;
                 }
@@ -1042,6 +1063,16 @@ namespace ZombieSurvivor
                 float chin = .004f * Falloff(x / .033f, (y - .365f) / .018f);
                 float plane = VisualTrial.Anatomy ? .0028f * Falloff((x-.041f)/.019f, (y-.455f)/.012f)
                     + .0022f * Falloff(x/.015f, (y-.407f)/.006f) : 0;
+                if (VisualTrial.Forms)
+                {
+                    // Shape the eye socket by raising its rim, keeping the expression above the skull.
+                    float rim = .0032f * Falloff((x - .041f) / .029f, (y - .493f) / .009f);
+                    float cheekbone = .0042f * Falloff((x - .065f) / .027f, (y - .453f) / .018f);
+                    float lipLine = .0023f * Falloff(x / .020f, (y - .395f) / .004f);
+                    float lowerLip = .0027f * Falloff(x / .019f, (y - .388f) / .006f);
+                    return 1.24f * bridge + 1.36f * tip + 1.25f * wing + cheek + cheekbone
+                        + brow + rim + .55f * lid + lips - lipLine + lowerLip + 1.65f * chin + plane;
+                }
                 return bridge + tip + wing + cheek + brow + lid + lips + chin + plane;
             }
 
@@ -2236,7 +2267,7 @@ namespace ZombieSurvivor
             private static readonly Part[] outfits = new Part[ZombieKinds];
 
             // Map the rest pose once so the grain follows the coat through each attack.
-            private static void MapOutfit(Part outfit)
+            private static void MapOutfit(Part outfit, bool armored)
             {
                 for (int i = 0; i < outfit.UV.Length; i++)
                 {
@@ -2245,7 +2276,8 @@ namespace ZombieSurvivor
                     var paint = (Paint)Mathf.Clamp((int)(uv0.x * 16f), 0, 15);
                     // The old palette shares ochre and silver with exposed skin.
                     if (paint == Paint.OchreSkin) paint = Paint.Peach;
-                    if (paint == Paint.Silver) paint = Paint.Ivory;
+                    if (armored && paint is Paint.Navy or Paint.Silver) paint = Paint.ArmorPlate;
+                    else if (paint == Paint.Silver) paint = Paint.Ivory;
                     var rest = outfit.Points[i];
                     outfit.UV[i] = TexturedSwatch(paint, Mathf.Clamp01(.5f + rest.x / .62f),
                         Mathf.InverseLerp(-.53f, .29f, rest.y));
@@ -2259,8 +2291,9 @@ namespace ZombieSurvivor
                     foreach (var mesh in Resources.LoadAll<Mesh>("UndeadOutfits"))
                     {
                         var outfit = new Part(mesh);
-                        if (Undead) MapOutfit(outfit);
-                        outfits[(int)System.Enum.Parse<EnemySettings.EnemyKind>(mesh.name)] = outfit;
+                        var variant = System.Enum.Parse<EnemySettings.EnemyKind>(mesh.name);
+                        if (Undead) MapOutfit(outfit, VisualTrial.Forms && variant == EnemySettings.EnemyKind.Armored);
+                        outfits[(int)variant] = outfit;
                     }
                 }
                 var part = outfits[(int)kind];
@@ -2278,12 +2311,38 @@ namespace ZombieSurvivor
                 // Build recalculates normals after chest lean, attack rotation and croucher scaling.
             }
 
+            // Lift the swept locks at the crown and taper their tips at the ears.
+            // Work on the cached copy only. A cap uses the separate fitted scalp.
+            private static void ShapeLocks(Part waves)
+            {
+                for (int i = 0; i < waves.Points.Length; i++)
+                {
+                    var p = waves.Points[i];
+                    float height = Mathf.InverseLerp(.452f, .65f, p.y);
+                    float part = Mathf.Exp(-Mathf.Pow((p.x + .037f) / .021f, 2f));
+                    float temple = Mathf.InverseLerp(.091f, .124f, Mathf.Abs(p.x))
+                        * Mathf.InverseLerp(.55f, .479f, p.y);
+                    float sweep = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.535f, .64f, p.y));
+                    float flow = Mathf.Atan2(p.x, p.z) + .46f * height;
+                    p.y += sweep * (.011f - .016f * part) + .008f * temple;
+                    p.x += .008f * sweep + Mathf.Sign(p.x) * .003f * temple;
+                    p.z += p.z * .04f * height;
+                    waves.Points[i] = p;
+                    float across = .5f + .43f * Mathf.Sin(flow) + .055f * waves.Normals[i].x;
+                    waves.UV[i] = new Vector2((1.25f + 4.5f * across) / 16f, .035f + .18f * height);
+                }
+            }
+
             public void TravelerPart(string name, Vector3 center, Quaternion? rotation = null)
             {
                 if (!travelerParts.TryGetValue(name, out var part))
                 {
                     foreach (var mesh in Resources.LoadAll<Mesh>("TravelerDetails"))
-                        travelerParts[mesh.name] = new Part(mesh);
+                    {
+                        var detail = new Part(mesh);
+                        if (VisualTrial.Forms && mesh.name == "Waves") ShapeLocks(detail);
+                        travelerParts[mesh.name] = detail;
+                    }
                     part = travelerParts[name];
                 }
                 int start = VertexCount;
@@ -2338,6 +2397,16 @@ namespace ZombieSurvivor
                 }
             }
 
+            public void BlendShoulders(int end)
+            {
+                for (int i = 0; i < end; i++)
+                {
+                    var p = vertices[i];
+                    if (p.y > .12f && Mathf.Abs(p.x) > .075f)
+                        smoothNormals.Add((i, ShoulderNormal(p)));
+                }
+            }
+
             public void FitHead(int headStart)
             {
                 for (int i = headStart; i < vertices.Count; i++)
@@ -2360,6 +2429,8 @@ namespace ZombieSurvivor
                         int index = first + ring * sides + edge;
                         Vector3 point = vertices[index];
                         float x = point.x / section.width;
+                        point.x *= JawWidth(point.y);
+                        vertices[index] = point;
                         float z = (point.z - section.forward) / section.depth;
                         if (ring is 1 or 2 or 3)
                         {
@@ -2751,7 +2822,7 @@ namespace ZombieSurvivor
                         float drape = hood ? Mathf.InverseLerp(.59f, .35f, y) : 0f;
                         vertices.Add(origin + new Vector3(x * (ring.width + thickness + .055f * drape), y + thickness,
                             ring.forward + z * (ring.depth + thickness) - drape * .072f));
-                        uv.Add(swatch);
+                        uv.Add(paint == Paint.ArmorPlate ? TexturedSwatch(paint, .5f + x * .5f, t) : swatch);
                         if (level == 0) continue;
                         int a = first + (level - 1) * sides + side;
                         int b = first + (level - 1) * sides + (side + 1) % sides;

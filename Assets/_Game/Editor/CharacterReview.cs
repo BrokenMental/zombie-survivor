@@ -139,6 +139,13 @@ namespace ZombieSurvivor.Editor
                     var pose = frame < 17 ? ArenaModels.ZombiePose(data.kind, frame == 0 ? 0 : .002f, ref phase)
                         : ArenaModels.ZombieAttackPose(data.kind, (frame - 17) / 8f);
                     enemy.SetCinematicPose(pose);
+                    if (VisualTrial.Forms && (frame == 0 || data.kind == EnemySettings.EnemyKind.Armored))
+                    {
+                        var uv = pose.uv;
+                        int plates = CheckSurface(pose, i => uv[i].y < .25f && uv[i].x >= .375f && uv[i].x < .625f);
+                        if ((plates > 0) != (data.kind == EnemySettings.EnemyKind.Armored))
+                            Debug.LogError($"{id} {frame}: unexpected armor atlas usage ({plates} triangles)");
+                    }
                     if (frame is >= 1 and <= 16 && Mathf.Abs(pose.bounds.min.y + 1f) > .01f)
                         Debug.LogError($"{id} walk {frame}: support foot at {pose.bounds.min.y:F4}");
                     if (club != null)
@@ -193,6 +200,19 @@ namespace ZombieSurvivor.Editor
             follow.SetMode(id == "side" ? FollowCamera.CameraMode.FollowFacing : FollowCamera.CameraMode.Orbit, false);
             follow.SnapToTarget();
             yield return null;
+            if (VisualTrial.Forms && id == "walk")
+            {
+                var body = player.BodyVisual;
+                var arms = body.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh;
+                var torso = body.GetComponent<MeshFilter>().sharedMesh;
+                var uv = torso.uv;
+                int half = arms.vertexCount / 2;
+                int shoulders = CheckSurface(arms, i => i % half < 5 * TravelerArms.Sides);
+                int hair = CheckSurface(torso, i => uv[i].y < .25f && uv[i].x > .0625f);
+                int face = CheckSurface(ArenaModels.TravelerFaceShell, _ => true);
+                Debug.Log($"Surface check shoulders={shoulders} hair={hair} face={face}");
+                if (shoulders == 0 || hair == 0 || face == 0) Debug.LogError("Missing traveler surface");
+            }
             if (id == "prone")
                 crown = player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.vertices.OrderByDescending(v => v.y).First();
             if (prone)
@@ -273,6 +293,31 @@ namespace ZombieSurvivor.Editor
             if (firearm) center.z += .50f;
             Capture(pendingFrame, center, motion == "jump" ? 1.65f : firearm ? 1.32f : 1.12f);
             pendingFrame = null;
+        }
+
+        // Exact duplicates and collapsed faces are candidates for flicker. This does not
+        // detect arbitrary intersections, so keep the rendered turn and reach checks.
+        private static int CheckSurface(Mesh mesh, System.Func<int, bool> selected)
+        {
+            var p = mesh.vertices;
+            var indices = mesh.triangles;
+            var seen = new System.Collections.Generic.HashSet<(Vector3, Vector3, Vector3)>();
+            for (int t = 0; t < indices.Length; t += 3)
+            {
+                if (!selected(indices[t])) continue;
+                var a = p[indices[t]];
+                var b = p[indices[t + 1]];
+                var c = p[indices[t + 2]];
+                if (After(a, b)) (a, b) = (b, a);
+                if (After(b, c)) (b, c) = (c, b);
+                if (After(a, b)) (a, b) = (b, a);
+                float area = Vector3.Cross(b - a, c - a).sqrMagnitude;
+                if (!float.IsFinite(area) || area == 0f || !seen.Add((a, b, c)))
+                    Debug.LogError($"{mesh.name} triangle {t / 3}: invalid or duplicate surface");
+            }
+            return seen.Count;
+
+            static bool After(Vector3 a, Vector3 b) => a.x != b.x ? a.x > b.x : a.y != b.y ? a.y > b.y : a.z > b.z;
         }
 
         private void CheckPronePose()
