@@ -156,6 +156,12 @@ namespace ZombieSurvivor
             var material = new Material(source) { mainTexture = expression };
             if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", expression);
             if (material.HasProperty("_Smoothness")) material.SetFloat("_Smoothness", 0f);
+            if (material.IsKeywordEnabled("_METALLICSPECGLOSSMAP"))
+            {
+                material.DisableKeyword("_METALLICSPECGLOSSMAP");
+                material.SetTexture("_MetallicGlossMap", null);
+                material.SetFloat("_Metallic", 0f);
+            }
             if (material.HasProperty("_SpecularHighlights")) material.SetFloat("_SpecularHighlights", 0f);
             material.EnableKeyword("_SPECULARHIGHLIGHTS_OFF");
             renderer.sharedMaterial = material;
@@ -832,7 +838,9 @@ namespace ZombieSurvivor
             return model.Build("Traveler phone grip");
         }
 
-        internal static Vector2 BareArmUv => PaletteSwatch(Paint.TravelerSkin);
+        internal static Vector2 SkinUv(float u, float v) => VisualTrial.Surfaces
+            ? new Vector2((.125f + .75f * u) / 16f, .035f + .18f * v)
+            : PaletteSwatch(Paint.TravelerSkin);
         internal static Vector2 TravelerSleeveUv(bool cuff, float u, float v) =>
             TexturedSwatch(cuff ? Paint.DeepGreen : Paint.Jacket, u, v);
 
@@ -1111,6 +1119,17 @@ namespace ZombieSurvivor
                         float grit = Mathf.PerlinNoise(u*17f+3f,v*12f)*.22f;
                         float cheek = SoftEllipse(u,v,.24f,.435f,.11f,.075f);
                         c = Color.Lerp(c,skinShadow,(.13f*pores+grit+.38f*cheek)*borderFade);
+                        if (VisualTrial.Surfaces)
+                        {
+                            float side = Mathf.Abs(dx);
+                            float warmth = SoftEllipse(side, v, .201f, .462f, .159f, .119f);
+                            float jaw = 1f - SStep(.14f, .29f, v - side * .38f);
+                            float beard = .12f + .18f * Mathf.InverseLerp(.58f, .85f, pores);
+                            c = Color.Lerp(c, upperLip, borderFade * warmth * (.24f + grit));
+                            c = Color.Lerp(c, brow, borderFade * jaw * beard);
+                            c = Color.Lerp(c, skinShadow, .43f * SoftEllipse(side, v, .158f, .561f, .102f, .035f));
+                            c = Color.Lerp(c, mouthDark, .25f * SoftEllipse(side, v, .039f, .407f, .016f, .01f));
+                        }
                         float mark = SoftEllipse(u,v+(u-.21f)*.55f,.21f,.45f,.048f,.005f);
                         c = Color.Lerp(c,upperLip,mark*.71f);
                         c = Color.Lerp(c,skinLight,.78f*SoftEllipse(u,v,.77f,.79f,.009f,.027f));
@@ -1284,14 +1303,15 @@ namespace ZombieSurvivor
                     pixels[y * size + x] = c;
                 }
             }
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            bool mipmaps = VisualTrial.Surfaces && !worker;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, mipmaps)
             {
                 name = worker ? "Dock worker face" : surprised ? "Traveler face (surprised)" : "Traveler face",
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
             tex.SetPixels(pixels);
-            tex.Apply(false, true);
+            tex.Apply(mipmaps, true);
             return tex;
 
             static float SStep(float edge0, float edge1, float x)
@@ -2184,6 +2204,7 @@ namespace ZombieSurvivor
 
         private sealed class ModelBuilder
         {
+            internal bool Undead;
             internal Clothing Worn = Clothing.Jacket | Clothing.Trousers | Clothing.Shoes;
             internal bool BareChest => (Worn & Clothing.Jacket) == 0;
             private readonly List<Vector3> vertices = new List<Vector3>();
@@ -2214,11 +2235,34 @@ namespace ZombieSurvivor
             private static readonly Dictionary<string, Part> travelerParts = new();
             private static readonly Part[] outfits = new Part[ZombieKinds];
 
+            // Map the rest pose once so the grain follows the coat through each attack.
+            private static void MapOutfit(Part outfit)
+            {
+                for (int i = 0; i < outfit.UV.Length; i++)
+                {
+                    var uv0 = outfit.UV[i];
+                    if (uv0.y < .25f) continue;
+                    var paint = (Paint)Mathf.Clamp((int)(uv0.x * 16f), 0, 15);
+                    // The old palette shares ochre and silver with exposed skin.
+                    if (paint == Paint.OchreSkin) paint = Paint.Peach;
+                    if (paint == Paint.Silver) paint = Paint.Ivory;
+                    var rest = outfit.Points[i];
+                    outfit.UV[i] = TexturedSwatch(paint, Mathf.Clamp01(.5f + rest.x / .62f),
+                        Mathf.InverseLerp(-.53f, .29f, rest.y));
+                }
+            }
+
             public void UndeadOutfit(EnemySettings.EnemyKind kind, Vector3 hip, Quaternion rotation)
             {
                 if (outfits[(int)kind] == null)
+                {
                     foreach (var mesh in Resources.LoadAll<Mesh>("UndeadOutfits"))
-                        outfits[(int)System.Enum.Parse<EnemySettings.EnemyKind>(mesh.name)] = new Part(mesh);
+                    {
+                        var outfit = new Part(mesh);
+                        if (Undead) MapOutfit(outfit);
+                        outfits[(int)System.Enum.Parse<EnemySettings.EnemyKind>(mesh.name)] = outfit;
+                    }
+                }
                 var part = outfits[(int)kind];
                 int start = VertexCount;
                 // Pin the coat tails to the pelvis. Full chest rotation below the belt
@@ -2375,7 +2419,12 @@ namespace ZombieSurvivor
                         }
                         vertices.Add(new Vector3(scalp.x + side * thickness, y, scalp.z + front * thickness));
                         float taper = (1f - forehead) * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .34f, climb)));
-                        uv.Add(Vector2.Lerp(color, taperColor, taper));
+                        if (VisualTrial.Surfaces)
+                        {
+                            float across = .5f + Mathf.Asin(Mathf.Clamp(side, -1f, 1f)) / Mathf.PI;
+                            uv.Add(new Vector2((1.25f + 4.5f * across) / 16f, .035f + .18f * climb));
+                        }
+                        else uv.Add(Vector2.Lerp(color, taperColor, taper));
                         if (level == 0) continue;
                         int lower = first + (level - 1) * sides + edge;
                         int next = lower - edge + (edge + 1) % sides;
@@ -2390,7 +2439,7 @@ namespace ZombieSurvivor
 
                 int crown = VertexCount;
                 vertices.Add(new Vector3(.003f, .624f, -.012f));
-                uv.Add(color);
+                uv.Add(VisualTrial.Surfaces ? new Vector2(3.5f / 16f, .215f) : color);
                 int last = first + (levels - 1) * sides;
                 for (int edge = 0; edge < sides; edge++)
                 {
@@ -2555,9 +2604,12 @@ namespace ZombieSurvivor
             {
                 int first = vertices.Count;
                 var swatch = PaletteSwatch(paint);
+                bool skin = VisualTrial.Surfaces && paint == Paint.TravelerSkin;
+                bool textured = fabric || Undead;
                 for (int level = 0; level < rings.Length; level++)
                 {
                     var ring = rings[level];
+                    float height = Mathf.InverseLerp(rings[0].y, rings[^1].y, ring.y);
                     for (int edge = 0; edge < sides; edge++)
                     {
                         float angle = edge * (2f * Mathf.PI / sides);
@@ -2567,7 +2619,7 @@ namespace ZombieSurvivor
                         x = Mathf.Sign(x) * Mathf.Pow(Mathf.Abs(x), roundness) * ring.width;
                         z = Mathf.Sign(z) * Mathf.Pow(Mathf.Abs(z), roundness) * ring.depth;
                         vertices.Add(center + new Vector3(x, ring.y, ring.forward + z));
-                        uv.Add(fabric ? TexturedSwatch(paint, u, Mathf.InverseLerp(rings[0].y, rings[^1].y, ring.y)) : swatch);
+                        uv.Add(skin ? SkinUv(u, height) : textured ? TexturedSwatch(paint, u, height) : swatch);
                         if (level == 0) continue;
                         int a = first + (level - 1) * sides + edge;
                         int b = a - edge + (edge + 1) % sides;
@@ -2891,8 +2943,10 @@ namespace ZombieSurvivor
                             ? 1f + .022f * Mathf.Sin(angle * 2f + startRing * .65f) : 1f;
                         vertices.Add(center + across * (Mathf.Cos(angle) * width * crease)
                             + forward * (Mathf.Sin(angle) * depth * crease));
-                        uv.Add(bare ? PaletteSwatch(Paint.TravelerSkin) : TexturedSwatch(fabric, (Mathf.Cos(angle) + 1f) * .5f,
-                            Mathf.InverseLerp(-.95f, -.28f, center.y)));
+                        float u = (Mathf.Cos(angle) + 1f) * .5f;
+                        float v = VisualTrial.Surfaces ? 1f - Mathf.Clamp01(startRing / 13f)
+                            : Mathf.InverseLerp(-.95f, -.28f, center.y);
+                        uv.Add(bare ? SkinUv(u, v) : TexturedSwatch(fabric, u, v));
                         if (start == first) continue;
                         int a = start - sides + i;
                         int b = start - sides + (i + 1) % sides;

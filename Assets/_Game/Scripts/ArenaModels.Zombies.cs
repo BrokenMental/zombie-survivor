@@ -23,7 +23,7 @@ namespace ZombieSurvivor
             float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f,
             bool pursuing = false, bool hurt = false, float attackPhase = -1f)
         {
-            var model = new ModelBuilder();
+            var model = new ModelBuilder { Undead = VisualTrial.Surfaces };
             bool fast = kind == EnemySettings.EnemyKind.Runner || kind == EnemySettings.EnemyKind.Charger;
             bool armored = kind == EnemySettings.EnemyKind.Armored;
             bool brute = kind == EnemySettings.EnemyKind.Brute || armored;
@@ -37,7 +37,7 @@ namespace ZombieSurvivor
             {
                 EnemySettings.EnemyKind.Brute or EnemySettings.EnemyKind.Runner => Paint.Rust,
                 EnemySettings.EnemyKind.Ambusher => Paint.Ink,
-                EnemySettings.EnemyKind.Croucher => Paint.OchreSkin,
+                EnemySettings.EnemyKind.Croucher => VisualTrial.Surfaces ? Paint.Peach : Paint.OchreSkin,
                 EnemySettings.EnemyKind.Tracker => Paint.Navy,
                 EnemySettings.EnemyKind.Brawler => Paint.DeepGreen,
                 EnemySettings.EnemyKind.Charger => Paint.Amber,
@@ -242,7 +242,7 @@ namespace ZombieSurvivor
             float hem = upper.magnitude * .73f;
             Paint edge = sleeve switch
             {
-                Paint.Navy or Paint.Steel => Paint.Silver,
+                Paint.Navy or Paint.Steel => VisualTrial.Surfaces ? Paint.Ivory : Paint.Silver,
                 Paint.Ink => Paint.Steel,
                 Paint.Amber => Paint.Ivory,
                 _ => wrapped || side > 0 ? Paint.Bandage : Paint.Denim
@@ -309,7 +309,7 @@ namespace ZombieSurvivor
 
         private static ModelBuilder CreateUndeadHead(EnemySettings.EnemyKind kind, Paint skin, UndeadMood mood)
         {
-            var model = new ModelBuilder();
+            var model = new ModelBuilder { Undead = VisualTrial.Surfaces };
             Vector3 origin = Vector3.zero;
             var style = UndeadHeads[(int)kind];
             var profile = style.Profile;

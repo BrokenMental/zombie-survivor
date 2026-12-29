@@ -284,8 +284,10 @@ namespace ZombieSurvivor
                 travelerRig = new TravelerRig(BodyVisual, poses);
                 if (BodyVisual.TryGetComponent<MeshRenderer>(out var body))
                 {
-                    var fabric = Resources.Load<Texture2D>("TravelerFabrics");
-                    if (fabric != null && body.sharedMaterial != null)
+                    var equipment = body.sharedMaterial;
+                    var surface = VisualTrial.Surfaces ? Resources.Load<Material>("TravelerSurface") : null;
+                    if (surface != null) body.sharedMaterial = surface;
+                    else if (equipment != null && Resources.Load<Texture2D>("TravelerFabrics") is Texture2D fabric)
                     {
                         travelerMaterial = new Material(body.sharedMaterial) { name = "Traveler fabric", mainTexture = fabric };
                         body.sharedMaterial = travelerMaterial;
@@ -296,7 +298,7 @@ namespace ZombieSurvivor
                     phoneObj.transform.SetParent(BodyVisual, false);
                     phoneObj.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Smartphone();
                     phoneRenderer = phoneObj.GetComponent<MeshRenderer>();
-                    phoneRenderer.sharedMaterial = body.sharedMaterial;
+                    phoneRenderer.sharedMaterial = surface != null ? equipment : body.sharedMaterial;
                     phoneRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     phoneRenderer.enabled = false;
                     phoneVisual = phoneObj.transform;

@@ -19,6 +19,8 @@ namespace ZombieSurvivor
         private Vector3 impactDirection;
         private float impactLevel;
         private Renderer modelRenderer;
+        private static Material undeadSurface;
+        private Material equipmentMaterial;
         private Renderer weaponRenderer;
         private bool alive;
         private bool cinematicControl;
@@ -85,6 +87,12 @@ namespace ZombieSurvivor
             Health.Damaged += ShowHitReaction;
             model = GetComponent<MeshFilter>();
             modelRenderer = GetComponent<Renderer>();
+            equipmentMaterial = modelRenderer.sharedMaterial;
+            if (VisualTrial.Surfaces && useCharacterModel)
+            {
+                if (undeadSurface == null) undeadSurface = Resources.Load<Material>("UndeadSurface");
+                if (undeadSurface != null) modelRenderer.sharedMaterial = undeadSurface;
+            }
             modelRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
         private void OnDestroy()
@@ -216,7 +224,7 @@ namespace ZombieSurvivor
                 club.transform.localScale = Vector3.one * .74f;
                 club.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
                 weaponRenderer = club.GetComponent<MeshRenderer>();
-                weaponRenderer.sharedMaterial = modelRenderer.sharedMaterial;
+                weaponRenderer.sharedMaterial = equipmentMaterial;
                 weaponRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             if (weaponRenderer != null) weaponRenderer.enabled = HasWeapon;

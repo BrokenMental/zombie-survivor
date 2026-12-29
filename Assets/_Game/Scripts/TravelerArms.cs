@@ -143,7 +143,8 @@ namespace ZombieSurvivor
             var uv = (Vector2[])sleevePalette.Clone();
             for (int arm = 0; arm < 2; arm++)
                 for (int i = 0; i < SleeveVertexCount; i++)
-                    uv[arm * armVertexCount + i] = ArenaModels.BareArmUv;
+                    uv[arm * armVertexCount + i] = ArenaModels.SkinUv(
+                        (Circle[i % Sides].x + 1f) * .5f, 1f - (i / Sides) / (float)(SleeveRadii.Length - 1));
             mesh.uv = uv;
         }
 
