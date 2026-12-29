@@ -505,8 +505,20 @@ namespace ZombieSurvivor
                     * (1f - WeatherHazeAmount * .45f);
                 session.Sun.enabled = true;
             }
-            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
-            RenderSettings.ambientLight = Color.Lerp(new Color(.56f, .60f, .67f), new Color(.28f, .34f, .44f), night);
+            var ambient = Color.Lerp(new Color(.56f, .60f, .67f), new Color(.28f, .34f, .44f), night);
+            if (VisualTrial.StreetLighting && night > 0f)
+            {
+                // Cool skylight separates rooftops and shoulders from the dark side of the street.
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+                RenderSettings.ambientSkyColor = Color.Lerp(ambient, new Color(.39f, .48f, .61f), night);
+                RenderSettings.ambientEquatorColor = Color.Lerp(ambient, new Color(.30f, .335f, .395f), night);
+                RenderSettings.ambientGroundColor = Color.Lerp(ambient, new Color(.19f, .20f, .235f), night);
+            }
+            else
+            {
+                RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
+                RenderSettings.ambientLight = ambient;
+            }
 
             session.UpdateRoomLamps(night);
             bool indoors = session.CurrentBuilding != null;
@@ -515,7 +527,10 @@ namespace ZombieSurvivor
             nearbyLight.enabled = !indoors && localLight > 0f;
             nearbyLight.range = NearbySightRadius + (session.PowerOn ? 5f : 3f);
             nearbyLight.intensity = (session.PowerOn ? 1.75f : 1.55f) * localLight;
-            if (nearbyLight.enabled) nearbyLight.transform.position = session.Player.transform.position + Vector3.up * .85f;
+            // Keep the point light away from the crown to avoid a clipped highlight at night.
+            if (nearbyLight.enabled)
+                nearbyLight.transform.position = session.Player.transform.position
+                    + Vector3.up * (VisualTrial.StreetLighting ? 2.18f : .85f);
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;
             if (!flashlight.enabled) return;

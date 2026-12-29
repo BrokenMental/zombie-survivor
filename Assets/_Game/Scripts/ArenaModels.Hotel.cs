@@ -906,6 +906,23 @@ namespace ZombieSurvivor
             // Nightstand + table lamp on the west side of the bed (bed is at -5.65, 6.20)
             Furniture(new Vector3(-7.32f, .36f, 6.95f), new Vector3(.76f, .72f, .74f), Paint.Rust);
             model.SoftBox(-7.32f, .75f, 6.95f, .84f, .09f, .80f, Paint.OchreSkin, .045f, .024f);
+            if (VisualTrial.DistrictDetail)
+            {
+                // Keep the original footprint and top height under the fallen lamp.
+                model.SoftBox(-7.32f, .36f, 6.577f, .672f, .592f, .021f, Paint.Boots, .023f);
+                for (int drawer = 0; drawer < 2; drawer++)
+                {
+                    float y = .222f + drawer * .278f;
+                    model.SoftBox(-7.32f, y, 6.553f, .634f, .257f, .048f, Paint.OchreSkin, .022f);
+                    model.SoftBox(-7.32f, y, 6.532f, .545f, .167f, .024f, Paint.Rust, .014f);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float x = -7.32f + .096f * side;
+                        model.Pipe(new Vector3(x, y, 6.522f), new Vector3(x, y, 6.48f), .015f, Paint.Steel);
+                    }
+                    model.Pipe(new Vector3(-7.436f, y, 6.48f), new Vector3(-7.204f, y, 6.48f), .013f, Paint.Silver);
+                }
+            }
             AddQuakeAftermath(model);
 
             // Traveler luggage rack & suitcase near west bedroom wall
@@ -1017,8 +1034,31 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder(suiteTexture: true);
             model.SoftBox(0f, 1.04f, .69f, .07f, 2f, 1.38f, Paint.Rust, .026f);
-            model.SoftBox(-.040f, 1.04f, .69f, .025f, 1.85f, 1.12f, Paint.OchreSkin, .035f, .036f);
-            model.SoftBox(-.086f, 1.09f, 1.23f, .07f, .23f, .045f, Paint.Amber, .014f, .015f);
+            if (VisualTrial.DistrictDetail)
+            {
+                // Build on the hinged mesh so the mouldings follow the full door swing.
+                for (int panel = 0; panel < 2; panel++)
+                {
+                    float z = .397f + panel * .586f;
+                    model.SoftBox(-.04f, 1.04f, z, .018f, 1.822f, .559f, Paint.Boots, .008f);
+                    model.SoftBox(-.051f, 1.04f, z, .027f, 1.782f, .518f, Paint.OchreSkin, .013f);
+                    model.SoftBox(-.065f, 1.04f, z, .023f, 1.622f, .392f, Paint.Rust, .011f);
+                    for (int side = -1; side <= 1; side += 2)
+                        model.Pipe(new Vector3(-.064f, .17f, z + side * .229f),
+                            new Vector3(-.064f, 1.91f, z + side * .229f), .01f, Paint.OchreSkin);
+                }
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    float y = 1.09f + end * .097f;
+                    model.Pipe(new Vector3(-.057f, y, 1.23f), new Vector3(-.109f, y, 1.23f), .022f, Paint.Steel);
+                }
+                model.SoftBox(-.108f, 1.09f, 1.23f, .027f, .239f, .032f, Paint.Amber, .012f);
+            }
+            else
+            {
+                model.SoftBox(-.040f, 1.04f, .69f, .025f, 1.85f, 1.12f, Paint.OchreSkin, .035f, .036f);
+                model.SoftBox(-.086f, 1.09f, 1.23f, .07f, .23f, .045f, Paint.Amber, .014f, .015f);
+            }
             return model.Build("501 wardrobe door");
         }
 

@@ -6,7 +6,66 @@ namespace ZombieSurvivor
     {
         private Texture2D suiteFinish, suiteGrain, exposure;
         private Material shards, wetFilm;
-        private Material dryRoad, blanketCloth;
+        private Material dryRoad, blanketCloth, wornRoad;
+        private readonly System.Collections.Generic.List<(Light spot, Renderer pole)> streetLamps = new();
+        private Material streetFixture;
+        private MaterialPropertyBlock lens;
+
+        private void ApplyStreetSurface()
+        {
+            var surface = streetSurface.GetComponent<MeshRenderer>();
+            var street = Resources.Load<Texture2D>("WornStreet");
+            if (!street || !surface || !surface.sharedMaterial) return;
+            wornRoad = new Material(surface.sharedMaterial) { name = "Repaired asphalt", mainTexture = street };
+            wornRoad.SetFloat("_Smoothness", .12f);
+            surface.sharedMaterial = wornRoad;
+        }
+
+        private void AttachStreetLamp(Transform pole, Vector3 towardStreet)
+        {
+            var spot = new GameObject("Street downlight", typeof(Light)).GetComponent<Light>();
+            spot.enabled = false;
+            spot.transform.SetParent(pole, false);
+            spot.transform.localPosition = new Vector3(0f, 2.525f, .17f);
+            // Aim out from the building corner. The cone starts below the metal housing.
+            spot.transform.rotation = Quaternion.LookRotation(Vector3.down + towardStreet.normalized * .68f);
+            spot.type = LightType.Spot;
+            spot.color = new Color(1f, .722f, .435f);
+            spot.range = 6f;
+            spot.spotAngle = 78f;
+            spot.innerSpotAngle = 37f;
+            spot.shadows = LightShadows.None;
+            if (!streetFixture) streetFixture = Resources.Load<Material>("StreetFixture");
+            var poleRenderer = pole.GetComponent<MeshRenderer>();
+            if (streetFixture)
+            {
+                lens ??= new MaterialPropertyBlock();
+                lens.SetColor("_EmissionColor", Color.black);
+                poleRenderer.sharedMaterial = streetFixture;
+                poleRenderer.SetPropertyBlock(lens);
+            }
+            streetLamps.Add((spot, poleRenderer));
+        }
+
+        private void UpdateStreetLamps(Vector3 observer, float night)
+        {
+            float power = night > 0f && AnyGeneratorRunning ? night : 0f;
+            foreach (var (light, pole) in streetLamps)
+            {
+                float distance2 = (light.transform.position - observer).sqrMagnitude;
+                float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(225f, 81f, distance2));
+                bool lit = power * fade > .001f;
+                if (!lit && !light.enabled) continue;
+                light.enabled = lit;
+                float strength = lit ? power * fade : 0f;
+                light.intensity = 11f * strength;
+                if (streetFixture)
+                {
+                    lens.SetColor("_EmissionColor", new Color(1.65f, .93f, .42f) * strength);
+                    pole.SetPropertyBlock(lens);
+                }
+            }
+        }
 
         // The cover uses the room's colour atlas, but not the metal or high-gloss channels.
         private Material BlanketCloth()
@@ -196,6 +255,7 @@ namespace ZombieSurvivor
         {
             if (carFinishes != null)
                 foreach (var finish in carFinishes) Destroy(finish);
+            if (wornRoad != null) Destroy(wornRoad);
             if (wetFilm != null) Destroy(wetFilm);
             if (shards != null) Destroy(shards);
             if (blanketCloth) Destroy(blanketCloth);

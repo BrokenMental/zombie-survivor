@@ -23,12 +23,15 @@ namespace ZombieSurvivor
         internal static readonly bool Finish = Edition && Array.IndexOf(Arguments, "-baseEdition") < 0;
         internal static readonly bool Surfaces = Finish && Array.IndexOf(Arguments, "-plainActors") < 0;
         internal static readonly bool Forms = Surfaces && Array.IndexOf(Arguments, "-baseForm") < 0;
+        internal static readonly bool DistrictDetail = Finish && Array.IndexOf(Arguments, "-baseDistrict") < 0;
+        internal static readonly bool SoftContact = DistrictDetail && Array.IndexOf(Arguments, "-noSoftContact") < 0;
+        internal static readonly bool StreetLighting = DistrictDetail && Array.IndexOf(Arguments, "-noStreetLighting") < 0;
         internal static readonly bool Lighting = Finish || Refinement >= 1;
         internal static readonly bool Facades = Finish || Refinement >= 2;
         internal static readonly bool Breeze = Finish || Refinement >= 8;
         // Per-effect switches let us compare the same camera frame without changing exposure.
         internal static readonly Vector4 ScreenEffects = new(
-            Array.IndexOf(Arguments, "-noCavity") < 0 ? 1 : 0,
+            Array.IndexOf(Arguments, "-noCavity") >= 0 ? 0 : SoftContact ? 2 : 1,
             Array.IndexOf(Arguments, "-noFocus") < 0 ? 1 : 0,
             Array.IndexOf(Arguments, "-noAir") < 0 ? 1 : 0,
             Array.IndexOf(Arguments, "-noShafts") < 0 ? 1 : 0);

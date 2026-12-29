@@ -142,6 +142,30 @@ namespace ZombieSurvivor
                         model.Box(x, windowY - BuildingWindowHeight * .5f, windowZ + side * .092f, windowWidth + .10f, .075f, .22f, Paint.Silver, .025f);
                         if (VisualTrial.Facades && !fractured)
                         {
+                            if (VisualTrial.DistrictDetail)
+                            {
+                                // Raised stone surround with a dark return and projecting drip edge.
+                                float sill = windowY - BuildingWindowHeight * .5f;
+                                float lintel = windowY + BuildingWindowHeight * .5f;
+                                Paint stone = (block + column) % 3 == 0 ? Paint.Bandage : Paint.Ivory;
+                                float span = windowWidth * .5f;
+                                for (int end = -1; end <= 1; end += 2)
+                                {
+                                    float jamb = x + end * (span + .052f);
+                                    model.Box(jamb, windowY, windowZ + side * .041f,
+                                        .118f, BuildingWindowHeight, .154f, stone, .014f);
+                                    model.Box(jamb - end * .05f, windowY, windowZ + side * .12f,
+                                        .019f, BuildingWindowHeight - .087f, .021f, trim, .004f);
+                                    model.Box(x + end * (span - .156f), sill - .119f, windowZ + side * .065f,
+                                        .134f, .155f, .172f, stone, .015f);
+                                }
+                                model.Box(x, lintel + .052f, windowZ + side * .061f,
+                                    windowWidth + .31f, .117f, .19f, stone, .013f);
+                                model.Box(x, sill - .055f, windowZ + side * .093f,
+                                    windowWidth + .29f, .076f, .26f, stone, .012f);
+                                model.Box(x, sill - .082f, windowZ + side * .222f,
+                                    windowWidth + .24f, .016f, .019f, trim, .004f);
+                            }
                             int style = (block + floor + (column > 0 ? 2 : 0)) % 4;
                             float z = windowZ + side*.102f;
                             Paint linen = (block + floor) % 3 == 0 ? Paint.Peach : Paint.Ivory;

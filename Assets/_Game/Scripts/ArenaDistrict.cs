@@ -480,8 +480,9 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void UpdateRoomLamps(float night, float openingBrightness)
+        internal void UpdateRoomLamps(float night, float openingBrightness, Vector3 observer)
         {
+            if (streetLamps.Count != 0) UpdateStreetLamps(observer, night);
             foreach (var room in buildingLights)
                 room.UpdateLamp(night, room == startingRoomLight ? openingBrightness : 1f);
         }
@@ -1821,7 +1822,11 @@ namespace ZombieSurvivor
                 brokenProps[shape] = Keep(ArenaModels.BrokenProp(shape));
             BuildParticleMaterial();
             streetSurface = ground as MeshCollider;
-            if (streetSurface != null) planeBounds = streetSurface.sharedMesh.bounds;
+            if (streetSurface != null)
+            {
+                planeBounds = streetSurface.sharedMesh.bounds;
+                if (VisualTrial.DistrictDetail) ApplyStreetSurface();
+            }
         }
 
         internal void SetTheme(Theme theme, WeaponController weapons)
@@ -1836,6 +1841,7 @@ namespace ZombieSurvivor
             }
 
             activeTheme = theme;
+            streetLamps.Clear();
             ConfigureSurface();
             StartPosition = At(0, 1f, 0);
             hotelFloors.Clear();
@@ -1926,6 +1932,8 @@ namespace ZombieSurvivor
                         else if (tiltMode == 0) lampObj.transform.rotation = Quaternion.Euler(22f, (row * 47) % 360, -14f);
                         else if (tiltMode == 2) lampObj.transform.rotation = Quaternion.Euler(74f, (column * 67) % 360, 10f);
                         else if (tiltMode == 3) lampObj.transform.rotation = Quaternion.Euler(-11f, (block * 31) % 360, 9f);
+                        if (VisualTrial.StreetLighting && Vector3.Dot(lampObj.transform.up, Vector3.up) > .80f)
+                            AttachStreetLamp(lampObj.transform, placedLamp - center);
                     }
                     if ((row + column == BlocksPerSide - 1 && row > 0 && row < BlocksPerSide - 1)
                         || (theme == Theme.BotanicalGarden && row == column && row % 2 == 0))
@@ -2296,7 +2304,8 @@ namespace ZombieSurvivor
             if ((row & 1) == 0)
                 PlaceFlashlight(center + new Vector3(-.42f, .55f, .10f), parkBench.transform, "Park flashlight");
             if (activeTheme == Theme.SeasidePromenade)
-                Place(districtRoot, parasol, center + new Vector3(.35f, 0, -3.05f), new Vector3(.48f, 2.1f, .48f));
+                // Keep the canopy clear of both the hedge and the swaying tree to its west.
+                Place(districtRoot, parasol, center + new Vector3(.15f, 0, -3.05f), new Vector3(.48f, 2.1f, .48f));
             BuildShrubShelter(center + new Vector3(-3.8f, 0, 6.1f), Vector3.forward);
             BuildShrubShelter(center + new Vector3(3.8f, 0, -6.1f), Vector3.back);
         }
@@ -2516,8 +2525,10 @@ namespace ZombieSurvivor
                         vertices.Add(new Vector3(localBounds.center.x + x * localBounds.size.x / bounds.size.x,
                             streetSurface.transform.InverseTransformPoint(world).y, localBounds.center.z +
                             z * localBounds.size.z / bounds.size.z));
-                        uvs.Add(new Vector2(tileStart + (x - startX) * tileWidth / StreetSpacing,
-                            tileStart + (z - startZ) * tileWidth / StreetSpacing));
+                        uvs.Add(wornRoad != null
+                            ? new Vector2(x, z) / (2f * StreetSpacing)
+                            : new Vector2(tileStart + (x - startX) * tileWidth / StreetSpacing,
+                                tileStart + (z - startZ) * tileWidth / StreetSpacing));
                     }
                 }
             }

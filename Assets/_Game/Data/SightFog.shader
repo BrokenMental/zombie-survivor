@@ -290,6 +290,22 @@ Shader "ZombieSurvivor/SightFog"
                     // A steep depth jump usually marks the silhouette of a railing or hair.
                     float contour = saturate(edgeWidth / max(.06, .07*eye));
                     half cavity = .078 * occ * (1-smoothstep(14,24,eye)) * (1-contour);
+                    if (_DistrictEffects.x > 1.5 && unity_OrthoParams.w < .5)
+                    {
+                        // A second radius softens the narrow seam under cabinets and ledges.
+                        // Reject both near silhouettes and a background seen across a gap.
+                        float2 reach = spread * 2.45;
+                        half broad = 0;
+                        [unroll] for(int k = 0; k < 2; ++k)
+                        {
+                            float2 offset = k == 0 ? float2(reach.x, 0) : float2(0, reach.y);
+                            float a = eye - Eye(uv + offset), b = eye - Eye(uv - offset);
+                            broad += smoothstep(.035, .26, a + b)
+                                * (1 - smoothstep(.36, .88, max(abs(a), abs(b))));
+                        }
+                        cavity = min(.36, cavity * 1.08 + .106 * broad
+                            * (1 - smoothstep(8, 18, eye)) * (1 - contour));
+                    }
                     c *= 1 - cavity * lerp(.56,1,day);
                 }
                 if (_DistrictEffects.y > .5 && _DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > _DistrictFinish.w)
