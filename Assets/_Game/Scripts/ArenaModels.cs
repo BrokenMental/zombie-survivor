@@ -23,6 +23,10 @@ namespace ZombieSurvivor
 
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
         private const int WalkFrames = 16;
+        // Generate the half-steps from the same continuous curves, including the hand socket.
+        // Never interpolate unrelated mouth or garment triangles.
+        private static readonly Mesh[,] halfSteps = new Mesh[ZombieKinds * 2, WalkFrames];
+        private static readonly Mesh[,] halfStrikes = new Mesh[ZombieKinds, 8];
         private const float TravelerHeadRoundness = .98f;
         private static readonly (float y, float width, float depth, float forward)[] TravelerHead =
         {
@@ -302,14 +306,23 @@ namespace ZombieSurvivor
             }
         }
 
-        public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing = false)
+        public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing = false, bool near = false)
         {
-            if (distance > .001f) return WalkPose(kind, distance, ref phase, pursuing);
+            if (distance > .001f) return WalkPose(kind, distance, ref phase, pursuing, near);
             int slot = (int)kind;
             return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind, out _);
         }
 
-        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress) => AttackPose(kind, progress).mesh;
+        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress, bool near = false)
+        {
+            if (near)
+            {
+                int tick = Mathf.RoundToInt(Mathf.Clamp01(progress) * 16f);
+                if ((tick & 1) != 0)
+                    return halfStrikes[(int)kind, tick / 2] ??= BuildStrike(kind, tick / 16f).mesh;
+            }
+            return AttackPose(kind, progress).mesh;
+        }
 
         // Use the wind-up boundary even if a long frame skips the instant of impact.
         internal static float StrikeWristY(EnemySettings.EnemyKind kind) => AttackPose(kind, .5f).wristY;
@@ -320,14 +333,18 @@ namespace ZombieSurvivor
             int slot = (int)kind;
             if (zombieAttack[slot, frame].mesh != null) return zombieAttack[slot, frame];
 
-            float phase = frame / (float)(AttackFrames - 1);
+            return zombieAttack[slot, frame] = BuildStrike(kind, frame / (float)(AttackFrames - 1));
+        }
+
+        private static (Mesh mesh, float wristY) BuildStrike(EnemySettings.EnemyKind kind, float phase)
+        {
             float raised = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .375f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .55f, phase)));
             float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .5f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f, 1f, phase)));
-            var mesh = CreateZombie(kind, out float wristY, raised: raised, reach: reach);
+            var mesh = CreateZombie(kind, out float wristY, raised: raised, reach: reach, attackPhase: phase);
             mesh.name += " (attack)";
-            return zombieAttack[slot, frame] = (mesh, wristY);
+            return (mesh, wristY);
         }
 
         internal static Mesh ZombieGrabPose(EnemySettings.EnemyKind kind, float bitePhase)
@@ -376,7 +393,7 @@ namespace ZombieSurvivor
             return hitPoses[index, frame] = mesh;
         }
 
-        private static Mesh WalkPose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing)
+        private static Mesh WalkPose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing, bool near = false)
         {
             float cycle = kind switch
             {
@@ -392,6 +409,9 @@ namespace ZombieSurvivor
             phase = Mathf.Repeat(phase + distance / cycle, 1f);
             int frame = Mathf.Min(WalkFrames - 1, (int)(phase * WalkFrames));
             int slot = (int)kind + (pursuing ? ZombieKinds : 0);
+            if (near && phase * WalkFrames - frame >= .5f)
+                return halfSteps[slot, frame] ??= CreateZombie(kind, out _,
+                    gaitPhase: (frame + .5f) / WalkFrames, cycle: cycle, pursuing: pursuing);
             var mesh = walkMeshes[slot, frame];
             if (mesh != null) return mesh;
 
@@ -1005,7 +1025,17 @@ namespace ZombieSurvivor
             return model.Build("Taken-off shoes");
         }
 
-        private static Texture2D CreateTravelerFaceTexture(FaceExpression expression)
+        private static readonly Dictionary<int, Texture2D> Looks = new();
+
+        internal static Texture2D TravelerLook(FaceExpression expression, int gaze)
+        {
+            int key = (int)expression * 8 + gaze;
+            if (!Looks.TryGetValue(key, out var texture) || texture == null)
+                Looks[key] = texture = CreateTravelerFaceTexture(expression, gaze);
+            return texture;
+        }
+
+        private static Texture2D CreateTravelerFaceTexture(FaceExpression expression, int gaze = 0)
         {
             bool worker = expression == FaceExpression.DockWorker;
             bool surprised = worker || expression == FaceExpression.Surprised;
@@ -1120,8 +1150,9 @@ namespace ZombieSurvivor
                                 float topShade = SStep(.2f, .95f, ey / Mathf.Max(.2f, upperCurve));
                                 Color eyeCol = Color.Lerp(sclera, scleraShade, topShade * .45f);
                                 float irisR = surprised ? .040f : .042f;
-                                float idx = su - (eyeCx - .007f);
-                                float idy = v - (.647f + (surprised ? .009f : .006f));
+                                float shift = gaze == 1 ? -.024f : gaze == 2 ? .024f : 0f;
+                                float idx = su - (eyeCx - .007f + shift * Mathf.Sign(dx));
+                                float idy = v - (.647f + (surprised ? .009f : .006f) - (gaze == 3 ? .014f : 0f));
                                 float idist = Mathf.Sqrt(idx * idx + idy * idy);
                                 float irisMask = 1f - SStep(irisR * .82f, irisR, idist);
                                 if (irisMask > .001f)
@@ -1440,6 +1471,12 @@ namespace ZombieSurvivor
             model.RoundedBox(width - .15f, 1.02f, 0f, .048f, .048f, .174f, Paint.Amber, .02f);
             for (int side = -1; side <= 1; side += 2)
                 model.RoundedBox(width - .214f, 1.02f, side * .083f, .17f, .036f, .024f, Paint.Amber, .012f);
+            if (VisualTrial.Stage >= 2)
+            {
+                for (int hinge = 0; hinge < 3; hinge++)
+                    model.RoundedBox(.044f, .32f + hinge * .75f, .054f, .048f, .16f, .026f, Paint.Steel, .011f);
+                model.RoundedBox(width - .146f, .98f, .067f, .064f, .167f, .008f, Paint.Silver, .004f);
+            }
             return model.Build("Building door");
         }
 
@@ -2037,6 +2074,7 @@ namespace ZombieSurvivor
                 }
                 Mesh.vertices = vertices;
                 Mesh.RecalculateNormals();
+                if (VisualTrial.Stage >= 2) Mesh.RecalculateTangents();
                 Mesh.RecalculateBounds();
             }
         }
@@ -2244,6 +2282,8 @@ namespace ZombieSurvivor
                         float top = Mathf.Sin(climb * Mathf.PI);
                         float volume = top * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.495f, .592f, y));
                         float wave = .5f + .5f * Mathf.Cos(angle * 7f - climb * 6f + side * 1.3f);
+                        if (VisualTrial.Stage >= 4)
+                            y += .0035f * top * Mathf.Cos(angle * 18f - climb * 8f + .55f * wave);
                         float length = Mathf.Lerp(.85f, 1.32f, .5f - .5f * side);
                         y += volume * (1f - climb) * (.012f + .016f * forehead * length + .003f * wave);
                         Vector3 scalp = ScalpPoint(Mathf.Min(y, TravelerHead[^1].y), side, front);

@@ -1764,6 +1764,7 @@ namespace ZombieSurvivor
             {
                 suiteMaterials = new Material(palette) { name = "Suite wood, cloth and metal", mainTexture = suiteTexture };
                 suiteMaterials.SetFloat("_Smoothness", .24f);
+                if (VisualTrial.Stage >= 2) FinishSuite();
             }
             coverLayer = LayerMask.NameToLayer("ArenaCover");
             lamp = Keep(ArenaModels.StreetLight());
@@ -1949,6 +1950,7 @@ namespace ZombieSurvivor
             foreach (var shop in outerShops)
                 PlaceBuilding(shop.position, new Vector3(14f, 0f, 15f), shop.block, string.Empty);
             BuildEarthquakeRuins();
+            SetStreetWeather();
             if (theme == Theme.HarborMarket) BuildHarborMarketLandmarks();
             if (theme == Theme.BotanicalGarden) BuildRescuePier();
             BuildFurniture(weapons);
@@ -2538,6 +2540,8 @@ namespace ZombieSurvivor
             item.GetComponent<MeshFilter>().sharedMesh = mesh;
             if (mesh == tree && tree != null) AddDetailLevel(item, distantTree, .065f);
             if (mesh == tree || mesh == shrub) mapMeshes.Add((item.transform, mesh, MapMaterial.Foliage));
+            if (VisualTrial.Stage >= 2 && material != null && material == suiteMaterials
+                && !mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent)) mesh.RecalculateTangents();
             item.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : palette;
             if (size != default)
             {
@@ -2551,6 +2555,7 @@ namespace ZombieSurvivor
 
         private void OnDestroy()
         {
+            ReleaseSurfaces();
             if (suiteMaterials != null) Destroy(suiteMaterials);
             if (greenhouseGlassMaterial != null) Destroy(greenhouseGlassMaterial);
             if (tvScreenMaterial != null) Destroy(tvScreenMaterial);

@@ -12,7 +12,7 @@ namespace ZombieSurvivor
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, out float wristY, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f,
-            bool pursuing = false, bool hurt = false)
+            bool pursuing = false, bool hurt = false, float attackPhase = -1f)
         {
             var model = new ModelBuilder();
             bool fast = kind == EnemySettings.EnemyKind.Runner || kind == EnemySettings.EnemyKind.Charger;
@@ -46,12 +46,22 @@ namespace ZombieSurvivor
             float twist = counter * (fast ? 15f : brute ? 6f : croucher ? 12f : 10f);
             float stanceTime = fast ? .50f : brute || croucher ? .65f : .61f;
             float lift = fast ? .145f : brute ? .078f : .104f;
+            bool detailed = VisualTrial.Detailed(kind);
+            bool walker = kind == EnemySettings.EnemyKind.Walker;
+            bool tracker = kind == EnemySettings.EnemyKind.Tracker;
+            if (detailed)
+            {
+                if (walker) stanceTime = .66f;
+                if (armored) twist *= .44f;
+                if (fast && !charger) lift *= 1.12f;
+            }
             int legStyle = brute ? 2 : (kind == EnemySettings.EnemyKind.Runner || ambusher || lunger) ? 1 : 0;
             for (int side = -1; side <= 1; side += 2)
             {
                 float stance = brute ? .141f : .094f;
                 if (gaitPhase >= 0f)
-                    AddGaitLeg(model, side, gaitPhase, cycle, stance, stanceTime, side > 0 && !fast ? lift * .62f : lift, legStyle);
+                    AddGaitLeg(model, side, gaitPhase, cycle, stance, stanceTime,
+                        side > 0 && !fast ? lift * (detailed && walker ? .30f : .62f) : lift, legStyle);
                 else AddWalkingLeg(model, side, fast ? .47f : .26f, 0f, stance, legStyle: legStyle);
             }
             float hips = brute ? .203f : .157f;
@@ -61,10 +71,26 @@ namespace ZombieSurvivor
             // Keep the sleeves and neck attached to the pitched chest, even in a deep hunch.
             Vector3 hip = UndeadHip;
             float lean = croucher ? 32f : fast || ambusher ? 19f : brute ? 6f : lunger ? 15f : 10f;
+            // Change weight transfer during preparation and recovery only. The strike at .5
+            // must use the original shoulder, elbow and wrist for damage and weapon alignment.
+            float anticipation = attackPhase >= 0f && attackPhase < .5f ? Mathf.Sin(attackPhase * Mathf.PI * 2f) : 0f;
+            float recovery = attackPhase > .5f ? Mathf.Sin((attackPhase - .5f) * Mathf.PI * 2f) : 0f;
+            float roll = 0f;
+            if (detailed)
+            {
+                if (walker) roll = -4.5f * sway + 1.7f * Mathf.Abs(counter);
+                if (brute) roll = -(armored ? 2.5f : 7f) * sway;
+                if (ambusher) lean += 8f * anticipation + (pursuing ? 4f : 0f);
+                if (charger) lean += 13f * anticipation;
+                if (tracker) lean -= 8f * anticipation;
+                if (fast && !charger) lean -= 9f * recovery;
+                if (brawler) twist += 14f * (anticipation - recovery);
+                if (brute && !armored) lean += 9f * recovery;
+            }
             Quaternion chest = Quaternion.Euler(lean + sway * sway * (fast ? 3f : 1.5f), 0f,
                 fast ? -4f : lunger ? 9f : ambusher ? -7f : brute ? 2f : 5f);
             Quaternion strike = Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (14f + bite * 12f),
-                -twist - raised * 22f + reach * 15f, sway * (brute ? 4f : 8f));
+                -twist - raised * 22f + reach * 15f, roll + sway * (brute ? 4f : 8f));
             model.UndeadOutfit(kind, hip, strike * chest);
             int upperBody = model.VertexCount;
             Vector3 ChestPoint(Vector3 point) => hip + chest * (FitUndeadTorso(point) - hip);
@@ -95,6 +121,8 @@ namespace ZombieSurvivor
                         -.322f - .066f * drag + (fast ? .095f : 0f) + armSwing + raised * .64f * lead + reach * .35f,
                         .303f - drag * .205f + walkReach * 1.4f + armSwing * 1.6f - raised * .13f + reach * (lunger ? .62f : .46f));
                 }
+                if (detailed && lunger) wrist += Vector3.forward * (.13f * recovery);
+                if (detailed && brawler) elbow.z += side * .065f * (anticipation - recovery);
                 Vector3 socket = new Vector3(side * shoulder * .91f, brute ? .18f : .123f, .024f);
                 Vector3 joint = ChestPoint(socket);
                 float scale = brute ? 1.24f : brawler ? 1.11f : fast && !charger ? .80f : .89f;
@@ -130,6 +158,8 @@ namespace ZombieSurvivor
                 Mathf.Max(.64f * raised, reach, grab * (1f - .8f * bite));
             ModelUndeadFace(model, kind, Vector3.down * .286f, skin, expression, jaw);
             float list = ambusher || charger ? -9f : brute ? 3f : lunger ? 13f : 6f;
+            if (detailed && croucher) list += 9f + sway * 6f;
+            if (detailed && tracker) twist += 7f * sway;
             model.PlaceFrom(neck, collar + Vector3.forward * .023f,
                 Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (12f + bite * 22f),
                     twist * (pursuing ? .85f : .48f), (pursuing ? list * .35f : list) + sway * 4f), headScale);

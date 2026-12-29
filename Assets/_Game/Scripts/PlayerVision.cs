@@ -379,6 +379,8 @@ namespace ZombieSurvivor
             nextSample = 0;
         }
 
+        private ContactShadows contacts;
+
         private void LateUpdate()
         {
             if (FlashlightOn && session.IsRunning && !session.IsCinematicPlaying && Time.deltaTime > 0f)
@@ -439,7 +441,7 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearbySightRadius, 0f));
             Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, 0f, night, 0f));
             Shader.SetGlobalVector(WeatherHaze, new Vector4(WeatherHazeAmount,
-                session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 1f : 0f, 0f, 0f));
+                session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 1f : 0f, VisualTrial.Stage >= 6 ? 1f : 0f, 0f));
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
 
@@ -451,6 +453,8 @@ namespace ZombieSurvivor
                 var enemy = active[i];
                 enemy.SetPlayerVisibility(CanSeeFrom(rayOrigin, coneApex, facing, enemy.transform.position, sqrRadius, coneCos, night, currentRoom));
             }
+            if ((VisualTrial.Contacts || VisualTrial.Stage >= 5) && session.ArenaCamera != null && session.Ground != null)
+                (contacts ??= new ContactShadows()).Draw(session);
         }
 
         private void UpdateLighting(float night, Vector3 facing, Vector3 lampPosition)
@@ -529,6 +533,7 @@ namespace ZombieSurvivor
 
         private void OnDestroy()
         {
+            contacts?.Release();
             Shader.SetGlobalVector(SightOrigin, Vector4.zero);
             Shader.SetGlobalVector(SightForward, Vector4.zero);
             Shader.SetGlobalVector(DarkHaze, Vector4.zero);

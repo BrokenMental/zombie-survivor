@@ -7,6 +7,7 @@ namespace ZombieSurvivor
     {
         private MeshFilter worker;
         private Transform workerFace;
+        private float workerLook;
         private Material workerExpression;
         private TravelerRig workerRig;
         private TravelerArms workerArms;
@@ -55,6 +56,7 @@ namespace ZombieSurvivor
             Vector3 direction = Vector3.ProjectOnPlane(look - point, Vector3.up);
             worker.transform.SetPositionAndRotation(point, Quaternion.LookRotation(direction));
             workerRig.Reset(point, worker.transform.eulerAngles.y);
+            workerLook = 0f;
             lastStep = look;
             footsteps.Clear();
             PoseWorker(Vector3.zero, 0f);
@@ -164,7 +166,23 @@ namespace ZombieSurvivor
                 worker.transform.eulerAngles.y, running, false, dt) : ArenaModels.DockWorker.Idle;
             var pose = dt > 0f ? workerRig.RunTorso : Pose.identity;
             var pivot = TravelerRig.Pivot;
-            workerFace.SetLocalPositionAndRotation(pivot + pose.position - pose.rotation * pivot, pose.rotation);
+            Quaternion look = Quaternion.identity;
+            if (VisualTrial.Stage >= 4 && dt > 0f)
+            {
+                Vector3 direction = travel.sqrMagnitude > .00001f ? travel : Player.transform.position - worker.transform.position;
+                float remaining = Vector3.SignedAngle(worker.transform.forward,
+                    Vector3.ProjectOnPlane(direction, Vector3.up), Vector3.up);
+                workerLook = Mathf.MoveTowards(workerLook, Mathf.Clamp(remaining, -28f, 28f), dt * 550f);
+                if (Mathf.Abs(workerLook) > .05f)
+                {
+                    look = Quaternion.Euler(0f, workerLook, 0f);
+                    worker.sharedMesh = worker.sharedMesh == workerRig.Mesh
+                        ? workerRig.TurnHead(look) : workerRig.PoseUpperBody(Quaternion.identity, look);
+                }
+            }
+            Vector3 neck = TravelerRig.PhoneHeadPivot;
+            workerFace.SetLocalPositionAndRotation(pivot + pose.position + pose.rotation * (neck - look * neck - pivot),
+                pose.rotation * look);
             float swing = travel.sqrMagnitude > .00001f ? Mathf.Sin(workerRig.Phase * Mathf.PI * 2f) * .21f : 0f;
             Vector3 right = joined ? new Vector3(.255f, -.21f + swing * .32f, .11f + swing)
                 : new Vector3(.33f + .10f * Mathf.Sin(Time.time * 5), .64f, .11f);

@@ -329,6 +329,7 @@ namespace ZombieSurvivor
                 glazing.GetComponent<BoxCollider>().center = Vector3.zero;
                 SetGlazingMaterial(glazing);
                 var fragments = Place(storey, brokenWindowGlass, center, name: "Glass shards in window frame");
+                SetShardSurface(fragments);
                 fragments.transform.rotation = Quaternion.LookRotation(normal);
                 fragments.transform.localScale = new Vector3(width / ArenaModels.BuildingWindowWidth,
                     pane.size.y / ArenaModels.BuildingWindowHeight, 1f);
@@ -340,6 +341,8 @@ namespace ZombieSurvivor
 
         private void SetGlazingMaterial(GameObject item)
         {
+            if (greenhouseGlassMaterial == null && VisualTrial.Stage >= 2)
+                greenhouseGlassMaterial = new Material(Resources.Load<Shader>("Glazing"));
             if (greenhouseGlassMaterial == null)
                 greenhouseGlassMaterial = new Material(Shader.Find("Sprites/Default"))
                 {
@@ -472,9 +475,11 @@ namespace ZombieSurvivor
                 var glassObj = Place(districtRoot, isThick ? windowGlassThick : windowGlassNormal, center,
                     new Vector3(ArenaModels.BuildingWindowWidth, ArenaModels.BuildingWindowHeight, isThick ? .14f : .08f),
                     name: $"Window glass - Building {block + 1}");
+                if (VisualTrial.Stage >= 2) SetGlazingMaterial(glassObj);
                 glassObj.transform.rotation = rot;
                 glassObj.GetComponent<BoxCollider>().center = Vector3.zero;
                 var fragments = Place(frameObj.transform, brokenWindowGlass, center, name: "Glass shards in window frame");
+                SetShardSurface(fragments);
                 fragments.transform.localRotation = Quaternion.identity;
                 Vector3 outside = position + new Vector3(side * (wallX + 1.05f), 1f, zOffset);
                 Vector3 inside = position + new Vector3(side * (wallX - 1.05f), 1f, zOffset);

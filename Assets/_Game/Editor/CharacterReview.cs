@@ -44,7 +44,7 @@ namespace ZombieSurvivor.Editor
     [DefaultExecutionOrder(10000)]
     public sealed class CharacterReviewProbe : MonoBehaviour
     {
-        private const string Folder = "Logs/CharacterReview";
+        private static string Folder => VisualTrial.Stage == 0 ? "Logs/CharacterReview" : "Logs/Realism/CharacterReview";
         private const int Size = 512, Layer = 30;
         private static readonly float[] Angles = { 24, 90, 163 };
         private static readonly Vector3 Street = new(17.2f, 1.025f, -3.5f);
@@ -128,6 +128,7 @@ namespace ZombieSurvivor.Editor
                 Isolate(enemy);
                 var club = enemy.transform.Find("Zombie weapon");
                 string id = data.kind.ToString();
+                if (VisualTrial.Detailed(data.kind)) CheckClosePoses(data.kind);
                 File.WriteAllText($"{Folder}/{id}.json", JsonUtility.ToJson(data));
                 for (int frame = 0; frame < 26; frame++)
                 {
@@ -148,6 +149,27 @@ namespace ZombieSurvivor.Editor
                 Debug.Log($"Character review {id}");
                 yield return null;
             }
+        }
+
+        private static void CheckClosePoses(EnemySettings.EnemyKind kind)
+        {
+            // Walk phase is shared between the two detail levels, including at a loop boundary.
+            for (int i = 0; i < 32; i++)
+            {
+                float normal = i / 32f, close = normal;
+                var a = ArenaModels.ZombiePose(kind, .002f, ref normal, true);
+                var b = ArenaModels.ZombiePose(kind, .002f, ref close, true, true);
+                if (normal != close || (i % 2 == 0) != (a == b) || Mathf.Abs(b.bounds.min.y + 1f) > .01f)
+                    Debug.LogError($"{kind} close walk {i} phase={close} minY={b.bounds.min.y}");
+            }
+            for (int i = 0; i <= 16; i++)
+            {
+                var attack = ArenaModels.ZombieAttackPose(kind, i / 16f, true);
+                if ((i % 2 == 0) != (attack == ArenaModels.ZombieAttackPose(kind, i / 16f))
+                    || !float.IsFinite(ArenaModels.ZombieGrip(attack).sqrMagnitude))
+                    Debug.LogError($"{kind} close strike {i} invalid hand or pose");
+            }
+            Debug.Log($"Close poses {kind} 32 walk, 17 attack, wrist {ArenaModels.StrikeWristY(kind):F6}");
         }
 
         private void InputKeys(params Key[] keys) => InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));

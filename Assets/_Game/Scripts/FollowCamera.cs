@@ -26,6 +26,8 @@ namespace ZombieSurvivor
         private float yaw;
         private float yawVelocity;
         private float doorwayBlend;
+        private Vector3 walkLead, lastPosition;
+        private float driveLead;
         private bool boomReady;
         private Vector3 boomOffset;
         private float boomLift, boomPitch;
@@ -142,6 +144,9 @@ namespace ZombieSurvivor
             if (introReturn > 0f) view.fieldOfView = FieldOfView;
             boomReady = false;
             releaseDelay = 0f;
+            walkLead = Vector3.zero;
+            driveLead = 0f;
+            if (target != null) lastPosition = target.position;
             coverNormal = coverTangent = Vector3.zero;
             introReturn = 0f;
         }
@@ -271,9 +276,18 @@ namespace ZombieSurvivor
                 if (Physics.SphereCast(pivot, .2f, arm.normalized, out var obstruction, distance,
                     vehicleCameraMask, QueryTriggerInteraction.Ignore))
                     distance = Mathf.Max(.2f, obstruction.distance - .1f);
-                transform.SetPositionAndRotation(pivot + arm.normalized * distance, Quaternion.LookRotation(-arm));
+                Vector3 eye = pivot + arm.normalized * distance;
+                if (VisualTrial.Stage >= 3)
+                {
+                    float desiredLead = RuntimeOptions.Steady ? 0f : .5f * Session.ForwardSpeedRatio;
+                    driveLead = Mathf.MoveTowards(driveLead, desiredLead, Time.deltaTime * 2.5f);
+                    walkLead = Vector3.zero;
+                    lastPosition = target.position;
+                }
+                transform.SetPositionAndRotation(eye, Quaternion.LookRotation(driveLead > 0f ? pivot + target.forward * driveLead - eye : -arm));
                 return;
             }
+            driveLead = 0f;
             if (cinematicActive)
             {
                 SetCutaway(null);
@@ -292,6 +306,16 @@ namespace ZombieSurvivor
             if (target == null) return;
             if (Time.deltaTime > 0)
             {
+                if (VisualTrial.Lead > 0f)
+                {
+                    Vector3 motion = Vector3.ProjectOnPlane(target.position - lastPosition, Vector3.up);
+                    lastPosition = target.position;
+                    bool lead = Mode == CameraMode.FollowFacing && !RuntimeOptions.Steady && player != null
+                        && player.IsSprinting && player.IsGrounded && player.IsMoving && !player.IsHiding
+                        && !player.IsRolling && !player.IsUsingObstacle && !player.IsClimbingLadder;
+                    Vector3 goal = lead ? motion.normalized * VisualTrial.Lead : Vector3.zero;
+                    walkLead = Vector3.Lerp(walkLead, goal, 1f - Mathf.Exp(-21f * Time.deltaTime));
+                }
                 focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
                 if (player != null && player.FallBlend > 0f && focus.y > target.position.y + .12f)
                 {
@@ -371,6 +395,8 @@ namespace ZombieSurvivor
             // ends below the lintel and keep the player's chosen pitch through the crossing.
             float proximity = Session != null ? Session.DoorwayProximity(target.position) : 0f;
             doorwayBlend = Mathf.Max(proximity, doorwayBlend - Time.deltaTime * 2.5f);
+            // Apply before the cover and boom sweeps. Input still reads the unsmoothed heading.
+            desired += walkLead * (1f - doorwayBlend);
             if (doorwayBlend > 0f)
             {
                 // Keep some distance from the back even when a nearby door is fully open.
@@ -506,7 +532,8 @@ namespace ZombieSurvivor
             float distance = safe.magnitude;
             releaseDelay = Mathf.Max(0f, releaseDelay - dt);
             bool obstructed = distance < offset.magnitude - .001f;
-            if (boomReady && obstructed && distance <= previous + .015f) releaseDelay = .06f;
+            if (boomReady && obstructed && distance <= previous + .015f)
+                releaseDelay = Mode == CameraMode.Orbit ? VisualTrial.WallDelay : .06f;
             if (boomReady && distance < previous - 10f * dt)
             {
                 // Retract on the last clear bearing before rounding a sharp edge.

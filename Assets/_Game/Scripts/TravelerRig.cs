@@ -42,6 +42,7 @@ namespace ZombieSurvivor
         private Quaternion previousPhoneHead;
         private int firstStoppingFoot;
         private int turningFoot = -1;
+        private Vector3 packOffset;
 
         private sealed class Foot
         {
@@ -98,6 +99,7 @@ namespace ZombieSurvivor
         internal void Reset(Vector3 root, float yaw)
         {
             Phase = .65f;
+            packOffset = Vector3.zero;
             FootPlanted = false;
             RunTorso = Pose.identity;
             gaitBlend = runBlend = hipDrop = stopTime = 0f;
@@ -298,6 +300,20 @@ namespace ZombieSurvivor
             }
 
             AnimateTorso(out Vector3 hips);
+            if (VisualTrial.Stage >= 4 && poses is ArenaModels.TravelerPoses { WearsPack: true })
+            {
+                // The harness stays against the shoulders. Only the volume behind it can lag.
+                Vector3 target = gaitBlend * new Vector3(-.014f * Mathf.Sin(Phase * Mathf.PI * 2f),
+                    .013f * Mathf.Cos(Phase * Mathf.PI * 4f), -.012f * runBlend);
+                packOffset = Vector3.Lerp(packOffset, target, 1f - Mathf.Exp(-14f * dt));
+                for (int i = 0; i < poses.Legs[0].start; i++)
+                {
+                    Vector3 p = restVertices[i];
+                    if (p.z < -.156f && p.y < .26f)
+                        vertices[i] += packOffset * Mathf.InverseLerp(-.156f, -.27f, p.z);
+                }
+                needsStandingTorso = true;
+            }
             Quaternion inverseBody = Quaternion.Inverse(body.rotation);
             for (int i = 0; i < feet.Length; i++)
             {
@@ -327,7 +343,14 @@ namespace ZombieSurvivor
             foot.Pitch = 0f;
             float t = Mathf.InverseLerp(stance, 1f, phase);
             foot.Position = Vector3.Lerp(plant, next, Mathf.SmoothStep(0f, 1f, t));
-            foot.Position.y += .21f * Mathf.Sin(Mathf.PI * t);
+            float clearance = Mathf.Sin(Mathf.PI * t);
+            foot.Position.y += .21f * clearance;
+            if (VisualTrial.Stage >= 4 && foot.Swinging)
+            {
+                // Raise the toe early on ascent and point it at the next tread on descent.
+                float rise = Mathf.Clamp((next.y - plant.y) * 4f, -1f, 1f);
+                foot.Pitch = (-9f * rise - 5f * Mathf.Cos(Mathf.PI * t)) * clearance;
+            }
         }
 
         private void AnimateTorso(out Vector3 hips)
@@ -385,9 +408,17 @@ namespace ZombieSurvivor
             Array.Copy(restVertices, torsoEnd, vertices, torsoEnd, vertices.Length - torsoEnd);
             Array.Copy(restNormals, torsoEnd, normals, torsoEnd, normals.Length - torsoEnd);
             BendTorso(Vector3.zero, torsoEnd);
+            return TurnHead(head);
+        }
+
+        internal Mesh TurnHead(Quaternion head)
+        {
+            needsStandingTorso = true;
             if (head != Quaternion.identity)
             {
-                Vector3 neck = Pivot + turn * (PhoneHeadPivot - Pivot);
+                int torsoEnd = poses.Legs[0].start;
+                Quaternion turn = RunTorso.rotation;
+                Vector3 neck = Pivot + RunTorso.position + turn * (PhoneHeadPivot - Pivot);
                 Quaternion relative = turn * head * Quaternion.Inverse(turn);
                 for (int i = 0; i < torsoEnd; i++)
                 {

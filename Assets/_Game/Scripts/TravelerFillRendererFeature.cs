@@ -31,6 +31,8 @@ namespace ZombieSurvivor
             private static readonly int BaseMap = Shader.PropertyToID("_BaseMap");
             private static readonly int TravelerPalette = Shader.PropertyToID("_TravelerPalette");
             private readonly MaterialPropertyBlock properties = new MaterialPropertyBlock();
+            private readonly MaterialPropertyBlock props = new MaterialPropertyBlock();
+            private static readonly int FillReduction = Shader.PropertyToID("_FillReduction");
             public Material Material;
 
             private sealed class PassData
@@ -48,6 +50,7 @@ namespace ZombieSurvivor
                 public Matrix4x4 Transform;
                 public Material Material;
                 public MaterialPropertyBlock Properties;
+                public MaterialPropertyBlock PropProperties;
                 public int PassIndex;
             }
 
@@ -71,6 +74,9 @@ namespace ZombieSurvivor
                 var resources = frameData.Get<UniversalResourceData>();
                 using var builder = renderGraph.AddRasterRenderPass<PassData>("Traveler fill", out var data);
                 properties.SetTexture(TravelerPalette, palette);
+                properties.SetFloat(FillReduction, VisualTrial.FillReduction);
+                props.SetTexture(TravelerPalette, palette);
+                data.PropProperties = props;
                 data.Mesh = showTraveler ? filter.sharedMesh : null;
                 data.Arms = showTraveler ? player.Arms?.Filter.sharedMesh : null;
                 if (showTraveler && player.TryGetComponent<WeaponController>(out var weapons) && weapons.VisibleWeapon is MeshFilter weapon && weapon != null)
@@ -108,11 +114,11 @@ namespace ZombieSurvivor
                     if (pass.Weapon != null)
                         context.cmd.DrawMesh(pass.Weapon, pass.WeaponTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
                     if (pass.Furniture != null)
-                        context.cmd.DrawMesh(pass.Furniture, pass.FurnitureTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                        context.cmd.DrawMesh(pass.Furniture, pass.FurnitureTransform, pass.Material, 0, pass.PassIndex, pass.PropProperties);
                     if (pass.Loot != null)
-                        context.cmd.DrawMesh(pass.Loot, pass.LootTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                        context.cmd.DrawMesh(pass.Loot, pass.LootTransform, pass.Material, 0, pass.PassIndex, pass.PropProperties);
                     if (pass.Flashlight != null)
-                        context.cmd.DrawMesh(pass.Flashlight, pass.FlashlightTransform, pass.Material, 0, pass.PassIndex, pass.Properties);
+                        context.cmd.DrawMesh(pass.Flashlight, pass.FlashlightTransform, pass.Material, 0, pass.PassIndex, pass.PropProperties);
                 });
             }
         }

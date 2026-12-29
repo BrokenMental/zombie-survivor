@@ -10,6 +10,9 @@ namespace ZombieSurvivor
         internal readonly BoxCollider Hull;
         private readonly Vector3 parking;
         private readonly Transform frontAxle, rearAxle;
+        private readonly Transform chassis;
+        private readonly MeshRenderer paint;
+        private readonly MaterialPropertyBlock damage;
         internal float TopSpeed => Electric ? 12f : 15f;
         internal float Acceleration => Electric ? 11f : 7f;
         internal float TurnPerMeter => Electric ? 11f : 8f;
@@ -32,6 +35,20 @@ namespace ZombieSurvivor
             Hull = model.GetComponent<BoxCollider>();
             parking = Body.position;
             Electric = electric;
+            if (VisualTrial.Stage >= 6)
+            {
+                // Body, trunk and both axles remain in the physics frame.
+                var shell = new GameObject("Suspended chassis", typeof(MeshFilter), typeof(MeshRenderer));
+                chassis = shell.transform;
+                chassis.SetParent(Body, false);
+                shell.layer = model.layer;
+                shell.GetComponent<MeshFilter>().sharedMesh = model.GetComponent<MeshFilter>().sharedMesh;
+                var original = model.GetComponent<MeshRenderer>();
+                paint = shell.GetComponent<MeshRenderer>();
+                paint.sharedMaterials = original.sharedMaterials;
+                original.enabled = false;
+                damage = new MaterialPropertyBlock();
+            }
             Reset();
         }
 
@@ -44,6 +61,34 @@ namespace ZombieSurvivor
             Energy = 35;
             frontAxle.localRotation = rearAxle.localRotation = Quaternion.identity;
             Body.SetPositionAndRotation(parking, Quaternion.identity);
+            Settle();
+            ShowCondition();
+        }
+
+        internal void Settle()
+        {
+            if (chassis != null) chassis.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
+        }
+
+        private void ShowCondition()
+        {
+            if (paint == null) return;
+            float wear = 1f - Integrity * .01f;
+            damage.SetColor("_BaseColor", Color.Lerp(Color.white, new Color(.32f,.28f,.25f), wear));
+            damage.SetFloat("_Smoothness", Mathf.Lerp(.56f, .12f, wear));
+            paint.SetPropertyBlock(damage, 0);
+        }
+
+        private void Tilt(float before, float steer, float dt)
+        {
+            if (chassis == null || dt <= 0f) return;
+            float braking = Mathf.Clamp((Mathf.Abs(before) - Mathf.Abs(Speed)) / (dt * Braking), -.4f, 1f);
+            float pitch = Mathf.Sign(before) * braking * 1.5f;
+            float roll = steer * Mathf.Clamp01(Mathf.Abs(Speed) / TopSpeed) * 2f;
+            Quaternion rotation = Quaternion.Slerp(chassis.localRotation, Quaternion.Euler(pitch, 0, roll),
+                1f - Mathf.Exp(-9f * dt));
+            Vector3 pivot = Vector3.up * .47f;
+            chassis.SetLocalPositionAndRotation(pivot - rotation * pivot, rotation);
         }
 
         internal bool AtRear(Vector3 position)
@@ -75,6 +120,8 @@ namespace ZombieSurvivor
             if (carried >= 0) inventory.ConsumeAt(carried);
             else if (!cargo.Remove(InventoryItem.RepairKit)) return false;
             Integrity = Mathf.Min(100, Integrity + RepairAmount);
+            Settle();
+            ShowCondition();
             return true;
         }
 
@@ -90,8 +137,9 @@ namespace ZombieSurvivor
         private readonly Collider[] contacts = new Collider[8];
         internal void Move(float throttle, float steer, float dt, EncounterSession session)
         {
-            if (!Powered) { Speed = 0; return; }
-            if (Speed == 0 && throttle == 0) return;
+            if (!Powered) { Speed = 0; Settle(); return; }
+            if (Speed == 0 && throttle == 0) { Tilt(0, 0, dt); return; }
+            float before = Speed, duration = dt;
             // Snapshot candidates before any lethal hit swaps the active list's last entry.
             session.GatherRoadTargets(Body.position, 3f + TopSpeed * dt, nearby);
             // Bound translation and rotation together so a slow frame cannot skip a wall.
@@ -137,6 +185,7 @@ namespace ZombieSurvivor
                 Energy = Mathf.Max(0, Energy - Mathf.Abs(travel) / 3);
                 if (Energy < .0001f) { Energy = Speed = 0; break; }
             }
+            Tilt(before, steer, duration);
             var spin = Quaternion.AngleAxis(distance * Mathf.Rad2Deg / .31f, Vector3.right);
             frontAxle.localRotation = rearAxle.localRotation *= spin;
         }
@@ -156,6 +205,7 @@ namespace ZombieSurvivor
         private void DamageHull(int damage, EncounterSession session, int hits = 0, int kills = 0)
         {
             Integrity = Mathf.Max(0, Integrity - damage);
+            ShowCondition();
             if (Integrity == 0)
             {
                 session.ShowInteractionTooltip("내구도 0%");
@@ -215,6 +265,25 @@ namespace ZombieSurvivor
     {
         internal readonly List<RoadVehicle> Cars = new();
 
+        private Material[] carFinishes;
+
+        private void SetCarMaterials(GameObject car)
+        {
+            if (VisualTrial.Stage < 6) return;
+            if (carFinishes == null)
+            {
+                Material Finish(float metallic, float smoothness)
+                {
+                    var mat = new Material(palette);
+                    mat.SetFloat("_Metallic", metallic);
+                    mat.SetFloat("_Smoothness", smoothness);
+                    return mat;
+                }
+                carFinishes = new[] {Finish(.08f,.56f), Finish(.76f,.43f), Finish(0,.81f), Finish(0,.14f)};
+            }
+            car.GetComponent<MeshRenderer>().sharedMaterials = carFinishes;
+        }
+
         private void ParkCars()
         {
             Cars.Clear();
@@ -235,6 +304,7 @@ namespace ZombieSurvivor
                     var body = Place(districtRoot, ev ? electric : petrol, pos, new Vector3(1.96f, 1.52f, 4));
                     Transform WheelPair(float z) => Place(body.transform, axle,
                         pos + new Vector3(0, .32f, z)).transform;
+                    SetCarMaterials(body);
                     var car = new RoadVehicle(body, ev, WheelPair(1.25f), WheelPair(-1.25f));
                     Cars.Add(car);
                     PlaceLooseSupply(districtRoot, pos - Vector3.forward * 2.75f, car.Supply);
@@ -320,7 +390,22 @@ namespace ZombieSurvivor
                 for(int door=0;door<2;door++)
                     m.RoundedBox(side*.91f,.76f,-.86f+door*.9f,.055f,.055f,.19f,Paint.Silver,.02f);
             }
-            return m.Build(electric ? "Electric hatchback" : "Petrol sedan");
+            Mesh shell = m.Build(electric ? "Electric hatchback" : "Petrol sedan");
+            if (VisualTrial.Stage < 6) return shell;
+            // The palette index is constant across every triangle on the car body.
+            var groups = new[] {new List<int>(), new List<int>(), new List<int>(), new List<int>()};
+            var triangles = shell.triangles;
+            var uv = shell.uv;
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                Paint swatch = (Paint)Mathf.FloorToInt(uv[triangles[i]].x * 16);
+                int group = swatch == Paint.Navy ? 2 : swatch == Paint.Boots || swatch == Paint.Ink ? 3
+                    : swatch == Paint.Steel || swatch == Paint.Silver ? 1 : 0;
+                for (int j = 0; j < 3; j++) groups[group].Add(triangles[i+j]);
+            }
+            shell.subMeshCount = groups.Length;
+            for (int i = 0; i < groups.Length; i++) shell.SetTriangles(groups[i], i, false);
+            return shell;
         }
     }
 }

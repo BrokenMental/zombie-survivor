@@ -254,6 +254,7 @@ namespace ZombieSurvivor
         public bool IsGrounded { get; private set; } = true;
         public bool IsSprinting { get; private set; }
         internal bool IsMoving { get; private set; }
+        internal float StepAngle => (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
         public float Stamina { get; private set; } = MaxStamina;
         internal bool StaminaExhausted { get; private set; }
         public float RollCooldownRemaining { get; private set; }
@@ -1224,6 +1225,15 @@ namespace ZombieSurvivor
                 ArenaModels.FaceExpression.Yawning => ArenaModels.TravelerFaceYawning,
                 _ => ArenaModels.TravelerFaceNormal
             };
+            if (VisualTrial.Stage >= 4 && (expression == ArenaModels.FaceExpression.Normal
+                || expression == ArenaModels.FaceExpression.Surprised))
+            {
+                int gaze = IsWakingUp ? wakeRig.Gaze : phonePoseMode != PhonePoseMode.None && !HasAnsweredPhone ? 3 : 0;
+                if (expression == ArenaModels.FaceExpression.Normal && Mathf.Repeat(Time.time + 1.2f, 3.73f) < .105f)
+                    tex = ArenaModels.TravelerFaceSleeping;
+                else if (gaze != 0) tex = ArenaModels.TravelerLook(expression, gaze);
+            }
+            if (faceMaterial.mainTexture == tex) return;
             faceMaterial.mainTexture = tex;
             if (faceMaterial.HasProperty("_BaseMap")) faceMaterial.SetTexture("_BaseMap", tex);
         }
@@ -1633,7 +1643,7 @@ namespace ZombieSurvivor
                         : poses.Idle;
                 }
                 bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;
-                float stepAngle = (useStandingRig ? travelerRig.Phase : walkPhase) * Mathf.PI * 2f;
+                float stepAngle = StepAngle;
                 float armTarget = onFoot
                     ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .085f
                         : Mathf.Cos(stepAngle) * (IsSprinting ? .28f : .185f))
@@ -1824,6 +1834,7 @@ namespace ZombieSurvivor
             bool show = !hiddenByAvatar && !firstPerson;
             faceRenderer.enabled = show;
             if (!show) return;
+            if (VisualTrial.Stage >= 4) ApplyFaceTexture(faceExpression);
 
             if (HitTilt != Quaternion.identity)
             {

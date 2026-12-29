@@ -1,0 +1,135 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace ZombieSurvivor
+{
+    public sealed partial class EnemyController
+    {
+        internal Mesh DisplayPose => model.sharedMesh;
+        internal bool NearPose { get; set; }
+        internal bool PreparingAttack => attackPending || Time.time < prepareUntil;
+        internal void CastSunShadow(bool cast)
+        {
+            var mode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            if (modelRenderer.shadowCastingMode != mode) modelRenderer.shadowCastingMode = mode;
+        }
+    }
+
+    // One fixed-size selection per view. A queued draw lasts for this frame only.
+    internal sealed class ContactShadows
+    {
+        private readonly EnemyController[] selected = new EnemyController[12];
+        private readonly float[] ranks = new float[12];
+        private readonly Dictionary<Mesh, (Vector3 left, Vector3 right)> soles = new();
+        private readonly List<Vector3> points = new();
+        private readonly int mask = LayerMask.GetMask("ArenaCover");
+        private readonly Material shade = new(Resources.Load<Shader>("FootShade"));
+        private readonly Mesh patch = new()
+        {
+            name = "Foot contact",
+            vertices = new[]{new Vector3(-1,0,-1), new Vector3(-1,0,1), new Vector3(1,0,1), new Vector3(1,0,-1)},
+            triangles = new[]{0,1,2, 2,3,0}
+        };
+        private int count;
+
+        internal void Release()
+        {
+            Object.Destroy(shade);
+            Object.Destroy(patch);
+        }
+
+        internal void Draw(EncounterSession session)
+        {
+            var camera = session.ArenaCamera;
+            var quality = RuntimeOptions.Effective;
+            int limit = quality == RuntimeOptions.Quality.Economy ? 4 : quality == RuntimeOptions.Quality.Balanced ? 8 : 12;
+            for (int i = 0; i < count; i++)
+                if (selected[i] != null && VisualTrial.SunShadows) selected[i].CastSunShadow(false);
+            count = 0;
+            var active = session.ActiveEnemies;
+            for (int i = 0; i < active.Count; i++)
+            {
+                var enemy = active[i];
+                // Retain an incumbent at comparable depth to avoid swapping every other frame.
+                bool retained = enemy.NearPose;
+                enemy.NearPose = false;
+                if (!enemy.VisibleToPlayer || enemy.DisplayPose == null) continue;
+                Vector3 delta = enemy.transform.position - session.Player.transform.position;
+                if (delta.sqrMagnitude > 225f) continue;
+                Vector3 view = camera.WorldToViewportPoint(enemy.transform.position);
+                if (view.z <= 0f || view.x < -.1f || view.x > 1.1f || view.y < -.1f || view.y > 1.1f) continue;
+                float rank = (camera.orthographic ? delta.sqrMagnitude : view.z * view.z) * (enemy.PreparingAttack ? .5f : 1f);
+                if (retained) rank *= .90f;
+                int slot = count;
+                while (slot > 0 && ranks[slot - 1] > rank) slot--;
+                if (slot >= limit) continue;
+                for (int j = Mathf.Min(count, limit - 1); j > slot; j--)
+                {
+                    selected[j] = selected[j - 1];
+                    ranks[j] = ranks[j - 1];
+                }
+                selected[slot] = enemy;
+                ranks[slot] = rank;
+                count = Mathf.Min(limit, count + 1);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                var enemy = selected[i];
+                int detailLimit = quality == RuntimeOptions.Quality.Detail ? 4 : quality == RuntimeOptions.Quality.Balanced ? 2 : 0;
+                enemy.NearPose = i < detailLimit && VisualTrial.Detailed(enemy.Definition.kind);
+                if (!VisualTrial.Contacts) continue;
+                Transform body = enemy.transform;
+                if (VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail && i < 3
+                    && !Physics.Raycast(body.position, Vector3.up, 8f, mask, QueryTriggerInteraction.Ignore))
+                {
+                    enemy.CastSunShadow(true);
+                    continue;
+                }
+                var pose = enemy.DisplayPose;
+                if (!soles.TryGetValue(pose, out var feet))
+                {
+                    pose.GetVertices(points);
+                    soles[pose] = feet = (Sole(-1), Sole(1));
+                }
+                Place(session, body, feet.left);
+                Place(session, body, feet.right);
+            }
+        }
+
+        private Vector3 Sole(int side)
+        {
+            float y = float.MaxValue;
+            foreach (var p in points) if (p.x * side > .025f) y = Mathf.Min(y, p.y);
+            Vector3 center = Vector3.zero;
+            int n = 0;
+            foreach (var p in points)
+                if (p.x * side > .025f && p.y < y + .04f) { center += p; n++; }
+            if (n == 0) return Vector3.zero;
+            center /= n;
+            center.y = y;
+            return center;
+        }
+
+        private void Place(EncounterSession session, Transform body, Vector3 foot)
+        {
+            Vector3 world = body.TransformPoint(foot);
+            var ray = new Ray(world + Vector3.up * .19f, Vector3.down);
+            bool cover = Physics.Raycast(ray, out var hit, .46f, mask, QueryTriggerInteraction.Ignore);
+            if (session.Ground.Raycast(ray, out var street, .46f) && (!cover || street.distance < hit.distance)) hit = street;
+            if (hit.collider == null || hit.normal.y < .8f) return;
+            float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.03f, .20f, hit.distance - .19f));
+            if (weight <= .01f) return;
+            var rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(body.forward, hit.normal), hit.normal);
+            Vector3 offset = Vector3.up * .07f;
+            for (int j = 0; j < 4; j++)
+            {
+                Vector3 edge = rot * new Vector3((j & 1) == 0 ? .145f : -.145f, 0, j < 2 ? .225f : -.225f) * weight;
+                if (!hit.collider.Raycast(new Ray(hit.point + edge + offset, Vector3.down), out var end, .14f)
+                    || Mathf.Abs(end.distance - .07f) > .005f) return;
+            }
+            var matrix = Matrix4x4.TRS(hit.point + hit.normal * .004f, rot, new Vector3(.145f, 1f, .225f) * weight);
+            Graphics.DrawMesh(patch, matrix, shade, 0, session.ArenaCamera, 0, null, ShadowCastingMode.Off, false);
+        }
+    }
+}

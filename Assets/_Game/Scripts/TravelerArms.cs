@@ -183,6 +183,12 @@ namespace ZombieSurvivor
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
             Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .30f, -.38f, -.86f),
                 new Vector3(.53f, -.75f, Mathf.Lerp(-.65f, .22f, Mathf.InverseLerp(-.18f, .16f, wrist.y))), phoneGrip);
+            if (VisualTrial.Stage >= 4 && grasp > 0f && plant == 0f && phoneGrip == 0f)
+            {
+                // Let the supporting elbow hang under the fore-end. Never move the grip point.
+                Vector3 guide = new Vector3(side * .36f, -.88f, side < 0f ? -.15f : -.50f);
+                pole = Vector3.Lerp(pole, torso * guide, .62f * grasp);
+            }
             if (yawn > 0f)
                 pole = Vector3.Lerp(pole, torso * new Vector3(.52f, -.85f, .18f), yawn);
             if (plant > 0f) pole = Vector3.Lerp(pole, new Vector3(side, 0f, -.6f), plant);

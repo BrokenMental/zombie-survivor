@@ -6,6 +6,7 @@ namespace ZombieSurvivor
     {
         private RoadVehicle nearbyCar, driverCar;
         internal bool Driving => driverCar != null;
+        internal float ForwardSpeedRatio => Driving ? Mathf.Clamp01(driverCar.Speed / driverCar.TopSpeed) : 0f;
 
         internal void GatherRoadTargets(Vector3 center, float range, System.Collections.Generic.List<EnemyController> result)
         {
@@ -71,6 +72,7 @@ namespace ZombieSurvivor
         {
             if (!Driving) return;
             driverCar.Speed = 0;
+            driverCar.Settle();
             interactionTooltipUntil = 0;
             driverCar = null;
             Audio?.StopEngine();

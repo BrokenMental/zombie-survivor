@@ -196,6 +196,7 @@ Shader "ZombieSurvivor/SightFog"
             #pragma vertex TravelerVert
             #pragma fragment TravelerFrag
 
+            float _FillReduction;
             TEXTURE2D(_TravelerPalette);
             SAMPLER(sampler_TravelerPalette);
 
@@ -234,7 +235,9 @@ Shader "ZombieSurvivor/SightFog"
                 half fill = .34 + .24 * key;
                 if (input.uv.y < .25 && input.uv.x < .0625)
                     fill = lerp(.56, .38, _SurvivorSightLighting.y) + .22 * key;
-                return half4(albedo * fill, SightShade(input.positionWS, _SurvivorSightLighting.y));
+                half sun = saturate(dot(normalize(input.normalWS), _SurvivorSunDirection.xyz));
+                half weight = _FillReduction * sun * (1 - saturate(_SurvivorSightLighting.y));
+                return half4(albedo * fill, SightShade(input.positionWS, _SurvivorSightLighting.y) * (1 - weight));
             }
             ENDHLSL
         }

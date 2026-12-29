@@ -109,6 +109,7 @@ namespace ZombieSurvivor
             Health.ResetHealth(data.health, 0);
             lastVehicleTouch = float.NegativeInfinity;
             alive = true;
+            NearPose = false;
             cinematicControl = cinematic;
             revealedSinceSpawn = false;
             renderUntil = 0f;
@@ -144,7 +145,8 @@ namespace ZombieSurvivor
             {
                 modelKind = data == owner.FastSettings ? EnemySettings.EnemyKind.Runner : data.kind;
                 model.sharedMesh = ArenaModels.ZombiePose(modelKind, 0, ref walkPhase);
-                appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, .2f));
+                float tint = VisualTrial.Detailed(modelKind) ? .12f + .16f * walkPhase : .2f;
+                appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, tint));
             }
             else appearance.SetColor("_BaseColor", data.color);
             modelRenderer.SetPropertyBlock(appearance);
@@ -159,6 +161,7 @@ namespace ZombieSurvivor
         internal void SetPlayerVisibility(bool visible)
         {
             VisibleToPlayer = visible;
+            if (!visible && VisualTrial.SunShadows) CastSunShadow(false);
             if (visible)
             {
                 renderUntil = Time.time + .20f;
@@ -587,8 +590,8 @@ namespace ZombieSurvivor
             if (!useCharacterModel) return;
             float hitAge = Time.time - hitStarted;
             Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge)
-                : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress)
-                : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase, IsChasing || rushUntil > 0f);
+                : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress, NearPose)
+                : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase, IsChasing || rushUntil > 0f, NearPose);
             if (model.sharedMesh == pose) return;
             model.sharedMesh = pose;
             if (HasWeapon) AlignClub(pose);

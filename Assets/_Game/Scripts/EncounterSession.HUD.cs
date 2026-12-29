@@ -1070,8 +1070,15 @@ namespace ZombieSurvivor
                 Vector3 closeWake = Vector3.Lerp(bedside, p + new Vector3(1.55f, .96f, -2.05f), stand);
                 Vector3 aim = Vector3.Lerp(Vector3.down * .14f, new Vector3(.25f, -.44f, 0f), seated);
                 Vector3 focus = p + Vector3.Lerp(aim, Vector3.up * .26f, stand);
+                float framing = 55f;
+                if (VisualTrial.Stage >= 3 && !RuntimeOptions.Steady)
+                {
+                    // Start wide, then settle on the traveler's face without extending the dialogue.
+                    framing = Mathf.Lerp(61f, 53f, seated);
+                    focus += Vector3.up * (.08f * seated * (1f - stand));
+                }
                 followCamera.SetCinematicShot(closeWake, focus, snap: introStepElapsed == 0f,
-                    fieldOfView: 55f + 4f * stand);
+                    fieldOfView: Mathf.Lerp(framing, 59f, stand));
             }
             else if (introStep == 1)
             {

@@ -12,6 +12,7 @@ namespace ZombieSurvivor
             internal readonly Mesh Mesh;
             internal float Pitch { get; private set; }
             internal Quaternion Head { get; private set; }
+            internal int Gaze { get; private set; }
             internal Vector3 RightHand { get; private set; }
             internal Vector3 LeftHand { get; private set; }
             private readonly Vector3[] rest, restNormals, points, normals;
@@ -77,6 +78,12 @@ namespace ZombieSurvivor
                 float glance = Ease(t, 1.33f, 1.9f) * (1f - pivot);
                 // Hold the braced pose while looking from the window to the desk and floor.
                 float seated = 1f - Ease(t, SeatedAt, SeatedAt + .48f);
+                if (VisualTrial.Stage >= 4)
+                {
+                    Gaze = seated < .5f || scan <= 0f ? 0 : scan < .43f ? 1 : scan >= .87f && scan < 1.43f ? 2
+                        : scan >= 1.88f && scan < 2.26f ? 3 : 0;
+                    scan = Mathf.Max(0f, scan - .08f);
+                }
                 float glanceLeft = Ease(scan, 0f, .62f);
                 float glanceRight = Ease(scan, .87f, 1.65f);
                 float settle = Ease(scan, 1.88f, 2.48f);

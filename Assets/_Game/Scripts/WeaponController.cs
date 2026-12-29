@@ -463,6 +463,13 @@ namespace ZombieSurvivor
                 if (melee) carry.position += new Vector3(eyeOffset.x * .55f, .04f, .32f + eyeOffset.z);
             }
             Vector3 mount = Vector3.Lerp(carry.position, ready, draw);
+            bool oneHandedCarry = model == WeaponSettings.WeaponModel.Club && !passivePose;
+            if (VisualTrial.Stage >= 3 && firstPerson && oneHandedCarry && player.IsMoving && !RuntimeOptions.Steady
+                && !clubSwing && !player.IsStrikingWindow && !passivePose && !player.IsRolling && draw <= 0f)
+            {
+                float step = player.StepAngle;
+                mount += new Vector3(.012f * Mathf.Sin(step), -.009f * Mathf.Cos(2f * step), 0f);
+            }
             float reachAround = Mathf.Sin(draw * Mathf.PI);
             mount += reachAround * new Vector3(firearmLowReady ? .035f : .12f, .04f, 0f);
             Quaternion rotation = Quaternion.Slerp(carry.rotation, aim, draw);
@@ -502,7 +509,6 @@ namespace ZombieSurvivor
             Vector3 bodyOffset = followBody ? body.localPosition : Vector3.zero;
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
             if ((tuck > 0f || player.LandingWeight > 0f) && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
-            bool oneHandedCarry = model == WeaponSettings.WeaponModel.Club && !passivePose;
             bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f || player.IsStrikingWindow);
             bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IsCinematicPlaying && Session.State != EncounterSession.SessionState.Ready;
             gunRenderer.forceRenderingOff = hideWeapon || (firstPerson && !showFirstPersonWeapon);
