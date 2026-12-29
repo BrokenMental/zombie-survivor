@@ -19,17 +19,28 @@ namespace ZombieSurvivor
         internal static readonly bool View = Edition || Stage >= 3;
         internal static readonly bool Linen = Edition || Refinement >= 2;
         internal static readonly bool Hardware = Edition || Refinement >= 2;
-        internal static readonly bool Lighting = Refinement >= 1;
+        // Use the previous Windows presentation as an independent performance reference.
+        internal static readonly bool Finish = Edition && Array.IndexOf(Arguments, "-baseEdition") < 0;
+        internal static readonly bool Lighting = Finish || Refinement >= 1;
+        internal static readonly bool Facades = Finish || Refinement >= 2;
+        internal static readonly bool Breeze = Finish || Refinement >= 8;
+        // Per-effect switches let us compare the same camera frame without changing exposure.
+        internal static readonly Vector4 ScreenEffects = new(
+            Array.IndexOf(Arguments, "-noCavity") < 0 ? 1 : 0,
+            Array.IndexOf(Arguments, "-noFocus") < 0 ? 1 : 0,
+            Array.IndexOf(Arguments, "-noAir") < 0 ? 1 : 0,
+            Array.IndexOf(Arguments, "-noShafts") < 0 ? 1 : 0);
         internal static readonly bool Materials = Refinement >= 2;
         internal static readonly bool Anatomy = Edition || Refinement >= 3;
         internal static readonly bool Motion = Edition || Refinement >= 4;
         internal static readonly bool Horde = Edition || Refinement >= 5;
         internal static readonly bool CameraWork = Edition || Refinement >= 6;
-        internal static readonly bool Vehicles = Refinement >= 7;
+        internal static readonly bool Vehicles = Finish || Refinement >= 7;
+        internal static readonly bool CarBody = Vehicles || Stage >= 6;
         internal static readonly bool Atmosphere = Refinement >= 8;
         internal static readonly bool Skeleton = Anatomy && Array.IndexOf(Arguments, "-humanoid") >= 0;
         internal static readonly float FillReduction = Stage >= 1 ? Read("-fillReduction", 25, 50) * .01f : 0f;
-        internal static readonly bool Contacts = Stage >= 1 && Array.IndexOf(Arguments, "-noContacts") < 0;
+        internal static readonly bool Contacts = (Finish || Stage >= 1) && Array.IndexOf(Arguments, "-noContacts") < 0;
         internal static readonly bool SunShadows = Contacts && Array.IndexOf(Arguments, "-nearShadows") >= 0;
         internal static readonly float Lead = View ? Read("-leadCm", 10, 20) * .01f : 0f;
         internal static readonly float WallDelay = View ? Read("-wallMs", 100, 100) * .001f : .06f;

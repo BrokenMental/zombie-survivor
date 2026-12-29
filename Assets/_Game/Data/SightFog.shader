@@ -11,6 +11,7 @@ Shader "ZombieSurvivor/SightFog"
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin;
             float4 _DistrictFinish;
+            float4 _DistrictEffects; // Cavity shading, intro focus, atmospheric perspective, shafts
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
@@ -273,7 +274,8 @@ Shader "ZombieSurvivor/SightFog"
                 half cloud = _SurvivorWeatherHaze.x;
                 float2 px = rcp(_ScaledScreenParams.xy);
                 half3 c = src.rgb;
-                if (_DistrictFinish.x > 1 && eye < 24)
+                float edgeWidth = fwidth(eye);
+                if (_DistrictEffects.x > .5 && _DistrictFinish.x > 1 && eye < 24)
                 {
                     // Opposed pairs reject flat ramps and the far side of depth discontinuities.
                     float2 spread = px * clamp(34 / max(eye,1),2,9);
@@ -286,40 +288,57 @@ Shader "ZombieSurvivor/SightFog"
                         occ += smoothstep(.014,.12,a+b) * (1-smoothstep(.22,.62,max(abs(a),abs(b))));
                     }
                     // A steep depth jump usually marks the silhouette of a railing or hair.
-                    float contour = saturate(fwidth(eye) / max(.06, .07*eye));
-                    c *= 1 - .067 * occ * (1-smoothstep(14,24,eye)) * (1-contour);
+                    float contour = saturate(edgeWidth / max(.06, .07*eye));
+                    half cavity = .078 * occ * (1-smoothstep(14,24,eye)) * (1-contour);
+                    c *= 1 - cavity * lerp(.56,1,day);
                 }
-                if (_DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > _DistrictFinish.w)
+                if (_DistrictEffects.y > .5 && _DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > _DistrictFinish.w)
                 {
                     half3 blur = 0;
+                    half weights = 0;
                     [unroll] for(int k=0;k<4;k++)
                     {
                         float2 off = float2((k&1)?1:-1,(k&2)?1:-1)*px*1.85;
-                        blur += SAMPLE_TEXTURE2D_X(_BlitTexture,sampler_LinearClamp,uv+off).rgb;
+                        // Exclude foreground fingers, faces and the phone from background taps.
+                        half w = smoothstep(-.24,0,Eye(uv+off)-min(eye,_DistrictFinish.w+.4));
+                        blur += SAMPLE_TEXTURE2D_X(_BlitTexture,sampler_LinearClamp,uv+off).rgb*w;
+                        weights += w;
                     }
-                    c = lerp(c,blur*.25,.48*smoothstep(_DistrictFinish.w,_DistrictFinish.w+2.7,eye));
+                    if (weights > .01)
+                        c = lerp(c,blur/weights,.56*smoothstep(_DistrictFinish.w,_DistrictFinish.w+2.7,eye));
                 }
                 half3 balance = lerp(half3(1.03,1.006,.96),half3(.96,1,1.027),cloud);
                 c *= lerp(half3(.98,1,1.018),balance,day);
                 half l = dot(c,half3(.2126,.7152,.0722));
                 c = lerp(l.xxx,c,.91);
                 c /= 1 + max(0,c-.65)*.42;
-                half air = outdoors * day * smoothstep(16,85,eye) * (1-step(_ProjectionParams.z*.96,eye));
-                c = lerp(c,half3(.41,.51,.59),air*(.12+.1*cloud));
+                float distanceMetres = eye;
+                if (unity_OrthoParams.w > .5)
+                {
+                    float3 world = ComputeWorldSpacePosition(uv,SampleSceneDepth(uv),UNITY_MATRIX_I_VP);
+                    distanceMetres = distance(world.xz,_SurvivorNearSight.xy);
+                }
+                half air = _DistrictEffects.z * outdoors * day * smoothstep(13,78,distanceMetres)
+                    * (1-step(_ProjectionParams.z*.96,eye));
+                c = lerp(c,half3(.41,.51,.59),air*(.16+.08*cloud));
                 // Sample the sky along the sun direction. No colour from hidden geometry is used.
                 float3 sunVS = mul((float3x3)UNITY_MATRIX_V,_SurvivorSunDirection.xyz);
-                if (_DistrictFinish.x > 2 && day > .2 && sunVS.z < -.25 && unity_OrthoParams.w < .5)
+                if (_DistrictEffects.w > .5 && _DistrictFinish.x > 2 && outdoors > .5
+                    && day > .2 && sunVS.z < -.25 && unity_OrthoParams.w < .5)
                 {
                     float2 lightUV = sunVS.xy * float2(UNITY_MATRIX_P._m00,UNITY_MATRIX_P._m11*_ProjectionParams.x)
                         * (-.5/sunVS.z) + .5;
                     float2 ray = lightUV - uv;
+                    float2 border = min(lightUV,1-lightUV);
+                    half visibility = smoothstep(-.03,.12,min(border.x,border.y));
                     half shaft = 0;
                     [unroll] for(int j=1;j<=6;j++)
                     {
                         float2 tap = uv + ray * (.032*j);
                         shaft += all(tap==saturate(tap)) ? step(_ProjectionParams.z*.96,Eye(tap)) : 0;
                     }
-                    c += half3(.013,.011,.008)*shaft*day*(1-cloud)*saturate(1-length(ray))*smoothstep(1,6,eye);
+                    c += half3(.012,.010,.007)*shaft*day*(1-cloud)*visibility
+                        * saturate(1-length(ray)*1.65)*smoothstep(1,6,eye);
                 }
                 return half4(c,src.a);
             }

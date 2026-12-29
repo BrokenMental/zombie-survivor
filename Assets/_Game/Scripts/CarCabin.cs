@@ -16,6 +16,27 @@ namespace ZombieSurvivor
         private readonly Material[] faces = new Material[2];
         private readonly Vector3[] approach = new Vector3[2];
         private Light headlamp, stop, rightStop;
+        private const float SeatedScale = .84f;
+        private static readonly Vector3 DriverSeat = new(-.35f,1.012f,-.12f);
+        internal static readonly Vector3 Hub = new(-.35f,1.018f,.24f);
+        internal const float RimRadius = .015f;
+        private static readonly Vector3 WheelAxis = new Vector3(0,-.06f,.14f).normalized;
+        internal static Vector3 Rim(float degrees) =>
+            Hub + Quaternion.AngleAxis(degrees,WheelAxis) * (Vector3.right*.152f);
+        private Mesh steeringMesh;
+        private Transform spokes;
+
+        // Project hand vertices in the seated frame onto the outside of the tubular rim.
+        internal static Vector3 FitGrip(Vector3 hand)
+        {
+            var p = DriverSeat + hand * SeatedScale - Hub;
+            var radial = Vector3.ProjectOnPlane(p, WheelAxis);
+            var away = p - radial.normalized * .152f;
+            const float clearance = RimRadius + .0014f;
+            if (away.sqrMagnitude >= clearance * clearance) return hand;
+            var normal = away.sqrMagnitude < .0000001f ? -WheelAxis : away.normalized;
+            return hand + (normal * clearance - away) / SeatedScale;
+        }
         private bool passenger;
         private float transition;
         private Vector3 exit;
@@ -38,6 +59,8 @@ namespace ZombieSurvivor
             otherDoor = Part("Passenger door", doorMesh);
             otherDoor.localPosition = new Vector3(.925f,.69f,.65f);
             otherDoor.localScale = new Vector3(-1,1,1);
+            spokes = Part("Steering spokes",steeringMesh = ArenaModels.SteeringSpokes());
+            spokes.localPosition = Hub;
             fracture=Part("Cracked windshield",cracks=ArenaModels.Cracks());
             fracture.localPosition=new Vector3(.26f,1.1f,electric ? 1.073f : .937f);
             fracture.gameObject.SetActive(false);
@@ -92,7 +115,7 @@ namespace ZombieSurvivor
                     people[i]=obj.transform;
                     people[i].SetParent(transform,false);
                     obj.GetComponent<MeshRenderer>().sharedMaterial=material;
-                    arms[i]=new TravelerArms(people[i],material,i==1);
+                    arms[i]=new TravelerArms(people[i],material,i==1,driving:i==0);
                     var face=ArenaModels.AddTravelerFace(people[i],material,
                         i==0 ? ArenaModels.TravelerFaceNormal : ArenaModels.DockWorker.Face,"Face");
                     face.transform.localPosition = TravelerRig.SeatOffset;
@@ -102,10 +125,9 @@ namespace ZombieSurvivor
                 t.gameObject.SetActive(true);
                 t.GetComponent<MeshFilter>().sharedMesh=i==0 ? ArenaModels.Outfit(player.Wardrobe,false).SitPose(1) : ArenaModels.DockWorker.Seated;
                 if(i==0) arms[i].SetSleepwear((player.Wardrobe & Clothing.Jacket)==0);
-                // Transform the wheel's physical rim into the scaled driver's seated frame.
-                Vector3 wrist = i == 0 ? new Vector3(.166f, .013f, .403f) : new Vector3(.135f, -.278f, .256f);
-                arms[i].Pose(wrist,Vector3.Scale(wrist,new Vector3(-1,1,1)),0,true,
-                    torsoOffset:TravelerRig.SeatOffset,grasp:i==0 ? Vector2.one : Vector2.zero);
+                if (i == 0) Steer(0);
+                else arms[i].Pose(new Vector3(.135f,-.278f,.256f),new Vector3(-.135f,-.278f,.256f),
+                    0,true,torsoOffset:TravelerRig.SeatOffset);
                 approach[i]=transform.InverseTransformPoint(i==0 ? player.transform.position : worker);
                 approach[i].x=i==0 ? -1.32f : 1.32f;
                 approach[i].z=Mathf.Clamp(approach[i].z,-.25f,.27f);
@@ -116,10 +138,11 @@ namespace ZombieSurvivor
         internal void Steer(float angle)
         {
             if (!InUse || arms[0] == null) return;
-            var rotation = Quaternion.AngleAxis(-angle * 1.8f, new Vector3(0,-.39f,1));
-            Vector3 center = new Vector3(0,.007f,.403f);
-            Vector3 radial = rotation * Vector3.right * .166f;
-            arms[0].Pose(center + radial, center - radial, 0, true,
+            float turn = -angle * 1.8f;
+            spokes.localRotation = Quaternion.AngleAxis(turn,WheelAxis);
+            Vector3 Wrist(float a) => (Rim(a) - DriverSeat) / SeatedScale
+                - Vector3.forward*.047f + (Rim(a)-Hub).normalized*.012f;
+            arms[0].Pose(Wrist(turn), Wrist(turn+180f), 0, true,
                 torsoOffset: TravelerRig.SeatOffset, grasp: Vector2.one);
         }
 
@@ -142,6 +165,7 @@ namespace ZombieSurvivor
             Leave(transform.position);
             transition=0;
             frontWear = rearWear = 0f;
+            spokes.localRotation = Quaternion.identity;
             door.localRotation = otherDoor.localRotation = Quaternion.identity;
         }
 
@@ -157,14 +181,14 @@ namespace ZombieSurvivor
             seated=t>=1;
             for(int i=0;i<(passenger?2:1);i++)
             {
-                var seat = new Vector3(i==0 ? -.35f : .35f, 1.012f, -.12f);
+                var seat = i==0 ? DriverSeat : DriverSeat + Vector3.right*.70f;
                 float s = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.93f,t));
                 var path = Vector3.Lerp(approach[i],seat,s);
                 path.y += .058f * open;
                 path.z -= .16f * open;
                 people[i].localPosition = path;
                 people[i].localRotation=Quaternion.Euler(16f*open,(i==0?70f:-70f)*(1-s),0);
-                people[i].localScale=Vector3.one*Mathf.Lerp(.95f,.84f,s);
+                people[i].localScale=Vector3.one*Mathf.Lerp(.95f,SeatedScale,s);
             }
         }
 
@@ -203,11 +227,20 @@ namespace ZombieSurvivor
             if(dented) Destroy(dented);
             if(cracks) Destroy(cracks);
             if(doorMesh) Destroy(doorMesh);
+            if(steeringMesh) Destroy(steeringMesh);
         }
     }
 
     internal static partial class ArenaModels
     {
+        internal static Mesh SteeringSpokes()
+        {
+            var m = new ModelBuilder();
+            for (int i=0;i<3;i++)
+                m.Pipe(Vector3.zero,CarCabin.Rim(i==2 ? -90f : i*180f)-CarCabin.Hub,.012f,Paint.Steel);
+            return m.Build("Steering spokes");
+        }
+
         internal static Mesh DriverDoor(bool electric)
         {
             var m=new ModelBuilder();

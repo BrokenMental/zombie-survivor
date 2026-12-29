@@ -63,6 +63,7 @@ namespace ZombieSurvivor
         public bool HasFlashlight { get; private set; }
         public bool IsNight => session.Elapsed >= NightStart;
         public bool FlashlightOn { get; private set; }
+        internal Transform BeamTransform => flashlight.transform;
         public float Battery { get; private set; } = 100f;
         public bool HasBattery => Battery > .01f;
         public bool CanToggleFlashlight => HasFlashlight && IsNight && session.IsRunning && (FlashlightOn || HasBattery);
@@ -397,8 +398,11 @@ namespace ZombieSurvivor
             }
             float night = NightBlend;
             if (VisualTrial.Lighting)
+            {
+                Shader.SetGlobalVector("_DistrictEffects", VisualTrial.ScreenEffects);
                 Shader.SetGlobalVector("_DistrictFinish", new Vector4(
                     (int)RuntimeOptions.Effective, VisualTrial.Refinement, Time.time, session.IntroPlaying ? (session.Player.HasAnsweredPhone ? 2.2f : session.Player.IsWakingUp ? 3.4f : 4.6f) : 0f));
+            }
             Vector3 facing = Facing;
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
             UpdateLighting(night, facing, rayOrigin);

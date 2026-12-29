@@ -38,6 +38,7 @@ namespace ZombieSurvivor
             return (uint)x < WetResolution && (uint)z < WetResolution && !sheltered[z*WetResolution+x];
         }
         private Vector3[] stillTree;
+        private Mesh secondTree;
 
         // Only foliage, loose curtain hems and the shop awning fringe move.
         private sealed class WindSurface
@@ -46,10 +47,12 @@ namespace ZombieSurvivor
             private readonly Vector3[] rest, points;
             private readonly int[] movable;
             private readonly int kind;
-            internal WindSurface(Mesh mesh,int kind,float edge=0)
+            private readonly float phase;
+            internal WindSurface(Mesh mesh,int kind,float edge=0,float phase=0)
             {
                 this.mesh=mesh;
                 this.kind=kind;
+                this.phase=phase;
                 rest=mesh.vertices;
                 points=(Vector3[])rest.Clone();
                 var selected=new System.Collections.Generic.List<int>();
@@ -67,14 +70,19 @@ namespace ZombieSurvivor
             internal void Sway(float time)
             {
                 if(!mesh) return;
-                float gust=Mathf.Sin(time*1.7f)+.36f*Mathf.Sin(time*4.2f);
+                float gust=Mathf.Sin(time*1.7f+phase)+.36f*Mathf.Sin(time*4.2f+phase*.64f);
                 foreach(int i in movable)
                 {
                     Vector3 p=rest[i];
                     float wave=.32f*Mathf.Sin(time*3.1f+3*p.x+2*p.y)+gust;
-                    if(kind==0) p.x+=.054f*(p.y-2.2f)*wave;
+                    if(kind==0)
+                    {
+                        float flex = p.y-2.2f;
+                        p.x+=.062f*flex*wave;
+                        p.z+=.017f*flex*Mathf.Sin(time*2.35f+p.x+phase);
+                    }
                     else if(kind==1) p.z+=.034f*(2.5f-p.y)*wave;
-                    else p.y+=.012f*wave;
+                    else p.y+=.022f*wave*Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.48f,2.19f,p.y));
                     points[i]=p;
                 }
                 mesh.SetVertices(points,0,points.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);

@@ -97,10 +97,11 @@ namespace ZombieSurvivor
                 if (!VisualTrial.Contacts) continue;
                 Transform body = enemy.transform;
                 if (VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail && i < 3
-                    && !Physics.Raycast(body.position, Vector3.up, 8f, mask, QueryTriggerInteraction.Ignore))
+                    && session.Ground.Raycast(new Ray(body.position, Vector3.down), out var road, 1.16f)
+                    && road.distance > .80f
+                    && !Physics.Raycast(body.position, Vector3.up, 12f, mask, QueryTriggerInteraction.Ignore))
                 {
                     enemy.CastSunShadow(true);
-                    continue;
                 }
                 var pose = enemy.DisplayPose;
                 if (!soles.TryGetValue(pose, out var feet))
@@ -134,7 +135,7 @@ namespace ZombieSurvivor
             bool cover = Physics.Raycast(ray, out var hit, .46f, mask, QueryTriggerInteraction.Ignore);
             if (session.Ground.Raycast(ray, out var street, .46f) && (!cover || street.distance < hit.distance)) hit = street;
             if (hit.collider == null || hit.normal.y < .8f) return;
-            float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.03f, .20f, hit.distance - .19f));
+            float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .16f, hit.distance - .19f));
             if (weight <= .01f) return;
             var rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(body.forward, hit.normal), hit.normal);
             Vector3 offset = Vector3.up * .07f;

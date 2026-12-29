@@ -36,7 +36,7 @@ namespace ZombieSurvivor
             Hull = model.GetComponent<BoxCollider>();
             parking = Body.position;
             Electric = electric;
-            if (VisualTrial.Stage >= 6)
+            if (VisualTrial.CarBody)
             {
                 // Body, trunk and both axles remain in the physics frame.
                 var shell = new GameObject("Suspended chassis", typeof(MeshFilter), typeof(MeshRenderer));
@@ -315,7 +315,7 @@ namespace ZombieSurvivor
 
         private void SetCarMaterials(GameObject car)
         {
-            if (VisualTrial.Stage < 6) return;
+            if (!VisualTrial.CarBody) return;
             if (carFinishes == null)
             {
                 Material Finish(float metallic, float smoothness)
@@ -422,8 +422,23 @@ namespace ZombieSurvivor
         {
             var m = new ModelBuilder();
             Paint finish = electric ? Paint.Cyan : Paint.Amber;
-            m.RoundedBox(0,.58f,0,1.82f,.63f,3.91f,finish,.20f);
-            m.RoundedBox(0,.36f,0,1.85f,.14f,3.95f,Paint.Boots,.06f);
+            if (VisualTrial.Vehicles)
+            {
+                // Leave a real footwell between the engine compartment and the rear deck.
+                m.RoundedBox(0,.173f,0,1.84f,.112f,3.85f,Paint.Boots,.052f);
+                m.RoundedBox(0,.58f,1.29f,1.82f,.63f,1.33f,finish,.14f);
+                m.RoundedBox(0,.58f,-1.28f,1.82f,.63f,1.35f,finish,.14f);
+                for (int side=-1;side<=1;side+=2)
+                {
+                    m.RoundedBox(side*.864f,.377f,0,.10f,.24f,1.68f,finish,.036f);
+                    m.RoundedBox(side*.87f,.642f,-.46f,.084f,.50f,.59f,finish,.034f);
+                }
+            }
+            else
+            {
+                m.RoundedBox(0,.58f,0,1.82f,.63f,3.91f,finish,.20f);
+                m.RoundedBox(0,.36f,0,1.85f,.14f,3.95f,Paint.Boots,.06f);
+            }
             if (VisualTrial.Vehicles)
             {
                 m.RoundedBox(0,1.11f,-.16f,1.65f,.62f,electric ? 2.45f : 2.18f,Paint.Navy,.18f);
@@ -432,15 +447,28 @@ namespace ZombieSurvivor
                     float x=side*.736f;
                     m.Pipe(new Vector3(x,.86f,.91f),new Vector3(x,.1f+1.32f,.66f),.045f,finish);
                     m.Pipe(new Vector3(x,.84f,-1.21f),new Vector3(x,1.42f,-.96f),.056f,finish);
-                    m.RoundedBox(side*.35f,.99f,-.41f,.47f,.35f,.1f,Paint.Boots,.048f);
-                    m.RoundedBox(side*.35f,1.23f,-.43f,.25f,.14f,.10f,Paint.Boots,.037f);
+                    float seat = side*.35f;
+                    // The passenger's shorter seated pose rests on a raised footboard.
+                    float matHeight = side<0 ? .009f : .047f;
+                    m.RoundedBox(seat,.229f+matHeight*.5f,.27f,.46f,matHeight,.41f,
+                        Paint.Ink,Mathf.Min(.004f,matHeight*.45f));
+                    m.RoundedBox(seat,.427f,-.092f,.385f,.222f,.33f,Paint.Ink,.043f);
+                    m.RoundedBox(seat,side<0 ? .574f : .576f,-.09f,.47f,.096f,.34f,Paint.Boots,.039f);
+                    m.RoundedBox(seat,.885f,-.315f,.465f,.60f,.097f,Paint.Boots,.042f);
+                    m.RoundedBox(seat,1.245f,-.336f,.25f,.145f,.107f,Paint.Boots,.037f);
+                    for(int border=-1;border<=1;border+=2)
+                    {
+                        float edge=seat+border*.205f;
+                        m.RoundedBox(edge,.597f,-.09f,.054f,.072f,.345f,Paint.Ink,.024f);
+                        m.Pipe(new Vector3(edge,.66f,-.263f),new Vector3(edge,1.09f,-.263f),.008f,Paint.Steel);
+                    }
                 }
                 m.RoundedBox(0,.90f,.74f,1.52f,.098f,.24f,Paint.Ink,.043f);
-                Vector3 hub=new(-.35f,1.018f,.24f);
+                Vector3 hub = CarCabin.Hub;
                 m.Pipe(hub,hub+new Vector3(0,-.09f,.48f),.033f,Paint.Ink);
-                m.Pipe(hub-Vector3.right*.15f,hub+Vector3.right*.15f,.016f,Paint.Boots);
-                Vector3 Rim(float a) => hub+new Vector3(.152f*Mathf.Cos(a),.14f*Mathf.Sin(a),.06f*Mathf.Sin(a));
-                for(int i=0;i<16;i++) m.Pipe(Rim(i*Mathf.PI/8),Rim((i+1)*Mathf.PI/8),.015f,Paint.Boots);
+                m.RoundedBox(hub.x,hub.y,hub.z,.101f,.076f,.04f,Paint.Ink,.014f);
+                for (int i=0;i<24;i++)
+                    m.Pipe(CarCabin.Rim(i*15f),CarCabin.Rim((i+1)*15f),CarCabin.RimRadius,Paint.Boots);
             }
             else m.RoundedBox(0,1.04f,-.16f,1.65f,.88f,electric ? 2.45f : 2.18f,Paint.Navy,.31f);
             m.RoundedBox(0,1.445f,-.19f,1.42f,.10f,electric ? 1.98f : 1.71f,finish,.05f);
@@ -453,11 +481,11 @@ namespace ZombieSurvivor
                 m.RoundedBox(side*.63f,.70f,-1.925f,.40f,.17f,.09f,Paint.Rust,.04f);
                 m.RoundedBox(side*.82f,1.11f,-.17f,.04f,.54f,.09f,finish,.018f);
                 m.RoundedBox(side*.90f,1f,.68f,.21f,.10f,.15f,Paint.Steel,.04f);
-                for(int door=0;door<2;door++)
+                for(int door=0;door<(VisualTrial.Vehicles ? 1 : 2);door++)
                     m.RoundedBox(side*.91f,.76f,-.86f+door*.9f,.055f,.055f,.19f,Paint.Silver,.02f);
             }
             Mesh shell = m.Build(electric ? "Electric hatchback" : "Petrol sedan");
-            if (VisualTrial.Stage < 6) return shell;
+            if (!VisualTrial.CarBody) return shell;
             // The palette index is constant across every triangle on the car body.
             var groups = new[] {new List<int>(), new List<int>(), new List<int>(), new List<int>()};
             var triangles = shell.triangles;

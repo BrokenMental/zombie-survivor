@@ -3128,6 +3128,10 @@ namespace ZombieSurvivor.Editor
             // 1. Advance to Harbor Market (Map 2).
             session.Advance(181f);
             yield return null;
+            if (!session.CanAdvance)
+                Debug.LogWarning($"Harbor transition unavailable at {session.Elapsed:F2}s, state={session.State}, " +
+                    $"position={player.transform.position}, intro={session.IntroPlaying}, settings={session.SettingsOpen}, " +
+                    $"inventory={session.InventoryOpen}, map={session.MapOpen}");
             session.AdvanceToNextMap();
             yield return new WaitForSeconds(.4f);
             Check(session.CurrentTheme == ArenaDistrict.Theme.HarborMarket, "advanced to Harbor Market");

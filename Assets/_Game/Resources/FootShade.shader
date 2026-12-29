@@ -21,8 +21,10 @@ Shader "ZombieSurvivor/FootShade"
             }
             half4 Frag(V v) : SV_Target
             {
-                half a = saturate(1 - dot(v.offset, v.offset));
-                return half4(.026, .019, .018, .57 * a * a);
+                half2 p = v.offset;
+                half soft = saturate(1 - dot(p,p));
+                half sole = saturate(1 - dot(p * half2(1.72,1.32),p * half2(1.72,1.32)));
+                return half4(.008,.011,.019,.33 * soft * soft + .38 * sole);
             }
             ENDHLSL
         }

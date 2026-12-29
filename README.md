@@ -2,7 +2,7 @@
 
 Unity로 만드는 좀비 생존 액션 게임입니다. 현재 Windows PC판을 먼저 개발합니다. 프로젝트 이름은 가칭입니다.
 
-**Windows 개선판** · [기본 적용 범위와 비교 방법](docs/REALISM_REFINEMENT.md#windows-개선판-적용-범위)을 참고하세요. Unity의 `ZombieSurvivor.Editor.BuildWindows.BuildEdition`으로 빌드하면 `Builds/Windows-Edition/ZombieSurvivor.exe`가 생성됩니다. 실행 인수 없이 열면 검증을 마친 표현이 적용됩니다.
+**Windows 개선판** · [기본 적용 범위와 비교 방법](docs/REALISM_REFINEMENT.md#windows-개선판-적용-범위)을 참고하세요. Unity의 `ZombieSurvivor.Editor.BuildWindows.BuildEdition`으로 빌드하면 `Builds/Windows-Edition/ZombieSurvivor.exe`가 생성됩니다. 실행 인수 없이 열면 창가와 외벽, 접촉 음영, 바람, 차량 실내와 조향이 적용됩니다. `-baseEdition`을 추가하면 직전 일반 실행의 기능 조합과 비교할 수 있습니다.
 
 **캐릭터 검수** · [좀비 도감](docs/review/zombies.html)에서 10종을 비교하고 [플레이어 동작](docs/review/player.html)에서 19개 동작을 살펴볼 수 있습니다. 저장소를 내려받은 뒤 HTML 파일을 브라우저로 여세요. [조작법과 촬영본 갱신 방법](docs/review/README.md)
 

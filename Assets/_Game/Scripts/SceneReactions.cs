@@ -172,13 +172,17 @@ namespace ZombieSurvivor
             if (session.Driving || session.IsCinematicPlaying) { previous=t.position; return; }
             if (session.Vision.FlashlightOn && timer>=dust)
             {
-                dust=timer+.07f;
-                var p=t.position+player.TravelFacing*(1.4f+Mathf.Sin(timer*4)*.46f)
-                    +t.right*Mathf.Cos(timer*17)*.28f+Vector3.up*(.35f+.2f*Mathf.Sin(timer*31));
-                ref var dustFx=ref Add(Kind.Dust,p,.74f,new Color(1,.91f,.72f,.59f));
-                dustFx.velocity=new Vector3(.08f,-.12f,0);
+                dust = timer + .066f;
+                var beam = session.Vision.BeamTransform;
+                var p = beam.TransformPoint(.23f*Mathf.Cos(timer*17), .19f*Mathf.Sin(timer*31),
+                    1.65f + .64f*Mathf.Sin(timer*4));
+                if (!ArenaCover.Blocks(beam.position,p))
+                {
+                    ref var dustFx = ref Add(Kind.Dust,p,.79f,new Color(1,.94f,.79f,.76f));
+                    dustFx.velocity = new Vector3(.054f*Mathf.Sin(timer*13),-.09f,.03f);
+                }
             }
-            if(!player.IsGrounded || !player.IsMoving) { previous=t.position; return; }
+            if(!VisualTrial.Atmosphere || !player.IsGrounded || !player.IsMoving) { previous=t.position; return; }
             if ((t.position-previous).sqrMagnitude < (player.IsSprinting ? .64f : .31f)) return;
             previous=t.position;
             Vector3 origin=previous + t.right * ((foot++%2==0) ? .095f : -.095f);
@@ -207,7 +211,7 @@ namespace ZombieSurvivor
             float dt=session.IsRunning ? Time.deltaTime : 0;
             timer+=dt;
             ResetDoors(false);
-            if(dt>0 && VisualTrial.Atmosphere) Emit();
+            if(dt>0 && VisualTrial.Breeze) Emit();
             if(live==0) return;
             for(int i=0;i<slots.Length;i++)
             {
@@ -240,11 +244,18 @@ namespace ZombieSurvivor
                     continue;
                 }
                 float size=f.kind switch { Kind.Ring=>.26f*t,Kind.Print=>.061f,Kind.Chip=>.024f,
-                    Kind.Mark=>.041f,Kind.Dust=>.009f,Kind.Splash=>.06f+.12f*t,_=>.05f+.16f*t };
+                    Kind.Mark=>.041f,Kind.Dust=>.012f,Kind.Splash=>.06f+.12f*t,_=>.05f+.16f*t };
                 if (f.kind==Kind.Chip || f.kind==Kind.Splash) p.y-=4.9f*f.age*f.age;
                 if(f.kind!=Kind.Mark && f.kind!=Kind.Ring && f.kind!=Kind.Print) q=cam.transform.rotation;
                 var tint=f.tint;
                 tint.a*=1-t*t;
+                if(f.kind==Kind.Dust)
+                {
+                    if (!session.Vision.FlashlightOn) continue;
+                    var beam = session.Vision.BeamTransform;
+                    float alignment = Vector3.Dot(beam.forward,(p-beam.position).normalized);
+                    tint.a *= Mathf.InverseLerp(.92f,.985f,alignment)*Mathf.SmoothStep(0,1,t*6);
+                }
                 properties.SetColor(Tint,tint);
                 properties.SetFloat(Style,f.kind==Kind.Ring ? 1 : f.kind==Kind.Mark ? 2 : f.kind==Kind.Print ? 3 : 0);
                 var scale=new Vector3(size,f.kind==Kind.Print ? .125f : size,1);

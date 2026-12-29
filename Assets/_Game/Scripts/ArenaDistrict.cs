@@ -1428,7 +1428,7 @@ namespace ZombieSurvivor
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             UpdateTvScreen(Time.time);
-            if (VisualTrial.Atmosphere && Time.time>=nextGust)
+            if (VisualTrial.Breeze && Time.time>=nextGust)
             {
                 nextGust=Time.time+.042f;
                 foreach(var surface in windSurfaces) surface.Sway(Time.time);
@@ -1621,7 +1621,7 @@ namespace ZombieSurvivor
             Vector3 half = startingHouseInterior.extents;
             var room = ArenaModels.HotelRoom(new Vector2(half.x, half.z), roomCover);
             districtMeshes.Add(room);
-            if (VisualTrial.Atmosphere) windSurfaces.Add(new WindSurface(room,1));
+            if (VisualTrial.Breeze) windSurfaces.Add(new WindSurface(room,1));
             Transform suite = hotelFloors[HotelFloors - 1];
             var interior = Place(suite, room, suite.position, material: suiteMaterials);
             AddBoxCover(interior, roomCover);
@@ -1848,10 +1848,13 @@ namespace ZombieSurvivor
             shelters.Clear();
             mapStructures.Clear();
             windSurfaces.Clear();
-            if (VisualTrial.Atmosphere)
+            if (VisualTrial.Breeze)
             {
                 tree.vertices=stillTree ??= tree.vertices;
+                if (!secondTree) secondTree = Keep(Instantiate(tree));
+                secondTree.vertices = stillTree;
                 windSurfaces.Add(new WindSurface(tree,0));
+                windSurfaces.Add(new WindSurface(secondTree,0,phase:1.37f));
             }
             mapMeshes.Clear();
             mapRoofs.Clear();
@@ -2269,7 +2272,7 @@ namespace ZombieSurvivor
         {
             mapParks.Add(new Bounds(center, new Vector3(16f, 1f, 16f)));
             Place(districtRoot, tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f));
-            var leaningTree = Place(districtRoot, tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
+            var leaningTree = Place(districtRoot, secondTree ? secondTree : tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
             leaningTree.transform.rotation = Quaternion.Euler(3f, 118f, -5f);
             Place(districtRoot, planter, center + new Vector3(-3.7f, 0, 1.4f), new Vector3(3.4f, .64f, 2.7f));
             Place(districtRoot, planter, center + new Vector3(3.6f, 0, -1.7f), new Vector3(3.4f, .64f, 2.7f));
@@ -2559,8 +2562,9 @@ namespace ZombieSurvivor
             item.transform.SetParent(parent, false);
             item.transform.position = position;
             item.GetComponent<MeshFilter>().sharedMesh = mesh;
-            if (mesh == tree && tree != null) AddDetailLevel(item, distantTree, .065f);
-            if (mesh == tree || mesh == shrub) mapMeshes.Add((item.transform, mesh, MapMaterial.Foliage));
+            bool foliage = mesh && (mesh == tree || mesh == secondTree);
+            if (foliage) AddDetailLevel(item, distantTree, .065f);
+            if (foliage || mesh == shrub) mapMeshes.Add((item.transform, mesh, MapMaterial.Foliage));
             if (VisualTrial.Stage >= 2 && material != null && material == suiteMaterials
                 && !mesh.HasVertexAttribute(UnityEngine.Rendering.VertexAttribute.Tangent)) mesh.RecalculateTangents();
             item.GetComponent<MeshRenderer>().sharedMaterial = material != null ? material : palette;

@@ -59,8 +59,11 @@ namespace ZombieSurvivor
 
         internal MeshFilter Filter { get; }
 
-        internal TravelerArms(Transform body, Material material, bool dockWorker = false)
+        private readonly bool driver;
+
+        internal TravelerArms(Transform body, Material material, bool dockWorker = false, bool driving = false)
         {
+            driver = driving;
             var armObject = new GameObject("Traveler arms", typeof(MeshFilter), typeof(MeshRenderer));
             armObject.transform.SetParent(body, false);
             Filter = armObject.GetComponent<MeshFilter>();
@@ -168,6 +171,12 @@ namespace ZombieSurvivor
             Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil) * turn;
             WriteArm(rightWrist, 1f, torso, torsoOffset, 0, grasp.x, phoneGrip, gripRotation, yawn, plant.x);
             WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount, grasp.y, 0f, default, 0f, plant.y);
+            if (driver)
+            {
+                for (int side=0;side<2;side++)
+                    for (int i=side*armVertexCount+SleeveVertexCount;i<(side+1)*armVertexCount;i++)
+                        positions[i] = CarCabin.FitGrip(positions[i]);
+            }
             mesh.SetVertices(positions, 0, positions.Length, MeshUpdateFlags.DontRecalculateBounds);
             mesh.SetNormals(normals, 0, normals.Length, MeshUpdateFlags.DontRecalculateBounds);
         }
