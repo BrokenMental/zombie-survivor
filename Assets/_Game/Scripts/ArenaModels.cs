@@ -106,6 +106,17 @@ namespace ZombieSurvivor
         private const int CrouchFrames = 16;
         internal const float CrouchTorsoPitch = 22f;
         internal static readonly Vector3 CrouchTorsoOffset = new(0f, -.24f, .04f);
+        internal enum CoverPose { Standing, Wall, Crouch, Kneel, Prone }
+
+        // The torso mesh, face and arm sockets must all use the same sampled pose.
+        internal static (float pitch, Vector3 offset) CoverTorso(CoverPose pose) => pose switch
+        {
+            CoverPose.Wall => (-7f, new Vector3(0f, -.16f, -.08f)),
+            CoverPose.Crouch => (CrouchTorsoPitch, CrouchTorsoOffset),
+            CoverPose.Kneel => (68f, new Vector3(0f, -.43f, .01f)),
+            CoverPose.Prone => (82f, TravelerRig.ProneOffset),
+            _ => (0f, Vector3.zero)
+        };
         internal const float HitDuration = .24f;
         private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + OutfitCount, HitFrames];
         private static readonly Mesh[,] weaponHands = new Mesh[(int)WeaponSettings.WeaponModel.Fists + 1, 2];
@@ -161,7 +172,7 @@ namespace ZombieSurvivor
             private readonly Mesh[] bedPoses = new Mesh[BedFrames];
             private readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
             private readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
-            private Mesh idle, air, seated, lying, crouch, wallCover, prone;
+            private Mesh idle, air, seated, lying, crouch, wallCover, kneel, prone;
 
             private readonly Clothing clothing;
             private readonly int outfitIndex;
@@ -179,6 +190,7 @@ namespace ZombieSurvivor
             private Mesh Lying => lying != null ? lying : lying = CreateSurvivorBed(clothing, false, 1f, 0f);
             internal Mesh Crouch => crouch != null ? crouch : crouch = CreateSurvivor(clothing, wearPack, crouch: 1f);
             internal Mesh WallCover => wallCover != null ? wallCover : wallCover = CreateSurvivorWallCover(clothing, wearPack);
+            internal Mesh Kneel => kneel != null ? kneel : kneel = CreateSurvivorKneel(clothing, wearPack);
             internal bool WearsPack => wearPack;
             internal Mesh Prone => prone != null ? prone : prone = CreateSurvivorProne(clothing, wearPack);
             private readonly Mesh[] crawl = new Mesh[27];
@@ -572,8 +584,8 @@ namespace ZombieSurvivor
         {
             Mesh source = TravelerTorso(clothing, wearPack);
             Vector3 hipPivot = TravelerRig.Pivot;
-            Vector3 tuckOffset = new Vector3(0f, -.16f, -.08f);
-            Quaternion pressBack = Quaternion.Euler(-7f, 0f, 0f);
+            var (pitch, tuckOffset) = CoverTorso(CoverPose.Wall);
+            Quaternion pressBack = Quaternion.Euler(pitch, 0f, 0f);
             var model = new ModelBuilder { Worn = clothing };
             for (int side = -1; side <= 1; side += 2)
             {
@@ -587,12 +599,30 @@ namespace ZombieSurvivor
             return CombinePose(source, model.Build("Wall cover legs"), hipPivot, tuckOffset, pressBack, "Traveler (wall cover)");
         }
 
+        private static Mesh CreateSurvivorKneel(Clothing clothing, bool wearPack)
+        {
+            var (pitch, offset) = CoverTorso(CoverPose.Kneel);
+            var model = new ModelBuilder { Worn = clothing };
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float x = side * .125f;
+                var hip = TravelerRig.RestHip + offset + Vector3.right * x;
+                var knee = new Vector3(x, -.915f, .17f);
+                var ankle = new Vector3(x, -.804f, -.206f);
+                model.Trousers(hip, knee, ankle);
+                var boot = Quaternion.Euler(79f, 0f, 0f);
+                AddTravelerBoot(model, ankle + boot * new Vector3(0f, -.031f, .065f), boot);
+            }
+            return CombinePose(TravelerTorso(clothing, wearPack), model.Build("Kneeling legs"),
+                TravelerRig.Pivot, offset, Quaternion.Euler(pitch, 0f, 0f), "Traveler (kneeling)");
+        }
+
         private static Mesh CreateSurvivorProne(Clothing clothing, bool wearPack, float stride = 0f, int lateral = 0)
         {
             Mesh source = TravelerTorso(clothing, wearPack);
             Vector3 hipPivot = TravelerRig.Pivot;
-            Vector3 proneOffset = TravelerRig.ProneOffset;
-            Quaternion faceDown = Quaternion.Euler(82f, 0f, 0f);
+            var (pitch, proneOffset) = CoverTorso(CoverPose.Prone);
+            Quaternion faceDown = Quaternion.Euler(pitch, 0f, 0f);
             var model = new ModelBuilder { Worn = clothing };
             for (int side = -1; side <= 1; side += 2)
             {
@@ -1691,11 +1721,17 @@ namespace ZombieSurvivor
             // During stance the foot travels backward by the same distance as the body travels forward.
             float forward = cycle * (stanceTime * .5f - Mathf.Min(legPhase, stanceTime)
                 + stanceTime * Mathf.SmoothStep(0f, 1f, swing));
-            float raise = Mathf.Sin(swing * Mathf.PI) * clearance;
-            AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .43f, traveler: false, legStyle: legStyle);
+            float arc = Mathf.Sin(swing * Mathf.PI);
+            float raise = arc * clearance;
+            // Trail the toe after lift-off and present the heel before planting flat.
+            float pitch = arc * Mathf.SmoothStep(19f, -12f, Mathf.InverseLerp(.28f, .85f, swing))
+                * Mathf.Min(1f, clearance / .09f);
+            AddLeg(model, side * stance, forward, raise, .047f + forward * .44f + raise * .88f,
+                traveler: false, legStyle: legStyle, pitch: pitch);
         }
 
-        private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward, bool traveler, int legStyle = 0)
+        private static int AddLeg(ModelBuilder model, float x, float forward, float raise, float kneeForward,
+            bool traveler, int legStyle = 0, float pitch = 0f)
         {
             var hip = new Vector3(x, traveler ? TravelerRig.HipY : UndeadHip.y, 0);
             var knee = new Vector3(x, (traveler ? TravelerRig.KneeY : -.55f) + raise * .5f, kneeForward);
@@ -1708,7 +1744,9 @@ namespace ZombieSurvivor
                 if (legStyle == 2)
                 {
                     // Knee pad accent for heavy zombie types (Brute / Armored).
-                    model.RoundedBox(knee.x, knee.y, knee.z + .078f * width, .105f * width, .115f, .055f, Paint.Steel, .022f);
+                    int pad = model.VertexCount;
+                    model.RoundedBox(knee.x, knee.y, knee.z + .065f * width, .105f * width, .115f, .055f, Paint.Steel, .022f);
+                    model.RotateFrom(pad, knee, Quaternion.FromToRotation(Vector3.down, ankle - hip));
                 }
                 else if (legStyle == 1)
                 {
@@ -1727,6 +1765,9 @@ namespace ZombieSurvivor
                 model.Profile(foot, Paint.Boots, .68f, 12,
                     (-.047f, .065f, .127f, .059f), (-.018f, .062f, .120f, .054f),
                     (.029f, .056f, .084f, .021f), (.069f, .055f, .062f, 0f));
+                model.Profile(foot, legStyle == 2 ? Paint.Steel : Paint.Ink, .78f, 12,
+                    (.037f, .059f, .079f, .018f), (.058f, .060f, .072f, .012f));
+                if (pitch != 0f) model.RotateFrom(boot, ankle, Quaternion.Euler(pitch, 0f, 0f));
             }
             return boot;
         }

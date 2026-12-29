@@ -41,6 +41,9 @@ namespace ZombieSurvivor
             bool charger = kind == EnemySettings.EnemyKind.Charger;
             float shoulder = brute ? .33f : brawler || charger ? .27f : ambusher || lunger ? .19f : .225f;
             float sway = gaitPhase < 0f ? 0f : Mathf.Sin(gaitPhase * Mathf.PI * 2f);
+            // The left heel lands at phase zero. The opposite shoulder leads that step.
+            float counter = gaitPhase < 0f ? 0f : Mathf.Cos(gaitPhase * Mathf.PI * 2f);
+            float twist = counter * (fast ? 15f : brute ? 6f : croucher ? 12f : 10f);
             float stanceTime = fast ? .50f : brute || croucher ? .65f : .61f;
             float lift = fast ? .145f : brute ? .078f : .104f;
             int legStyle = brute ? 2 : (kind == EnemySettings.EnemyKind.Runner || ambusher || lunger) ? 1 : 0;
@@ -61,7 +64,7 @@ namespace ZombieSurvivor
             Quaternion chest = Quaternion.Euler(lean + sway * sway * (fast ? 3f : 1.5f), 0f,
                 fast ? -4f : lunger ? 9f : ambusher ? -7f : brute ? 2f : 5f);
             Quaternion strike = Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (14f + bite * 12f),
-                sway * (fast ? -15f : -10f) - raised * 22f + reach * 15f, sway * (brute ? 4f : 8f));
+                -twist - raised * 22f + reach * 15f, sway * (brute ? 4f : 8f));
             model.UndeadOutfit(kind, hip, strike * chest);
             int upperBody = model.VertexCount;
             Vector3 ChestPoint(Vector3 point) => hip + chest * (FitUndeadTorso(point) - hip);
@@ -70,7 +73,7 @@ namespace ZombieSurvivor
             const float croucherScale = .73f;
             for (int side = -1; side <= 1; side += 2)
             {
-                float armSwing = side * sway * (fast ? .105f : .067f);
+                float armSwing = side * counter * (fast ? .13f : brute ? .047f : lunger ? .098f : .075f);
                 float lead = side > 0 ? 1f : .82f;
                 Vector3 elbow;
                 Vector3 wrist;
@@ -84,7 +87,7 @@ namespace ZombieSurvivor
                 {
                     // A slack arm trails the raised one. The runner keeps a more bent elbow.
                     float drag = side < 0 ? 1f - Mathf.Max(raised, reach) : 0f;
-                    float walkReach = gaitPhase >= 0f ? .055f + Mathf.Abs(sway) * .028f : 0f;
+                    float walkReach = gaitPhase >= 0f ? (pursuing ? .095f : .055f) + Mathf.Abs(sway) * .028f : 0f;
                     elbow = new Vector3(side * (shoulder + .025f + raised * .09f - reach * .04f),
                         -.14f + armSwing * .45f + raised * .37f * lead - reach * .01f,
                         .105f + walkReach + armSwing - drag * .104f - raised * .105f + reach * .29f);
@@ -129,7 +132,7 @@ namespace ZombieSurvivor
             float list = ambusher || charger ? -9f : brute ? 3f : lunger ? 13f : 6f;
             model.PlaceFrom(neck, collar + Vector3.forward * .023f,
                 Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (12f + bite * 22f),
-                    sway * -8f, (pursuing ? list * .35f : list) + sway * 4f), headScale);
+                    twist * (pursuing ? .85f : .48f), (pursuing ? list * .35f : list) + sway * 4f), headScale);
             model.RotateFrom(upperBody, hip, strike);
             if (croucher) model.LowerProfile(croucherScale);
             string name = kind switch

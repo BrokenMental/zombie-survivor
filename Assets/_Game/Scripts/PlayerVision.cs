@@ -93,8 +93,13 @@ namespace ZombieSurvivor
             _ => 2.4f
         };
         internal bool HoldingFlashlight => FlashlightOn && Mount == FlashlightMount.Hand;
-        internal Vector3 FlashlightGrip => FollowTorso(new Vector3(-.27f, -.08f, .36f)
-            + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend);
+        internal Vector3 FlashlightGrip => session.Player.CoverPose switch
+        {
+            ArenaModels.CoverPose.Kneel => new Vector3(-.29f, -.72f, .65f),
+            ArenaModels.CoverPose.Prone => new Vector3(-.29f, -.80f, .78f),
+            _ => FollowTorso(new Vector3(-.27f, -.08f, .36f)
+                + ArenaModels.CrouchTorsoOffset * session.Player.CrouchPoseBlend)
+        };
 
         private Vector3 FollowTorso(Vector3 local)
         {
@@ -301,16 +306,10 @@ namespace ZombieSurvivor
                 float crouch = player.CrouchPoseBlend;
                 float tilt = ArenaModels.CrouchTorsoPitch * crouch - 90f * player.LieBlend;
                 Vector3 shift = ArenaModels.CrouchTorsoOffset * crouch;
-                if (player.WallCoverBlend > 0f)
+                if (player.IsHiding)
                 {
-                    tilt = -7f * player.WallCoverBlend;
-                    shift = new Vector3(0f, -.16f, -.08f) * player.WallCoverBlend;
-                }
-                else if (player.ShrubHideBlend > 0f)
-                {
-                    bool prone = player.ShrubHideBlend >= .5f;
-                    tilt = prone ? 82f : ArenaModels.CrouchTorsoPitch;
-                    shift = prone ? Vector3.down * .44f : ArenaModels.CrouchTorsoOffset;
+                    hip = TravelerRig.Pivot;
+                    (tilt, shift) = ArenaModels.CoverTorso(player.CoverPose);
                 }
                 local = hip + shift + Quaternion.Euler(tilt, 0f, 0f) * (local - hip);
                 local = FollowTorso(local);

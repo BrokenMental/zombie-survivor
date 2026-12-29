@@ -24,7 +24,7 @@ namespace ZombieSurvivor.Editor
                 Application.logMessageReceived += (message, stack, type) =>
                 {
                     if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
-                        EditorApplication.Exit(1);
+                        EditorApplication.delayCall += () => EditorApplication.Exit(1);
                 };
                 double deadline = EditorApplication.timeSinceStartup + 600;
                 EditorApplication.update += () => { if (EditorApplication.timeSinceStartup > deadline) EditorApplication.Exit(2); };
@@ -56,6 +56,7 @@ namespace ZombieSurvivor.Editor
         private string pendingFrame;
         private string motion;
         private bool firearm;
+        private Vector3 crown;
 
         private IEnumerator Start()
         {
@@ -135,6 +136,8 @@ namespace ZombieSurvivor.Editor
                     var pose = frame < 17 ? ArenaModels.ZombiePose(data.kind, frame == 0 ? 0 : .002f, ref phase)
                         : ArenaModels.ZombieAttackPose(data.kind, (frame - 17) / 8f);
                     enemy.SetCinematicPose(pose);
+                    if (frame is >= 1 and <= 16 && Mathf.Abs(pose.bounds.min.y + 1f) > .01f)
+                        Debug.LogError($"{id} walk {frame}: support foot at {pose.bounds.min.y:F4}");
                     if (club != null)
                         club.localPosition = ArenaModels.ZombieGrip(pose)
                             - club.localRotation * (ArenaModels.WeaponGrip(WeaponSettings.WeaponModel.Club, false) * club.localScale.x);
@@ -166,6 +169,8 @@ namespace ZombieSurvivor.Editor
             follow.SetMode(id == "side" ? FollowCamera.CameraMode.FollowFacing : FollowCamera.CameraMode.Orbit, false);
             follow.SnapToTarget();
             yield return null;
+            if (id == "prone")
+                crown = player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.vertices.OrderByDescending(v => v.y).First();
             if (prone)
             {
                 InputKeys(Key.Z);
@@ -208,6 +213,14 @@ namespace ZombieSurvivor.Editor
                 if (frame % 3 == 0) pendingFrame = $"{id}-{frame / 3}";
             }
             if (!observed) Debug.LogError($"Missing action {id}");
+            if (id == "prone")
+            {
+                InputKeys(Key.Z);
+                yield return null;
+                InputKeys();
+                yield return new WaitForSeconds(.4f);
+                if (player.IsProne) Debug.LogError("Did not stand up from prone");
+            }
             if (target != null)
             {
                 session.UnregisterActiveEnemy(target);
@@ -225,6 +238,8 @@ namespace ZombieSurvivor.Editor
 
         private void LateUpdate()
         {
+            if (motion is ("prone" or "crawl" or "side") && player.IsProne)
+                CheckPronePose();
             if (pendingFrame == null) return;
             Isolate(player);
             var center = player.transform.position;
@@ -234,6 +249,31 @@ namespace ZombieSurvivor.Editor
             if (firearm) center.z += .50f;
             Capture(pendingFrame, center, motion == "jump" ? 1.65f : firearm ? 1.32f : 1.12f);
             pendingFrame = null;
+        }
+
+        private void CheckPronePose()
+        {
+            // Compare against the rendered head, independently of the posture thresholds.
+            var body = player.BodyVisual;
+            var face = body.Find("Traveler Face");
+            var expected = body.InverseTransformPoint(face.TransformPoint(crown));
+            var torso = body.GetComponent<MeshFilter>().sharedMesh;
+            if (!torso.vertices.Any(v => (v - expected).sqrMagnitude < .000025f))
+                Debug.LogError($"{motion} {torso.name}: face separated from head");
+            var arms = body.Find("Traveler arms").GetComponent<MeshFilter>().sharedMesh.vertices;
+            for (int i = 0; i < 2; i++)
+            {
+                // The first sleeve ring is centered on the inner shoulder socket.
+                int side = i == 0 ? 1 : -1;
+                var socket = TravelerArms.Socket(side);
+                var center = Vector3.zero;
+                for (int j = 0; j < TravelerArms.Sides; j++) center += arms[i * (arms.Length / 2) + j];
+                if (Vector3.Distance(body.TransformPoint(center / TravelerArms.Sides), face.TransformPoint(socket)) > .005f)
+                    Debug.LogError($"{motion} {torso.name}: shoulder {side} detached");
+            }
+            float floor = Mathf.Min(torso.bounds.min.y, arms.Min(v => v.y));
+            if (floor < -1.005f || floor > -.98f)
+                Debug.LogError($"{motion} {torso.name}: ground contact at {floor:F4}, arm vertex {System.Array.FindIndex(arms, v => v.y == floor)}");
         }
 
         private void Capture(string name, Vector3 center, float radius)

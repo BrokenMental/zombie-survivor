@@ -6,7 +6,9 @@ namespace ZombieSurvivor
 {
     internal sealed class TravelerArms : IDisposable
     {
-        private const int Sides = 18;
+        internal const int Sides = 18;
+        internal static Vector3 Socket(float side) =>
+            new(side * (TravelerRig.Shoulder.x - .069f), TravelerRig.ShoulderY - .009f, .004f);
         private const int CuffStart = 15;
         private static readonly float[] SleeveRadii =
         {
@@ -28,14 +30,17 @@ namespace ZombieSurvivor
         private readonly Vector3[] handVertices;
         private const float PalmDepth = .028f;
         private Vector3 plantAnchor;
-        private float previousPlant;
+        // Leave room for the sleeve when the forearm is nearly parallel to the floor.
+        private const float WristRise = .012f;
+        internal const float PalmOnGround = -1f + PalmDepth + WristRise;
+        private Vector2 previousPlant;
         internal Vector3 SupportWrist(float side, float weight)
         {
-            var wrist = new Vector3(side * .295f, -1f + PalmDepth, .435f);
+            var wrist = new Vector3(side * .295f, PalmOnGround, .435f);
             if (weight < .999f) return wrist;
             // Hold the palm still through the compression plateau, within arm reach.
             Transform root = Filter.transform;
-            if (previousPlant * side < .999f) plantAnchor = root.TransformPoint(wrist);
+            if ((side > 0f ? previousPlant.x : previousPlant.y) < .999f) plantAnchor = root.TransformPoint(wrist);
             Vector3 correction = root.InverseTransformPoint(plantAnchor) - wrist;
             correction.y = 0f;
             return wrist + Vector3.ClampMagnitude(correction, .12f);
@@ -141,7 +146,7 @@ namespace ZombieSurvivor
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
             float torsoPitch = 0f, Vector3 torsoOffset = default, Quaternion? torsoTurn = null,
-            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f, Vector2 grasp = default, float plant = 0f)
+            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f, Vector2 grasp = default, Vector2 plant = default)
         {
             renderer.forceRenderingOff = !visible;
             Quaternion turn = torsoTurn ?? Quaternion.identity;
@@ -161,8 +166,8 @@ namespace ZombieSurvivor
             previousYawn = yawn;
             previousGripRotation = gripRotation;
             Quaternion torso = Quaternion.Euler(-29f * recoil + torsoPitch, 0f, 12f * recoil) * turn;
-            WriteArm(rightWrist, 1f, torso, torsoOffset, 0, grasp.x, phoneGrip, gripRotation, yawn, Mathf.Max(0f, plant));
-            WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount, grasp.y, 0f, default, 0f, Mathf.Max(0f, -plant));
+            WriteArm(rightWrist, 1f, torso, torsoOffset, 0, grasp.x, phoneGrip, gripRotation, yawn, plant.x);
+            WriteArm(leftWrist, -1f, torso, torsoOffset, armVertexCount, grasp.y, 0f, default, 0f, plant.y);
             mesh.SetVertices(positions, 0, positions.Length, MeshUpdateFlags.DontRecalculateBounds);
             mesh.SetNormals(normals, 0, normals.Length, MeshUpdateFlags.DontRecalculateBounds);
         }
@@ -173,7 +178,7 @@ namespace ZombieSurvivor
             var shoulder = Vector3.Scale(TravelerRig.Shoulder, new Vector3(side, 1f, 1f));
             Vector3 hip = TravelerRig.Pivot;
             shoulder = hip + torsoOffset + torso * (shoulder - hip);
-            Vector3 socket = shoulder + torso * new Vector3(-side * .069f, -.009f, .004f);
+            Vector3 socket = hip + torsoOffset + torso * (Socket(side) - hip);
             Vector3 reach = wrist - shoulder;
             Vector3 axis = reach.sqrMagnitude > .0001f ? reach.normalized : torso * Vector3.down;
             Vector3 pole = torso * Vector3.Lerp(new Vector3(side * .30f, -.38f, -.86f),
@@ -229,7 +234,7 @@ namespace ZombieSurvivor
             {
                 // Local +Z faces the palm. Set the lowest fingertip on the sole plane.
                 handAngle = Quaternion.Slerp(handAngle, Quaternion.LookRotation(Vector3.down, Vector3.forward), plant);
-                handCenter = Vector3.Lerp(handCenter, wrist + Vector3.forward * .021f, plant);
+                handCenter = Vector3.Lerp(handCenter, wrist + new Vector3(0f, -WristRise, .021f), plant);
             }
             Vector3 handMirror = new(side, 1f, 1f);
             for (int i = 0; i < handVertices.Length; i++, start++)

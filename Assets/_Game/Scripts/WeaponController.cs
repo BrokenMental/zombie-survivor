@@ -539,6 +539,7 @@ namespace ZombieSurvivor
                 Vector3 freeRight = new Vector3(TravelerRig.RestWristX, TravelerRig.WristY, .055f + swing);
                 Vector3 freeLeft = new Vector3(-TravelerRig.RestWristX, TravelerRig.WristY, .055f - swing);
                 float torsoPitch = 0f;
+                Vector2 plant = default;
                 Vector3 torsoOffset = player.RestTorsoOffset;
                 if (movingTorso)
                 {
@@ -572,31 +573,32 @@ namespace ZombieSurvivor
                     freeRight = Vector3.Lerp(freeRight, bedRight, player.LieBlend);
                     freeLeft = Vector3.Lerp(freeLeft, bedLeft, player.LieBlend);
                 }
-                else if (player.WallCoverBlend > .001f)
+                else if (player.IsHiding)
                 {
-                    float wb = player.WallCoverBlend;
-                    torsoPitch = -7f * wb;
-                    torsoOffset = new Vector3(0f, -.16f, -.08f) * wb;
-                    freeRight = Vector3.Lerp(freeRight, new Vector3(.22f, -.36f, -.04f), wb);
-                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.22f, -.36f, -.04f), wb);
-                }
-                else if (player.ShrubHideBlend > .001f)
-                {
-                    float sb = player.ShrubHideBlend;
-                    if (sb >= .5f)
+                    var pose = player.CoverPose;
+                    (torsoPitch, torsoOffset) = ArenaModels.CoverTorso(pose);
+                    switch (pose)
                     {
-                        torsoPitch = 82f;
-                        torsoOffset = TravelerRig.ProneOffset;
-                        float stride = player.IsProne ? player.CrawlStride : 0f;
-                        freeRight = new Vector3(.24f, -.84f, .78f - stride * .15f);
-                        freeLeft = new Vector3(-.24f, -.84f, .78f + stride * .15f);
-                    }
-                    else
-                    {
-                        torsoPitch = 22f;
-                        torsoOffset = new Vector3(0f, -.24f, .04f);
-                        freeRight = new Vector3(.22f, -.52f, .20f);
-                        freeLeft = new Vector3(-.22f, -.52f, .20f);
+                        case ArenaModels.CoverPose.Wall:
+                            freeRight = new Vector3(.22f, -.36f, -.04f);
+                            freeLeft = new Vector3(-.22f, -.36f, -.04f);
+                            break;
+                        case ArenaModels.CoverPose.Crouch:
+                            freeRight = new Vector3(.22f, -.52f, .20f);
+                            freeLeft = new Vector3(-.22f, -.52f, .20f);
+                            break;
+                        case ArenaModels.CoverPose.Kneel:
+                            freeRight = new Vector3(.24f, TravelerArms.PalmOnGround, .52f);
+                            freeLeft = new Vector3(-.24f, TravelerArms.PalmOnGround, .52f);
+                            plant = holdsFlashlight ? Vector2.right : Vector2.one;
+                            break;
+                        case ArenaModels.CoverPose.Prone:
+                            float stride = player.IsProne ? player.CrawlStride : 0f;
+                            int lateral = player.IsProne ? player.CrawlSide : 0;
+                            freeRight = CrawlWrist(1, stride, lateral);
+                            freeLeft = CrawlWrist(-1, stride, lateral);
+                            plant = holdsFlashlight ? Vector2.right : Vector2.one;
+                            break;
                     }
                 }
                 else if (player.CrouchPoseBlend > 0f)
@@ -716,7 +718,6 @@ namespace ZombieSurvivor
                     if (!holdsFlashlight && melee)
                         finalLeft = Vector3.Lerp(finalLeft, new Vector3(-.72f + .22f * brace, .39f - .22f * brace, .21f + .27f * brace), fall);
                 }
-                float plant = 0f;
                 if (player.LandingWeight > 0f && !firstPerson && !Session.IsPlayerGrabbed && phone == null)
                 {
                     float weight = player.LandingWeight;
@@ -724,13 +725,13 @@ namespace ZombieSurvivor
                     {
                         finalLeft = Vector3.Lerp(finalLeft, player.Arms.SupportWrist(-1f, weight), weight);
                         grasp.y *= 1f - weight;
-                        plant = -weight;
+                        plant.y = weight;
                     }
                     else if (fists)
                     {
                         finalRight = Vector3.Lerp(finalRight, player.Arms.SupportWrist(1f, weight), weight);
                         grasp.x *= 1f - weight;
-                        plant = weight;
+                        plant.x = weight;
                     }
                     if (fists && !holdsFlashlight)
                         finalRight = Vector3.Lerp(finalRight, new Vector3(.46f, -.47f, .025f), weight);
@@ -741,6 +742,17 @@ namespace ZombieSurvivor
                 player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || usingItem || (player.IsUsingObstacle && !player.IsVaultingObstacle),
                     torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp, plant);
             }
+        }
+
+        private static Vector3 CrawlWrist(int side, float stride, int lateral)
+        {
+            // Reach opposite the bent knee. The supporting palm stays on the ground.
+            float advance = -side * stride;
+            float pull = Mathf.Max(0f, advance);
+            float sideways = lateral * pull * (lateral == side ? .16f : .065f);
+            float lift = Mathf.Sin(pull * Mathf.PI) * .055f;
+            return new Vector3(side * .24f + sideways, TravelerArms.PalmOnGround + lift,
+                .69f + advance * (lateral == 0 ? .15f : .055f));
         }
 
         private static float Phase(float age, float start, float end) =>

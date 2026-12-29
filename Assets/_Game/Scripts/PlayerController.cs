@@ -215,6 +215,17 @@ namespace ZombieSurvivor
         public float WallCoverBlend => hideMode == HideMode.WallCover ? hideProgress : 0f;
         public bool IsProne => hideMode == HideMode.Crawl;
         public float ShrubHideBlend => IsHiddenInShrub || IsProne ? hideProgress : 0f;
+        internal ArenaModels.CoverPose CoverPose
+        {
+            get
+            {
+                float t = Mathf.SmoothStep(0f, 1f, hideProgress);
+                if (IsInWallCover) return t > .35f ? ArenaModels.CoverPose.Wall : ArenaModels.CoverPose.Standing;
+                if (t < .15f || !(IsHiddenInShrub || IsProne)) return ArenaModels.CoverPose.Standing;
+                if (t < .40f) return ArenaModels.CoverPose.Crouch;
+                return t < .68f ? ArenaModels.CoverPose.Kneel : ArenaModels.CoverPose.Prone;
+            }
+        }
         public float VisibilityScale =>
             IsHiddenInShrub && hideProgress >= .45f ? .20f
             : IsProne && hideProgress >= .5f ? .42f
@@ -633,7 +644,7 @@ namespace ZombieSurvivor
                         Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
                 }
                 if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
-                if (bodyModel != null) bodyModel.sharedMesh = t > .35f ? poses.WallCover : poses.Idle;
+                if (bodyModel != null) bodyModel.sharedMesh = CoverPose == ArenaModels.CoverPose.Wall ? poses.WallCover : poses.Idle;
             }
             else
             {
@@ -648,8 +659,13 @@ namespace ZombieSurvivor
                     Quaternion.Slerp(hidePhase == RestPhase.Exiting ? hideTargetRotation : hideStartRotation, hideTargetRotation, t));
                 if (BodyVisual != null) BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 if (bodyModel != null)
-                    bodyModel.sharedMesh = t < .15f ? poses.Idle : t < .50f ? poses.Crouch :
-                        IsHiddenInShrub ? ArenaModels.Outfit(worn, false).Prone : poses.Prone;
+                    bodyModel.sharedMesh = CoverPose switch
+                    {
+                        ArenaModels.CoverPose.Crouch => poses.Crouch,
+                        ArenaModels.CoverPose.Kneel => poses.Kneel,
+                        ArenaModels.CoverPose.Prone => IsHiddenInShrub ? ArenaModels.Outfit(worn, false).Prone : poses.Prone,
+                        _ => poses.Idle
+                    };
             }
         }
 
@@ -1825,16 +1841,11 @@ namespace ZombieSurvivor
             {
                 rot = Quaternion.Euler(-90f * LieBlend, 0f, 0f);
             }
-            else if (WallCoverBlend > .001f)
+            else if (IsHiding)
             {
-                rot = Quaternion.Euler(-7f * WallCoverBlend, 0f, 0f);
-                offset = new Vector3(0f, -.16f, -.08f) * WallCoverBlend;
-            }
-            else if (ShrubHideBlend > .001f)
-            {
-                bool prone = ShrubHideBlend >= .5f;
-                rot = Quaternion.Euler(prone ? 82f : 22f, 0f, 0f);
-                offset = prone ? TravelerRig.ProneOffset : new Vector3(0f, -.24f, .04f);
+                (float pitch, Vector3 shift) = ArenaModels.CoverTorso(CoverPose);
+                rot = Quaternion.Euler(pitch, 0f, 0f);
+                offset = shift;
             }
             else if (LandingWeight > 0f)
             {
