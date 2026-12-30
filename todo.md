@@ -117,3 +117,5 @@
 - [2026-12-15](todo_logs/todo_log_2026-12-15.md) · [2026-12-14](todo_logs/todo_log_2026-12-14.md) · [2026-12-13](todo_logs/todo_log_2026-12-13.md) · [2026-12-12](todo_logs/todo_log_2026-12-12.md) · [2026-12-11](todo_logs/todo_log_2026-12-11.md) · [2026-12-09](todo_logs/todo_log_2026-12-09.md)
 - [2026-12-08](todo_logs/todo_log_2026-12-08.md) · [2026-12-07](todo_logs/todo_log_2026-12-07.md) · [2026-12-06](todo_logs/todo_log_2026-12-06.md) · [2026-12-05](todo_logs/todo_log_2026-12-05.md) · [2026-12-04](todo_logs/todo_log_2026-12-04.md) · [2026-12-03](todo_logs/todo_log_2026-12-03.md)
 - [2026-11-26](todo_logs/todo_log_2026-11-26.md) · [2026-11-03](todo_logs/todo_log_2026-11-03.md)
+
+[2026-12-30 공통 사전 적용과 검증 경험 기록](todo_logs/todo_log_2026-12-30.md#공통-사전-적용과-검증-경험-기록)
