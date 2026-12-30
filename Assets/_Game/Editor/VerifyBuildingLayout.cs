@@ -717,7 +717,15 @@ namespace ZombieSurvivor.Editor
                 var enemy = Instantiate(session.EnemyPrefab);
                 var offset = offsets[group.Count];
                 enemy.Spawn(session, settings.First(s => s.kind == kind), start + offset);
+                // Spawn randomizes both the heading and the first sight tick. Keep the
+                // approach facing the player even when perception runs almost 160 ms later.
                 enemy.transform.forward = -offset;
+                typeof(EnemyController).GetField("wanderHeading", flags).SetValue(enemy, enemy.transform.forward);
+                Check(enemy.CanSee(start), $"{kind} starts with clear sight of the player");
+                if (kind == EnemySettings.EnemyKind.Lunger)
+                {
+                    typeof(EnemyController).GetField("nextSight", flags).SetValue(enemy, Time.time + .159f);
+                }
                 group.Add(enemy);
             }
             var chased = new HashSet<EnemyController>();
@@ -728,7 +736,8 @@ namespace ZombieSurvivor.Editor
                 yaw.SetValue(follow, frame * 2f - 90f);
                 yield return null;
                 foreach (var enemy in group)
-                    if (enemy.IsChasing) chased.Add(enemy);
+                    if (enemy.IsChasing && chased.Add(enemy))
+                        Debug.Log($"Night pursuit {enemy.Definition.kind} frame={frame} sight={enemy.CanSee(player.transform.position)} visible={enemy.VisibleToPlayer}");
                 bool attacking = group.Any(enemy => (bool)pending.GetValue(enemy));
                 for (int i = 1; i < group.Count; i++)
                     if ((bool)pending.GetValue(group[i]) && attackingFromRear.Add(group[i]))
