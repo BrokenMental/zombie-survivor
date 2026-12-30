@@ -3123,14 +3123,16 @@ namespace ZombieSurvivor.Editor
             Check(session.Vision.HasFlashlight && !parkFlashlight.gameObject.activeSelf,
                 $"the park flashlight is collectible through normal input (player={player.transform.position}, target={parkFlashlight.position})");
             session.Restart();
+            // A randomized ground-floor restart can begin the lobby scene on the very
+            // next Update. Move before yielding so this test measures the street clock.
+            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
+            Physics.SyncTransforms();
             yield return null;
             Check(!session.Vision.HasFlashlight && parkFlashlight.gameObject.activeSelf,
                 "restart restores the park flashlight");
 
-            // Step outside the hotel so survival time can advance and clear Map 1.
-            player.transform.position = new Vector3(17.2f, 1.025f, 0f);
-            Physics.SyncTransforms();
             yield return new WaitForSeconds(.1f);
+            Check(!session.IsLobbyScenePlaying && session.Elapsed > 0, "street clock starts outside the hotel");
             session.Advance(121f);
             yield return CaptureStreetSight(session, follow, 0f, false, "clear-night-street");
 
