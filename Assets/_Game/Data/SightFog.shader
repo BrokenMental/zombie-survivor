@@ -11,7 +11,7 @@ Shader "ZombieSurvivor/SightFog"
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin;
             float4 _DistrictFinish;
-            float4 _DistrictEffects; // Cavity shading, intro focus, atmospheric perspective, shafts
+            float4 _DistrictEffects; // Intro focus, atmospheric perspective, shafts, unused
             float4 _SurvivorSightForward;
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
@@ -274,41 +274,7 @@ Shader "ZombieSurvivor/SightFog"
                 half cloud = _SurvivorWeatherHaze.x;
                 float2 px = rcp(_ScaledScreenParams.xy);
                 half3 c = src.rgb;
-                float edgeWidth = fwidth(eye);
-                if (_DistrictEffects.x > .5 && _DistrictFinish.x > 1 && eye < 24)
-                {
-                    // Opposed pairs reject flat ramps and the far side of depth discontinuities.
-                    float2 spread = px * clamp(34 / max(eye,1),2,9);
-                    half occ = 0;
-                    [unroll] for(int axis=0; axis<4; ++axis)
-                    {
-                        float2 dir = axis==0 ? float2(1,0) : axis==1 ? float2(0,1)
-                            : axis==2 ? float2(.71,.71) : float2(.71,-.71);
-                        float a = eye - Eye(uv + spread*dir), b = eye - Eye(uv - spread*dir);
-                        occ += smoothstep(.014,.12,a+b) * (1-smoothstep(.22,.62,max(abs(a),abs(b))));
-                    }
-                    // A steep depth jump usually marks the silhouette of a railing or hair.
-                    float contour = saturate(edgeWidth / max(.06, .07*eye));
-                    half cavity = .078 * occ * (1-smoothstep(14,24,eye)) * (1-contour);
-                    if (_DistrictEffects.x > 1.5 && unity_OrthoParams.w < .5)
-                    {
-                        // A second radius softens the narrow seam under cabinets and ledges.
-                        // Reject both near silhouettes and a background seen across a gap.
-                        float2 reach = spread * 2.45;
-                        half broad = 0;
-                        [unroll] for(int k = 0; k < 2; ++k)
-                        {
-                            float2 offset = k == 0 ? float2(reach.x, 0) : float2(0, reach.y);
-                            float a = eye - Eye(uv + offset), b = eye - Eye(uv - offset);
-                            broad += smoothstep(.035, .26, a + b)
-                                * (1 - smoothstep(.36, .88, max(abs(a), abs(b))));
-                        }
-                        cavity = min(.36, cavity * 1.08 + .106 * broad
-                            * (1 - smoothstep(8, 18, eye)) * (1 - contour));
-                    }
-                    c *= 1 - cavity * lerp(.56,1,day);
-                }
-                if (_DistrictEffects.y > .5 && _DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > _DistrictFinish.w)
+                if (_DistrictEffects.x > .5 && _DistrictFinish.w > .5 && _DistrictFinish.x > 1 && eye > _DistrictFinish.w)
                 {
                     half3 blur = 0;
                     half weights = 0;
@@ -334,12 +300,12 @@ Shader "ZombieSurvivor/SightFog"
                     float3 world = ComputeWorldSpacePosition(uv,SampleSceneDepth(uv),UNITY_MATRIX_I_VP);
                     distanceMetres = distance(world.xz,_SurvivorNearSight.xy);
                 }
-                half air = _DistrictEffects.z * outdoors * day * smoothstep(13,78,distanceMetres)
+                half air = _DistrictEffects.y * outdoors * day * smoothstep(13,78,distanceMetres)
                     * (1-step(_ProjectionParams.z*.96,eye));
                 c = lerp(c,half3(.41,.51,.59),air*(.16+.08*cloud));
                 // Sample the sky along the sun direction. No colour from hidden geometry is used.
                 float3 sunVS = mul((float3x3)UNITY_MATRIX_V,_SurvivorSunDirection.xyz);
-                if (_DistrictEffects.w > .5 && _DistrictFinish.x > 2 && outdoors > .5
+                if (_DistrictEffects.z > .5 && _DistrictFinish.x > 2 && outdoors > .5
                     && day > .2 && sunVS.z < -.25 && unity_OrthoParams.w < .5)
                 {
                     float2 lightUV = sunVS.xy * float2(UNITY_MATRIX_P._m00,UNITY_MATRIX_P._m11*_ProjectionParams.x)
