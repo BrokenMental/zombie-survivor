@@ -47,7 +47,7 @@ namespace ZombieSurvivor
         private Material palette;
         private Material suiteMaterials;
         private int coverLayer;
-        private Mesh lamp, tree, planter, bench, parasol, shrub;
+        private Mesh lamp, tree, planter, bench, parasol, shrub, grass;
         private Mesh chestBase, chestLid, streetChestBase, streetChestLid, binBase, binLid;
         private Mesh deskBase, deskDrawer, bed, chair, tv, deskPhone;
         private Mesh windowFrameNormal, windowFrameThick, windowGlassNormal, windowGlassThick, brokenWindowGlass, storeyGlass;
@@ -1785,6 +1785,7 @@ namespace ZombieSurvivor
             coverLayer = LayerMask.NameToLayer("ArenaCover");
             lamp = Keep(ArenaModels.StreetLight());
             tree = Keep(ArenaModels.ParkTree());
+            if (VisualTrial.Park) grass = Keep(ArenaModels.ParkGrass());
             distantTree = Keep(ArenaModels.DistantTree());
             planter = Keep(ArenaModels.Planter());
             bench = Keep(ArenaModels.Bench());
@@ -2279,6 +2280,11 @@ namespace ZombieSurvivor
         private void BuildPark(Vector3 center, int row)
         {
             mapParks.Add(new Bounds(center, new Vector3(16f, 1f, 16f)));
+            if (grass)
+            {
+                var verge = Place(districtRoot, grass, center);
+                verge.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
             Place(districtRoot, tree, center + new Vector3(-3.2f, 0, -2.9f), new Vector3(.34f, 2.3f, .34f));
             var leaningTree = Place(districtRoot, secondTree ? secondTree : tree, center + new Vector3(3f, 0, 3.2f), new Vector3(.34f, 2.3f, .34f));
             leaningTree.transform.rotation = Quaternion.Euler(3f, 118f, -5f);

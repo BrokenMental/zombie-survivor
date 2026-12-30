@@ -179,7 +179,7 @@ namespace ZombieSurvivor
         internal void SetPlayerVisibility(bool visible)
         {
             VisibleToPlayer = visible;
-            if (!visible && VisualTrial.SunShadows) CastSunShadow(false);
+            if (!visible && (VisualTrial.SunShadows || VisualTrial.LampShadows)) CastShadow(false);
             if (visible)
             {
                 renderUntil = Time.time + .20f;

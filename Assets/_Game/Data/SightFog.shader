@@ -19,7 +19,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorWeatherHaze; // Cloud cover, rain
             float4 _SurvivorBuildingLight; // x: dark interior, y: lit interior, z: flashlight on, w: hotel intro
             float4 _SurvivorBuildingBounds; // Current building center and extents on XZ
-            float4 _SurvivorBuildingHeight; // Current storey's floor and ceiling world heights
+            float4 _SurvivorBuildingHeight; // Floor, ceiling, adaptation, physically indoors
             float4 _SurvivorBeacon; // Rescue beacon XZ, power active, player elevated
             float4 _SurvivorStartingHouse; // Starting house center and extents on XZ
             float4 _SurvivorSunDirection; // Direction to the sun and sky warmth
@@ -70,7 +70,7 @@ Shader "ZombieSurvivor/SightFog"
                 float2 delta = abs(position.xz - _SurvivorBuildingBounds.xy) - _SurvivorBuildingBounds.zw;
                 float spread = max(delta.x, delta.y);
                 float height = max(_SurvivorBuildingHeight.x - position.y, position.y - _SurvivorBuildingHeight.y);
-                return (1 - smoothstep(-.12, .12, spread)) * (1 - smoothstep(.025, .14, height));
+                return (1 - smoothstep(-.12, .12, spread)) * (1 - smoothstep(.025, .14, height)) * _SurvivorBuildingHeight.z;
             }
 
             float SightShade(float3 position, float night)
@@ -123,7 +123,7 @@ Shader "ZombieSurvivor/SightFog"
 
             float RainStreaks(float2 screen)
             {
-                if (_SurvivorWeatherHaze.y < .5 || _SurvivorBuildingBounds.z > .01) return 0;
+                if (_SurvivorWeatherHaze.y < .5 || _SurvivorBuildingHeight.w > .5) return 0;
                 float2 rain = float2(screen.x * (_ScaledScreenParams.x / _ScaledScreenParams.y) + screen.y * .20,
                     screen.y - _Time.y * 1.35) * float2(184, 24);
                 float2 tile = floor(rain);

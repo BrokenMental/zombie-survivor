@@ -128,6 +128,29 @@ namespace ZombieSurvivor
                     if (fractured)
                         damage.BrokenWall(new Vector3(x, solidHeight, facade), wing, h - solidHeight, thickness, 0f, wall, block);
                     float windowWidth = Mathf.Min(1.55f, wing * .67f);
+                    if (VisualTrial.Wear && wing > 4f)
+                    {
+                        // Branch from the stressed upper window corner, clear of the canopy and pipe.
+                        int seed = block * 11 + column * 3 + side;
+                        float face = side * (d * .5f + .005f);
+                        var corner = new Vector3(x + column * (windowWidth * .5f + .1f), 2.05f, face);
+                        int count = fractured ? 10 : 4 + seed % 4;
+                        for (int j = 0; j < count; j++)
+                        {
+                            float shift = .07f + .108f * Mathf.Sin(seed + j * 2.7f);
+                            var end = corner + new Vector3(column * shift, .135f + .05f * Mathf.Sin(seed + j), 0);
+                            float width = (fractured ? .038f : .021f) * (1f - .8f * j / count);
+                            model.Streak(corner, end, width, width * .86f, side, Paint.Boots);
+                            if (j % 3 == 1)
+                            {
+                                var fork = end + new Vector3(column * .21f, -.074f, side * .002f);
+                                model.Streak(end, fork, width * .64f, .002f, side, Paint.Boots);
+                                model.Streak(end + Vector3.up * .012f, fork + Vector3.up * .027f,
+                                    width * 1.2f, .006f, side, Paint.Silver);
+                            }
+                            corner = end;
+                        }
+                    }
                     float windowZ = facade + side * .21f;
                     int visibleFloors = fractured ? stories - 1 : stories;
                     for (int floor = 0; floor < visibleFloors; floor++)
@@ -221,6 +244,26 @@ namespace ZombieSurvivor
                                 model.Box(edge+.058f,y,outZ+side*.064f,.022f,.024f,.012f,Paint.Boots,.004f);
                             }
                             model.Pipe(new Vector3(edge,.14f,outZ),new Vector3(edge,.078f,outZ+side*.13f),.046f,Paint.Steel);
+                            if (VisualTrial.Wear && wing > 4f)
+                            {
+                                // Leaching from the lower pipe clamp. A broad faded lip feeds narrow rivulets.
+                                for (int i = 0; i < 3; i++)
+                                {
+                                    float seed = block + side * 2.7f + column + i * 1.78f;
+                                    float length = .32f + .31f * (.5f + .5f * Mathf.Sin(seed));
+                                    var from = new Vector3(edge - column * (.054f + i * .018f), 1.67f,
+                                        outZ - side * (.048f - i * .0015f));
+                                    for (int j = 1; j <= 5; j++)
+                                    {
+                                        var to = from + new Vector3(.009f * Mathf.Sin(seed + j) - column * .009f,
+                                            -length / 5, 0);
+                                        float width = i == 0 ? .034f : i == 1 ? .017f : .007f;
+                                        model.Streak(from, to, width * (6 - j) / 5, width * (5.3f - j) / 5, side,
+                                            i == 1 ? Paint.Rust : Paint.Boots);
+                                        from = to;
+                                    }
+                                }
+                            }
                         }
                         if (stories > 1 && column < 0)
                         {
@@ -315,10 +358,10 @@ namespace ZombieSurvivor
                     var fallen = new Vector3(damagedWing * w * .34f, .19f, facade + side * .68f);
                     damage.BrokenSlab(fallen, new Vector3(1.85f, 1.20f, .24f), new Vector3(81f, side * 19f, -9f), wall, block);
                     damage.ScatterRubble(fallen - Vector3.up * fallen.y, new Vector2(1.16f, .56f), 8, block, wall);
-                    if (VisualTrial.Materials && block%3==1)
+                    if ((VisualTrial.Materials || (VisualTrial.Wear && w >= 13.5f)) && block%3==1)
                     {
                         // Keep the chair beside the slab, away from the entrance.
-                        Vector3 p = fallen + new Vector3(damagedWing * 1.23f,.023f,side*.07f);
+                        Vector3 p = fallen + new Vector3(damagedWing * (VisualTrial.Wear ? 1.72f : 1.23f),.023f,side*.07f);
                         damage.RoundedBox(p.x,p.y,p.z,.39f,.42f,.055f,Paint.Rust,.018f);
                         damage.RoundedBox(p.x,p.y,p.z-side*.034f,.344f,.38f,.019f,Paint.OchreSkin,.009f);
                         damage.RoundedBox(p.x,p.y-.185f,p.z-side*.235f,.38f,.046f,.42f,Paint.OchreSkin,.019f);
@@ -330,6 +373,17 @@ namespace ZombieSurvivor
                             damage.Pipe(joint,tip,.016f,Paint.Steel);
                             damage.Pipe(tip,tip+Vector3.forward*(side*.034f),.019f,Paint.Boots);
                         }
+                        if (VisualTrial.Wear)
+                        {
+                            for (int leg = -1; leg <= 1; leg += 2)
+                            {
+                                var brace = p + new Vector3(leg * .165f, -.165f, side * .22f);
+                                damage.Pipe(brace, brace + Vector3.up * .33f, .011f, Paint.Steel);
+                                damage.Pipe(p + new Vector3(leg * .165f, -.18f, -side * .04f),
+                                    p + new Vector3(leg * .165f, -.18f, -side * .42f), .017f, Paint.Rust);
+                            }
+                            damage.Box(p.x - .08f, p.y + .209f, p.z, .092f, .005f, .021f, Paint.Peach, .002f);
+                        }
                     }
                 }
                 float interiorX = side * (w * .5f - 1.15f);
@@ -340,6 +394,26 @@ namespace ZombieSurvivor
                 void Display(ModelBuilder builder)
                 {
                     builder.RoundedBox(interiorX, 1.05f, side * d * .18f, 1.03f, .09f, 3.51f, Paint.Peach, .085f);
+                    if (VisualTrial.Wear)
+                    {
+                        // Scratches and worn varnish on the aisle edge, including the shop cutaway.
+                        int seed = block * 5 + side + 1;
+                        for (int i = 0; i < 4 + seed % 6; i++)
+                        {
+                            float z = side * d * .18f + 1.52f * Mathf.Sin(seed + i * 2.16f);
+                            float x = interiorX - side * (.37f + .051f * Mathf.Cos(seed + i));
+                            float length = .054f + .125f * Mathf.Abs(Mathf.Sin(i + seed));
+                            float width = .006f + .002f * (i % 3);
+                            float offset = i % 2 == 0 ? .023f : -.012f;
+                            builder.FloorScratch(new Vector3(x, 1.097f, z), length, offset, width,
+                                i % 3 == 0 ? Paint.Rust : Paint.Bandage);
+                            if (i % 3 == 1)
+                                builder.FloorScratch(new Vector3(x - side * .023f, 1.097f, z + .012f),
+                                    length * .58f, offset * .61f, width * .44f, Paint.Rust);
+                            builder.Box(interiorX - side * .515f, 1.05f, z, .004f, .009f + width, length * .67f,
+                                Paint.Rust, .001f, new Vector3(4 * (i % 3 - 1), 0, 0));
+                        }
+                    }
                     for (int i = -1; i <= 1; i++)
                         builder.SoftBox(interiorX, 1.22f, side * d * .18f + i * .8f, .48f, .31f, .54f,
                             i == 0 ? Paint.Amber : Paint.Jacket, .045f);
@@ -425,14 +499,99 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, .72f, 0, 3.6f, 1.44f, 1.65f, Paint.DeepGreen, .62f);
-            model.RoundedBox(-.86f, 1.29f, 0, 1.68f, 1.15f, 1.86f, Paint.Jacket, .68f);
-            model.RoundedBox(.77f, 1.32f, .08f, 1.76f, 1.30f, 1.7f, Paint.GreenSkin, .61f);
+            if (VisualTrial.Park)
+            {
+                for (int i = 0; i < 5; i++)
+                {
+                    float height = 1.19f + .14f * Mathf.Sin(i * 2.1f);
+                    Bough(model, new Vector3((i - 2) * .59f, height, .08f * Mathf.Cos(i * 4)), .59f, .69f, .83f, i);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float z = side * (.72f + .05f * Mathf.Sin(i * 3.7f));
+                        model.Profile(new Vector3((i - 2) * .62f, 0, z), i % 2 == 0 ? Paint.DeepGreen : Paint.Jacket,
+                            1, 7, (.31f,.33f,.18f,0), (.74f,.44f,.32f,0), (height,.32f,.23f,-side*.07f),
+                            (height + .17f,.14f,.12f,-side*.15f));
+                    }
+                }
+            }
+            else
+            {
+                model.RoundedBox(-.86f, 1.29f, 0, 1.68f, 1.15f, 1.86f, Paint.Jacket, .68f);
+                model.RoundedBox(.77f, 1.32f, .08f, 1.76f, 1.30f, 1.7f, Paint.GreenSkin, .61f);
+            }
             // Low, non-solid foliage reaches the hiding strip beside the collision core.
             for (int side = -1; side <= 1; side += 2)
                 for (int i = -2; i <= 2; i++)
+                {
+                    if (VisualTrial.Park)
+                    {
+                        Bough(model, new Vector3(i * .6f, .26f, side * 1.10f), .49f,
+                            .43f + .075f * Mathf.Sin(4 * i + side), .56f, 6 + side * i);
+                        continue;
+                    }
                     model.RoundedBox(i * .58f, .23f, side * (1.14f + .06f * (i & 1)), .84f,
                         .66f + .12f * (i & 1), 1.02f, (i & 1) == 0 ? Paint.DeepGreen : Paint.Jacket, .29f);
+                }
             return model.Build("Sheltering shrubs");
+        }
+
+        // Dense core, offset sprays around the rim and lighter new growth above.
+        private static void Bough(ModelBuilder model, Vector3 center, float x, float y, float z, int seed)
+        {
+            model.Profile(center, seed % 3 == 0 ? Paint.DeepGreen : Paint.Jacket, 1, 9,
+                (-y * .82f, x * .38f, z * .32f, 0), (-y * .18f, x, z, 0),
+                (y * .47f, x * .77f, z * .78f, z * .09f), (y * .88f, x * .22f, z * .24f, 0));
+            for (int i = 0; i < 9; i++)
+            {
+                float a = seed * 1.07f + i * 2.4f;
+                float rise = .24f + .42f * Mathf.Sin(a * 3.2f);
+                float scale = .38f + .12f * Mathf.Cos(a * 2);
+                var leaf = center + new Vector3(x * Mathf.Cos(a) * .65f, y * rise, z * Mathf.Sin(a) * .64f);
+                float r = x * scale, h = y * scale, d = z * scale;
+                model.Profile(leaf, rise < .03f ? Paint.DeepGreen : Paint.Jacket, 1, 6,
+                    (-h, r * .21f, d * .26f, 0), (0, r, d, 0), (h * .84f, r * .37f, d * .36f, d * .12f));
+                for (int spray = -2; spray <= 2; spray++)
+                {
+                    float yaw = a + spray * .57f;
+                    var direction = new Vector3(Mathf.Cos(yaw), 0, Mathf.Sin(yaw));
+                    var stem = leaf + direction * .065f;
+                    var tip = leaf + direction * (.12f + r * .78f) + Vector3.up * (h * .65f + .109f * Mathf.Cos(yaw * 3));
+                    model.Leaf(stem, (stem + tip) * .5f + Vector3.up * .27f, tip,
+                        Vector3.Cross(direction, Vector3.up) * .068f,
+                        spray == 0 && rise > .32f ? Paint.GreenSkin : spray > 0 ? Paint.Jacket : Paint.DeepGreen);
+                }
+            }
+        }
+
+        internal static Mesh ParkGrass()
+        {
+            var model = new ModelBuilder();
+            var random = new System.Random(819);
+            float Unit() => (float)random.NextDouble();
+            // One shared, non-solid mesh. Leave the bench, the hiding strips and both paths open.
+            foreach (var center in new[] { new Vector3(-3.2f, 0, -2.9f), new Vector3(3, 0, 3.2f),
+                new Vector3(-5.67f, 0, 1.4f), new Vector3(5.63f, 0, -1.7f) })
+            {
+                for (int tuft = 0; tuft < 32; tuft++)
+                {
+                    float a = Unit() * 6.283f;
+                    float radius = .34f + Unit() * 1.05f;
+                    var root = center + new Vector3(Mathf.Cos(a) * radius, .005f, Mathf.Sin(a) * radius);
+                    if (Mathf.Abs(center.x) > 5) root.x = center.x + Mathf.Sign(center.x) * Unit() * .55f;
+                    float height = .09f + Unit() * .19f;
+                    for (int blade = 0; blade < 7; blade++)
+                    {
+                        float angle = a + blade * 2.4f;
+                        var dir = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+                        var stem = root + dir * (Unit() * .12f);
+                        var tip = stem + dir * (.04f + Unit() * .14f) + Vector3.up * (height * (.56f + Unit() * .61f));
+                        model.Leaf(stem, Vector3.Lerp(stem, tip, .41f) + Vector3.up * .225f, tip,
+                            Vector3.Cross(dir, Vector3.up) * .023f,
+                            blade % 4 == 0 ? Paint.GreenSkin : blade % 2 == 0 ? Paint.DeepGreen : Paint.Jacket);
+                    }
+                }
+            }
+            return model.Build("Park grass");
         }
         internal static Mesh Planter()
         {
@@ -445,6 +604,25 @@ namespace ZombieSurvivor
         internal static Mesh ParkTree()
         {
             var model = new ModelBuilder();
+            if (VisualTrial.Park)
+            {
+                model.Profile(Vector3.zero, Paint.Rust, 1, 10, (-.045f,.24f,.21f,0), (.29f,.15f,.14f,0),
+                    (1.36f,.123f,.12f,-.07f), (2.36f,.072f,.065f,.04f), (3.03f,.033f,.03f,0));
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = i * 2.4f;
+                    var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
+                    model.Pipe(Vector3.up * .23f, dir * .39f, .056f, Paint.Rust);
+                    var joint = Vector3.up * (1.61f + .15f * i) - Vector3.forward * .05f;
+                    var fork = joint + dir * .43f + Vector3.up * .35f;
+                    var crown = dir * (.78f - i * .055f) + Vector3.up * (2.52f + i * .124f);
+                    model.Pipe(joint, fork, .067f, Paint.Rust);
+                    model.Pipe(fork, crown, .043f, Paint.Rust);
+                    Bough(model, crown, .63f, .62f, .62f, i);
+                }
+                Bough(model, new Vector3(.03f, 3.27f, -.04f), .56f, .52f, .53f, 8);
+                return model.Build("Park tree");
+            }
             model.Limb(Vector3.zero, new Vector3(.12f, 2.26f, -.10f), .31f, Paint.Rust);
             model.Limb(new Vector3(.08f, 1.47f, -.06f), new Vector3(-.71f, 2.57f, .16f), .18f, Paint.Rust);
             model.Limb(new Vector3(.1f, 1.76f, -.08f), new Vector3(.63f, 2.73f, -.28f), .14f, Paint.Rust);

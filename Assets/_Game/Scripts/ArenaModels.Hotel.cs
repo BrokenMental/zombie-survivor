@@ -910,6 +910,18 @@ namespace ZombieSurvivor
             {
                 // Keep the original footprint and top height under the fallen lamp.
                 model.SoftBox(-7.32f, .36f, 6.577f, .672f, .592f, .021f, Paint.Boots, .023f);
+                if (VisualTrial.Wear)
+                {
+                    // An incomplete cup ring on the clear front corner of the top.
+                    var stain = new Vector3(-7.09f, .797f, 6.69f);
+                    for (int i = 0; i < 17; i++)
+                    {
+                        if (i == 4 || i == 12) continue;
+                        float a = i * 18f * Mathf.Deg2Rad;
+                        model.FloorScratch(stain + new Vector3(.063f * Mathf.Cos(a), 0, .064f * Mathf.Sin(a)),
+                            .021f * Mathf.Cos(a), -.0105f * Mathf.Sin(a), .005f, Paint.Rust);
+                    }
+                }
                 for (int drawer = 0; drawer < 2; drawer++)
                 {
                     float y = .222f + drawer * .278f;
@@ -921,6 +933,12 @@ namespace ZombieSurvivor
                         model.Pipe(new Vector3(x, y, 6.522f), new Vector3(x, y, 6.48f), .015f, Paint.Steel);
                     }
                     model.Pipe(new Vector3(-7.436f, y, 6.48f), new Vector3(-7.204f, y, 6.48f), .013f, Paint.Silver);
+                    if (VisualTrial.Wear)
+                    {
+                        float x = drawer == 0 ? -7.55f : -7.27f;
+                        model.Streak(new Vector3(x, y - .026f, 6.518f),
+                            new Vector3(x + .103f, y - .044f, 6.518f), .006f, .001f, -1, Paint.OchreSkin);
+                    }
                 }
             }
             AddQuakeAftermath(model);
@@ -1053,6 +1071,22 @@ namespace ZombieSurvivor
                     model.Pipe(new Vector3(-.057f, y, 1.23f), new Vector3(-.109f, y, 1.23f), .022f, Paint.Steel);
                 }
                 model.SoftBox(-.108f, 1.09f, 1.23f, .027f, .239f, .032f, Paint.Amber, .012f);
+                if (VisualTrial.Wear)
+                {
+                    // Short nail marks behind the handle and longer luggage scuffs at ankle height.
+                    int marks = model.VertexCount;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float y = 1.03f + .029f * i;
+                        model.Streak(new Vector3(1.16f - .011f * i, y, .0785f),
+                            new Vector3(1.10f - .017f * i, y - .016f, .0785f), .004f, .001f, 1, Paint.OchreSkin);
+                    }
+                    model.Streak(new Vector3(.31f, .32f, .0785f), new Vector3(.54f, .278f, .0785f),
+                        .012f, .002f, 1, Paint.Boots);
+                    model.Streak(new Vector3(.34f, .295f, .0785f), new Vector3(.465f, .268f, .0785f),
+                        .006f, .001f, 1, Paint.OchreSkin);
+                    model.RotateFrom(marks, Vector3.zero, Quaternion.Euler(0, -90, 0));
+                }
             }
             else
             {

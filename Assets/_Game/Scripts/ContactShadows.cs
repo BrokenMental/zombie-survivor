@@ -20,7 +20,7 @@ namespace ZombieSurvivor
         }
         internal bool NearPose { get; set; }
         internal bool PreparingAttack => attackPending || Time.time < prepareUntil;
-        internal void CastSunShadow(bool cast)
+        internal void CastShadow(bool cast)
         {
             var mode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off;
             if (modelRenderer.shadowCastingMode != mode) modelRenderer.shadowCastingMode = mode;
@@ -58,7 +58,7 @@ namespace ZombieSurvivor
             var quality = RuntimeOptions.Effective;
             int limit = quality == RuntimeOptions.Quality.Economy ? 4 : quality == RuntimeOptions.Quality.Balanced ? 8 : 12;
             for (int i = 0; i < count; i++)
-                if (selected[i] != null && VisualTrial.SunShadows) selected[i].CastSunShadow(false);
+                if (selected[i] != null && (VisualTrial.SunShadows || VisualTrial.LampShadows)) selected[i].CastShadow(false);
             count = 0;
             if (VisualTrial.Vehicles && VisualTrial.Contacts)
                 session.DrawTyres(patch,shade);
@@ -96,12 +96,14 @@ namespace ZombieSurvivor
                 if (frayedCloth && enemy.NearPose) enemy.DrawFray(frayedCloth,camera);
                 if (!VisualTrial.Contacts) continue;
                 Transform body = enemy.transform;
-                if (VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail && i < 3
+                // Reuse the visible pose budget. Never reveal an unseen enemy via a shadow.
+                if (i < 3 && ((VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail)
+                    || (VisualTrial.LampShadows && session.NearShadowLamp(body.position)))
                     && session.Ground.Raycast(new Ray(body.position, Vector3.down), out var road, 1.16f)
                     && road.distance > .80f
                     && !Physics.Raycast(body.position, Vector3.up, 12f, mask, QueryTriggerInteraction.Ignore))
                 {
-                    enemy.CastSunShadow(true);
+                    enemy.CastShadow(true);
                 }
                 var pose = enemy.DisplayPose;
                 if (!soles.TryGetValue(pose, out var feet))

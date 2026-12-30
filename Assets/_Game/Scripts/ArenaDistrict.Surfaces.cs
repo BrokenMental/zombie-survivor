@@ -35,6 +35,15 @@ namespace ZombieSurvivor
             spot.spotAngle = 78f;
             spot.innerSpotAngle = 37f;
             spot.shadows = LightShadows.None;
+            if (VisualTrial.LampShadows)
+            {
+                spot.shadowStrength = .76f;
+                spot.shadowNearPlane = .12f;
+                spot.shadowBias = .36f;
+                spot.shadowNormalBias = .32f;
+                var data = spot.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
+                data.usePipelineSettings = false;
+            }
             if (!streetFixture) streetFixture = Resources.Load<Material>("StreetFixture");
             var poleRenderer = pole.GetComponent<MeshRenderer>();
             if (streetFixture)
@@ -47,6 +56,15 @@ namespace ZombieSurvivor
             streetLamps.Add((spot, poleRenderer));
         }
 
+        internal bool NearShadowLamp(Vector3 position)
+        {
+            foreach (var (light, _) in streetLamps)
+                if (light.enabled && light.shadows != LightShadows.None &&
+                    (light.transform.position - position).sqrMagnitude < light.range * light.range)
+                    return true;
+            return false;
+        }
+
         private void UpdateStreetLamps(Vector3 observer, float night)
         {
             float power = night > 0f && AnyGeneratorRunning ? night : 0f;
@@ -56,6 +74,12 @@ namespace ZombieSurvivor
                 float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(225f, 81f, distance2));
                 bool lit = power * fade > .001f;
                 if (!lit && !light.enabled) continue;
+                if (VisualTrial.LampShadows)
+                {
+                    var shadows = RuntimeOptions.Effective == RuntimeOptions.Quality.Economy
+                        ? LightShadows.None : LightShadows.Soft;
+                    if (light.shadows != shadows) light.shadows = shadows;
+                }
                 light.enabled = lit;
                 float strength = lit ? power * fade : 0f;
                 light.intensity = 11f * strength;

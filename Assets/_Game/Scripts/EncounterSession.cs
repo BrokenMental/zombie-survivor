@@ -78,6 +78,7 @@ namespace ZombieSurvivor
             return Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(3.6f, 1.65f, Mathf.Sqrt(nearest)));
         }
         internal void UpdateRoomLamps(float night) => district?.UpdateRoomLamps(night, OpeningBrightness, Player.transform.position);
+        internal bool NearShadowLamp(Vector3 position) => district != null && district.NearShadowLamp(position);
         public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
         public Vector3 RescuePoint => district != null ? district.Destination : GroundBounds.center;
         internal float StreetHeight(Vector3 position) => district != null ? district.StreetHeight(position) : GroundBounds.max.y;

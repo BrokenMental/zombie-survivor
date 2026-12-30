@@ -371,6 +371,9 @@ namespace ZombieSurvivor
 
         internal void ResetSight()
         {
+            adaptedRoom = null;
+            roomBlend = 0;
+            resetExposure = true;
             ThreatProximity = 0;
             HasFlashlight = false;
             FlashlightOn = false;
@@ -382,6 +385,20 @@ namespace ZombieSurvivor
         }
 
         private ContactShadows contacts;
+        private ArenaDistrict.BuildingLight adaptedRoom;
+        private float roomBlend;
+        private bool resetExposure;
+
+        // Retain the departing bounds only for shading. AI, rain and visibility use the actual room.
+        private void AdaptToRoom(ArenaDistrict.BuildingLight room)
+        {
+            float target = room == null ? 0f : 1f;
+            if (room != null) adaptedRoom = room;
+            roomBlend = !VisualTrial.DoorLight || resetExposure || session.IntroPlaying
+                ? target : Mathf.MoveTowards(roomBlend, target, Time.deltaTime * 3.5f);
+            if (roomBlend <= 0 && room == null) adaptedRoom = null;
+            resetExposure = false;
+        }
         internal float ThreatProximity { get; private set; }
         internal bool CloseThreatAhead => ThreatProximity > 0;
 
@@ -405,6 +422,8 @@ namespace ZombieSurvivor
             }
             Vector3 facing = Facing;
             GetSightOrigins(facing, out Vector3 rayOrigin, out Vector3 coneApex);
+            var currentRoom = session.CurrentBuilding;
+            AdaptToRoom(currentRoom);
             UpdateLighting(night, facing, rayOrigin);
             if (session.State == EncounterSession.SessionState.Ready)
             {
@@ -433,17 +452,16 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
             Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, coneApex.x, coneApex.z));
             Vector3 playerPosition = session.Player.transform.position;
-            var currentRoom = session.CurrentBuilding;
-            float darkInterior = currentRoom != null && !currentRoom.IsOn ? 1f : 0f;
-            float litInterior = currentRoom != null && currentRoom.IsOn ? 1f : 0f;
+            float darkInterior = adaptedRoom != null && !adaptedRoom.IsOn ? roomBlend : 0f;
+            float litInterior = adaptedRoom != null && adaptedRoom.IsOn ? roomBlend : 0f;
             Shader.SetGlobalVector(BuildingLightId, new Vector4(darkInterior, litInterior,
                 FlashlightOn ? 1f : 0f, session.IntroPlaying ? 1f : 0f));
-            Shader.SetGlobalVector(BuildingBoundsId, currentRoom != null
-                ? new Vector4(currentRoom.Interior.center.x, currentRoom.Interior.center.z,
-                    currentRoom.Interior.extents.x, currentRoom.Interior.extents.z)
+            Shader.SetGlobalVector(BuildingBoundsId, adaptedRoom != null
+                ? new Vector4(adaptedRoom.Interior.center.x, adaptedRoom.Interior.center.z,
+                    adaptedRoom.Interior.extents.x, adaptedRoom.Interior.extents.z)
                 : Vector4.zero);
-            Shader.SetGlobalVector(BuildingHeightId, currentRoom != null
-                ? new Vector4(currentRoom.Interior.min.y, currentRoom.Interior.max.y, 0f, 0f) : Vector4.zero);
+            Shader.SetGlobalVector(BuildingHeightId, adaptedRoom != null
+                ? new Vector4(adaptedRoom.Interior.min.y, adaptedRoom.Interior.max.y, roomBlend, currentRoom != null ? 1 : 0) : Vector4.zero);
             Vector3 rescue = session.RescuePoint;
             float elevated = playerPosition.y >= 4.5f ? 1f : 0f;
             Shader.SetGlobalVector(BeaconId, new Vector4(rescue.x, rescue.z, session.PowerOn ? 1f : 0f, elevated));
@@ -524,9 +542,11 @@ namespace ZombieSurvivor
             bool indoors = session.CurrentBuilding != null;
             session.Player.SetIndoorShadows(indoors);
             float localLight = session.PowerOn ? Mathf.Max(night, .85f) : night;
-            nearbyLight.enabled = !indoors && localLight > 0f;
+            nearbyLight.enabled = roomBlend < 1f && localLight > 0f;
+            if (VisualTrial.DoorLight)
+                nearbyLight.color = Color.Lerp(new Color(.48f, .62f, .86f), new Color(.92f, .80f, .66f), roomBlend);
             nearbyLight.range = NearbySightRadius + (session.PowerOn ? 5f : 3f);
-            nearbyLight.intensity = (session.PowerOn ? 1.75f : 1.55f) * localLight;
+            nearbyLight.intensity = (session.PowerOn ? 1.75f : 1.55f) * localLight * (1f - roomBlend);
             // Keep the point light away from the crown to avoid a clipped highlight at night.
             if (nearbyLight.enabled)
                 nearbyLight.transform.position = session.Player.transform.position

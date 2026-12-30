@@ -26,6 +26,11 @@ namespace ZombieSurvivor
         internal static readonly bool DistrictDetail = Finish && Array.IndexOf(Arguments, "-baseDistrict") < 0;
         internal static readonly bool SoftContact = DistrictDetail && Array.IndexOf(Arguments, "-noSoftContact") < 0;
         internal static readonly bool StreetLighting = DistrictDetail && Array.IndexOf(Arguments, "-noStreetLighting") < 0;
+        private static readonly bool Street = DistrictDetail && Array.IndexOf(Arguments, "-baseStreet") < 0;
+        internal static readonly bool Park = Street && Array.IndexOf(Arguments, "-noPark") < 0;
+        internal static readonly bool Wear = Street && Array.IndexOf(Arguments, "-noWear") < 0;
+        internal static readonly bool LampShadows = Street && StreetLighting && Array.IndexOf(Arguments, "-noLampShadows") < 0;
+        internal static readonly bool DoorLight = Street && StreetLighting && Array.IndexOf(Arguments, "-noDoorLight") < 0;
         internal static readonly bool Lighting = Finish || Refinement >= 1;
         internal static readonly bool Facades = Finish || Refinement >= 2;
         internal static readonly bool Breeze = Finish || Refinement >= 8;

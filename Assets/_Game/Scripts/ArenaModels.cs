@@ -3541,6 +3541,20 @@ namespace ZombieSurvivor
                     new Vector3(x + size, y + size, surface), new Vector3(x, y + size, surface));
             }
 
+            public void FloorScratch(Vector3 center, float length, float offset, float width, Paint paint)
+            {
+                var along = new Vector3(offset, 0, length * .5f);
+                var across = Vector3.Cross(Vector3.up, along).normalized * width;
+                Face(paint, center - along, center - across, center + along, center + across);
+            }
+
+            // A tapered strip on a vertical surface, with winding facing out of the wall.
+            public void Streak(Vector3 a, Vector3 b, float start, float end, int side, Paint paint)
+            {
+                Vector3 across = new Vector3(a.y - b.y, b.x - a.x, 0).normalized * side;
+                Face(paint, a - across * start, b - across * end, b + across * end, a + across * start);
+            }
+
             private void Face(Paint paint, params Vector3[] polygon)
             {
                 int first = vertices.Count;
