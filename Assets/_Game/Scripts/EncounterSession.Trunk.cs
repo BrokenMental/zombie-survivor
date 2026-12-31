@@ -152,7 +152,7 @@ namespace ZombieSurvivor
                     TransferCargo(cargo, slot);
                     return;
                 }
-                if (selected) PrototypeGUI.Fill(new Rect(rect.x, rect.y + 2, 3, rect.height - 4), HudPaint.Amber);
+                if (selected) HudPaint.FocusRing(rect);
             }
         }
     }

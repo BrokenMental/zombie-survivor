@@ -9,15 +9,22 @@ namespace ZombieSurvivor
         private bool ReadCampaignMenu(Keyboard keyboard)
         {
             if (SettingsOpen || MapOpen || InventoryOpen) return false;
-            if (WaitingForQuakeReaction && shelters?.Latest != null && keyboard?.vKey.wasPressedThisFrame == true)
+            if (WaitingForQuakeReaction)
             {
-                ContinueCampaign();
-                return true;
-            }
-            if (WaitingForQuakeReaction && keyboard?.cKey.wasPressedThisFrame == true)
-            {
-                StartCampaign();
-                return true;
+                var (start, resume) = CampaignButtons();
+                var mouse = Mouse.current;
+                bool click = mouse != null && mouse.leftButton.wasPressedThisFrame;
+                Vector2 point = click ? PrototypeGUI.FromScreen(mouse.position.ReadValue()) : default;
+                if (shelters?.Latest != null && (keyboard?.vKey.wasPressedThisFrame == true || click && resume.Contains(point)))
+                {
+                    ContinueCampaign();
+                    return true;
+                }
+                if (keyboard?.cKey.wasPressedThisFrame == true || click && start.Contains(point))
+                {
+                    StartCampaign();
+                    return true;
+                }
             }
             if (choosing)
             {
@@ -70,21 +77,24 @@ namespace ZombieSurvivor
             };
         }
 
-        private bool DrawCampaignEntry(float width, float height)
+        private (Rect start, Rect resume) CampaignButtons()
         {
-            var button = new Rect(width * .5f - 134, ShowContinue ? height - 66 : height - 187, 268, 36);
-            PrototypeGUI.Fill(button, JourneyInk);
-            PrototypeGUI.Fill(new Rect(button.x, button.y + 3, 3, 30), JourneyBlue);
+            float x = PrototypeGUI.Width * .5f - 134;
+            float y = PrototypeGUI.Height - (ShowContinue ? 66 : 187);
+            return (new Rect(x, y, shelters?.Latest == null ? 268 : 114, 36), new Rect(x + 118, y, 150, 36));
+        }
+
+        private bool DrawCampaignEntry()
+        {
+            var (start, resume) = CampaignButtons();
             if (shelters?.Latest == null)
-                return PrototypeGUI.Button(button, "귀국 캠페인  ·  20단계", shortcut: "C");
-            var resume = new Rect(button.x + 118, button.y, 150, button.height);
+                return PrototypeGUI.Button(start, "귀국 캠페인 시작", shortcut: "C");
             if (PrototypeGUI.Button(resume, $"{shelters.Latest.shelter.next}단계 이어하기", true, shortcut: "V"))
             {
                 ContinueCampaign();
                 return false;
             }
-            button.width = 114;
-            return PrototypeGUI.Button(button, "새 캠페인", shortcut: "C");
+            return PrototypeGUI.Button(start, "새 캠페인", shortcut: "C");
         }
 
         private void DrawCampaignMenu(float width, float height)

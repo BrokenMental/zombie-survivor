@@ -70,7 +70,7 @@ namespace ZombieSurvivor
                 DrawCampaignMenu(width, height);
                 return;
             }
-            if (WaitingForQuakeReaction && DrawCampaignEntry(width, height))
+            if (WaitingForQuakeReaction && DrawCampaignEntry())
             {
                 StartCampaign();
                 return;
@@ -397,9 +397,7 @@ namespace ZombieSurvivor
             float left = (PrototypeGUI.Width - size) * .5f;
             var tip = new Rect(left, bottom - 20f, size, 20f);
             PrototypeGUI.HudFrame(tip, false);
-            Color tint = showHealthTip ? HudPaint.Coral : Player.StaminaExhausted ? HudPaint.Amber : HudPaint.Silver;
-            PrototypeGUI.Fill(new Rect(left + 7f, tip.y + 6f, 2f, 8f), tint);
-            PrototypeGUI.Label(new Rect(left + 14f, tip.y, tip.width - 16f, tip.height), name, PrototypeGUI.HudDetail);
+            PrototypeGUI.Label(tip, name, PrototypeGUI.Clock);
         }
 
         private void DrawVital(Rect panel, bool health, string value, float fraction, float trail, bool warning)

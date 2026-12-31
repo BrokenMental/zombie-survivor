@@ -37,7 +37,7 @@ namespace ZombieSurvivor
                 bool hover = owned && cell.Contains(Event.current.mousePosition);
                 PrototypeGUI.HudFrame(cell, worn || hover);
                 if (SurvivorInput.UsingPad && selectingGear && gearIndex == i)
-                    PrototypeGUI.Fill(new Rect(cell.x, cell.y, 3, cell.height), HudPaint.Amber);
+                    HudPaint.FocusRing(cell);
                 HudPaint.ClothingIcon(new Rect(left + 6f, cell.y + 8f, 24f, 24f), piece, owned, worn);
                 PrototypeGUI.Label(new Rect(left + 35f, cell.y + 4f, width - 38f, 16f), label, PrototypeGUI.ObjectiveTask);
                 PrototypeGUI.Label(new Rect(left + 35f, cell.y + 20f, width - 38f, 15f),
@@ -105,7 +105,7 @@ namespace ZombieSurvivor
                     inventoryNotice = null;
                 }
                 if (!showProgressItems && slot == selectedInventorySlot)
-                    PrototypeGUI.Fill(new Rect(cell.x + 4, cell.yMax - 4, cell.width - 8, 2), HudPaint.Amber);
+                    HudPaint.FocusRing(cell);
             }
 
             float footer = panel.yMax - 63f;

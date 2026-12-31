@@ -105,7 +105,7 @@ namespace ZombieSurvivor
                     string key = bindingSlot == i ? "키 입력 대기" : ActionBindings.Name(i);
                     if (PrototypeGUI.Button(button, Actions[i] + "    " + key, i == bindingIndex))
                         bindingSlot = bindingIndex = i;
-                    if (i == bindingIndex) PrototypeGUI.Fill(new Rect(button.x, button.y, 3, button.height), HudPaint.Amber);
+                    if (i == bindingIndex) HudPaint.FocusRing(button);
                 }
                 PrototypeGUI.Label(new Rect(panel.x, panel.y + 259, 312, 20),
                     bindingSlot < 0 ? "Enter 선택 · 중복 키는 서로 교환" : "미사용 영문 키 · Ctrl · Space / Esc 취소", PrototypeGUI.Clock);
@@ -138,7 +138,7 @@ namespace ZombieSurvivor
                     _ => OptionText.Toggle(RuntimeOptions.Metrics)
                 };
                 PrototypeGUI.HudFrame(row, false);
-                if (i == optionIndex) PrototypeGUI.Fill(new Rect(row.x, row.y, 3, row.height), HudPaint.Amber);
+                if (i == optionIndex) HudPaint.FocusRing(row);
                 PrototypeGUI.Label(new Rect(row.x + 10, row.y, 148, 28), OptionText.Names[i], PrototypeGUI.ObjectiveTask);
                 PrototypeGUI.Label(new Rect(row.x + 155, row.y, 120, 28), value, PrototypeGUI.Caption);
                 if (GUI.Button(row, GUIContent.none, GUIStyle.none))

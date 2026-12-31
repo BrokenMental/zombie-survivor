@@ -171,6 +171,12 @@ namespace ZombieSurvivor
             Round(rect, new Color32(226, 230, 234, 48), 6f, border: .5f);
         }
 
+        internal static void FocusRing(Rect rect)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Round(rect, Silver, 6f, border: 1f);
+        }
+
         internal static void SettingsBackdrop(Rect rect)
         {
             if (Event.current.type != EventType.Repaint) return;

@@ -300,7 +300,7 @@ namespace ZombieSurvivor
                     var rect = new Rect(x + i * 141, y + dy, 134, 30);
                     if (PrototypeGUI.Button(rect, i == 0 ? a : i == 1 ? b : c, first + i == selected, true, (first + i).ToString()))
                         FieldAction(first + i);
-                    if (first + i == selected) PrototypeGUI.Fill(new Rect(rect.x,rect.y+2,3,26),HudPaint.Amber);
+                    if (first + i == selected) HudPaint.FocusRing(rect);
                 }
             }
         }
