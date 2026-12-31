@@ -536,8 +536,9 @@ namespace ZombieSurvivor
                 {
                     if (VisualTrial.Park)
                     {
-                        Bough(model, new Vector3(i * .6f, .26f, side * 1.10f), .49f,
-                            .43f + .075f * Mathf.Sin(4 * i + side), .56f, 6 + side * i);
+                        float tuft = Mathf.Sin(4 * i + side);
+                        Bough(model, new Vector3(i * .6f, .29f + .036f * tuft, side * (1.05f - .05f * tuft)),
+                            .47f + .055f * tuft, .43f + .115f * tuft, .55f, 6 + side * i);
                         continue;
                     }
                     model.RoundedBox(i * .58f, .23f, side * (1.14f + .06f * (i & 1)), .84f,
@@ -638,7 +639,9 @@ namespace ZombieSurvivor
                     }
                     var joint = Vector3.up * (1.61f + .15f * i) - Vector3.forward * .05f;
                     var fork = joint + dir * .43f + Vector3.up * .35f;
-                    var crown = dir * (.78f - i * .055f) + Vector3.up * (2.52f + i * .124f);
+                    float tier = Mathf.Sin(a * 1.7f + (alternate ? .9f : .1f));
+                    var crown = dir * (.78f - i * .055f + .106f * tier)
+                        + Vector3.up * (2.52f + i * .124f + .165f * tier);
                     if (alternate)
                     {
                         crown += dir * (.165f * Mathf.Sin(a)) + Vector3.up * (.23f * Mathf.Cos(a));
@@ -651,7 +654,8 @@ namespace ZombieSurvivor
                     Bough(model, crown, .65f + .12f * Mathf.Cos(a), .57f + .12f * Mathf.Sin(a),
                         .61f, alternate ? i + 12 : i);
                 }
-                Bough(model, new Vector3(.03f, 3.27f, -.04f), .56f, .52f, .53f, 8);
+                Bough(model, alternate ? new Vector3(-.14f, 3.42f, .06f) : new Vector3(.07f, 3.23f, -.04f),
+                    alternate ? .47f : .61f, alternate ? .63f : .44f, .53f, alternate ? 11 : 8);
                 return model.Build("Park tree");
             }
             model.Limb(Vector3.zero, new Vector3(.12f, 2.26f, -.10f), .31f, Paint.Rust);

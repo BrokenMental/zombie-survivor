@@ -254,7 +254,8 @@ namespace ZombieSurvivor
                     }
                     // A new camera-relative direction can reverse the target in a
                     // single frame. Pivot the boot gradually instead of teleporting.
-                    float limit = (foot.Swinging ? 3f : 1.3f) * distance;
+                    // A change of direction can reverse the goal while the foot is in the air.
+                    float limit = (foot.Swinging ? 2.22f : 1.22f) * distance;
                     Vector3 shift = Vector3.ProjectOnPlane(foot.Position - previous, Vector3.up);
                     if (shift.sqrMagnitude > limit * limit)
                         foot.Position += shift.normalized * limit - shift;

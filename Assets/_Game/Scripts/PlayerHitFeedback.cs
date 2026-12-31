@@ -17,6 +17,8 @@ namespace ZombieSurvivor
         {
             float strength = (flashUntil - Time.unscaledTime) / FlashDuration;
             if (strength <= 0 || Event.current.type != EventType.Repaint) return;
+            // A short onset and a longer eased tail keep consecutive hits legible.
+            strength = Mathf.SmoothStep(0f, 1f, strength) * Mathf.SmoothStep(0f, 1f, (1f - strength) * 10f);
             Color tint = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, RuntimeOptions.Steady ? strength * .35f : strength);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), vignette);

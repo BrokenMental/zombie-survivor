@@ -178,10 +178,13 @@ namespace ZombieSurvivor
             HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler || (owner.IsBoss(data) && data.kind == EnemySettings.EnemyKind.Armored)
                 || (data.kind == EnemySettings.EnemyKind.Walker && (owner.SpawnedCount % 4 == 0));
             UpdateWeaponVisual();
+            lastRendered = null;
             SetPlayerVisibility(cinematic || owner.Vision == null || owner.Vision.CanSee(position));
             gameObject.SetActive(true);
             if (!cinematic) owner.RegisterActiveEnemy(this);
         }
+
+        private bool? lastRendered;
 
         internal void SetPlayerVisibility(bool visible)
         {
@@ -197,6 +200,8 @@ namespace ZombieSurvivor
                 }
             }
             bool render = visible || Time.time < renderUntil;
+            if (lastRendered == render) return;
+            lastRendered = render;
             modelRenderer.forceRenderingOff = !render;
             if (badge != null) badge.forceRenderingOff = !render;
             if (weaponRenderer != null) weaponRenderer.forceRenderingOff = !render || !HasWeapon;
@@ -659,7 +664,7 @@ namespace ZombieSurvivor
             bool stopping=false;
             if (VisualTrial.Horde && modelKind == EnemySettings.EnemyKind.Runner)
             {
-                if (distance > .001f) { lastStride=Time.time; settlePhase=walkPhase; }
+                if (distance > .06f * Time.deltaTime) { lastStride=Time.time; settlePhase=walkPhase; }
                 else if (attackProgress < 0f && hitAge >= ArenaModels.HitDuration && Time.time-lastStride<.19f)
                 {
                     float progress = (Time.time-lastStride)/.19f;

@@ -163,22 +163,22 @@ namespace ZombieSurvivor.Editor
         private static void CheckClosePoses(EnemySettings.EnemyKind kind)
         {
             // Walk phase is shared between the two detail levels, including at a loop boundary.
-            for (int i = 0; i < 32; i++)
+            for (int i = 0; i < 40; i++)
             {
-                float normal = i / 32f, close = normal;
+                float normal = i / 40f, close = normal;
                 var a = ArenaModels.ZombiePose(kind, .002f, ref normal, true);
                 var b = ArenaModels.ZombiePose(kind, .002f, ref close, true, true);
                 if (normal != close || (i % 2 == 0) != (a == b) || Mathf.Abs(b.bounds.min.y + 1f) > .01f)
                     Debug.LogError($"{kind} close walk {i} phase={close} minY={b.bounds.min.y}");
             }
-            for (int i = 0; i <= 16; i++)
+            for (int i = 0; i <= 24; i++)
             {
-                var attack = ArenaModels.ZombieAttackPose(kind, i / 16f, true);
-                if ((i % 2 == 0) != (attack == ArenaModels.ZombieAttackPose(kind, i / 16f))
+                var attack = ArenaModels.ZombieAttackPose(kind, i / 24f, true);
+                if ((i % 2 == 0) != (attack == ArenaModels.ZombieAttackPose(kind, i / 24f))
                     || !float.IsFinite(ArenaModels.ZombieGrip(attack).sqrMagnitude))
                     Debug.LogError($"{kind} close strike {i} invalid hand or pose");
             }
-            Debug.Log($"Close poses {kind} 32 walk, 17 attack, wrist {ArenaModels.StrikeWristY(kind):F6}");
+            Debug.Log($"Close poses {kind} 40 walk, 25 attack, wrist {ArenaModels.StrikeWristY(kind):F6}");
         }
 
         private void InputKeys(params Key[] keys) => InputSystem.QueueStateEvent(keyboard, new KeyboardState(keys));

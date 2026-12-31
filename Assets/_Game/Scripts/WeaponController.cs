@@ -555,7 +555,18 @@ namespace ZombieSurvivor
                     handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f && !holdsFlashlight);
                 }
             }
-            if (muzzleFlash != null) muzzleFlash.enabled = !hideWeapon && !melee && age < .075f && !passivePose;
+            if (muzzleFlash != null)
+            {
+                muzzleFlash.enabled = !hideWeapon && !melee && age < .075f && !passivePose;
+                if (muzzleFlash.enabled)
+                {
+                    float size = Mathf.SmoothStep(.46f, .06f, age / .075f) * (RuntimeOptions.Steady ? .48f : 1f);
+                    Vector3 p = muzzleFlash.transform.localPosition;
+                    p.y += (muzzleFlash.transform.localScale.x - size) * .1f;
+                    muzzleFlash.transform.localPosition = p;
+                    muzzleFlash.transform.localScale = Vector3.one * size;
+                }
+            }
             if (player.Arms != null)
             {
                 float swing = player.ArmSwing;

@@ -235,7 +235,9 @@ namespace ZombieSurvivor
             WriteRing(Vector3.Lerp(shoulder, elbow, .74f), upper, frame, 5, ref start, .12f);
             ShapeShoulder(shoulderStart, shoulder, torso, hip, torsoOffset, side);
             WriteRing(elbow - upper * .044f, Vector3.Slerp(upper, axis, .34f), frame, 6, ref start, -.05f);
-            WriteRing(elbow - bend * .010f, axis, frame, 7, ref start, .02f);
+            // Keep volume on the outside of a flexed elbow without pinching the inside.
+            float flex = Mathf.Clamp01((1f - Vector3.Dot(upper, forearm)) * .5f);
+            WriteRing(elbow - bend * Mathf.Lerp(.003f, .012f, flex), axis, frame, 7, ref start, .02f);
             WriteRing(elbow + forearm * .044f, Vector3.Slerp(axis, forearm, .66f), frame, 8, ref start, .09f);
             WriteRing(Vector3.Lerp(elbow, wrist, .30f), forearm, frame, 9, ref start);
             WriteRing(Vector3.Lerp(elbow, wrist, .47f), forearm, frame, 10, ref start, .12f);
@@ -255,7 +257,7 @@ namespace ZombieSurvivor
             // Let the open hand relax from the forearm. Keep grip and supporting palm constrained.
             float relax = (1f - grasp) * (1f - plant) * (1f - phoneGrip);
             Quaternion handAngle = Quaternion.LookRotation(palm, forearm)
-                * Quaternion.Euler(6f * relax, 0f, -side * 4f * relax);
+                * Quaternion.Euler(6f * relax + 4f * grasp, side * 6f * grasp, -side * 4f * relax);
             Vector3 handCenter = wrist + forearm * .021f;
             if (plant > 0f)
             {
@@ -294,11 +296,11 @@ namespace ZombieSurvivor
                     float top = Mathf.InverseLerp(-.062f, .026f, local.y);
                     float inner = Mathf.InverseLerp(.058f, -.033f, local.x * side);
                     var dome = new Vector3(local.x + .028f * side, local.y + .054f, local.z * .89f);
-                    normals[i] = Vector3.Slerp(normals[i], torso * dome.normalized, top * (.55f + .35f * inner));
+                    normals[i] = Vector3.Slerp(normals[i], torso * dome.normalized, Mathf.SmoothStep(0f, 1f, top) * (.58f + .39f * inner));
                     if (bareArms)
                     {
                         var rest = local + new Vector3(TravelerRig.Shoulder.x * side, TravelerRig.ShoulderY, 0f);
-                        float weight = Mathf.InverseLerp(.232f, .157f, Mathf.Abs(rest.x))
+                        float weight = Mathf.InverseLerp(.239f, .164f, Mathf.Abs(rest.x))
                             * Mathf.InverseLerp(.185f, .249f, rest.y);
                         normals[i] = Vector3.Lerp(normals[i], torso * ArenaModels.ShoulderNormal(rest), weight).normalized;
                     }

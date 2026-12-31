@@ -71,18 +71,24 @@ namespace ZombieSurvivor
         private static void Apply()
         {
             int memory = SystemInfo.systemMemorySize;
+            int video = SystemInfo.graphicsMemorySize;
+            bool windows = Application.platform == RuntimePlatform.WindowsPlayer;
             Effective = Selected != Quality.Automatic ? Selected :
-                memory > 0 && memory <= 4096 ? Quality.Economy :
-                Application.isMobilePlatform || (memory > 0 && memory <= 8192) ? Quality.Balanced : Quality.Detail;
+                (memory > 0 && memory <= 4096) || (windows && video > 0 && video <= 2048) ? Quality.Economy :
+                Application.isMobilePlatform || (memory > 0 && memory <= 8192)
+                    || (windows && video > 0 && video <= 4096) ? Quality.Balanced : Quality.Detail;
             bool low = Effective == Quality.Economy, high = Effective == Quality.Detail;
             // Present once per actual display refresh, including 120/144 Hz windowed desktops.
-            bool desktop = Application.platform == RuntimePlatform.WindowsPlayer;
-            QualitySettings.vSyncCount = desktop ? 1 : 0;
-            Application.targetFrameRate = desktop ? -1 : low ? 30 : 60;
+            // Do not reset the swap chain to the same mode during window creation.
+            int sync = windows ? 1 : 0;
+            int target = windows ? -1 : low ? 30 : 60;
+            if (QualitySettings.vSyncCount != sync) QualitySettings.vSyncCount = sync;
+            if (Application.targetFrameRate != target) Application.targetFrameRate = target;
             QualitySettings.lodBias = low ? .8f : high ? 1.2f : 1f;
             if (!pipeline) return;
             // Spatial coverage only. No previous-frame colour at moving silhouettes.
-            if (desktop) pipeline.msaaSampleCount = high ? 4 : low ? 1 : 2;
+            int coverage = high ? 4 : low ? 1 : 2;
+            if (windows && pipeline.msaaSampleCount != coverage) pipeline.msaaSampleCount = coverage;
             pipeline.renderScale = low ? .7f : high ? 1f : .9f;
             pipeline.shadowDistance = low ? 24f : high ? 95f : 56f;
         }

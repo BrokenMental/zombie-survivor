@@ -204,14 +204,32 @@ namespace ZombieSurvivor
             }
         }
 
+        // The same visibility test runs for the whole crowd. Store every overlapping
+        // floor in insertion order, leaving the exact landing-height test to the room.
+        private readonly Dictionary<Vector2Int, List<BuildingLight>> roomCells = new();
+        private int indexedRooms;
+        private static Vector2Int Cell(Vector3 p) =>
+            new(Mathf.FloorToInt(p.x / 12f), Mathf.FloorToInt(p.z / 12f));
+
         internal BuildingLight BuildingAt(Vector3 point)
         {
             if (startingRoomLight != null && startingRoomLight.ContainsPlanar(point)) return startingRoomLight;
-            for (int i = 0; i < buildingLights.Count; i++)
+            while (indexedRooms < buildingLights.Count)
             {
-                var room = buildingLights[i];
-                if (room.ContainsPlanar(point)) return room;
+                var room = buildingLights[indexedRooms++];
+                var min = Cell(room.Interior.min);
+                var max = Cell(room.Interior.max);
+                for (int x = min.x; x <= max.x; x++)
+                for (int z = min.y; z <= max.y; z++)
+                {
+                    var key = new Vector2Int(x, z);
+                    if (!roomCells.TryGetValue(key, out var rooms)) roomCells.Add(key, rooms = new());
+                    rooms.Add(room);
+                }
             }
+            if (roomCells.TryGetValue(Cell(point), out var candidates))
+                foreach (var room in candidates)
+                    if (room.ContainsPlanar(point)) return room;
             return null;
         }
 
@@ -1931,6 +1949,8 @@ namespace ZombieSurvivor
             restSpots.Clear();
             shrubSpots.Clear();
             buildingLights.Clear();
+            roomCells.Clear();
+            indexedRooms = 0;
             verticalAccesses.Clear();
             buildingWindows.Clear();
             buildingDoors.Clear();

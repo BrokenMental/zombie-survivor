@@ -307,7 +307,10 @@ Shader "ZombieSurvivor/SightFog"
                 }
                 half air = _DistrictEffects.y * outdoors * day * smoothstep(13,78,distanceMetres)
                     * (1-step(_ProjectionParams.z*.96,eye));
-                c = lerp(c,half3(.41,.51,.59),air*(.16+.08*cloud));
+                c = lerp(c,half3(.41,.51,.59),air*(.12+.08*cloud));
+                // Lift near outdoor shadows, retaining true black behind cover and the far silhouette.
+                half nearNight = outdoors * (1-day) * (1 - smoothstep(6, 19, distanceMetres));
+                c += half3(.024,.032,.045) * nearNight * smoothstep(.025,.12,l) * (1 - smoothstep(.2,.44,l));
                 // Sample the sky along the sun direction. No colour from hidden geometry is used.
                 float3 sunVS = mul((float3x3)UNITY_MATRIX_V,_SurvivorSunDirection.xyz);
                 if (_DistrictEffects.z > .5 && _DistrictFinish.x > 2 && outdoors > .5

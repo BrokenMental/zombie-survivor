@@ -438,6 +438,35 @@ namespace ZombieSurvivor
             playerHit = new PlayerHitFeedback();
             PlayerHealth.Damaged += OnPlayerDamaged;
             ResetEncounter(false);
+            if (Application.platform == RuntimePlatform.WindowsPlayer && EnemyPrefab != null)
+                StartCoroutine(PrepareCrowd());
+        }
+
+        private System.Collections.IEnumerator PrepareCrowd()
+        {
+            // Pay the first prefab, material and pose costs across loading and menu
+            // frames. Never call Spawn, advance the wave RNG or register a live enemy.
+            int count = RuntimeOptions.Effective == RuntimeOptions.Quality.Economy ? 6 : 16;
+            for (int i = 0; i < count && !IsRunning; i++)
+            {
+                var spare = Instantiate(EnemyPrefab, transform);
+                spare.gameObject.SetActive(false);
+                enemies.Add(spare);
+                yield return null;
+            }
+            if (Waves == null || Waves.phases == null) yield break;
+            foreach (var wave in Waves.phases)
+            foreach (var kind in wave.variants ?? System.Array.Empty<EnemySettings>())
+            {
+                if (kind == null) continue;
+                if (IsRunning && !IsCinematicPlaying) yield break;
+                float phase = 0f;
+                ArenaModels.ZombiePose(kind.kind, 0f, ref phase);
+                yield return null;
+                if (IsRunning && !IsCinematicPlaying) yield break;
+                ArenaModels.ZombiePose(kind.kind, .001f, ref phase, true);
+                yield return null;
+            }
         }
 
         private void OnDestroy()

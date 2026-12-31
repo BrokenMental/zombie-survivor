@@ -25,11 +25,11 @@ namespace ZombieSurvivor
                 : PaletteSwatch(paint) + new Vector2((u - .5f) * .75f / 16f, (v - .5f) * .31f);
 
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
-        private const int WalkFrames = 16;
+        private const int WalkFrames = 20;
         // Generate the half-steps from the same continuous curves, including the hand socket.
         // Never interpolate unrelated mouth or garment triangles.
         private static readonly Mesh[,] halfSteps = new Mesh[ZombieKinds * 2, WalkFrames];
-        private static readonly Mesh[,] halfStrikes = new Mesh[ZombieKinds, 8];
+        private static readonly Mesh[,] halfStrikes = new Mesh[ZombieKinds, AttackFrames - 1];
         private const float TravelerHeadRoundness = .98f;
         private static readonly (float y, float width, float depth, float forward)[] TravelerHead =
         {
@@ -102,7 +102,7 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieFlinch = new Mesh[ZombieKinds];
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private static readonly ModelBuilder[,] undeadHeadGeometry = new ModelBuilder[ZombieKinds, 4];
-        private const int AttackFrames = 9;
+        private const int AttackFrames = 13;
         private static readonly (Mesh mesh, float wristY)[,] zombieAttack = new (Mesh, float)[ZombieKinds, AttackFrames];
         private const int GrabFrames = 6;
         private static readonly Mesh[,] zombieGrab = new Mesh[ZombieKinds, GrabFrames];
@@ -308,7 +308,7 @@ namespace ZombieSurvivor
 
         public static Mesh ZombiePose(EnemySettings.EnemyKind kind, float distance, ref float phase, bool pursuing = false, bool near = false)
         {
-            if (distance > .001f) return WalkPose(kind, distance, ref phase, pursuing, near);
+            if (distance > 0f) return WalkPose(kind, distance, ref phase, pursuing, near);
             int slot = (int)kind;
             return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind, out _);
         }
@@ -317,9 +317,10 @@ namespace ZombieSurvivor
         {
             if (near)
             {
-                int tick = Mathf.RoundToInt(Mathf.Clamp01(progress) * 16f);
+                const int ticks = (AttackFrames - 1) * 2;
+                int tick = Mathf.RoundToInt(Mathf.Clamp01(progress) * ticks);
                 if ((tick & 1) != 0)
-                    return halfStrikes[(int)kind, tick / 2] ??= BuildStrike(kind, tick / 16f).mesh;
+                    return halfStrikes[(int)kind, tick / 2] ??= BuildStrike(kind, (float)tick / ticks).mesh;
             }
             return AttackPose(kind, progress).mesh;
         }
@@ -417,9 +418,11 @@ namespace ZombieSurvivor
                 _ => 1.02f
             };
             phase = Mathf.Repeat(phase + distance / cycle, 1f);
-            int frame = Mathf.Min(WalkFrames - 1, (int)(phase * WalkFrames));
+            int samples = near ? WalkFrames * 2 : WalkFrames;
+            int sample = Mathf.RoundToInt(phase * samples) % samples;
+            int frame = near ? sample / 2 : sample;
             int slot = (int)kind + (pursuing ? ZombieKinds : 0);
-            if (near && phase * WalkFrames - frame >= .5f)
+            if (near && (sample & 1) != 0)
                 return halfSteps[slot, frame] ??= CreateZombie(kind, out _,
                     gaitPhase: (frame + .5f) / WalkFrames, cycle: cycle, pursuing: pursuing);
             var mesh = walkMeshes[slot, frame];
@@ -774,7 +777,7 @@ namespace ZombieSurvivor
                 int first = model.VertexCount;
                 TravelerDigit(model, joint + Vector3.up * (length * .38f), length,
                     .0096f - finger * .00047f, .0097f, grasp ? (VisualTrial.Motion ? .030f + finger * .003f : .034f) : .023f + finger * .0025f);
-                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? (VisualTrial.Motion ? 49f + finger * 7.5f : 60f + finger * 4f) : 14f + finger * 4.5f, 0f, grasp ? -spread * .85f : -spread * 2.3f));
+                model.RotateFrom(first, joint, Quaternion.Euler(grasp ? (VisualTrial.Motion ? (finger == 0 ? 35f : 48f + finger * 7.8f) : 60f + finger * 4f) : 14f + finger * 4.5f, 0f, grasp ? -spread * 1.45f : -spread * 2.3f));
             }
             Vector3 thumb = new(-.027f, -.005f, .015f);
             int thumbStart = model.VertexCount;
