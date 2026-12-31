@@ -37,7 +37,7 @@ namespace ZombieSurvivor
 
         internal static void Save()
         {
-            if (Application.isBatchMode) return;
+            if (Application.isBatchMode || EncounterSession.AutomatedRun) return;
             for (int i = 0; i < Count; i++) PlayerPrefs.SetInt(Preference(i), (int)keys[i]);
             PlayerPrefs.Save();
         }

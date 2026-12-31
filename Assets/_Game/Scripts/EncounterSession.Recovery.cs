@@ -8,10 +8,16 @@ namespace ZombieSurvivor
         private CheckpointStore checkpoints;
         private bool ShowContinue => State == SessionState.Ready && WaitingForQuakeReaction && checkpoints?.Latest != null;
 
+        // The Windows capture runner sets run_<tag> before this component's Start.
+        // An AfterSceneLoad callback cannot clear a store that has yet to be opened.
+        internal static readonly bool AutomatedRun = System.Array.Exists(System.Environment.GetCommandLineArgs(),
+            arg => arg == "-zs-no-save" || arg == "-zs-night-bench" ||
+                arg.StartsWith("run_", System.StringComparison.Ordinal));
+
         private void InitStorage()
         {
             // Editor and automated runs must never replace the player's local progress.
-            if (Application.isEditor || Application.isBatchMode) return;
+            if (Application.isEditor || Application.isBatchMode || AutomatedRun) return;
             checkpoints = new CheckpointStore(Path.Combine(Application.persistentDataPath, "Checkpoints"));
         }
 

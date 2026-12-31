@@ -103,7 +103,7 @@ namespace ZombieSurvivor
             percent = Mathf.Clamp(percent, 0, 100);
             if (MasterVolume == percent) return;
             MasterVolume = percent;
-            PlayerPrefs.SetInt(VolumePreference, percent);
+            if (!EncounterSession.AutomatedRun) PlayerPrefs.SetInt(VolumePreference, percent);
             preferencesChanged = true;
             ApplyMasterVolume();
         }
@@ -112,7 +112,7 @@ namespace ZombieSurvivor
         {
             if (Muted == muted) return;
             Muted = muted;
-            PlayerPrefs.SetInt(MutePreference, muted ? 1 : 0);
+            if (!EncounterSession.AutomatedRun) PlayerPrefs.SetInt(MutePreference, muted ? 1 : 0);
             preferencesChanged = true;
             ApplyMasterVolume();
         }

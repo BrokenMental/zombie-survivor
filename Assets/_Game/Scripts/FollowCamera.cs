@@ -90,7 +90,7 @@ namespace ZombieSurvivor
             ApplyProjection();
             UpdateBodyVisibility();
             if (target != null) PlaceCamera();
-            if (!save) return;
+            if (!save || EncounterSession.AutomatedRun) return;
             PlayerPrefs.SetInt(ModePreference, (int)mode);
             PlayerPrefs.Save();
         }
