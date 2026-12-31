@@ -225,8 +225,47 @@ namespace ZombieSurvivor
         {
             if (!Session.IsRunning || weapon == null) return false;
             bool allowed = weapon == Club || firearms.Contains(weapon) || (weapon.campaignReward && Session.HasReward(weapon));
-            if (!allowed || loadout.Contains(weapon)) return false;
+            if (!allowed || SlotCount >= supplies.Length || loadout.Contains(weapon)) return false;
             supplies[SlotCount] = new WeaponSupply(weapon);
+            loadout.Add(weapon);
+            return true;
+        }
+
+        internal WeaponSupply SupplyFor(WeaponSettings weapon)
+        {
+            int slot = loadout.IndexOf(weapon);
+            return slot > 0 ? supplies[slot] : null;
+        }
+
+        internal bool ReleaseWeapon(WeaponSettings weapon, WeaponSupply supply, out float ready)
+        {
+            ready = 0;
+            int slot = loadout.IndexOf(weapon);
+            if (slot <= 0 || supply == null || supplies[slot] != supply) return false;
+            ready = readyAt[slot];
+            supply.CancelReload();
+            loadout.RemoveAt(slot);
+            int remaining = SlotCount - slot;
+            System.Array.Copy(supplies, slot + 1, supplies, slot, remaining);
+            System.Array.Copy(readyAt, slot + 1, readyAt, slot, remaining);
+            supplies[SlotCount] = null;
+            readyAt[SlotCount] = 0f;
+            if (ActiveSlot == slot)
+            {
+                ActiveSlot = 0;
+                StopShotEffects();
+                RefreshWeaponModel();
+            }
+            else if (ActiveSlot > slot) ActiveSlot--;
+            return true;
+        }
+
+        internal bool RetrieveWeapon(WeaponSettings weapon, WeaponSupply supply, float ready)
+        {
+            if (!Session.IsRunning || supply == null || SlotCount >= supplies.Length || loadout.Contains(weapon))
+                return false;
+            supplies[SlotCount] = supply;
+            readyAt[SlotCount] = ready;
             loadout.Add(weapon);
             return true;
         }
@@ -461,7 +500,7 @@ namespace ZombieSurvivor
             bool clubSwing = model == WeaponSettings.WeaponModel.Club && !passivePose && clubAge < ClubRecoveredAt;
             bool punchSwing = fists && !passivePose && clubAge < PunchRecoveredAt;
             bool attacking = !passivePose && !player.IsTripping && !loading && (melee ? (clubSwing || punchSwing) : Session.IsRunning && (target != null || age < .20f));
-            bool usingItem = player.UpdateItemGesture(loading || attacking || Session.IsPlayerGrabbed || Session.Driving ||
+            bool usingItem = player.UpdateItemGesture(loading || attacking || player.IsUsingObstacle || Session.IsPlayerGrabbed || Session.Driving ||
                 Session.IsCinematicPlaying || player.HitReaction > 0f, firstPerson);
             hideWeapon |= usingItem || player.ShrubHideBlend > 0f;
             // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.

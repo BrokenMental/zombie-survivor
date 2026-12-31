@@ -177,7 +177,7 @@ namespace ZombieSurvivor
             if (pad.rightShoulder.wasPressedThisFrame)
             {
                 selectingGear = false;
-                SelectInventoryTab(!showProgressItems);
+                SelectInventoryTab(showEquipment, RegularTab);
             }
             int dx = pad.dpad.right.wasPressedThisFrame ? 1 : pad.dpad.left.wasPressedThisFrame ? -1 : 0;
             int dy = pad.dpad.down.wasPressedThisFrame ? 1 : pad.dpad.up.wasPressedThisFrame ? -1 : 0;
@@ -188,18 +188,15 @@ namespace ZombieSurvivor
                 return;
             }
             int perPage = RowsPerPage(PrototypeGUI.Height) * SurvivorInventory.Columns;
-            if (showProgressItems)
-            {
-                inventoryPage = Mathf.Clamp(inventoryPage + dx, 0, Mathf.Max(0, (inventory.Progress.Count - 1) / perPage));
-                return;
-            }
-            if (inventory.Items.Count == 0) return;
+            if (TabCount == 0) return;
             int previousSlot = selectedInventorySlot;
             if (selectedInventorySlot < 0) selectedInventorySlot = 0;
             else selectedInventorySlot = Mathf.Clamp(selectedInventorySlot + dx + dy * SurvivorInventory.Columns,
-                0, inventory.Items.Count - 1);
+                0, TabCount - 1);
             if (previousSlot != selectedInventorySlot) inventoryNotice = null;
             inventoryPage = selectedInventorySlot / perPage;
+            if (pad.buttonWest.wasPressedThisFrame) { ThrowSelected(); return; }
+            if (!RegularTab) return;
             var item = inventory.Items[selectedInventorySlot];
             if (pad.buttonSouth.wasPressedThisFrame && SurvivorInventory.CanUse(item))
                 UseSelectedInventoryItem(item);

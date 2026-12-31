@@ -33,6 +33,7 @@ https://freesound.org/people/apintofmild/sounds/866070/
 
 Player and zombie voices / 피격 신음과 좀비 소리
 Voice_AdultMale_PainGrunts_01.wav, 17.wav and 13.wav - MrFossy
+LiftEffort.wav uses the trimmed and faded voice portion of PlayerHurtLower.wav.
 https://freesound.org/people/MrFossy/sounds/547203/
 https://freesound.org/people/MrFossy/sounds/547196/
 https://freesound.org/people/MrFossy/sounds/547192/

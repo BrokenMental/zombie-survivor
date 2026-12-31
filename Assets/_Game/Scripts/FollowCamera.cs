@@ -388,6 +388,7 @@ namespace ZombieSurvivor
                 SetCutaway(null);
                 float drop = player != null
                     ? player.SitBlend * .18f + player.CrouchBlend * .28f + player.WallCoverBlend * .16f
+                        + player.ThrowBend * (RuntimeOptions.Steady ? .10f : .24f)
                         + player.ShrubHideBlend * 1.15f + player.RollTuck * .50f + player.VaultTuck * .30f
                         + (player.IsTripping ? player.LandingWeight * (RuntimeOptions.Steady ? .22f : .62f) : 0f)
                     : 0f;

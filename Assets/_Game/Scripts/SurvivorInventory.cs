@@ -33,6 +33,7 @@ namespace ZombieSurvivor
 
         private int bags;
         internal bool HasBag => bags > 0;
+        internal bool HasSpareBag => bags > 1;
         internal int Capacity => (1 + bags) * Columns;
         internal bool IsFull => items.Count >= Capacity;
 
@@ -46,8 +47,7 @@ namespace ZombieSurvivor
                 case InventoryItem.Cap:
                 case InventoryItem.Shoes:
                 case InventoryItem.Outfit:
-                    Clothing pieces = item == InventoryItem.Cap ? Clothing.Cap :
-                        item == InventoryItem.Shoes ? Clothing.Shoes : Clothing.Jacket | Clothing.Trousers;
+                    Clothing pieces = Pieces(item);
                     Owned |= pieces;
                     Worn |= pieces;
                     return true;
@@ -61,6 +61,38 @@ namespace ZombieSurvivor
                     items.Add(item);
                     return true;
             }
+        }
+
+        internal static Clothing Pieces(InventoryItem item) => item switch
+        {
+            InventoryItem.Cap => Clothing.Cap,
+            InventoryItem.Shoes => Clothing.Shoes,
+            InventoryItem.Outfit => Clothing.Jacket | Clothing.Trousers,
+            _ => Clothing.None
+        };
+
+        internal bool CanRemoveBag => bags > 0 && items.Count <= Capacity - Columns;
+
+        internal bool Release(InventoryItem item, int slot)
+        {
+            if (item == InventoryItem.Bag)
+            {
+                if (!CanRemoveBag) return false;
+                bags--;
+                return true;
+            }
+            var pieces = Pieces(item);
+            if (pieces != Clothing.None)
+            {
+                if ((Owned & pieces) != pieces) return false;
+                Owned &= ~pieces;
+                Worn &= ~pieces;
+                return true;
+            }
+            if (progress.Remove(item)) return true;
+            if (slot < 0 || slot >= items.Count || items[slot] != item) return false;
+            items.RemoveAt(slot);
+            return true;
         }
 
         // Both items occupy one general slot, including when the bag is full.

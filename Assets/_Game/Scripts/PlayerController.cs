@@ -32,7 +32,7 @@ namespace ZombieSurvivor
         private bool bareStrike;
         private float HandPain => bareStrike && IsStrikingWindow
             ? Phase(strikeElapsed, .33f, .63f) * (1f - Phase(strikeElapsed, 1.20f, HandRecoveryTime)) : 0f;
-        internal Vector2 ObstacleGrasp => throwingStone ? new Vector2(throwAge < ReleaseTime ? .82f : .04f, 0f)
+        internal Vector2 ObstacleGrasp => throwingItem ? ThrowGrasp
             : tryingHandle
             ? new Vector2(.7f * Phase(handleAge, .10f, .21f) * (1f - Phase(handleAge, .34f, .49f)), 0f)
             : IsStrikingWindow && bareStrike
@@ -210,7 +210,7 @@ namespace ZombieSurvivor
         private (Renderer renderer, UnityEngine.Rendering.ShadowCastingMode mode)[] shadowCasters;
         private bool indoorShadows;
         public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder || IsUsingObstacle;
-        internal bool IsUsingObstacle => throwingStone || tryingHandle || IsStrikingWindow || IsVaultingObstacle || ledgeActive;
+        internal bool IsUsingObstacle => throwingItem || tryingHandle || IsStrikingWindow || IsVaultingObstacle || ledgeActive;
         internal bool IsVaultingObstacle => vaultElapsed >= 0f;
         private bool windowCrossing, doorCrossing;
         private float CrossingTime => windowCrossing ? 1.08f : doorCrossing ? .90f : VaultDuration;
@@ -260,7 +260,7 @@ namespace ZombieSurvivor
         internal Vector3 RestTorsoOffset => IsWakingUp ? Vector3.zero
             : TravelerRig.SeatOffset * (BedMountBlend > 0f || LieBlend > 0f ? 1f : SitBlend);
         internal float LieBlend { get; private set; }
-        internal float CrouchPoseBlend => LandingWeight > 0f || !IsGrounded || HitReaction > 0f || IsRolling ? 0f
+        internal float CrouchPoseBlend => throwingItem ? ThrowBend : LandingWeight > 0f || !IsGrounded || HitReaction > 0f || IsRolling ? 0f
             : Mathf.Max(CrouchBlend, JumpCompression);
         internal float RestGripBlend => furniture.HasValue
             ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(restProgress / (furniture.Value.Lying ? .35f : 1f)))
@@ -370,8 +370,8 @@ namespace ZombieSurvivor
         {
             landingStarted = float.NegativeInfinity;
             hitStarted = Time.time;
-            if (throwingStone && throwAge < ReleaseTime) arena.CancelHeldStone();
-            throwingStone = tryingHandle = false;
+            if (throwingItem && throwAge < ReleaseTime) arena.CancelHeldThrow();
+            throwingItem = tryingHandle = false;
             strikeWindow = null;
             strikeDoor = null;
             avatarRig?.TriggerHit();
@@ -451,8 +451,8 @@ namespace ZombieSurvivor
             climbingLadder = null;
             ladderRoute = null;
             traversalIsElevator = false;
-            if (throwingStone && throwAge < ReleaseTime) arena.CancelHeldStone();
-            throwingStone = tryingHandle = false;
+            if (throwingItem && throwAge < ReleaseTime) arena.CancelHeldThrow();
+            throwingItem = tryingHandle = false;
             strikeWindow = null;
             strikeDoor = null;
             windowCrossing = doorCrossing = brushingGlass = false;
@@ -1094,10 +1094,9 @@ namespace ZombieSurvivor
             right = left = default;
             if (!IsUsingObstacle || BodyVisual == null) return false;
             Vector3 guard = new(.20f, .05f, .24f);
-            if (throwingStone)
+            if (throwingItem)
             {
-                right = ThrowHand(throwAge);
-                left = new Vector3(-.26f, .06f, .24f);
+                ThrowHands(out right, out left);
                 return true;
             }
             if (tryingHandle)
@@ -1604,9 +1603,9 @@ namespace ZombieSurvivor
                 MoveOnLadder(input.y, dt);
                 return;
             }
-            if (throwingStone)
+            if (throwingItem)
             {
-                if (arena.IsRunning) UpdateStoneThrow(dt);
+                if (arena.IsRunning) UpdateThrow(dt);
                 return;
             }
             if (tryingHandle)
@@ -1911,7 +1910,16 @@ namespace ZombieSurvivor
                     return;
                 }
                 float tuck = VaultTuck;
-                if ((tryingHandle || throwingStone) && travelerRig != null)
+                if (throwingItem && twoHandThrow && travelerRig != null)
+                {
+                    useStandingRig = false;
+                    BodyVisual.localPosition = Vector3.zero;
+                    BodyVisual.localRotation = Quaternion.identity;
+                    bodyModel.sharedMesh = travelerRig.Crouch(ThrowBend, 0f, 0f);
+                    SyncFaceOverlay();
+                    return;
+                }
+                if ((tryingHandle || throwingItem) && travelerRig != null)
                 {
                     float reach = tryingHandle
                         ? Phase(handleAge, 0f, .21f) * (1f - Phase(handleAge, .31f, .56f))

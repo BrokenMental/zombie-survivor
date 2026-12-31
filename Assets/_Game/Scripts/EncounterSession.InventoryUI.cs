@@ -50,12 +50,43 @@ namespace ZombieSurvivor
             PrototypeGUI.Label(new Rect(left, top + 225f, width, 17f), SurvivorInput.UsingPad ? "LB 옷차림 · A 착용/해제" : "클릭 또는 1~4 · 착용/해제", PrototypeGUI.HudDetail);
         }
 
+        private readonly List<ThrowSelection> equipment = new();
+        private bool showEquipment;
+        private bool RegularTab => !showProgressItems && !showEquipment;
+        private int TabCount => showEquipment ? equipment.Count :
+            showProgressItems ? inventory.Progress.Count : inventory.Items.Count;
+
+        private void ListEquipment()
+        {
+            equipment.Clear();
+            for (int i = 1; i < Weapons.SlotCount; i++) equipment.Add(new ThrowSelection(Weapons, i));
+            if (Vision.HasFlashlight) equipment.Add(ThrowSelection.Light);
+            if (inventory.HasBag) equipment.Add(new ThrowSelection(InventoryItem.Bag));
+            AddClothing(InventoryItem.Cap);
+            AddClothing(InventoryItem.Outfit);
+            AddClothing(InventoryItem.Shoes);
+
+            void AddClothing(InventoryItem item)
+            {
+                var pieces = SurvivorInventory.Pieces(item);
+                if ((inventory.Owned & pieces) == pieces) equipment.Add(new ThrowSelection(item));
+            }
+        }
+
+        private void ThrowSelected()
+        {
+            int i = selectedInventorySlot;
+            if (i < 0 || i >= TabCount) return;
+            BeginThrow(showEquipment ? equipment[i] :
+                new ThrowSelection(showProgressItems ? inventory.Progress[i] : inventory.Items[i], i));
+        }
+
         private void DrawInventory(float width, float height)
         {
             const float rowHeight = 46f;
             int rowsPerPage = RowsPerPage(height);
             IReadOnlyList<InventoryItem> contents = showProgressItems ? inventory.Progress : inventory.Items;
-            int slots = showProgressItems ? Mathf.Max(contents.Count, SurvivorInventory.Columns) : inventory.Capacity;
+            int slots = RegularTab ? inventory.Capacity : Mathf.Max(TabCount, SurvivorInventory.Columns);
             int totalRows = (slots + SurvivorInventory.Columns - 1) / SurvivorInventory.Columns;
             int pageCount = (totalRows + rowsPerPage - 1) / rowsPerPage;
             inventoryPage = Mathf.Clamp(inventoryPage, 0, pageCount - 1);
@@ -72,19 +103,20 @@ namespace ZombieSurvivor
             float left = panel.x + gearWidth + 34f;
             float right = panel.xMax - 12f;
             PrototypeGUI.Fill(new Rect(left - 11f, top, 1f, panel.height - 24f), new Color(.67f, .68f, .70f, .35f));
-            if (PrototypeGUI.Button(new Rect(left, top, 74f, 30f), "아이템", !showProgressItems, compact: true))
-                SelectInventoryTab(false);
-            if (PrototypeGUI.Button(new Rect(left + 80f, top, 74f, 30f), "진행", showProgressItems, compact: true))
-                SelectInventoryTab(true);
+            float tabWidth = Mathf.Min(74f, (right - left - 74f) / 3f - 4f);
+            if (PrototypeGUI.Button(new Rect(left, top, tabWidth, 30f), "아이템", RegularTab, compact: true))
+            { SelectInventoryTab(false); return; }
+            if (PrototypeGUI.Button(new Rect(left + tabWidth + 4f, top, tabWidth, 30f), "장비", showEquipment, compact: true))
+            { SelectInventoryTab(false, true); return; }
+            if (PrototypeGUI.Button(new Rect(left + 2 * (tabWidth + 4f), top, tabWidth, 30f), "진행", showProgressItems, compact: true))
+            { SelectInventoryTab(true); return; }
             if (PrototypeGUI.Button(new Rect(right - 66f, top, 66f, 30f), "닫기", compact: true, shortcut: SurvivorInput.UsingPad ? "B" : "I"))
             {
                 CloseInventory();
                 return;
             }
-            // Repaint the selected tab with its own grid on the next GUI event.
-            if (contents != (showProgressItems ? inventory.Progress : inventory.Items)) return;
-            PrototypeGUI.Label(new Rect(left, top + 37f, right - left, 19f), showProgressItems
-                ? (contents.Count == 0 ? "진행 아이템 없음" : $"진행 아이템 {contents.Count}개")
+            PrototypeGUI.Label(new Rect(left, top + 37f, right - left, 19f), showEquipment
+                ? $"장비 {TabCount}개" : showProgressItems ? $"진행 아이템 {TabCount}개"
                 : $"{contents.Count} / {inventory.Capacity}칸", PrototypeGUI.Caption);
 
             const float gap = 5f;
@@ -95,29 +127,36 @@ namespace ZombieSurvivor
                 int column = i % SurvivorInventory.Columns;
                 int row = i / SurvivorInventory.Columns;
                 var cell = new Rect(left + column * (cellWidth + gap), top + 58f + row * rowHeight, cellWidth, rowHeight - gap);
-                if (slot >= contents.Count)
+                if (slot >= TabCount)
                     PrototypeGUI.Panel(cell);
-                else if (showProgressItems)
-                    PrototypeGUI.Control(cell, SurvivorInventory.Name(contents[slot]), compact: true);
-                else if (PrototypeGUI.Button(cell, SurvivorInventory.Name(contents[slot]), slot == selectedInventorySlot, compact: true))
+                else if (PrototypeGUI.Button(cell, showEquipment ? equipment[slot].Name : SurvivorInventory.Name(contents[slot]), slot == selectedInventorySlot, compact: true))
                 {
                     selectedInventorySlot = slot;
                     inventoryNotice = null;
                 }
-                if (!showProgressItems && slot == selectedInventorySlot)
+                if (slot == selectedInventorySlot)
                     HudPaint.FocusRing(cell);
             }
 
             float footer = panel.yMax - 63f;
             if (pageCount > 1)
             {
-                if (inventoryPage > 0 && PrototypeGUI.Button(new Rect(left, footer, 43f, 24f), "이전", compact: true))
+                if (inventoryPage > 0 && PrototypeGUI.Button(new Rect(right - 133f, top + 33f, 43f, 22f), "이전", compact: true))
                     MoveInventoryPage(-1);
-                PrototypeGUI.Label(new Rect(left + 48f, footer + 3f, 42f, 20f), $"{inventoryPage + 1}/{pageCount}", PrototypeGUI.Caption);
-                if (inventoryPage + 1 < pageCount && PrototypeGUI.Button(new Rect(left + 90f, footer, 43f, 24f), "다음", compact: true))
+                PrototypeGUI.Label(new Rect(right - 85f, top + 35f, 42f, 20f), $"{inventoryPage + 1}/{pageCount}", PrototypeGUI.Caption);
+                if (inventoryPage + 1 < pageCount && PrototypeGUI.Button(new Rect(right - 43f, top + 33f, 43f, 22f), "다음", compact: true))
                     MoveInventoryPage(1);
             }
-            if (!showProgressItems && selectedInventorySlot >= 0 && selectedInventorySlot < contents.Count)
+            if (selectedInventorySlot >= 0 && selectedInventorySlot < TabCount)
+            {
+                float x = RegularTab ? right - 176f : right - 64f;
+                if (PrototypeGUI.Button(new Rect(x, footer, 60f, 24f), "던지기", true, compact: true))
+                {
+                    ThrowSelected();
+                    return;
+                }
+            }
+            if (RegularTab && selectedInventorySlot >= 0 && selectedInventorySlot < contents.Count)
             {
                 InventoryItem selected = contents[selectedInventorySlot];
                 if (selected == InventoryItem.Water && string.IsNullOrEmpty(inventoryNotice))
@@ -125,13 +164,13 @@ namespace ZombieSurvivor
                 if (selected == InventoryItem.Snack && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = SnackNotice();
                 if (selected == InventoryItem.Stone && string.IsNullOrEmpty(inventoryNotice))
-                    inventoryNotice = ActionBindings.StoneShortcutAvailable ? "B · 정면으로 던져 소리 내기" : "정면으로 던져 소리 내기";
+                    inventoryNotice = "정면으로 던져 소리 내기";
                 if (selected == InventoryItem.RepairKit && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = $"차 뒤에서 {SurvivorInput.Hint("F")} · 내구도 최대 +{RoadVehicle.RepairAmount}%";
                 if (selected == InventoryItem.TraumaKit && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = "특수 구급함 · 체력 최대 70 회복";
-                if (SurvivorInventory.CanUse(selected)
-                    && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), selected == InventoryItem.Stone ? "던지기" : "사용", true, compact: true))
+                if (selected != InventoryItem.Stone && SurvivorInventory.CanUse(selected)
+                    && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), "사용", true, compact: true))
                 {
                     UseSelectedInventoryItem(selected);
                     if (!InventoryOpen) return;
@@ -144,14 +183,19 @@ namespace ZombieSurvivor
                     inventoryNotice = null;
                 }
             }
+            if (!SurvivorInput.UsingPad && string.IsNullOrEmpty(inventoryNotice) && ActionBindings.ThrowShortcutAvailable)
+                PrototypeGUI.Label(new Rect(left, panel.yMax - 29f, right - left, 21f),
+                    selectedInventorySlot >= 0 ? "B · 선택한 물건 던지기" :
+                    "플레이 중 B · 장착 무기 또는 맨손일 때 돌멩이", PrototypeGUI.Caption);
             if (SurvivorInput.UsingPad && string.IsNullOrEmpty(inventoryNotice))
-                PrototypeGUI.Label(new Rect(left, panel.yMax - 29, right - left, 21), "방향키 선택 · RB 탭 · A 사용 · Y 버리기", PrototypeGUI.Clock);
+                PrototypeGUI.Label(new Rect(left, panel.yMax - 29, right - left, 21), "RB 탭 · X 던지기 · A 사용 · Y 버리기", PrototypeGUI.Clock);
             if (!string.IsNullOrEmpty(inventoryNotice))
                 PrototypeGUI.Label(new Rect(left, panel.yMax - 29f, right - left, 21f), inventoryNotice, PrototypeGUI.Caption);
         }
 
-        private void SelectInventoryTab(bool progress)
+        private void SelectInventoryTab(bool progress, bool gear = false)
         {
+            showEquipment = gear;
             showProgressItems = progress;
             inventoryPage = 0;
             selectedInventorySlot = -1;
@@ -182,8 +226,7 @@ namespace ZombieSurvivor
                 || inventory.Items[selectedInventorySlot] != item) return;
             if (item == InventoryItem.Stone)
             {
-                CloseInventory();
-                ThrowStone();
+                ThrowSelected();
                 return;
             }
             if (item == InventoryItem.Decoy)

@@ -21,7 +21,7 @@ namespace ZombieSurvivor
         internal float QuakeDuration => earthquake.clip != null ? earthquake.clip.length : 0f;
         private readonly AudioSource tension;
         private readonly AudioSource heart;
-        private readonly AudioSource playerHit;
+        private readonly AudioSource playerHit, lift;
         private readonly AudioClip abdomenHit = Load("PlayerHurt");
         private readonly AudioClip upperHit = Load("PlayerHurtUpper");
         private readonly AudioClip lowerHit = Load("PlayerHurtLower");
@@ -87,6 +87,7 @@ namespace ZombieSurvivor
             tension = CreateSource("Tension score", Load("Tension"), loop: true);
             heart = CreateSource("Heartbeat", Load("Heartbeat"), loop: true);
             playerHit = CreateSource("Player hurt", abdomenHit);
+            lift = CreateSource("Lifting effort", Load("LiftEffort"));
             steps = CreateSource("Player steps");
             zombieVoices = CreateVoices("Zombie voice", 4);
             impactVoices = CreateVoices("Enemy impact", 4);
@@ -192,6 +193,7 @@ namespace ZombieSurvivor
             tension.Stop();
             StopHeartbeat();
             steps.Stop();
+            StopLift();
             recoverAt = float.PositiveInfinity;
             SetCombatGain(1f);
             foreach (var voice in zombieVoices) voice.Source.Stop();
@@ -210,6 +212,7 @@ namespace ZombieSurvivor
             }
             Pause(heart, paused);
             Pause(playerHit, paused);
+            Pause(lift, paused);
             Pause(steps, paused);
             foreach (var voice in zombieVoices) Pause(voice.Source, paused);
             foreach (var voice in impactVoices) Pause(voice.Source, paused);
@@ -327,6 +330,16 @@ namespace ZombieSurvivor
             steps.volume = gain;
             ApplyScoreGain();
             if (session.Weapons != null) session.Weapons.SetShotGain(gain);
+        }
+
+        internal void StopLift() => lift.Stop();
+
+        internal void PlayLift(bool push)
+        {
+            if (!session.IsRunning || lift.clip == null) return;
+            lift.pitch = push ? 1.02f : .86f;
+            lift.volume = push ? .48f : .32f;
+            lift.Play();
         }
 
         internal void PlayPlayerHit(Health.HitRegion region)

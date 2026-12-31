@@ -368,7 +368,8 @@ namespace ZombieSurvivor
         {
             if (!IsRunning || IsCinematicPlaying || IsPlayerGrabbed || Player.IsTraversing) return;
             selectingGear = false;
-            showProgressItems = false;
+            showEquipment = showProgressItems = false;
+            ListEquipment();
             inventoryPage = 0;
             selectedInventorySlot = -1;
             inventoryNotice = null;
@@ -697,7 +698,7 @@ namespace ZombieSurvivor
 
         private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false, ArrivalCheckpoint resume = null)
         {
-            ResetStone();
+            ResetThrow();
             ClearStage();
             Effects?.Clear();
             LeaveCar();
@@ -837,6 +838,7 @@ namespace ZombieSurvivor
                 else if (fieldOpen) ReadField(keyboard);
                 else if (trunkCar != null) ReadTrunkInput();
                 else if (SurvivorInput.UsingPad) ReadPadInventory(pad);
+                else if (keyboard?.bKey.wasPressedThisFrame == true && ActionBindings.ThrowShortcutAvailable) ThrowSelected();
                 else if (keyboard != null)
                     for (int i = 0; i < ClothingSlots.Length; i++)
                         if (keyboard[(Key)((int)Key.Digit1 + i)].wasPressedThisFrame) ToggleClothing(i);
@@ -961,7 +963,7 @@ namespace ZombieSurvivor
                 fieldOpen = notebook && InventoryOpen;
                 if (InventoryOpen) return;
             }
-            if (stoneFlying) FlyStone(Time.deltaTime);
+            if (itemFlying) FlyItem(Time.deltaTime);
             if (pulsesLeft > 0 && Time.time >= nextPulse) PulseDecoy();
             if (Driving)
             {
@@ -990,7 +992,7 @@ namespace ZombieSurvivor
                 if (SurvivorInput.Press(Key.K, pad?.leftTrigger)) CycleFlashlightMount();
                 if (SurvivorInput.Press(Key.J, pad?.rightTrigger)) CycleFlashlightStrength();
                 if (SurvivorInput.Press(Key.T, pad?.dpad.right)) UseDecoy();
-                if (keyboard?.bKey.wasPressedThisFrame == true && ActionBindings.StoneShortcutAvailable) ThrowStone();
+                if (keyboard?.bKey.wasPressedThisFrame == true && ActionBindings.ThrowShortcutAvailable) QuickThrow();
             }
             district?.CloseStartingRoomAfterExit(Player.transform.position);
             ListenToMovement();
@@ -1806,7 +1808,7 @@ namespace ZombieSurvivor
             if (pickup.item != null && pickup.item.TryCollect(this))
             {
                 Player.TriggerReach(pickup.item.Target);
-                pickupNotice = ActionBindings.StoneShortcutAvailable && pickup.item.DisplayName == SurvivorInventory.Name(InventoryItem.Stone)
+                pickupNotice = Weapons.IsUnarmed && ActionBindings.ThrowShortcutAvailable && pickup.item.DisplayName == SurvivorInventory.Name(InventoryItem.Stone)
                     ? "돌멩이 획득 · B 던지기" : $"획득 · {pickup.item.DisplayName}";
                 pickupNoticeUntil = Time.time + 2.5f;
             }

@@ -1754,20 +1754,7 @@ namespace ZombieSurvivor
 
         private void PlaceLooseSupply(Transform parent, Vector3 position, InventoryItem item, Mesh shared = null)
         {
-            Mesh mesh = shared ?? item switch
-            {
-                InventoryItem.Battery => batteryMesh,
-                InventoryItem.Medkit => medkitMesh,
-                InventoryItem.Water => KeepDistrict(ArenaModels.WaterBottle()),
-                InventoryItem.Snack => KeepDistrict(ArenaModels.SnackBar()),
-                InventoryItem.Decoy => decoyMesh,
-                _ => null
-            };
-            if (mesh == null)
-            {
-                mesh = item == InventoryItem.Fuel ? ArenaModels.FuelCan() : ArenaModels.HotelLoot(item);
-                districtMeshes.Add(mesh);
-            }
+            Mesh mesh = shared ?? SupplyModel(item);
             string name = SurvivorInventory.Name(item);
             var visual = Place(parent, mesh, position, name: $"Loot - {name}").GetComponent<MeshFilter>();
             var pickable = new PickableItem(name, visual.transform, mesh.bounds.center, visual,
@@ -1844,6 +1831,7 @@ namespace ZombieSurvivor
         internal void ResetWeaponContainers()
         {
             foreach (var container in weaponContainers) container.SetOpen(false, instant: true);
+            ClearDrops();
             foreach (var flashlight in flashlightPickups) flashlight.Reset(true);
             clubPickup?.Reset(true);
             foreach (var item in looseSupplies) item.Reset(true);
@@ -1956,6 +1944,9 @@ namespace ZombieSurvivor
             mapRoofs.Clear();
             mapParks.Clear();
             weaponContainers.Clear();
+            throwMeshes.Clear();
+            spareDrops.Clear();
+            drops.Clear();
             pickables.Clear();
             looseSupplies.Clear();
             flashlightPickups.Clear();

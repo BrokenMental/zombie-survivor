@@ -126,6 +126,16 @@ namespace ZombieSurvivor
         private static float IconTransition(float elapsed, float boundary) =>
             Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(boundary - 4f, boundary + 4f, elapsed));
 
+        internal bool ReleaseFlashlight()
+        {
+            if (!HasFlashlight) return false;
+            HasFlashlight = FlashlightOn = false;
+            flashlight.enabled = false;
+            flashlightRenderer.forceRenderingOff = true;
+            hasSample = false;
+            return true;
+        }
+
         internal bool TryAcquireFlashlight()
         {
             if (HasFlashlight) return false;
@@ -560,8 +570,8 @@ namespace ZombieSurvivor
             if (nearbyLight.enabled)
                 nearbyLight.transform.position = session.Player.transform.position
                     + Vector3.up * (VisualTrial.StreetLighting ? 2.18f : .85f);
-            flashlight.enabled = FlashlightOn;
-            flashlightRenderer.forceRenderingOff = !FlashlightOn;
+            flashlight.enabled = FlashlightOn && !session.ThrowingLight;
+            flashlightRenderer.forceRenderingOff = !flashlight.enabled;
             if (!flashlight.enabled)
             {
                 beamExposure = 0f;

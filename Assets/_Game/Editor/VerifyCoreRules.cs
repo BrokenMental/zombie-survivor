@@ -774,6 +774,19 @@ namespace ZombieSurvivor.Editor
                 Check(pack.Count(InventoryItem.Stone) == 1, "carry a stone to the next district");
                 pack.ConsumeAt(pack.IndexOf(InventoryItem.Stone));
                 Check(pack.Count(InventoryItem.Stone) == 0, "release consumes one stone");
+                Check(!new ThrowSelection(InventoryItem.Stone).Bulky
+                    && new ThrowSelection(InventoryItem.Bag).Bulky
+                    && new ThrowSelection(InventoryItem.RepairKit).Strenuous
+                    && new ThrowSelection(InventoryItem.Fuel).Strenuous, "weight selects lift timing");
+                pack.TryCollect(InventoryItem.RoomKey);
+                Check(pack.Release(InventoryItem.RoomKey, 0) && !pack.HasProgress(InventoryItem.RoomKey)
+                    && !pack.Release(InventoryItem.RoomKey, 0), "a thrown key leaves progress exactly once");
+                pack.TryCollect(InventoryItem.Bag);
+                for (int i = 0; i <= SurvivorInventory.Columns; i++) pack.TryCollect(InventoryItem.Water);
+                Check(!pack.Release(InventoryItem.Bag, -1) && pack.HasBag, "protect a loaded bag");
+                pack.ConsumeAt(0);
+                Check(pack.Release(InventoryItem.Bag, -1) && !pack.HasBag && pack.IsFull, "remove a spare bag without losing items");
+                pack.Reset();
                 Check(!pack.ExchangeBattery(), "trade requires payment");
                 pack.TryCollect(InventoryItem.Battery);
                 while (!pack.IsFull) pack.TryCollect(InventoryItem.Water);
@@ -820,6 +833,17 @@ namespace ZombieSurvivor.Editor
                     float afterReturn = readyAt[initialSlot];
                     Check(swappedSlot != initialSlot && Mathf.Approximately(afterReturn, lockedUntil),
                         $"Weapon swap preserves slot cooldown without reset (before={lockedUntil:F2}, after={afterReturn:F2})");
+
+                    var pistol = weapons.Pistol;
+                    int slot = Enumerable.Range(1, weapons.SlotCount - 1).First(i => weapons.WeaponAt(i) == pistol);
+                    var saved = weapons.SupplyFor(pistol);
+                    readyAt[slot] = lockedUntil;
+                    int count = weapons.SlotCount;
+                    Check(weapons.ReleaseWeapon(pistol, saved, out float cooldown) && weapons.SlotCount == count - 1
+                        && !weapons.ReleaseWeapon(pistol, saved, out _), "a weapon only leaves the loadout once");
+                    Check(weapons.RetrieveWeapon(pistol, saved, cooldown) && weapons.SupplyFor(pistol) == saved
+                        && readyAt[count - 1] == lockedUntil && !weapons.RetrieveWeapon(pistol, saved, cooldown),
+                        "weapon pickup preserves condition, attachments, rounds and cooldown without duplicates");
                 }
 
                 // 2. Projectile damage falloff formula: full at <=50% range, 50% rounded at max range.
