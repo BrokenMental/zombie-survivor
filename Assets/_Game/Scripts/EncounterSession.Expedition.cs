@@ -183,6 +183,7 @@ namespace ZombieSurvivor
                 var role = i == 0 ? Support.Scout : i == 1 ? Support.Gunner : Stage.support;
                 a.kit.GetComponent<MeshFilter>().sharedMesh = ArenaModels.SupportKit(role);
                 a.gun = role == Support.Scout ? WeaponSettings.WeaponModel.Smg : WeaponSettings.WeaponModel.Rifle;
+                a.weapon.localScale = Vector3.one * ArenaModels.HeldScale(a.gun);
                 a.weapon.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Weapon(a.gun);
                 a.mounted = false;
                 a.body.gameObject.SetActive(true);
@@ -358,7 +359,7 @@ namespace ZombieSurvivor
             a.weapon.SetLocalPositionAndRotation(new Vector3(.09f,.14f,.19f - .047f * recoil) + pose.position,
                 pose.rotation * Quaternion.Euler(-8 * recoil, 0, 0));
             float aid = !armed && metSupport ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((coverUntil - Elapsed) / 1.35f)) : 0;
-            Vector3 Wrist(bool left) => armed ? a.weapon.localPosition + a.weapon.localRotation * ArenaModels.WeaponGrip(model, left)
+            Vector3 Wrist(bool left) => armed ? a.weapon.localPosition + a.weapon.localRotation * (ArenaModels.WeaponGrip(model, left) * a.weapon.localScale.x)
                 : new Vector3((left ? -1 : 1) * (.26f - .19f * aid), -.21f + .31f * aid, .12f + .28f * aid);
             a.arms.Pose(Wrist(false), Wrist(true), 0, true, torsoOffset: pose.position, torsoTurn: pose.rotation, grasp: armed ? Vector2.one : Vector2.zero);
         }

@@ -62,6 +62,7 @@ namespace ZombieSurvivor
         private float nextScan;
         private EnemyController target;
         private MeshFilter gunModel;
+        private Vector3 originalWeaponScale;
         private MeshRenderer gunRenderer;
         private MaterialPropertyBlock weaponTint;
         private int lastTintState = -1;
@@ -133,6 +134,7 @@ namespace ZombieSurvivor
             if (GunVisual == null) return;
             gunModel = GunVisual.GetComponentInChildren<MeshFilter>();
             if (gunModel == null) return;
+            originalWeaponScale = gunModel.transform.localScale;
             gunRenderer = gunModel.GetComponent<MeshRenderer>();
             weaponTint = new MaterialPropertyBlock();
             Material modelMaterial = gunRenderer.sharedMaterial;
@@ -159,16 +161,22 @@ namespace ZombieSurvivor
         {
             if (gunModel == null) return;
             var model = ModelFor(ActiveWeapon);
+            float scale = ArenaModels.HeldScale(model);
+            gunModel.transform.localScale = originalWeaponScale * scale;
+            handsModel.transform.localScale = Vector3.one / scale;
             gunModel.sharedMesh = ActiveWeapon.campaignReward ? ArenaModels.RewardWeapon(model) : ArenaModels.Weapon(model);
             handsModel.sharedMesh = ArenaModels.WeaponHands(model, false);
-            float muzzle = model switch
+            var (height, muzzle) = model switch
             {
-                WeaponSettings.WeaponModel.Shotgun => .74f,
-                WeaponSettings.WeaponModel.Smg => .58f,
-                WeaponSettings.WeaponModel.Rifle => ActiveWeapon.campaignReward ? .74f : .88f,
-                _ => .38f
+                WeaponSettings.WeaponModel.Shotgun => (.084f, .735f),
+                WeaponSettings.WeaponModel.Smg => (.078f, .58f),
+                WeaponSettings.WeaponModel.Rifle => (.078f, ActiveWeapon.campaignReward ? .74f : .88f),
+                _ => (.086f, .382f)
             };
-            muzzleFlash.transform.localPosition = Vector3.forward * muzzle;
+            // The burst mesh is centered .10 above its pivot. Keep it on the bore when scaled.
+            const float burst = .46f;
+            muzzleFlash.transform.localScale = Vector3.one * burst;
+            muzzleFlash.transform.localPosition = new Vector3(0f, height - .10f * burst, muzzle);
             muzzleFlash.enabled = false;
             lastVisualShot = float.NegativeInfinity;
             lastTintState = -1;

@@ -258,6 +258,15 @@ namespace ZombieSurvivor
         internal static Mesh HandheldFlashlight => handheldFlashlight != null ? handheldFlashlight : handheldFlashlight = CreateFlashlight(true);
         internal static Mesh LightSwitch => lightSwitch != null ? lightSwitch : lightSwitch = CreateLightSwitch();
 
+        internal static float HeldScale(WeaponSettings.WeaponModel weapon) => weapon switch
+        {
+            WeaponSettings.WeaponModel.Fists => 1f,
+            WeaponSettings.WeaponModel.Club => .90f,
+            WeaponSettings.WeaponModel.Pistol => .62f,
+            WeaponSettings.WeaponModel.Smg => .74f,
+            _ => .78f
+        };
+
         internal static Vector3 WeaponGrip(WeaponSettings.WeaponModel weapon, bool support)
         {
             if (!support) return weapon == WeaponSettings.WeaponModel.Club
@@ -286,6 +295,8 @@ namespace ZombieSurvivor
 
             void AddHand(Vector3 hand, Vector3 elbow, float yaw)
             {
+                // First-person hands retain their size while their grip follows the smaller weapon.
+                hand *= HeldScale(weapon);
                 Vector3 wrist = Vector3.Lerp(hand, elbow, .18f);
                 model.Limb(elbow, wrist, .132f, Paint.Jacket);
                 model.Limb(Vector3.Lerp(wrist, elbow, .21f), wrist, .139f, Paint.DeepGreen);

@@ -28,8 +28,8 @@ namespace ZombieSurvivor
 
         private void DrawEnemyHealthBars()
         {
-            const float width = 28f;
-            const float height = 6f;
+            const float width = 20f;
+            const float height = 4f;
             Vector3 cameraPos = ArenaCamera.transform.position;
             for (int i = 0; i < activeEnemies.Count; i++)
             {
