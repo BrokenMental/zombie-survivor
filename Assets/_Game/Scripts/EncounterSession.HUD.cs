@@ -46,6 +46,13 @@ namespace ZombieSurvivor
                 var bar = new Rect(point.x - width / 2f, point.y - height, width, height);
                 float fraction = (float)enemy.Health.Current / enemy.Health.Maximum;
                 HudPaint.Meter(bar, fraction, HudPaint.Coral);
+                if (Campaign && IsRaider(enemy.Definition) && enemy.Warning is string warning
+                    && point.y > 123 && point.x > 39 && point.x < PrototypeGUI.Width - 39)
+                {
+                    var alert = new Rect(point.x - 38, bar.y - 17, 76, 16);
+                    PrototypeGUI.Fill(alert, new Color(.54f,.094f,.057f,.95f));
+                    PrototypeGUI.Label(alert, warning, PrototypeGUI.Clock);
+                }
             }
         }
 
@@ -63,8 +70,7 @@ namespace ZombieSurvivor
                 DrawCampaignMenu(width, height);
                 return;
             }
-            if (WaitingForQuakeReaction && PrototypeGUI.Button(new Rect(width * .5f - 134, ShowContinue ? height - 66 : height - 187, 268, 36),
-                "C   귀국 캠페인 · 20단계 (저장 없음)"))
+            if (WaitingForQuakeReaction && DrawCampaignEntry(width, height))
             {
                 StartCampaign();
                 return;
@@ -1291,7 +1297,9 @@ namespace ZombieSurvivor
             if (Campaign)
             {
                 string progress = Elapsed < Stage.holdSeconds ? $"대기 {Mathf.CeilToInt(Stage.holdSeconds - Elapsed)}초" : Stage.title;
-                PrototypeGUI.Label(context, $"{stageNumber} · {progress}", PrototypeGUI.ObjectiveContext);
+                PrototypeGUI.Label(context, $"{stageNumber}/{campaign.stages.Length} · {progress}", PrototypeGUI.ObjectiveContext);
+                Track(new Rect(panel.x + 6, panel.yMax - 4, panel.width - 12, 2),
+                    stageNumber / (float)campaign.stages.Length, JourneyBlue);
                 DrawRescueObjective(task);
                 return;
             }
@@ -1348,7 +1356,9 @@ namespace ZombieSurvivor
             int distance = Mathf.CeilToInt(flatOffset.magnitude);
             bool atDock = !hunt && !tutorial && IsAtRescuePoint(offset);
             Vector3 forward = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up);
-            float angle = Vector3.SignedAngle(forward, flatOffset, Vector3.up);
+            bool divert = Campaign && !atDock && !Driving && detour != default && distance > 5;
+            Vector3 heading = divert ? Vector3.ProjectOnPlane(detour - Player.transform.position, Vector3.up) : flatOffset;
+            float angle = Vector3.SignedAngle(forward, heading, Vector3.up);
             string direction = atDock ? "현재 위치" : Mathf.Abs(angle) < 35f ? "앞"
                 : Mathf.Abs(angle) > 145f ? "뒤" : angle > 0f ? "오른쪽" : "왼쪽";
             if (distance != shownRescueDistance || direction != shownRescueDirection)
@@ -1364,7 +1374,10 @@ namespace ZombieSurvivor
             {
                 string label = hunt ? Stage.bossName + " " + boss.Health.Current : FinalStage ? "헬기" : "구조소";
                 goal = atDock ? (FinalStage && bossDefeated ? $"{SupportKey} 헬기 탑승" : "구조 지점 도착") : $"{label} · {distance}m";
-                if (tutorial) goal = tutorialChest.IsOpen ? $"{SurvivorInput.Hint("G")} 몽둥이 줍기" : $"{SurvivorInput.Hint("F")} 상자 열기 · {distance}m";
+                if (hunt && boss.VisibleToPlayer && boss.Warning is string warning)
+                    goal = $"{Stage.bossName} · {warning}";
+                else if (divert) goal = $"우회 · {(hunt ? Stage.bossName : tutorial ? "상자" : label)} {distance}m";
+                else if (tutorial) goal = tutorialChest.IsOpen ? $"{SurvivorInput.Hint("G")} 몽둥이 줍기" : $"{SurvivorInput.Hint("F")} 상자 열기 · {distance}m";
             }
             PrototypeGUI.ObjectiveLabel(task, goal);
             if (atDock) return;

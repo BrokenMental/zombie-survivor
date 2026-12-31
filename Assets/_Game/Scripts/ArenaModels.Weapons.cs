@@ -15,8 +15,15 @@ namespace ZombieSurvivor
                 model.RoundedBox(0, .038f, .136f, .144f, .134f, .296f, Paint.Steel, .026f);
                 if (twin)
                 {
-                    model.Barrel(-.042f, .084f, .225f, .735f, .041f, Paint.Silver);
-                    model.Barrel(.042f, .084f, .225f, .735f, .041f, Paint.Silver);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float x = side * .047f;
+                        model.Barrel(x, .084f, .225f, .735f, .042f, Paint.Silver);
+                        model.Barrel(x, .084f, .635f, .703f, .046f, Paint.Boots);
+                        model.Pipe(new Vector3(0,.018f,.237f), new Vector3(side * .087f,.018f,.237f), .027f, Paint.Amber);
+                        model.RoundedBox(side * .071f, .066f, .108f, .014f, .045f, .184f, Paint.Amber, .006f);
+                    }
+                    model.Box(0,.115f,.144f,.027f,.029f,.116f,Paint.Boots,.006f);
                 }
                 else model.Barrel(0, .084f, .225f, .735f, .048f, Paint.Steel);
                 model.Box(0, .134f, .472f, .036f, .010f, .430f, Paint.Silver, .003f);
@@ -73,7 +80,6 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             float muzzle = compact ? .58f : carbine ? .74f : .88f;
-            if (carbine) model.RoundedBox(0, .14f, .19f, .09f, .085f, .15f, Paint.Amber, .026f);
             model.RoundedBox(0, -.066f, .010f, .094f, .188f, .106f, Paint.Boots, .022f);
             model.RoundedBox(0, .038f, .192f, compact ? .142f : .118f, .118f, .472f, Paint.Steel, .024f);
             model.RoundedBox(0, .078f, .184f, .116f, .058f, .448f, Paint.Silver, .020f);
@@ -94,6 +100,16 @@ namespace ZombieSurvivor
             {
                 model.RoundedBox(0, .122f, .094f, .068f, .036f, .068f, Paint.Boots, .014f);
                 model.Box(0, .124f, .420f, .038f, .048f, .044f, Paint.Steel, .008f);
+            }
+            else if (carbine)
+            {
+                model.Box(0,.119f,.18f,.088f,.028f,.117f,Paint.Ink,.007f);
+                model.Barrel(0,.166f,.122f,.230f,.049f,Paint.Amber,Paint.Cyan);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    model.Box(side*.065f,.034f,.367f,.018f,.056f,.115f,Paint.Amber,.007f);
+                    model.Pipe(new Vector3(side*.033f,.02f,-.24f),new Vector3(side*.033f,.02f,-.02f),.014f,Paint.Steel);
+                }
             }
             else
             {

@@ -21,7 +21,14 @@ namespace ZombieSurvivor
         private Renderer modelRenderer;
         private static Material undeadSurface;
         private Material equipmentMaterial;
-        private Renderer weaponRenderer;
+        private Renderer weaponRenderer, badge;
+        private bool pipe;
+        internal string Warning => rushUntil > Time.time ? "돌진 중"
+            : prepareUntil > Time.time ? (session.CanRush(settings) ? "돌진 준비" : "무리 호출")
+            : attackPending ? (pipe ? "파이프 공격" : "근접 공격") : null;
+        internal string EvasionHint => rushUntil > Time.time || (prepareUntil > Time.time && session.CanRush(settings))
+            ? "돌진  ·  옆으로 피하세요" : prepareUntil > Time.time ? "호출  ·  무리가 모입니다"
+            : "근접 공격  ·  거리를 벌리세요";
         private bool alive;
         private bool cinematicControl;
         private bool revealedSinceSpawn;
@@ -191,6 +198,7 @@ namespace ZombieSurvivor
             }
             bool render = visible || Time.time < renderUntil;
             modelRenderer.forceRenderingOff = !render;
+            if (badge != null) badge.forceRenderingOff = !render;
             if (weaponRenderer != null) weaponRenderer.forceRenderingOff = !render || !HasWeapon;
         }
 
@@ -216,6 +224,22 @@ namespace ZombieSurvivor
 
         private void UpdateWeaponVisual()
         {
+            pipe = HasWeapon && (session.IsRaider(settings) || session.IsBoss(settings));
+            bool armoredBoss = session.IsBoss(settings) && useCharacterModel;
+            if (armoredBoss)
+            {
+                if (badge == null)
+                {
+                    var mount = new GameObject("Shoulder armor", typeof(MeshFilter), typeof(MeshRenderer));
+                    mount.transform.SetParent(transform, false);
+                    badge = mount.GetComponent<MeshRenderer>();
+                    badge.sharedMaterial = equipmentMaterial;
+                    badge.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                }
+                badge.GetComponent<MeshFilter>().sharedMesh = ArenaModels.BossArmor(session.BossTier);
+                badge.transform.localPosition = ArenaModels.Collar(model.sharedMesh);
+            }
+            if (badge != null) badge.enabled = armoredBoss;
             if (weaponRenderer == null && HasWeapon && useCharacterModel)
             {
                 var club = new GameObject("Zombie weapon", typeof(MeshFilter), typeof(MeshRenderer));
@@ -231,15 +255,24 @@ namespace ZombieSurvivor
             {
                 weaponRenderer.enabled = HasWeapon;
                 if (HasWeapon) weaponRenderer.GetComponent<MeshFilter>().sharedMesh =
-                    session.IsRaider(settings) || session.IsBoss(settings) ? ArenaModels.PipeWeapon
+                    pipe ? ArenaModels.PipeWeapon
                         : ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
             }
             if (HasWeapon && useCharacterModel) AlignClub(model.sharedMesh);
         }
 
-        private void AlignClub(Mesh pose)
+        private void AlignClub(Mesh pose, float swing = -1)
         {
             Transform club = weaponRenderer.transform;
+            float pitch = 34;
+            if (pipe)
+            {
+                pitch = -18;
+                if (swing >= 0) pitch = swing < .28f ? Mathf.SmoothStep(-18, -62, swing / .28f)
+                    : swing < .55f ? Mathf.SmoothStep(-62, 33, (swing - .28f) / .27f)
+                    : Mathf.SmoothStep(33, -18, (swing - .55f) / .45f);
+            }
+            club.localRotation = Quaternion.Euler(pitch, 10, -12);
             club.localPosition = ArenaModels.ZombieGrip(pose)
                 - club.localRotation * (ArenaModels.WeaponGrip(WeaponSettings.WeaponModel.Club, false) * club.localScale.x);
         }
@@ -500,7 +533,7 @@ namespace ZombieSurvivor
                 {
                     session.EmitNoise(position, settings.callRadius);
                     session.Audio?.PlayZombieAttack(this);
-                    session.ShowInteractionTooltip("추적형이 주변 좀비를 부릅니다.");
+                    session.ShowInteractionTooltip(session.IsBoss(settings) ? "호출자의 포효 · 주변 좀비가 모입니다" : "추적형이 주변 좀비를 부릅니다.");
                 }
                 return true;
             }
@@ -604,6 +637,7 @@ namespace ZombieSurvivor
             if (!useCharacterModel) return;
             Mesh pose = ArenaModels.ZombieGrabPose(modelKind, bitePhase);
             if (model.sharedMesh != pose) model.sharedMesh = pose;
+            if (badge != null && badge.enabled) badge.transform.localPosition = ArenaModels.Collar(pose);
         }
 
         internal void ApplyGrabBreak(Vector3 pushDirection, float knockback, float stunDuration)
@@ -645,9 +679,11 @@ namespace ZombieSurvivor
             Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge, impactSide)
                 : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress, NearPose)
                 : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase, IsChasing || rushUntil > 0f, NearPose);
+            if (pipe) AlignClub(pose, attackProgress);
             if (model.sharedMesh == pose) return;
             model.sharedMesh = pose;
-            if (HasWeapon) AlignClub(pose);
+            if (badge != null && badge.enabled) badge.transform.localPosition = ArenaModels.Collar(pose);
+            if (HasWeapon && !pipe) AlignClub(pose);
         }
 
         private static float FlatDistanceSquared(Vector3 from, Vector3 to) =>

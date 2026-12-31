@@ -404,6 +404,8 @@ namespace ZombieSurvivor
                     : Mathf.InverseLerp(-.42f, .08f, point.y);
                 points[i] = Vector3.Lerp(point, hip + tilt * (point - hip), upperBody);
             }
+            if (Collars.TryGetValue(idle, out Vector3 collar))
+                Collars[mesh] = hip + tilt * (collar - hip);
             if (ClubGrips.TryGetValue(idle, out Vector3 grip))
                 ClubGrips[mesh] = Vector3.Lerp(grip, hip + tilt * (grip - hip), Mathf.InverseLerp(-.42f, .08f, grip.y));
             mesh.vertices = points;

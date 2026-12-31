@@ -482,7 +482,15 @@ namespace ZombieSurvivor
 
         private void OnPlayerDamaged()
         {
-            if (Campaign) wounds = Mathf.Min(3, wounds + 1);
+            if (Campaign)
+            {
+                if (fieldDressings > 0)
+                {
+                    fieldDressings--;
+                    ShowInteractionTooltip("예비 붕대 · 부상 누적 1회 방지");
+                }
+                else wounds = Mathf.Min(3, wounds + 1);
+            }
             playerHit.Play();
             Audio.PlayPlayerHit(PlayerHealth.LastHitRegion);
         }
@@ -721,6 +729,7 @@ namespace ZombieSurvivor
             UpdatePerformanceDisplay();
             var pad = SurvivorInput.Pad;
             var keyboard = Keyboard.current;
+            if (InFlight) FlyHome();
             if (ReadCampaignMenu(keyboard)) return;
             if (InventoryOpen)
             {

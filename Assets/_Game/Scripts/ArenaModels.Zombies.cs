@@ -231,7 +231,7 @@ namespace ZombieSurvivor
                 _ => kind.ToString()
             };
             Mesh mesh = model.Build(name);
-            if (VisualTrial.Horde) Collars[mesh] = strike * (collar-hip) + hip;
+            Collars[mesh] = strike * (collar-hip) + hip;
             ClubGrips[mesh] = grip;
             return mesh;
         }

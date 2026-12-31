@@ -10,7 +10,7 @@ namespace ZombieSurvivor
         private static readonly Quaternion PreviewAngle = Quaternion.Euler(12f, 74f, 0f);
         private static readonly Vector3 PreviewLight = new Vector3(-.33f, .74f, .58f).normalized;
         private static readonly Color RearTint = new Color(.60f, .71f, .78f, .86f);
-        private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Fists + 1];
+        private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Fists + 3];
         private (int slot, float depth, Rect rect)[] icons;
         private GUIStyle name;
         private float rotation;
@@ -60,7 +60,8 @@ namespace ZombieSurvivor
             foreach (var icon in icons)
             {
                 GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth) * new Color(1f, 1f, 1f, .77f);
-                GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelFor(weapons.WeaponAt(icon.slot)), weapons.ModelPalette), ScaleMode.ScaleToFit);
+                var weapon = weapons.WeaponAt(icon.slot);
+                GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelFor(weapon), weapons.ModelPalette, weapon.campaignReward), ScaleMode.ScaleToFit);
             }
             GUI.color = originalColor;
 
@@ -105,13 +106,13 @@ namespace ZombieSurvivor
             }
         }
 
-        private Texture2D GetPreview(WeaponSettings.WeaponModel model, Texture2D palette)
+        private Texture2D GetPreview(WeaponSettings.WeaponModel model, Texture2D palette, bool reward)
         {
-            int slot = (int)model;
+            int slot = reward ? previews.Length - (model == WeaponSettings.WeaponModel.Rifle ? 1 : 2) : (int)model;
             if (previews[slot] != null) return previews[slot];
 
             // Cache an orthographic thumbnail of the same mesh used by the equipped weapon.
-            Mesh mesh = ArenaModels.Weapon(model);
+            Mesh mesh = reward ? ArenaModels.RewardWeapon(model) : ArenaModels.Weapon(model);
             Vector3[] points = mesh.vertices;
             Vector3[] normals = mesh.normals;
             Vector2[] swatches = mesh.uv;

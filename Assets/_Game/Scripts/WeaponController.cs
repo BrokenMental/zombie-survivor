@@ -165,7 +165,7 @@ namespace ZombieSurvivor
             {
                 WeaponSettings.WeaponModel.Shotgun => .74f,
                 WeaponSettings.WeaponModel.Smg => .58f,
-                WeaponSettings.WeaponModel.Rifle => .88f,
+                WeaponSettings.WeaponModel.Rifle => ActiveWeapon.campaignReward ? .74f : .88f,
                 _ => .38f
             };
             muzzleFlash.transform.localPosition = Vector3.forward * muzzle;
@@ -409,7 +409,7 @@ namespace ZombieSurvivor
             bool melee = model == WeaponSettings.WeaponModel.Club || fists;
             float age = Time.time - lastVisualShot;
             float kick = Mathf.Clamp01(1 - age / .14f);
-            bool hideWeapon = Session.Driving || Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
+            bool hideWeapon = Session.InFlight || Session.Driving || Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
                 || player.IsClimbingLadder || (player.IsUsingObstacle && !player.IsStrikingWindow);
             bool firstPerson = !Session.Driving && !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;

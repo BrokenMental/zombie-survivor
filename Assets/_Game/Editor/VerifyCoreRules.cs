@@ -148,6 +148,25 @@ namespace ZombieSurvivor.Editor
                 Run("Upgrade", 0);
                 Check(session.IsRunning && Time.timeScale > 0 && Field<int[]>("upgrades")[0] == 1,
                     "An upgrade resumes play once");
+                // Simulate the next three level choices at the cap, then cross a reserve boundary.
+                int[] ranks = Field<int[]>("upgrades");
+                for (int slot = 0; slot < ranks.Length; slot++)
+                {
+                    ranks[slot] = data.upgradeLimit;
+                    type.GetField("choosing", AnyMember).SetValue(session, true);
+                    Run("Upgrade", slot);
+                    ranks[slot] = slot == 0 ? 1 : 0;
+                }
+                Check(Field<int>("fieldDressings") == 1 && Field<float>("foodReserve") == 45
+                    && Field<float>("waterReserve") == 45, "Full meters still gain supplies at maximum rank");
+                int initialHealth = session.PlayerHealth.Current;
+                session.PlayerHealth.TakeDamage(2);
+                Check(session.PlayerHealth.Current == initialHealth - 2 && Field<int>("fieldDressings") == 0 && Field<int>("wounds") == 0,
+                    "One field dressing prevents one wound without blocking health loss");
+                type.GetField("waterReserve", AnyMember).SetValue(session, .05f);
+                session.Advance(.1f);
+                Check(Mathf.Approximately(Field<float>("water"), 100 - 5 / data.waterSeconds)
+                    && Field<float>("food") == 100, "Only uncovered time drains supplies");
                 session.Player.transform.position = session.RescuePoint + Vector3.up;
                 session.Advance(.1f);
                 Check(session.CanAdvance, "First shelter is reachable without the prototype timer");
@@ -157,6 +176,7 @@ namespace ZombieSurvivor.Editor
                     "Progress and service points are available on the second route");
                 session.Restart();
                 Check(Field<int>("stageNumber") == 1 && Field<int>("level") == 1 && Field<int[]>("upgrades")[0] == 0
+                    && Field<float>("foodReserve") == 0 && Field<float>("waterReserve") == 0
                     && session.Weapons.SlotCount == 1 && session.ActiveCount == 0, "Campaign restart clears progress");
                 session.ReturnToTitle();
                 Check(Field<int>("stageNumber") == 0 && !Field<Transform>("facilities").gameObject.activeSelf,

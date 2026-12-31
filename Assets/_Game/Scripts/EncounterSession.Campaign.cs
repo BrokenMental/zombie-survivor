@@ -8,6 +8,8 @@ namespace ZombieSurvivor
     {
         private CampaignSettings campaign;
         private int stageNumber;
+        internal int BossTier => stageNumber / 5;
+        internal bool InFlight => Campaign && FinalStage && State == SessionState.Won;
         private ArenaDistrict.WeaponContainer tutorialChest;
         private static bool UseEnterForSupport
         {
@@ -27,7 +29,10 @@ namespace ZombieSurvivor
         private bool bossDefeated;
         private float nextRaider, nextBossAttempt;
         private int experience, level, wounds, campaignKills;
-        private float food, water, campaignTime;
+        private float food, water, campaignTime, foodReserve, waterReserve, pickupUntil;
+        private int fieldDressings;
+        private float GatherRadius => 2.35f + .65f * upgrades[2];
+        private const float ReserveSeconds = 45;
         private bool choosing;
         private readonly int[] upgrades = new int[3];
         private readonly List<Transform> drops = new();
@@ -55,7 +60,8 @@ namespace ZombieSurvivor
             campaign = Resources.Load<CampaignSettings>("Homecoming");
             stageNumber = level = 1;
             experience = wounds = campaignKills = party = recruits = 0;
-            campaignTime = 0;
+            campaignTime = foodReserve = waterReserve = 0;
+            fieldDressings = 0;
             food = water = 100;
             System.Array.Clear(upgrades, 0, upgrades.Length);
             LoadStage(false);
@@ -68,7 +74,8 @@ namespace ZombieSurvivor
             leftStartingHotel = biteVignetteTriggered = biteVignetteCompleted = true;
             routeReceived = true;
             routeDisplay = 0;
-            nextBossAttempt = 0;
+            nextBossAttempt = pickupUntil = nextHint = 0;
+            detour = default;
             nextRaider = campaign.lateArrival;
             bossDefeated = Stage.boss == null;
             if (carry)
@@ -98,7 +105,15 @@ namespace ZombieSurvivor
             boss = null;
             tutorialChest = null;
             while (dropCount > 0) drops[--dropCount].gameObject.SetActive(false);
-            if (facilities != null) facilities.gameObject.SetActive(false);
+            if (facilities != null)
+            {
+                if (helicopter.gameObject.activeSelf && State == SessionState.Won)
+                {
+                    Player.BodyVisual.gameObject.SetActive(true);
+                    followCamera?.ClearCinematicShot();
+                }
+                facilities.gameObject.SetActive(false);
+            }
             foreach (var member in team)
             {
                 if (member == null) continue;
@@ -121,8 +136,9 @@ namespace ZombieSurvivor
         private void TickCampaign(float dt)
         {
             campaignTime += dt;
-            food = Mathf.Max(0, food - 100 * dt / campaign.foodSeconds);
-            water = Mathf.Max(0, water - 100 * dt / campaign.waterSeconds);
+            Drain(ref food, ref foodReserve, campaign.foodSeconds, dt);
+            Drain(ref water, ref waterReserve, campaign.waterSeconds, dt);
+            FindApproach();
             if (!bossDefeated && boss == null && Elapsed >= nextBossAttempt) TryPlaceBoss();
             if (Elapsed >= nextRaider && ActiveCount < CurrentWave.populationLimit)
                 nextRaider = Elapsed + (TryPlaceInShelter(campaign.raider, null) ? 40 : 3);
@@ -134,7 +150,61 @@ namespace ZombieSurvivor
                 || !IsAtRescuePoint(Player.transform.position - RescuePoint)) return;
             if (FinalStage && (!RequestSupport ||
                 !ArenaCover.Reaches(Player.transform.position, helicopter.position + Vector3.up, helicopter))) return;
+            if (FinalStage)
+            {
+                departure = Time.unscaledTime;
+                Player.BodyVisual.gameObject.SetActive(false);
+                foreach (var member in team)
+                    if (member != null) member.body.gameObject.SetActive(false);
+                FlyHome();
+            }
             Finish(SessionState.Won);
+        }
+
+        private static void Drain(ref float value, ref float reserve, float period, float dt)
+        {
+            float covered = Mathf.Min(reserve, dt);
+            reserve -= covered;
+            value = Mathf.Max(0, value - 100 * (dt - covered) / period);
+        }
+
+        private Vector3 detour;
+        private float nextHint;
+
+        // Only advise a local turn on foot. Retain the true objective and total distance on the map.
+        private void FindApproach()
+        {
+            if (Elapsed < nextHint) return;
+            nextHint = Elapsed + .35f;
+            Vector3 previous = detour;
+            detour = default;
+            if (Driving || !Player.IsGrounded || Player.IsTraversing || Player.IsResting) return;
+            Vector3 from = Player.transform.position;
+            Vector3 target = boss != null ? boss.transform.position : stageNumber == 1 && tutorialChest != null
+                && Weapons.SlotCount == 1 && Elapsed < 35 ? tutorialChest.Target : RescuePoint;
+            Vector3 forward = Vector3.ProjectOnPlane(target - from, Vector3.up);
+            if (forward.sqrMagnitude < 36) return;
+            forward.Normalize();
+            if (Clear(from + forward * 5)) return;
+            if (previous != default && (previous - from).sqrMagnitude > 2.25f
+                && Vector3.Dot(previous - from, forward) > -.25f && Clear(previous))
+            {
+                detour = previous;
+                return;
+            }
+            for (int a = 30; a <= 90; a += 30)
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    var turn = from + Quaternion.Euler(0, a * s, 0) * forward * 4f;
+                    if (!Clear(turn)) continue;
+                    var exit = turn + forward * 3;
+                    if (!ArenaCover.CanTraverse(turn, exit) || ArenaCover.HasDrop(exit, Ground)) continue;
+                    detour = turn;
+                    return;
+                }
+
+            bool Clear(Vector3 end) => GroundBounds.Contains(new Vector3(end.x, GroundBounds.center.y, end.z))
+                && ArenaCover.CanTraverse(from, end) && !ArenaCover.HasDrop(end, Ground);
         }
 
         internal void DropExperience(EnemyController enemy)
@@ -146,6 +216,7 @@ namespace ZombieSurvivor
                 bossDefeated = true;
                 boss = null;
                 if (FinalStage) helicopter.gameObject.SetActive(true);
+                detour = default;
             }
             if (dropCount == drops.Count)
                 drops.Add(CampaignModel("Experience", ArenaModels.Experience, transform));
@@ -157,16 +228,19 @@ namespace ZombieSurvivor
         private void GatherExperience()
         {
             Vector3 player = Player.transform.position;
-            float range = 2.35f + .65f * upgrades[2];
+            float range = GatherRadius;
             for (int i = dropCount - 1; i >= 0; i--)
             {
                 Vector3 point = drops[i].position;
+                if ((point - player).sqrMagnitude < 225)
+                    drops[i].rotation = Quaternion.Euler(0, Elapsed * 74f, 0);
                 if ((point - player).sqrMagnitude > range * range || Mathf.Abs(point.y - player.y) > 1.8f
                     || ArenaCover.Blocks(player, point)) continue;
                 var collected = drops[i];
                 collected.gameObject.SetActive(false);
                 drops[i] = drops[--dropCount];
                 drops[dropCount] = collected;
+                pickupUntil = Elapsed + 1.05f;
                 if (++experience < RequiredExperience) continue;
                 experience = 0;
                 level++;
@@ -191,9 +265,20 @@ namespace ZombieSurvivor
         {
             if (!choosing) return;
             if (upgrades[index] < campaign.upgradeLimit) upgrades[index]++;
-            else if (index == 0) PlayerHealth.Heal(35);
-            else if (index == 1) food = 100;
-            else water = 100;
+            else if (index == 0)
+            {
+                if (!PlayerHealth.Heal(35)) fieldDressings++;
+            }
+            else if (index == 1)
+            {
+                food = 100;
+                foodReserve += ReserveSeconds;
+            }
+            else
+            {
+                water = 100;
+                waterReserve += ReserveSeconds;
+            }
             EndChoice();
         }
     }

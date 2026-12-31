@@ -6,7 +6,25 @@ namespace ZombieSurvivor
 {
     public sealed partial class EncounterSession
     {
-        private Transform facilities, helicopter, pump, charger;
+        private Transform facilities, helicopter, rotor, pump, charger;
+        private float departure;
+
+        private void FlyHome()
+        {
+            float age = Time.unscaledTime - departure;
+            rotor.Rotate(Vector3.up, 470f * Time.unscaledDeltaTime);
+            float lift = Mathf.SmoothStep(0, 1, (age - .35f) / 3f);
+            var origin = RescuePoint;
+            helicopter.position = origin + Vector3.up * (5.8f * lift) + helicopter.forward * (2f * lift * lift);
+            Player.transform.position = helicopter.position + Vector3.up * 1.15f;
+            Vector3 focus = helicopter.position + Vector3.up * 1.45f - helicopter.forward * .91f;
+            // Leave the right-hand results card clear at both 4:3 and 16:9.
+            float margin = Mathf.Lerp(5.78f, 3.70f, Mathf.InverseLerp(4f / 3f, 16f / 9f, Screen.width / (float)Screen.height));
+            Vector3 view = helicopter.right * 12 + helicopter.forward * 8;
+            Vector3 across = Vector3.Cross(view.normalized, Vector3.up);
+            followCamera.SetCinematicShot(focus + view + Vector3.up * (3 - lift * 4),
+                focus + across * margin, true, 48);
+        }
         private int recruits, party;
         private readonly Ally[] team = new Ally[3];
         private bool metSupport;
@@ -30,6 +48,8 @@ namespace ZombieSurvivor
                 pump = Dispenser(false);
                 charger = Dispenser(true);
                 helicopter = CampaignModel("Return flight", ArenaModels.Helicopter, facilities);
+                rotor = CampaignModel("Rotor", ArenaModels.Rotor, helicopter);
+                rotor.localPosition = Vector3.up * 3.10f;
                 var hull = helicopter.gameObject.AddComponent<BoxCollider>();
                 hull.center = new Vector3(0,1.25f,0);
                 hull.size = new Vector3(2.1f,2.4f,4.2f);
@@ -80,21 +100,26 @@ namespace ZombieSurvivor
 
         private void TickFacilities()
         {
+            if (helicopter.gameObject.activeSelf) rotor.Rotate(Vector3.up, 185f * Time.deltaTime);
             if (stageNumber < 2 || !Driving || !AtStation || Mathf.Abs(driverCar.Speed) > .25f
                 || driverCar.Integrity <= 0 || !RequestSupport) return;
+            int before = Mathf.RoundToInt(driverCar.Energy);
             driverCar.Energy = 100;
-            ShowInteractionTooltip(driverCar.Electric ? "충전 완료" : "주유 완료");
+            ShowInteractionTooltip($"{(driverCar.Electric ? "충전" : "주유")} 완료  {before}% → 100%");
         }
 
         private sealed class Ally
         {
-            internal Transform body, face, weapon;
+            internal Transform body, face, weapon, kit;
+            internal Vector3 sight;
+            internal float aimUntil, shotTime;
             internal TravelerRig rig;
             internal TravelerArms arms;
             internal MeshFilter mesh;
             internal readonly List<Vector3> trail = new(64);
             internal float nextShot;
             internal bool mounted;
+            internal WeaponSettings.WeaponModel gun;
             internal void Dispose()
             {
                 rig.Dispose();
@@ -103,7 +128,7 @@ namespace ZombieSurvivor
             }
         }
 
-        private Ally CreateAlly(int index)
+        private Ally CreateAlly()
         {
             var body = CampaignModel("Rescuer", ArenaModels.DockWorker.Idle, transform);
             var mesh = body.GetComponent<MeshFilter>();
@@ -111,11 +136,11 @@ namespace ZombieSurvivor
             return new Ally
             {
                 body = body, mesh = mesh,
+                kit = CampaignModel("Support equipment", null, body),
                 rig = new TravelerRig(body, ArenaModels.DockWorker),
                 arms = new TravelerArms(body, mat, dockWorker: true),
                 face = ArenaModels.AddTravelerFace(body, mat, ArenaModels.DockWorker.Face, "Rescuer face").transform,
-                weapon = CampaignModel("Cover weapon", ArenaModels.Weapon(index == 0 ?
-                    WeaponSettings.WeaponModel.Smg : WeaponSettings.WeaponModel.Rifle), body)
+                weapon = CampaignModel("Cover weapon", null, body)
             };
         }
 
@@ -150,9 +175,15 @@ namespace ZombieSurvivor
                 point.y = StreetHeight(point) + 1;
                 if (!ArenaCover.CanTraverse(start, point) || ArenaCover.HasDrop(point, Ground)) continue;
                 if (!IsPlayerSpaceFree(point)) continue;
-                var a = team[i] ??= CreateAlly(i);
+                var a = team[i] ??= CreateAlly();
                 a.trail.Clear();
-                a.nextShot = 0;
+                a.nextShot = a.aimUntil = 0;
+                a.shotTime = -1;
+                a.sight = Vector3.zero;
+                var role = i == 0 ? Support.Scout : i == 1 ? Support.Gunner : Stage.support;
+                a.kit.GetComponent<MeshFilter>().sharedMesh = ArenaModels.SupportKit(role);
+                a.gun = role == Support.Scout ? WeaponSettings.WeaponModel.Smg : WeaponSettings.WeaponModel.Rifle;
+                a.weapon.GetComponent<MeshFilter>().sharedMesh = ArenaModels.Weapon(a.gun);
                 a.mounted = false;
                 a.body.gameObject.SetActive(true);
                 a.body.SetPositionAndRotation(point, i == 2 ? Quaternion.LookRotation(start - point) : Player.transform.rotation);
@@ -190,9 +221,20 @@ namespace ZombieSurvivor
                     metSupport = true;
                     if (Stage.support == Support.Civilian)
                     {
-                        if (!inventory.TryCollect(InventoryItem.Medkit)) PlayerHealth.Heal(35);
-                        ShowInteractionTooltip("민간 구조자 · 응급 지원");
-                        a.body.gameObject.SetActive(false);
+                        if (inventory.TryCollect(InventoryItem.Medkit))
+                            ShowInteractionTooltip("민간 구조자 · 응급 키트 1개 획득");
+                        else if (PlayerHealth.Heal(35) || wounds > 0)
+                        {
+                            wounds = 0;
+                            ShowInteractionTooltip("민간 구조자 · 현장 치료 완료");
+                        }
+                        else
+                        {
+                            metSupport = false;
+                            ShowInteractionTooltip("가방에 한 칸을 비운 뒤 다시 요청하세요");
+                            continue;
+                        }
+                        coverUntil = Elapsed + 1.35f;
                         continue;
                     }
                     if (Stage.support == Support.Military)
@@ -216,6 +258,11 @@ namespace ZombieSurvivor
                     a.body.gameObject.SetActive(false);
                     continue;
                 }
+                if (i == 2 && Stage.support == Support.Civilian)
+                {
+                    PoseAlly(a, i, Vector3.zero, dt);
+                    continue;
+                }
                 if (Driving)
                 {
                     if (i < 2 && (from - player).sqrMagnitude < 25)
@@ -225,8 +272,8 @@ namespace ZombieSurvivor
                     }
                     continue;
                 }
-                Vector3 travel = i == 2 ? Vector3.zero : FollowAlly(a, player, i, dt);
-                Vector3 aim = travel;
+                // The military escort keeps a short moving perimeter for the 18 second support window.
+                Vector3 travel = FollowAlly(a, player, i, dt);
                 if (Elapsed >= a.nextShot && !Player.IsHiding && !Player.IsHiddenInShrub)
                 {
                     EnemyController nearest = null;
@@ -242,14 +289,21 @@ namespace ZombieSurvivor
                     a.nextShot = Elapsed + .21f;
                     if (nearest != null)
                     {
-                        aim = nearest.transform.position - from;
-                        nearest.TakeHit(i == 0 ? 7 : i == 1 ? 15 : 24, from, .12f, aim.normalized);
-                        EmitNoise(from, 17);
-                        a.nextShot = Elapsed + (i == 0 ? 1.6f : i == 1 ? 1.1f : .52f);
+                        a.sight = Vector3.ProjectOnPlane(nearest.transform.position - from, Vector3.up).normalized;
+                        a.aimUntil = Elapsed + .43f;
+                        if (Vector3.Dot(a.body.forward, a.sight) >= .94f)
+                        {
+                            nearest.TakeHit(i == 0 ? 7 : i == 1 ? 15 : 24, from, .12f, a.sight);
+                            EmitNoise(from, 17);
+                            a.shotTime = Elapsed;
+                            a.nextShot = Elapsed + (i == 0 ? 1.6f : i == 1 ? 1.1f : .52f);
+                        }
+                        else a.nextShot = Elapsed + .085f;
                     }
                 }
-                aim.y = 0;
-                if (aim.sqrMagnitude > .00001f) a.body.forward = aim;
+                Vector3 aim = Elapsed < a.aimUntil ? a.sight : Vector3.ProjectOnPlane(travel, Vector3.up);
+                if (aim.sqrMagnitude > .00001f)
+                    a.body.rotation = Quaternion.RotateTowards(a.body.rotation, Quaternion.LookRotation(aim), dt * 470);
                 PoseAlly(a, i, travel, dt);
             }
         }
@@ -268,7 +322,7 @@ namespace ZombieSurvivor
             {
                 trail.Clear();
                 var rear = player + Player.transform.TransformDirection(new Vector3(i == 0 ? 1.45f : i == 1 ? -1.45f : 0, 0, i == 2 ? -3 : -1.6f));
-                if (ArenaCover.CanTraverse(from, rear)) goal = rear;
+                if (ArenaCover.CanTraverse(from, rear) && !ArenaCover.HasDrop(rear, Ground)) goal = rear;
                 else if ((from - player).sqrMagnitude < 2) return Vector3.zero;
             }
             else
@@ -296,13 +350,17 @@ namespace ZombieSurvivor
             var pose = a.rig.RunTorso;
             var pivot = TravelerRig.Pivot;
             a.face.SetLocalPositionAndRotation(pivot + pose.position - pose.rotation * pivot, pose.rotation);
+            a.kit.SetLocalPositionAndRotation(a.face.localPosition, pose.rotation);
             bool armed = i != 2 || Stage.support != Support.Civilian;
             a.weapon.gameObject.SetActive(armed);
-            var model = i == 0 ? WeaponSettings.WeaponModel.Smg : WeaponSettings.WeaponModel.Rifle;
-            a.weapon.SetLocalPositionAndRotation(new Vector3(.09f,.14f,.19f) + pose.position, pose.rotation);
-            Vector3 Wrist(bool left) => armed ? a.weapon.localPosition + pose.rotation * ArenaModels.WeaponGrip(model, left)
-                : new Vector3(left ? -.26f : .26f,-.21f,.12f);
-            a.arms.Pose(Wrist(false), Wrist(true), 0, true, torsoOffset: pose.position, torsoTurn: pose.rotation);
+            var model = a.gun;
+            float recoil = Mathf.Clamp01(1 - (Elapsed - a.shotTime) / .18f);
+            a.weapon.SetLocalPositionAndRotation(new Vector3(.09f,.14f,.19f - .047f * recoil) + pose.position,
+                pose.rotation * Quaternion.Euler(-8 * recoil, 0, 0));
+            float aid = !armed && metSupport ? Mathf.Sin(Mathf.PI * Mathf.Clamp01((coverUntil - Elapsed) / 1.35f)) : 0;
+            Vector3 Wrist(bool left) => armed ? a.weapon.localPosition + a.weapon.localRotation * ArenaModels.WeaponGrip(model, left)
+                : new Vector3((left ? -1 : 1) * (.26f - .19f * aid), -.21f + .31f * aid, .12f + .28f * aid);
+            a.arms.Pose(Wrist(false), Wrist(true), 0, true, torsoOffset: pose.position, torsoTurn: pose.rotation, grasp: armed ? Vector2.one : Vector2.zero);
         }
     }
 }
