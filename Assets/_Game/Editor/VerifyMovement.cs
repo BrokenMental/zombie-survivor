@@ -841,9 +841,16 @@ namespace ZombieSurvivor.Editor
                 && jump.xMax < run.xMin && run.xMax < roll.xMin && jump.xMin >= PrototypeGUI.Width * .5f,
                 "crouch, jump, run and roll share an ordered row");
             Rect weapon = PrototypeGUI.SwitchButton;
+            Rect supply = PrototypeGUI.SupplyButton;
+            Check(!weapon.Overlaps(supply) && weapon.x == supply.x && weapon.yMax == supply.y
+                && weapon.xMax == supply.xMax && supply.xMax == PrototypeGUI.StatusPanel.xMax
+                && supply.yMax <= PrototypeGUI.Height && !supply.Overlaps(roll)
+                && !supply.Overlaps(PrototypeGUI.FlashlightButton),
+                "weapon preview and ammunition have separate hit areas inside the lower-right panel");
             Check(PrototypeGUI.SingleRowControls
-                    ? roll.xMax < weapon.xMin && roll.yMax == weapon.yMax
-                        && PrototypeGUI.FlashlightButton.yMax < weapon.yMin
+                    ? roll.xMax < weapon.xMin && roll.yMax == supply.yMax
+                        && PrototypeGUI.FlashlightButton.yMax == roll.yMax
+                        && PrototypeGUI.DecoyButton.xMin > 0 && PrototypeGUI.DecoyButton.y == roll.y
                     : roll.yMax < weapon.yMin && PrototypeGUI.FlashlightButton.yMax < roll.yMin,
                 "actions clear weapon and flashlight controls in both layouts");
             Check(PrototypeGUI.MiniMap.yMax < jump.yMin

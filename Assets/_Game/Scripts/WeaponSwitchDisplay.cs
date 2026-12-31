@@ -12,7 +12,9 @@ namespace ZombieSurvivor
         private static readonly Color RearTint = new Color(.60f, .71f, .78f, .86f);
         private readonly Texture2D[] previews = new Texture2D[(int)WeaponSettings.WeaponModel.Fists + 3];
         private (int slot, float depth, Rect rect)[] icons;
-        private GUIStyle name;
+        private GUIStyle rounds;
+        private (WeaponSettings weapon, int loaded, int reserve, int condition, int capacity, bool reload, bool pad, bool next) last;
+        private string amount, spare, detail;
         private float rotation;
         private float velocity;
         private int count;
@@ -47,34 +49,92 @@ namespace ZombieSurvivor
             }
         }
 
-        internal void Draw(Rect button, WeaponController weapons)
+        internal void Draw(WeaponController weapons)
         {
             if (Event.current.type != EventType.Repaint) return;
-            PrototypeGUI.HudFrame(button, true);
+            Rect button = PrototypeGUI.SwitchButton;
+            Rect supply = PrototypeGUI.SupplyButton;
+            Rect preview = new Rect(button.center.x - 28f, button.center.y - 14f, 56, 17);
             int count = weapons.SlotCount;
-            Rect preview = button;
-            if (count > 1 && !Application.isMobilePlatform)
-                preview.xMax -= 10f;
+            HudPaint.GuidancePanel(PrototypeGUI.WeaponPanel);
+            PrototypeGUI.Fill(new Rect(button.x + 6, supply.y, button.width - 12, .5f), new Color32(204, 221, 232, 72));
+            if (count > 1 && button.Contains(Event.current.mousePosition)) PrototypeGUI.HudFrame(button, true);
+            if (supply.Contains(Event.current.mousePosition) && count > 1) PrototypeGUI.HudFrame(supply, true);
             ArrangeIcons(preview, count);
             Color originalColor = GUI.color;
+            bool previewNext = weapons.IsUnarmed && count > 1;
+            // Only show the other thumbnails while the selector is actually spinning.
+            float spin = Mathf.Clamp01(Mathf.Abs(velocity) * .35f);
             foreach (var icon in icons)
             {
-                GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth) * new Color(1f, 1f, 1f, .77f);
-                var weapon = weapons.WeaponAt(icon.slot);
+                bool front = icon.slot == weapons.ActiveSlot;
+                if (!front && (previewNext || spin <= .01f)) continue;
+                GUI.color = originalColor * Color.Lerp(RearTint, Color.white, icon.depth) * new Color(1f, 1f, 1f, Mathf.Lerp(.35f, 1f, icon.depth) * (front ? 1f : spin));
+                var weapon = previewNext ? weapons.NextWeapon : weapons.WeaponAt(icon.slot);
                 GUI.DrawTexture(icon.rect, GetPreview(weapons.ModelFor(weapon), weapons.ModelPalette, weapon.campaignReward), ScaleMode.ScaleToFit);
             }
             GUI.color = originalColor;
 
-            name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = Application.isMobilePlatform ? 9 : 7, padding = new RectOffset() };
-            float footer = button.yMax - (Application.isMobilePlatform ? 14f : 11f);
-            string label = weapons.ActiveWeapon.campaignReward ? weapons.ActiveWeapon.displayName : WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon));
-            name.alignment = count > 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
-            GUI.Label(new Rect(button.x + 3f, footer, count > 1 ? button.width - 24f : button.width - 6f, 11f), label, name);
-            if (count > 1)
+            var caption = new Rect(button.x + 4, preview.y + 16, button.width - 8, 12);
+            if (count > 1 && !Application.isMobilePlatform)
             {
-                GUI.Label(new Rect(button.xMax - 21f, footer, 19f, 11f), "교체", PrototypeGUI.Clock);
-                PrototypeGUI.ShortcutHint(button, PrototypeGUI.SpaceKeyLabel);
+                caption.width = 34;
+                PrototypeGUI.Label(new Rect(caption.xMax + 4, caption.y, 28, 12),
+                    SurvivorInput.Hint(PrototypeGUI.SpaceKeyLabel), PrototypeGUI.KeyCaption);
             }
+            PrototypeGUI.Label(caption, NameOf(weapons, previewNext ? weapons.NextWeapon : weapons.ActiveWeapon), PrototypeGUI.StatusText);
+            DrawSupply(supply, weapons);
+        }
+
+        private static string NameOf(WeaponController weapons, WeaponSettings weapon) =>
+            weapon.campaignReward ? weapon.displayName : WeaponController.WeaponName(weapons.ModelFor(weapon));
+
+        private void DrawSupply(Rect rect, WeaponController weapons)
+        {
+            bool next = weapons.IsUnarmed;
+            if (next && weapons.SlotCount == 1)
+            {
+                PrototypeGUI.Label(rect, "자동 공격", PrototypeGUI.StatusText);
+                return;
+            }
+            var weapon = next ? weapons.NextWeapon : weapons.ActiveWeapon;
+            var supply = next ? weapons.NextSupply : weapons.Supply;
+            bool gun = weapon.magazineSize > 0;
+            bool empty = gun && supply.Loaded + supply.Reserve == 0;
+            bool broken = supply.Condition == 0;
+            var key = (weapon, supply.Loaded, supply.Reserve, supply.Condition, supply.Capacity,
+                supply.Reloading, SurvivorInput.UsingPad, next);
+            if (last != key)
+            {
+                last = key;
+                string service = SurvivorInput.UsingPad ? "↓" : "R";
+                amount = gun ? supply.Loaded.ToString() : "휩쓸기";
+                spare = gun ? $"/ {supply.Reserve}" : null;
+                detail = next ? "다음 무기 · 현재 주먹" :
+                    broken ? $"파손 · {service} 수리" : supply.Reloading ? "장전 중" :
+                    empty ? "탄약 소진" :
+                    gun && supply.Loaded < supply.Capacity && supply.Reserve > 0 ?
+                        $"내구 {supply.Condition}  {service} 장전" : $"내구 {supply.Condition}";
+            }
+            float y = rect.center.y - 16;
+            var top = new Rect(rect.center.x - 28, y + 1, 56, 16);
+            Color before = GUI.color;
+            if (gun)
+            {
+                rounds ??= new GUIStyle(PrototypeGUI.VitalValue) { fontSize = 13 };
+                if (supply.Loaded == 0) GUI.color = HudPaint.Coral;
+                else if (supply.Loaded <= supply.Capacity / 4) GUI.color = HudPaint.Amber;
+                PrototypeGUI.Label(new Rect(top.x, y + 1, 23, 16), amount, rounds);
+                GUI.color = before;
+                PrototypeGUI.Label(new Rect(top.x + 26, y + 3, top.width - 26, 14), spare, PrototypeGUI.HudDetail);
+            }
+            else PrototypeGUI.Label(top, amount, PrototypeGUI.Clock);
+            if (broken || empty) GUI.color = HudPaint.Coral;
+            PrototypeGUI.Label(new Rect(rect.x + 1, y + 15, rect.width - 2, 11), detail, PrototypeGUI.KeyCaption);
+            GUI.color = before;
+            HudPaint.Meter(new Rect(rect.x + 6, y + 26, rect.width - 12, 3.5f),
+                supply.Reloading ? supply.ReloadProgress : (float)supply.Condition / weapon.durability,
+                supply.Reloading ? Color.cyan : supply.Condition < 4 ? HudPaint.Coral : HudPaint.Amber);
         }
 
         private void ArrangeIcons(Rect button, int count)

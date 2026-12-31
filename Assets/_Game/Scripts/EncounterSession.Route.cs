@@ -52,9 +52,9 @@ namespace ZombieSurvivor
             float h = Application.isMobilePlatform ? 36f : compact ? 14f : 17f;
             var box = new Rect(Mathf.Clamp(p.x - w * .5f, 4, PrototypeGUI.Width - w - 4),
                 Mathf.Clamp(p.y - h - 13, 44, PrototypeGUI.Height - h - 72), w, h);
-            if (box.Overlaps(PrototypeGUI.MiniMap) || (ShowSupply && box.Overlaps(SupplyPanel)) || (routeDisplay > 0 && box.xMin < PrototypeGUI.MiniMap.x + 120))
+            if (box.Overlaps(PrototypeGUI.MiniMap) || (routeDisplay > 0 && box.xMin < PrototypeGUI.MiniMap.x + 120))
                 box.x = PrototypeGUI.MiniMap.x + 121;
-            if (box.Overlaps(PrototypeGUI.ObjectivePanel) || (ShowsMovementHelp && box.Overlaps(KeyboardPanel)))
+            if (box.Overlaps(PrototypeGUI.WeaponPanel) || box.Overlaps(PrototypeGUI.ObjectivePanel) || (ShowsMovementHelp && box.Overlaps(KeyboardPanel)))
                 box.x = Mathf.Min(PrototypeGUI.ObjectivePanel.x, KeyboardPanel.x) - w - 3;
             if (box.Overlaps(other)) box.y = other.y > 47 + h ? other.y - h - 3 : other.yMax + 3;
             return box;

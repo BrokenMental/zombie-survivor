@@ -48,7 +48,7 @@ namespace ZombieSurvivor
         internal bool CoversInteractionControl(Vector2 point) =>
             InventoryOpen || (IsPlayerGrabbed && GrabButtonRect(PrototypeGUI.Width, PrototypeGUI.Height).Contains(point))
             || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
-            || (ShowSupply && SupplyPanel.Contains(point))
+            || (!Driving && Weapons != null && PrototypeGUI.SupplyButton.Contains(point))
             || (actionRect.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (lootRect.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
         public ArenaDistrict.Theme CurrentTheme { get; private set; }
@@ -2002,7 +2002,7 @@ namespace ZombieSurvivor
                     if (!touch.press.wasPressedThisFrame) continue;
                     touchPressed = true;
                     PressActionButton(touch.startPosition.ReadValue());
-                    if (mapWasOpen != MapOpen) return;
+                    if (mapWasOpen != MapOpen || SettingsOpen || InventoryOpen) return;
                 }
             }
 
@@ -2029,6 +2029,11 @@ namespace ZombieSurvivor
                 return;
             }
             vitalTipUntil = 0f;
+            if (PrototypeGUI.SettingsButton.Contains(point))
+            {
+                OpenSettings();
+                return;
+            }
             if (PrototypeGUI.InventoryButton.Contains(point))
             {
                 OpenInventory();
@@ -2040,14 +2045,18 @@ namespace ZombieSurvivor
                 return;
             }
             if (PrototypeGUI.MiniMap.Contains(point)) OpenMap();
-            else if (ShowSupply && SupplyPanel.Contains(point)) Weapons.ServiceFrame = Time.frameCount;
+            else if (!Driving && Weapons != null && PrototypeGUI.SupplyButton.Contains(point))
+            {
+                if (Weapons.IsUnarmed) Weapons.SwitchWeapon();
+                else Weapons.ServiceFrame = Time.frameCount;
+            }
             else if (PrototypeGUI.RollButton.Contains(point)) Player.RequestRoll();
             else if (PrototypeGUI.JumpButton.Contains(point)) Player.RequestJump();
             else if (PrototypeGUI.CrouchButton.Contains(point)) Player.ToggleCrouch();
             else if (PrototypeGUI.FlashlightButton.Contains(point) && Vision.CanToggleFlashlight) ToggleFlashlight();
             else if (PrototypeGUI.FlashlightMountButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightMount();
             else if (PrototypeGUI.FlashlightStrengthButton.Contains(point) && Vision.HasFlashlight) CycleFlashlightStrength();
-            else if (PrototypeGUI.DecoyButton.Contains(point) && DecoyCount > 0) UseDecoy();
+            else if (DecoyCount > 0 && PrototypeGUI.DecoyArea(Vision.HasFlashlight).Contains(point)) UseDecoy();
             else if (PrototypeGUI.SwitchButton.Contains(point) && Weapons != null) Weapons.SwitchWeapon();
             else if (actionRect.Contains(point) && ShowsInteractionControl)
             {

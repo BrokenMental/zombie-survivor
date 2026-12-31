@@ -103,8 +103,41 @@ namespace ZombieSurvivor
             });
         }
 
+        private static Texture2D backpack, gear;
+
+        internal static void MenuIcon(Vector2 center, bool settings)
+        {
+            // Signed distances leave clean edges at fractional UI scales.
+            if (!backpack) backpack = Create("Backpack", 72, 72, (x, y) =>
+            {
+                float Box(float cy, float width, float height, float radius)
+                {
+                    Vector2 q = new Vector2(Mathf.Abs(x - .5f) - width + radius, Mathf.Abs(y - cy) - height + radius);
+                    return Vector2.Max(q, Vector2.zero).magnitude + Mathf.Min(Mathf.Max(q.x, q.y), 0f) - radius;
+                }
+                float body = Mathf.Abs(Box(.57f, .32f, .35f, .14f)) - .036f;
+                float loop = Mathf.Abs(Box(.17f, .13f, .09f, .07f)) - .032f;
+                float pocket = Mathf.Abs(Box(.69f, .205f, .11f, .045f)) - .029f;
+                float seam = Mathf.Max(Mathf.Abs(y - .423f) - .028f, Mathf.Abs(x - .5f) - .13f);
+                return new Color(1, 1, 1, Mathf.Clamp01(.5f - 72f * Mathf.Min(Mathf.Min(body, loop), Mathf.Min(pocket, seam))));
+            });
+            if (!gear) gear = Create("Settings", 72, 72, (x, y) =>
+            {
+                x -= .5f;
+                y -= .5f;
+                float r = Mathf.Sqrt(x * x + y * y);
+                float teeth = Mathf.Clamp01(.5f + Mathf.Cos(8f * Mathf.Atan2(y, x)) * 1.5f);
+                float distance = Mathf.Max(r - .36f - .105f * teeth, .169f - r);
+                return new Color(1, 1, 1, Mathf.Clamp01(.5f - distance * 72f));
+            });
+            float size = Application.isMobilePlatform ? 19 : 13;
+            GUI.DrawTexture(new Rect(center.x - size / 2, center.y - size / 2, size, size), settings ? gear : backpack);
+        }
+
         internal static void Release()
         {
+            UnityEngine.Object.Destroy(backpack);
+            UnityEngine.Object.Destroy(gear);
             UnityEngine.Object.Destroy(glass);
             UnityEngine.Object.Destroy(activeGlass);
             UnityEngine.Object.Destroy(life);
@@ -122,6 +155,9 @@ namespace ZombieSurvivor
             GUI.DrawTexture(rect, texture ?? Texture2D.whiteTexture, ScaleMode.StretchToFill, true,
                 0f, tint, border, Mathf.Min(radius, rect.width * .5f));
         }
+
+        internal static void Divider(float x, Rect panel) =>
+            PrototypeGUI.Fill(new Rect(x, panel.y + 4f, .6f, panel.height - 8f), new Color32(204, 221, 232, 72));
 
         internal static void GuidancePanel(Rect rect)
         {

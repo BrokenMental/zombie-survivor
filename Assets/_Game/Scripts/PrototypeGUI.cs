@@ -63,43 +63,48 @@ namespace ZombieSurvivor
         private static float Scale => Mathf.Min(Safe.width / 480f, Safe.height / 360f);
         public static float Width => Safe.width / Scale;
         public static float Height => Safe.height / Scale;
-        public static Rect SwitchButton => Application.isMobilePlatform
-            ? new Rect(Width - 132, Height - 68, 116, 52)
-            : new Rect(Width - 71, Height - 66, 55, 24);
+        // The two hit areas share one background. Keep the same anchors across slot changes.
+        internal static Rect WeaponPanel => Application.isMobilePlatform
+            ? new Rect(Width - 112, Height - 100, 96, 84)
+            : new Rect(Width - 92, Height - 94, 76, 60);
+        public static Rect SwitchButton => new Rect(WeaponPanel.x, WeaponPanel.y, WeaponPanel.width,
+            Application.isMobilePlatform ? 44 : 29);
+        internal static Rect SupplyButton => Rect.MinMaxRect(WeaponPanel.x, SwitchButton.yMax, WeaponPanel.xMax, WeaponPanel.yMax);
         public static Rect RollButton => ActionButton(0);
         public static Rect SprintButton => ActionButton(1);
         public static Rect JumpButton => ActionButton(2);
         public static Rect CrouchButton => ActionButton(3);
-        public static bool SingleRowControls => !Application.isMobilePlatform && Width >= 620f;
+        public static bool SingleRowControls => !Application.isMobilePlatform;
 
         private static Rect ActionButton(int fromRight)
         {
-            Rect weapon = SwitchButton;
+            Rect weapon = WeaponPanel;
             if (Application.isMobilePlatform)
                 return new Rect(weapon.xMax - 52f - fromRight * 56f, weapon.y - 50f, 52f, 42f);
-            float right = SingleRowControls ? weapon.xMin - 4f : weapon.xMax;
-            float top = SingleRowControls ? weapon.y : weapon.y - weapon.height - 4f;
+            float right = weapon.xMin - 4f;
+            float top = weapon.yMax - 24f;
             const float width = 33f;
-            return new Rect(right - width - fromRight * (width + 4f), top, width, weapon.height);
+            return new Rect(right - width - fromRight * (width + 4f), top, width, 24f);
         }
-        private static float UtilityBottom => SingleRowControls ? SwitchButton.yMin : RollButton.yMin;
+        private static float UtilityBottom => RollButton.yMin;
         private static float MenuWidth => Application.isMobilePlatform ? 40f : 34f;
         public static Rect SettingsButton => new Rect(StatusPanel.xMax - MenuWidth, StatusPanel.y, MenuWidth, StatusPanel.height);
         public static Rect InventoryButton => new Rect(SettingsButton.xMin - MenuWidth - 4f, StatusPanel.y, MenuWidth, StatusPanel.height);
         public static Rect FlashlightButton => Application.isMobilePlatform
             ? new Rect(Width - 112f, UtilityBottom - 46f, 96f, 38f)
-            : new Rect(Width - 84f, UtilityBottom - 24f, 68f, 20f);
-        public static Rect DecoyButton => Application.isMobilePlatform
+            : ActionButton(6);
+        public static Rect DecoyButton => DecoyArea(true);
+        internal static Rect DecoyArea(bool lamp) => Application.isMobilePlatform
             ? new Rect(Width - 200f, UtilityBottom - 46f, 84f, 38f)
-            : new Rect(FlashlightButton.x - 61f, FlashlightButton.y, 57f, 20f);
+            : ActionButton(lamp ? 7 : 4);
         private static Rect AboveUtility(Rect control)
         {
             control.height = Application.isMobilePlatform ? 32f : 20f;
             control.y -= control.height + 4f;
             return control;
         }
-        public static Rect FlashlightMountButton => AboveUtility(FlashlightButton);
-        public static Rect FlashlightStrengthButton => AboveUtility(DecoyButton);
+        public static Rect FlashlightMountButton => SingleRowControls ? ActionButton(4) : AboveUtility(FlashlightButton);
+        public static Rect FlashlightStrengthButton => SingleRowControls ? ActionButton(5) : AboveUtility(DecoyButton);
         public static Rect StatusPanel => new Rect(16, 8, Width - 32, Application.isMobilePlatform ? 26f : 18f);
         internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
             Mathf.Clamp(Width - 226f, 240f, 300f), StatusPanel.height);
@@ -119,7 +124,7 @@ namespace ZombieSurvivor
                 float left = VitalsPanel.xMax + 4f;
                 float right = InventoryButton.xMin - 4f;
                 float width = Mathf.Min(106f, right - left);
-                return new Rect((left + right - width) * .5f, StatusPanel.y, width, StatusPanel.height);
+                return new Rect(right - width, StatusPanel.y, width, StatusPanel.height);
             }
         }
         public static Rect StatusClock => new Rect(WeatherPanel.xMax - 31f, StatusPanel.y, 27f, StatusPanel.height);
@@ -306,13 +311,34 @@ namespace ZombieSurvivor
             HudPaint.Panel(rect, accent);
         }
 
-        internal static void StatusControl(Rect rect, string text, string shortcut)
+        internal static void StatusControl(Rect rect, bool settings, string shortcut)
         {
             if (Event.current.type != EventType.Repaint) return;
-            HudFrame(rect, rect.Contains(Event.current.mousePosition));
-            Label(rect, text, StatusText);
+            if (rect.Contains(Event.current.mousePosition)) HudFrame(rect, true);
+            HudPaint.MenuIcon(rect.center, settings);
             ShortcutHint(rect, shortcut);
         }
+
+        internal static void ActionStrip(bool lamp, bool decoy)
+        {
+            if (Application.isMobilePlatform || Event.current.type != EventType.Repaint) return;
+            int last = 3 + (lamp ? 3 : 0) + (decoy ? 1 : 0);
+            HudPaint.GuidancePanel(Rect.MinMaxRect(ActionButton(last).x, RollButton.y, RollButton.xMax, RollButton.yMax));
+            for (int index = 1; index <= last; index++)
+                HudPaint.Divider(ActionButton(index).xMax + 2f, RollButton);
+        }
+
+        internal static void ActionKey(Rect rect, string text, string key, bool active = false, string status = null)
+        {
+            if (Application.isMobilePlatform) { HudControl(rect, text, active, key, status); return; }
+            if (Event.current.type != EventType.Repaint) return;
+            if (active || rect.Contains(Event.current.mousePosition)) HudFrame(rect, true);
+            Label(new Rect(rect.x, rect.y + 1, rect.width, 12), text, StatusText);
+            Label(new Rect(rect.x, rect.y + 12, rect.width, 11), status ?? SurvivorInput.Hint(key), KeyCaption);
+        }
+
+        private static GUIStyle keyCaption;
+        internal static GUIStyle KeyCaption => keyCaption ??= HudStyle(6, FontStyle.Bold, HudPaint.Amber);
 
         private static GUIStyle PromptText(string key) => key == "G"
             ? (pickupText ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft))

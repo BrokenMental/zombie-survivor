@@ -56,6 +56,7 @@ namespace ZombieSurvivor
         private WeaponSupply[] supplies;
         internal int ServiceFrame { get; set; } = -1;
         internal WeaponSupply Supply => supplies[ActiveSlot];
+        internal WeaponSupply NextSupply => supplies[NextSlot];
         internal bool Broken => !IsUnarmed && Supply.Condition == 0;
         internal bool CanStrike => !IsUnarmed && !Broken;
         private float nextShot;
