@@ -333,7 +333,7 @@ namespace ZombieSurvivor
             Audio?.SavePreferences();
             RuntimeOptions.Save();
             bindingSlot = -1;
-            bindingsOpen = optionsOpen = cameraMenuOpen = volumeMouseDrag = false;
+            campaignMenuOpen = bindingsOpen = optionsOpen = cameraMenuOpen = volumeMouseDrag = false;
             volumeTouch = -1;
             if (State == SessionState.Playing)
             {
@@ -2162,6 +2162,7 @@ namespace ZombieSurvivor
         private bool PressSettings(Rect panel, Vector2 point)
         {
             var buttons = SettingsAudioButtons(panel);
+            if (CampaignButton(panel).Contains(point)) { campaignMenuOpen = true; return false; }
             if (buttons.slider.Contains(point))
             {
                 SetVolumeFromPointer(buttons.slider, point.x);

@@ -30,6 +30,7 @@ namespace ZombieSurvivor
         private void ReadPanelControls()
         {
             var pad = SurvivorInput.Pad;
+            if (campaignMenuOpen) { ReadCampaignSettings(); return; }
             if (bindingsOpen)
             {
                 if (SurvivorInput.Back)

@@ -70,11 +70,6 @@ namespace ZombieSurvivor
                 DrawCampaignMenu(width, height);
                 return;
             }
-            if (WaitingForQuakeReaction && DrawCampaignEntry())
-            {
-                StartCampaign();
-                return;
-            }
             if (ShowContinue)
             {
                 DrawContinue(width, height);
@@ -1427,6 +1422,7 @@ namespace ZombieSurvivor
 
         private void DrawSettings(float width, float height)
         {
+            if (campaignMenuOpen) { DrawCampaignSettings(width, height); return; }
             if (optionsOpen) { DrawOptions(width, height); return; }
             Rect panel = SettingsPanel(width, height);
             float left = panel.x + 12f;
@@ -1464,7 +1460,9 @@ namespace ZombieSurvivor
                     Vision.CycleFlashlightStrength();
             }
             DrawVolumeControls(buttons.slider, buttons.mute);
-            if (PrototypeGUI.Button(new Rect(left + 42, panel.yMax - 44, 172, 34), State == SessionState.Playing ? "계속하기" : "돌아가기", shortcut: PrototypeGUI.EscapeKeyLabel))
+            if (PrototypeGUI.Button(CampaignButton(panel), "귀국 캠페인", compact: true))
+                campaignMenuOpen = true;
+            if (PrototypeGUI.Button(new Rect(left + 130, panel.yMax - 44, 126, 34), State == SessionState.Playing ? "계속하기" : "돌아가기", shortcut: PrototypeGUI.EscapeKeyLabel))
                 CloseSettings();
         }
 

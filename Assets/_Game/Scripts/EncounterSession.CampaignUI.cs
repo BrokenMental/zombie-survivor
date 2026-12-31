@@ -9,23 +9,6 @@ namespace ZombieSurvivor
         private bool ReadCampaignMenu(Keyboard keyboard)
         {
             if (SettingsOpen || MapOpen || InventoryOpen) return false;
-            if (WaitingForQuakeReaction)
-            {
-                var (start, resume) = CampaignButtons();
-                var mouse = Mouse.current;
-                bool click = mouse != null && mouse.leftButton.wasPressedThisFrame;
-                Vector2 point = click ? PrototypeGUI.FromScreen(mouse.position.ReadValue()) : default;
-                if (shelters?.Latest != null && (keyboard?.vKey.wasPressedThisFrame == true || click && resume.Contains(point)))
-                {
-                    ContinueCampaign();
-                    return true;
-                }
-                if (keyboard?.cKey.wasPressedThisFrame == true || click && start.Contains(point))
-                {
-                    StartCampaign();
-                    return true;
-                }
-            }
             if (choosing)
             {
                 if (keyboard?.digit1Key.wasPressedThisFrame == true) Upgrade(0);
@@ -77,24 +60,60 @@ namespace ZombieSurvivor
             };
         }
 
-        private (Rect start, Rect resume) CampaignButtons()
+        private bool campaignMenuOpen;
+
+        private static Rect CampaignButton(Rect panel) =>
+            new(panel.x + 12, panel.yMax - 44, 122, 34);
+
+        private static Rect CampaignChoice(int row) =>
+            new(PrototypeGUI.Width * .5f - 120f, PrototypeGUI.Height * .5f - 31f + row * 39f, 240f, 34f);
+
+        private void ReadCampaignSettings()
         {
-            float x = PrototypeGUI.Width * .5f - 134;
-            float y = PrototypeGUI.Height - (ShowContinue ? 66 : 187);
-            return (new Rect(x, y, shelters?.Latest == null ? 268 : 114, 36), new Rect(x + 118, y, 150, 36));
+            var keyboard = Keyboard.current;
+            var mouse = Mouse.current;
+            bool click = mouse != null && mouse.leftButton.wasPressedThisFrame;
+            Vector2 point = click ? PrototypeGUI.FromScreen(mouse.position.ReadValue()) : default;
+            if (SurvivorInput.Back || (click && CampaignChoice(2).Contains(point)))
+                campaignMenuOpen = false;
+            else if (shelters?.Latest != null && (keyboard?.vKey.wasPressedThisFrame == true ||
+                click && CampaignChoice(0).Contains(point)))
+            {
+                CloseSettings();
+                ContinueCampaign();
+            }
+            else if (keyboard?.cKey.wasPressedThisFrame == true || click && CampaignChoice(1).Contains(point))
+            {
+                CloseSettings();
+                StartCampaign();
+            }
         }
 
-        private bool DrawCampaignEntry()
+        private void DrawCampaignSettings(float width, float height)
         {
-            var (start, resume) = CampaignButtons();
-            if (shelters?.Latest == null)
-                return PrototypeGUI.Button(start, "귀국 캠페인 시작", shortcut: "C");
-            if (PrototypeGUI.Button(resume, $"{shelters.Latest.shelter.next}단계 이어하기", true, shortcut: "V"))
+            var panel = new Rect(width * .5f - 136, height * .5f - 101, 272, 202);
+            HudPaint.SettingsBackdrop(panel);
+            PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 8, 240, 26), "귀국 캠페인", PrototypeGUI.Heading);
+            PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 37, 240, 24), State == SessionState.Playing
+                ? "시작하면 현재 플레이가 종료됩니다." : "구조소를 거쳐 헬기로 탈출하세요.", PrototypeGUI.Caption);
+            if (shelters?.Latest != null)
             {
-                ContinueCampaign();
-                return false;
+                if (PrototypeGUI.Button(CampaignChoice(0), $"{shelters.Latest.shelter.next}단계 이어하기", true, shortcut: "V"))
+                {
+                    CloseSettings();
+                    ContinueCampaign();
+                    return;
+                }
             }
-            return PrototypeGUI.Button(start, "새 캠페인", shortcut: "C");
+            else PrototypeGUI.Label(CampaignChoice(0), "저장된 구조소 기록 없음", PrototypeGUI.Caption);
+            if (PrototypeGUI.Button(CampaignChoice(1), "새 캠페인", shortcut: "C"))
+            {
+                CloseSettings();
+                StartCampaign();
+                return;
+            }
+            if (PrototypeGUI.Button(CampaignChoice(2), "돌아가기", shortcut: PrototypeGUI.EscapeKeyLabel))
+                campaignMenuOpen = false;
         }
 
         private void DrawCampaignMenu(float width, float height)
