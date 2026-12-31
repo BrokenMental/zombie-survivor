@@ -157,6 +157,18 @@ namespace ZombieSurvivor
             RefreshWeaponModel();
         }
 
+        internal bool CanModify => !IsUnarmed && !IsMeleeWeapon(ActiveWeapon) && Supply != null && ActiveWeapon.magazineSize > 0;
+        private bool Suppressed => Supply?.Part == GunPart.Suppressor;
+        internal float EffectiveRange(WeaponSettings weapon) =>
+            weapon.range * (weapon == ActiveWeapon && Supply?.Part == GunPart.Sight ? 1.25f : 1f);
+
+        internal void Fit(GunPart part)
+        {
+            if (!CanModify) return;
+            Supply.Fit(part);
+            RefreshWeaponModel();
+        }
+
         private void RefreshWeaponModel()
         {
             if (gunModel == null) return;
@@ -164,7 +176,9 @@ namespace ZombieSurvivor
             float scale = ArenaModels.HeldScale(model);
             gunModel.transform.localScale = originalWeaponScale * scale;
             handsModel.transform.localScale = Vector3.one / scale;
-            gunModel.sharedMesh = ActiveWeapon.campaignReward ? ArenaModels.RewardWeapon(model) : ArenaModels.Weapon(model);
+            gunModel.sharedMesh = Supply != null && Supply.Part != GunPart.None
+                ? ArenaModels.ModifiedGun(model, ActiveWeapon.campaignReward, Supply.Part)
+                : ActiveWeapon.campaignReward ? ArenaModels.RewardWeapon(model) : ArenaModels.Weapon(model);
             handsModel.sharedMesh = ArenaModels.WeaponHands(model, false);
             var (height, muzzle) = model switch
             {
@@ -174,6 +188,7 @@ namespace ZombieSurvivor
                 _ => (.086f, .382f)
             };
             // The burst mesh is centered .10 above its pivot. Keep it on the bore when scaled.
+            if (Suppressed) muzzle += .16f;
             const float burst = .46f;
             muzzleFlash.transform.localScale = Vector3.one * burst;
             muzzleFlash.transform.localPosition = new Vector3(0f, height - .10f * burst, muzzle);
@@ -293,7 +308,7 @@ namespace ZombieSurvivor
             float impactAt = fists ? PunchImpactAt : ClubImpactAt;
             bool impact = melee && clubImpactPending && ClubAge >= impactAt;
             if (impact) nextScan = 0f;
-            UpdateTarget(origin, settings.range);
+            UpdateTarget(origin, EffectiveRange(settings));
             AimDirection = transform.forward;
             if (impact) clubImpactPending = false;
             if (target == null) return;
@@ -340,12 +355,12 @@ namespace ZombieSurvivor
                 settings.recoilPushback>.1f ? .48f : .26f);
             if (settings.recoilPushback > 0f && Session.Player != null)
                 Session.Player.ApplyRecoilPushback(-AimDirection, settings.recoilPushback);
-            Session.EmitNoise(origin, settings.pellets > 1 ? 54f : 44f);
+            Session.EmitNoise(origin, (settings.pellets > 1 ? 54f : 44f) * (Suppressed ? .42f : 1f));
             if (muzzleFlash != null) muzzleFlash.enabled = true;
             if (settings.shotSound != null)
             {
                 shotAudio.pitch = settings.shotPitch;
-                shotAudio.PlayOneShot(settings.shotSound);
+                shotAudio.PlayOneShot(settings.shotSound, Suppressed ? .42f : 1f);
             }
         }
 
@@ -560,7 +575,7 @@ namespace ZombieSurvivor
                 muzzleFlash.enabled = !hideWeapon && !melee && age < .075f && !passivePose;
                 if (muzzleFlash.enabled)
                 {
-                    float size = Mathf.SmoothStep(.46f, .06f, age / .075f) * (RuntimeOptions.Steady ? .48f : 1f);
+                    float size = Mathf.SmoothStep(.46f, .06f, age / .075f) * (Suppressed ? .28f : 1f) * (RuntimeOptions.Steady ? .48f : 1f);
                     Vector3 p = muzzleFlash.transform.localPosition;
                     p.y += (muzzleFlash.transform.localScale.x - size) * .1f;
                     muzzleFlash.transform.localPosition = p;

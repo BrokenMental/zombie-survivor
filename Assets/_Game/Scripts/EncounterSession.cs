@@ -380,6 +380,7 @@ namespace ZombieSurvivor
             if (!InventoryOpen) return;
             SurvivorInput.ConsumeMenuPress();
             InventoryOpen = false;
+            fieldOpen = false;
             trunkCar = null;
             Time.timeScale = resumeTimeScale;
             SetAudioPaused(false);
@@ -764,6 +765,7 @@ namespace ZombieSurvivor
             {
                 if (SurvivorInput.Back || keyboard?.iKey.wasPressedThisFrame == true)
                     CloseInventory();
+                else if (fieldOpen) ReadField(keyboard);
                 else if (trunkCar != null) ReadTrunkInput();
                 else if (SurvivorInput.UsingPad) ReadPadInventory(pad);
                 else if (keyboard != null)
@@ -883,9 +885,11 @@ namespace ZombieSurvivor
                 OpenMap();
                 return;
             }
-            if (SurvivorInput.Inventory)
+            bool notebook = Campaign && keyboard?.tabKey.wasPressedThisFrame == true;
+            if (notebook || SurvivorInput.Inventory)
             {
                 OpenInventory();
+                fieldOpen = notebook && InventoryOpen;
                 if (InventoryOpen) return;
             }
             if (pulsesLeft > 0 && Time.time >= nextPulse) PulseDecoy();
@@ -911,7 +915,7 @@ namespace ZombieSurvivor
                 if (SurvivorInput.Use) Interact();
                 else if (SurvivorInput.Held(Key.F, pad?.buttonWest) && Time.time >= nextHoldPush) TryHoldPushProp();
                 if (!IsRunning) return;
-                if (SurvivorInput.Collect) PickUp();
+                if (SurvivorInput.Collect && !SearchSite()) PickUp();
                 if (SurvivorInput.Press(Key.L, pad?.dpad.left)) ToggleFlashlight();
                 if (SurvivorInput.Press(Key.K, pad?.leftTrigger)) CycleFlashlightMount();
                 if (SurvivorInput.Press(Key.J, pad?.rightTrigger)) CycleFlashlightStrength();

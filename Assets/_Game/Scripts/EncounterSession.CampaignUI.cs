@@ -192,7 +192,8 @@ namespace ZombieSurvivor
             if (hint == null && metSupport && Stage.support == Support.Military && Elapsed < coverUntil)
                 hint = $"군 구조대 엄호  ·  {Mathf.CeilToInt(coverUntil - Elapsed)}초";
             if (hint == null && (party & 1) != 0 && Elapsed < 6) hint = "정찰 동행  ·  발소리 반경 -30%";
-            if (hint == null) return;
+            if (!alert && !Driving && NearbySite() >= 0) hint = $"{SurvivorInput.Hint("G")} 수색  ·  현장 물자";
+            hint ??= $"Tab 수첩  ·  재료 {materials}  ·  {WeatherName}";
             rect.y += 46;
             rect.height = 18;
             if (alert) PrototypeGUI.Fill(rect, new Color(.55f,.108f,.08f,.94f));

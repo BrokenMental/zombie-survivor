@@ -1952,6 +1952,7 @@ namespace ZombieSurvivor
             roomCells.Clear();
             indexedRooms = 0;
             verticalAccesses.Clear();
+            FieldSites.Clear();
             buildingWindows.Clear();
             buildingDoors.Clear();
             damagedPanels.Clear();

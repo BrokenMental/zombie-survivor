@@ -14,15 +14,20 @@ namespace ZombieSurvivor
         private readonly MeshRenderer paint;
         internal readonly CarCabin Cabin;
         private readonly MaterialPropertyBlock damage;
-        internal float TopSpeed => Electric ? 12f : 15f;
+        internal int FrontWear { get; private set; }
+        internal int RearWear { get; private set; }
+        internal bool Flat => Mathf.Max(FrontWear, RearWear) >= 32;
+        internal string Fault => Flat ? (FrontWear >= RearWear ? "앞 타이어" : "뒤 타이어")
+            : FrontWear >= 15 ? "동력 저하" : RearWear >= 15 ? "후방 손상" : "";
+        internal float TopSpeed => (Electric ? 12f : 15f) * (Flat ? .62f : 1f) * (FrontWear >= 15 ? .85f : 1f);
         internal float Acceleration => Electric ? 11f : 7f;
-        internal float TurnPerMeter => Electric ? 11f : 8f;
-        internal float Braking => Electric ? 19f : 16f;
+        internal float TurnPerMeter => (Electric ? 11f : 8f) * (Flat ? .68f : 1f);
+        internal float Braking => (Electric ? 19f : 16f) * (Flat ? .78f : 1f);
         internal float Energy, Speed;
         internal int Integrity { get; private set; }
-        internal const int TrunkCapacity = 4;
+        internal int Capacity => Electric ? 3 : 4;
         internal const int RepairAmount = 50;
-        private readonly List<InventoryItem> cargo = new(TrunkCapacity);
+        private readonly List<InventoryItem> cargo = new(4);
         internal IReadOnlyList<InventoryItem> Cargo => cargo;
         internal bool Powered => Integrity > 0 && Energy > 0;
         private readonly List<EnemyController> nearby = new(24);
@@ -63,6 +68,7 @@ namespace ZombieSurvivor
             Cabin?.ResetCabin();
             Speed = 0;
             Integrity = 100;
+            FrontWear = RearWear = 0;
             cargo.Clear();
             nearby.Clear();
             Energy = 35;
@@ -116,7 +122,7 @@ namespace ZombieSurvivor
 
         internal bool Store(SurvivorInventory inventory, int slot)
         {
-            if (Integrity == 0 || cargo.Count >= TrunkCapacity || slot < 0 || slot >= inventory.Items.Count) return false;
+            if (Integrity == 0 || cargo.Count >= Capacity || slot < 0 || slot >= inventory.Items.Count) return false;
             cargo.Add(inventory.Items[slot]);
             inventory.ConsumeAt(slot);
             return true;
@@ -136,6 +142,10 @@ namespace ZombieSurvivor
             int carried = inventory.IndexOf(InventoryItem.RepairKit);
             if (carried >= 0) inventory.ConsumeAt(carried);
             else if (!cargo.Remove(InventoryItem.RepairKit)) return false;
+            int front = Mathf.Clamp(RepairAmount - RearWear, 0, FrontWear);
+            if (FrontWear >= RearWear) front = Mathf.Min(RepairAmount, FrontWear);
+            FrontWear -= front;
+            RearWear = Mathf.Max(0, RearWear - (RepairAmount - front));
             Integrity = Mathf.Min(100, Integrity + RepairAmount);
             Settle();
             ShowCondition();
@@ -250,7 +260,10 @@ namespace ZombieSurvivor
 
         private void DamageHull(int damage, EncounterSession session, int hits = 0, int kills = 0)
         {
-            Integrity = Mathf.Max(0, Integrity - damage);
+            damage = Mathf.Min(Integrity, damage);
+            if (Speed < 0) RearWear += damage;
+            else FrontWear += damage;
+            Integrity -= damage;
             ShowCondition(Speed < 0 ? -1 : 1);
             if (Integrity == 0)
             {

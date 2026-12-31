@@ -92,7 +92,7 @@ namespace ZombieSurvivor
             var settings = session.Weapons.ActiveWeapon;
             var player = session.Player.transform;
             Vector3 origin = player.position;
-            float range = settings.range;
+            float range = session.Weapons.EffectiveRange(settings);
             for (int i = 0; i < DashCount; i++)
             {
                 Vector3 from = origin + DashFrom[i] * range;
@@ -102,7 +102,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < settings.pellets; i++)
             {
                 Vector3 direction = WeaponController.PelletDirection(settings, session.Weapons.AimDirection, i);
-                float distance = VisibleDistance(origin, direction, settings.range);
+                float distance = VisibleDistance(origin, direction, range);
                 Vector3 end = origin + direction * distance;
                 if (settings.pellets == 1)
                     weaponRange.Line(origin, end, Projectile.HitRadius * 2f, aimArea);

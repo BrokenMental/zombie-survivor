@@ -23,6 +23,10 @@ namespace ZombieSurvivor
         public EnemySettings[] veterans;
         public EnemySettings raider;
         public int lateArrival = 180;
+        [Min(1)] public int salvageInterval = 4;
+        [Min(1)] public int modificationCost = 3;
+        [Min(1)] public int fieldKitCost = 2;
+        [Min(1)] public int rescueMaterials = 5;
         public int upgradeLimit = 5;
         public int firstLevel = 3;
         public float foodSeconds = 240f;

@@ -17,7 +17,7 @@ namespace ZombieSurvivor
         private string CarPrompt(RoadVehicle car)
         {
             if (car.Integrity == 0) return "파손 차량 · 수리와 회수";
-            if (WantsTrunk(car)) return $"트렁크 · 수리  {car.Cargo.Count}/{RoadVehicle.TrunkCapacity}";
+            if (WantsTrunk(car)) return $"트렁크 · 수리  {car.Cargo.Count}/{car.Capacity}";
             string type = car.Electric ? "전기차" : "내연차";
             return $"{type} 탑승 · {SurvivorInput.Hint("Shift")}+{SurvivorInput.Hint("F")} 트렁크";
         }
@@ -96,7 +96,7 @@ namespace ZombieSurvivor
             string type = trunkCar.Electric ? "전기차" : "내연차";
             bool broken = trunkCar.Integrity == 0;
             string state = broken ? "파손 · 수리와 회수" : "트렁크";
-            PrototypeGUI.Label(new Rect(x, y + 6, 330, 25), type + "   /   " + state, PrototypeGUI.Heading);
+            PrototypeGUI.Label(new Rect(x, y + 6, 330, 25), type + "   /   " + state + "    " + trunkCar.Fault, PrototypeGUI.Heading);
             if (PrototypeGUI.Button(new Rect(x + 343, y + 7, 65, 26), "닫기", compact: true, shortcut: SurvivorInput.Hint("Esc")))
             {
                 CloseInventory();
@@ -135,7 +135,7 @@ namespace ZombieSurvivor
         private void DrawTrunkColumn(float x, float y, bool cargo)
         {
             var items = cargo ? trunkCar.Cargo : inventory.Items;
-            int capacity = cargo ? RoadVehicle.TrunkCapacity : inventory.Capacity;
+            int capacity = cargo ? trunkCar.Capacity : inventory.Capacity;
             int cursor = cargo ? cargoCursor : bagCursor;
             int first = cursor / TrunkRows * TrunkRows;
             string title = cargo ? "트렁크   /   꺼내기" : trunkCar.Integrity == 0 ? "가방   /   보관 불가" : "가방   /   넣기";
@@ -144,6 +144,7 @@ namespace ZombieSurvivor
             {
                 int slot = first + row;
                 var rect = new Rect(x, y + 23 + row * 33, 198, 29);
+                if (slot >= capacity) break;
                 if (slot >= items.Count) { PrototypeGUI.Panel(rect); continue; }
                 bool selected = cargoSelected == cargo && slot == cursor;
                 if (PrototypeGUI.Button(rect, SurvivorInventory.Name(items[slot]), selected, compact: true))

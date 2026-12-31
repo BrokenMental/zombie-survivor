@@ -112,6 +112,51 @@ namespace ZombieSurvivor.Editor
                 Finish();
             }
 
+            private void VerifyFieldChoices(EncounterSession session, CampaignSettings data)
+            {
+                var type = typeof(EncounterSession);
+                var district = FindAnyObjectByType<ArenaDistrict>();
+                T Field<T>(string field) => (T)type.GetField(field, AnyMember).GetValue(session);
+                void Run(string name, params object[] args) => type.GetMethod(name, AnyMember).Invoke(session, args);
+                int incident = Field<int>("incident");
+                Check(incident >= 0 && district.FieldSites.Count >= 3 && district.FieldSites.All(site =>
+                    district.VerticalAccesses[site.stairs + site.floor - 1].Kind == ArenaDistrict.VerticalAccessKind.Stairs),
+                    "each campaign desk has a connected staircase");
+                if (incident < 0) return;
+                var time = type.GetProperty("Elapsed", AnyMember);
+                time.SetValue(session, 28f);
+                Check(session.Storm > .99f && session.Mist == 0, "storm passes before the fog");
+                time.SetValue(session, 68f);
+                Check(session.Storm == 0 && session.Mist > .99f, "fog front follows the storm");
+                time.SetValue(session, 23f);
+                Check(RuntimeOptions.Steady ? session.Lightning == 0 : session.Lightning > 0, "lightning respects steady mode");
+                time.SetValue(session, 0f);
+                Run("OpenInventory");
+                type.GetField("fieldOpen", AnyMember).SetValue(session, true);
+                Run("FieldAction", 0);
+                Check(Field<bool>("tracking") && !session.IsRunning, "route selection pauses the encounter");
+                Run("FieldAction", 10);
+                Run("FieldAction", 10);
+                Check(Field<bool>("resolved") && !Field<bool>("tracking") &&
+                    Field<int>("materials") == data.modificationCost + 1, "direct route pays once");
+                Run("CloseInventory");
+                var ambusher = (EnemyController)type.GetMethod("RentEnemy", AnyMember).Invoke(session, null);
+                ambusher.Spawn(session, session.AmbusherSettings, Vector3.up + Vector3.forward * 6);
+                ambusher.SetPlayerVisibility(false);
+                ambusher.Hear(Vector3.up, 22);
+                Check(!ambusher.IsInvestigating && (float)typeof(EnemyController).GetField("lieLowUntil", AnyMember)
+                    .GetValue(ambusher) > Time.time, "hidden ambusher holds position without pursuing noise");
+                var goals = new HashSet<Vector3>();
+                for (int i = 0; i < 5; i++)
+                {
+                    var listener = (EnemyController)type.GetMethod("RentEnemy", AnyMember).Invoke(session, null);
+                    listener.Spawn(session, session.Settings, Vector3.up + Vector3.forward * 7 + Vector3.right * i);
+                    listener.Hear(Vector3.up, 22);
+                    goals.Add((Vector3)typeof(EnemyController).GetField("heardPosition", AnyMember).GetValue(listener));
+                }
+                Check(goals.Count > 1, "campaign listeners fan out around audible noise");
+            }
+
             private void VerifyCampaign(EncounterSession session)
             {
                 var data = Resources.Load<CampaignSettings>("Homecoming");
@@ -129,6 +174,8 @@ namespace ZombieSurvivor.Editor
                 T Field<T>(string field) => (T)type.GetField(field, AnyMember).GetValue(session);
                 void Run(string name, params object[] args) => type.GetMethod(name, AnyMember).Invoke(session, args);
                 session.ReturnToTitle();
+                Run("StartCampaign");
+                VerifyFieldChoices(session, data);
                 Run("StartCampaign");
                 var start = session.Player.transform.position;
                 Check(session.IsRunning && start.y < 1.5f && Field<int>("party") == 0,
@@ -259,20 +306,32 @@ namespace ZombieSurvivor.Editor
                         "full hull preserves tools and progress items stay out of cargo");
                     Check(MoveItem("Store", 0) && Count("RepairKit") == 0 && Stored(vehicles.First(v => v != car)) == 0,
                         "independent vehicle cargo");
-                    for (int i = 0; i < 3; i++) { Collect("Water"); MoveItem("Store", 0); }
+                    int capacity = (bool)type.GetField("Electric", AnyMember).GetValue(car) ? 3 : 4;
+                    Check((int)type.GetProperty("Capacity", AnyMember).GetValue(car) == capacity, "vehicle-specific cargo capacity");
+                    for (int i = 1; i < capacity; i++) { Collect("Water"); MoveItem("Store", 0); }
                     for (int i = 0; i < 4; i++) Collect("Cloth");
-                    Check(!MoveItem("Store", 0) && !MoveItem("Retrieve", 1) && Stored(car) == 4 && Count("Cloth") == 4,
+                    Check(!MoveItem("Store", 0) && !MoveItem("Retrieve", 1) && Stored(car) == capacity && Count("Cloth") == 4,
                         "both full containers reject transfers without loss");
                     Impact(105);
-                    Check(Integrity() == 0 && Repair() && Integrity() == 50 && Stored(car) == 3 && !Repair(),
+                    Check(Integrity() == 0 && Repair() && Integrity() == 50 && Stored(car) == capacity - 1 && !Repair(),
                         "a wreck uses a stored kit exactly once with a full bag");
                     Impact(50);
                     bag.GetType().GetMethod("ConsumeAt", AnyMember).Invoke(bag, new object[] { 0 });
-                    Check(!MoveItem("Store", 0) && MoveItem("Retrieve", 0) && Count("Water") == 1 && Stored(car) == 2,
+                    Check(!MoveItem("Store", 0) && MoveItem("Retrieve", 0) && Count("Water") == 1 && Stored(car) == capacity - 2,
                         "wreck permits withdrawal only");
                     session.Restart();
                     Check(Stored(car) == 0 && Integrity() == 100 && Count("Water") == 0,
                         "restart clears trunk contents and repairs the hull");
+                    float Top() => (float)type.GetProperty("TopSpeed", AnyMember).GetValue(car);
+                    bool Flat() => (bool)type.GetProperty("Flat", AnyMember).GetValue(car);
+                    float initialSpeed = Top();
+                    type.GetField("Speed", AnyMember).SetValue(car, -4f);
+                    Impact(34);
+                    Check(Flat() && Top() < initialSpeed && (int)type.GetProperty("RearWear", AnyMember).GetValue(car) == 34,
+                        "rear impacts damage rear tires and reduce speed");
+                    type.GetField("Speed", AnyMember).SetValue(car, 0f);
+                    Collect("RepairKit");
+                    Check(Repair() && !Flat() && Top() == initialSpeed, "repair restores tire and speed");
                     Impact(12);
                     Collect("RepairKit");
                     Check(Repair() && Integrity() == 100 && Count("RepairKit") == 0, "carried repair kit clamps at 100");
@@ -628,6 +687,14 @@ namespace ZombieSurvivor.Editor
                 var weapons = session.Weapons;
                 foreach (var gun in weapons.Firearms)
                 {
+                    var extended = new WeaponSupply(gun);
+                    extended.Fit(GunPart.Magazine);
+                    int initialRounds = extended.Loaded + extended.Reserve;
+                    Check(!extended.ReadyToFire(0, true) && extended.ReadyToFire(gun.reloadSeconds, false)
+                        && extended.Loaded == gun.magazineSize + (gun.magazineSize + 1) / 2, gun.name + " extended reload");
+                    extended.Fit(GunPart.Sight);
+                    Check(extended.Loaded == gun.magazineSize && extended.Loaded + extended.Reserve == initialRounds,
+                        gun.name + " detaching magazine preserves rounds");
                     var supply = new WeaponSupply(gun);
                     int total = supply.Loaded + supply.Reserve;
                     supply.SpendUse();

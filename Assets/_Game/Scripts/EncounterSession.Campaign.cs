@@ -62,6 +62,7 @@ namespace ZombieSurvivor
             experience = wounds = campaignKills = party = recruits = 0;
             campaignTime = foodReserve = waterReserve = 0;
             fieldDressings = 0;
+            ResetField();
             food = water = 100;
             System.Array.Clear(upgrades, 0, upgrades.Length);
             LoadStage(false);
@@ -92,6 +93,7 @@ namespace ZombieSurvivor
                 if (campaign.stages[i].reward != null) Weapons.TryAcquire(campaign.stages[i].reward);
             PlaceFacilities();
             PlaceTeam();
+            PrepareField();
             if (!bossDefeated) TryPlaceBoss();
             if (stageNumber != 1) return;
             foreach (var container in district.WeaponContainers)
@@ -180,7 +182,7 @@ namespace ZombieSurvivor
             detour = default;
             if (Driving || !Player.IsGrounded || Player.IsTraversing || Player.IsResting) return;
             Vector3 from = Player.transform.position;
-            Vector3 target = boss != null ? boss.transform.position : stageNumber == 1 && tutorialChest != null
+            Vector3 target = OnRescueTrip ? RoutePoint(out _) : boss != null ? boss.transform.position : stageNumber == 1 && tutorialChest != null
                 && Weapons.SlotCount == 1 && Elapsed < 35 ? tutorialChest.Target : RescuePoint;
             Vector3 forward = Vector3.ProjectOnPlane(target - from, Vector3.up);
             if (forward.sqrMagnitude < 36) return;
@@ -241,6 +243,11 @@ namespace ZombieSurvivor
                 drops[i] = drops[--dropCount];
                 drops[dropCount] = collected;
                 pickupUntil = Elapsed + 1.05f;
+                if (++scrapCount >= campaign.salvageInterval)
+                {
+                    scrapCount = 0;
+                    AddMaterials(1);
+                }
                 if (++experience < RequiredExperience) continue;
                 experience = 0;
                 level++;

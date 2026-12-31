@@ -94,7 +94,8 @@ namespace ZombieSurvivor
             }
             if (InventoryOpen)
             {
-                if (trunkCar != null) DrawTrunk(width, height);
+                if (fieldOpen) DrawField(width, height);
+                else if (trunkCar != null) DrawTrunk(width, height);
                 else DrawInventory(width, height);
                 return;
             }
@@ -326,7 +327,7 @@ namespace ZombieSurvivor
                     (weapon.magazineSize > 0 ? $"   {supply.Loaded} / {supply.Reserve}" : "   휩쓸기");
                 supplyDetail = Weapons.Broken ? $"파손 · {button} 공구 수리" : supply.Reloading ? "재장전 중" :
                     weapon.magazineSize > 0 && supply.Loaded + supply.Reserve == 0 ? "탄약 소진 · 교체" :
-                    $"내구 {supply.Condition}" + (supply.Loaded < weapon.magazineSize && supply.Reserve > 0 ? $"   {button} 장전" : "");
+                    $"내구 {supply.Condition}" + (supply.Loaded < supply.Capacity && supply.Reserve > 0 ? $"   {button} 장전" : "");
             }
             HudPaint.DialoguePanel(panel);
             PrototypeGUI.Label(new Rect(panel.x + 6, panel.y + 1, 88, 15), supplyTitle, PrototypeGUI.ObjectiveTask);
@@ -1348,13 +1349,15 @@ namespace ZombieSurvivor
 
         private void DrawRescueObjective(Rect task)
         {
-            bool hunt = Campaign && boss != null;
-            bool tutorial = stageNumber == 1 && tutorialChest != null && Weapons.SlotCount == 1 && Elapsed < 35;
-            Vector3 goalPosition = hunt ? boss.transform.position : tutorial ? tutorialChest.Target : RescuePoint;
+            bool trip = OnRescueTrip;
+            bool hunt = !trip && Campaign && boss != null;
+            bool tutorial = !trip && stageNumber == 1 && tutorialChest != null && Weapons.SlotCount == 1 && Elapsed < 35;
+            bool stair = false;
+            Vector3 goalPosition = trip ? RoutePoint(out stair) : hunt ? boss.transform.position : tutorial ? tutorialChest.Target : RescuePoint;
             Vector3 offset = goalPosition - Player.transform.position;
             Vector3 flatOffset = Vector3.ProjectOnPlane(offset, Vector3.up);
             int distance = Mathf.CeilToInt(flatOffset.magnitude);
-            bool atDock = !hunt && !tutorial && IsAtRescuePoint(offset);
+            bool atDock = !trip && !hunt && !tutorial && IsAtRescuePoint(offset);
             Vector3 forward = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up);
             bool divert = Campaign && !atDock && !Driving && detour != default && distance > 5;
             Vector3 heading = divert ? Vector3.ProjectOnPlane(detour - Player.transform.position, Vector3.up) : flatOffset;
@@ -1372,7 +1375,7 @@ namespace ZombieSurvivor
             string goal = rescueHudText;
             if (Campaign)
             {
-                string label = hunt ? Stage.bossName + " " + boss.Health.Current : FinalStage ? "헬기" : "구조소";
+                string label = stair ? "계단" : trip ? IncidentName : hunt ? Stage.bossName + " " + boss.Health.Current : FinalStage ? "헬기" : "구조소";
                 goal = atDock ? (FinalStage && bossDefeated ? $"{SupportKey} 헬기 탑승" : "구조 지점 도착") : $"{label} · {distance}m";
                 if (hunt && boss.VisibleToPlayer && boss.Warning is string warning)
                     goal = $"{Stage.bossName} · {warning}";

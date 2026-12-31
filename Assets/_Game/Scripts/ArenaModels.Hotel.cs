@@ -543,6 +543,13 @@ namespace ZombieSurvivor
             }
         }
 
+        internal static Vector3 FieldDesk(Vector2 size, int floor) => floor switch
+        {
+            1 => new Vector3(1.76f - size.x * .5f, .92f, 2.49f),
+            2 => new Vector3(3.08f - size.x * .5f, .50f, 0f),
+            _ => new Vector3(1.8f - size.x * .5f, .79f, 1.8f - size.y * .5f)
+        };
+
         internal static Mesh TowerStorey(Vector2 footprint, int floor, float stairLeft, float stairRight,
             List<Bounds> cover, List<Bounds> panes)
         {
@@ -554,6 +561,29 @@ namespace ZombieSurvivor
             bool roof = floor == 3;
             AddStoreySlab(model, cover, hx, hz, stairLeft, stairRight, floor, hasUpperFloor: !roof);
             AddStairLandingTrim(model, stairLeft, stairRight, floor);
+            if (floor > 0)
+            {
+                Vector3 p = FieldDesk(footprint, floor);
+                float x = p.x, y = p.y, z = p.z;
+                Paint accent = floor == 1 ? Paint.Amber : floor == 2 ? Paint.Ivory : Paint.Cyan;
+                if (roof)
+                {
+                    Box(x, .395f, z, .84f, .79f, .65f, Paint.Steel);
+                    model.Pipe(p + new Vector3(-.31f,0,0), p + new Vector3(-.31f,1.74f,0), .03f, Paint.Navy);
+                    for (int k = 0; k < 3; k++)
+                        model.Pipe(p + new Vector3(-.31f,1.28f + k*.19f,-.37f), p + new Vector3(-.31f,1.28f+k*.19f,.37f), .024f, Paint.Silver);
+                }
+                model.RoundedBox(x,y+.13f,z,.49f,.26f,.39f,Paint.Navy,.04f);
+                model.RoundedBox(x,y+.242f,z,.51f,.08f,.41f,accent,.027f);
+                model.Box(x,y+.108f,z,.108f,.132f,.404f,accent,.01f);
+                if (floor == 2)
+                {
+                    model.Box(x,y+.286f,z,.23f,.012f,.075f,Paint.Rust);
+                    model.Box(x,y+.287f,z,.075f,.014f,.23f,Paint.Rust);
+                }
+                else for (int k = -1; k <= 1; k++)
+                    model.Box(x+k*.108f,y+.29f,z,.045f,.023f,.22f,Paint.Steel,.006f);
+            }
             if (roof)
             {
                 // Keep the centers of the roof edges open for rooftop bridges.

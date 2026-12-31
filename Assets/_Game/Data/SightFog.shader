@@ -16,7 +16,7 @@ Shader "ZombieSurvivor/SightFog"
             float4 _SurvivorSightLighting; // Visible radius, night blend, cone apex XZ
             float4 _SurvivorNearSight; // Player XZ, short night visibility radius, opening exterior darkness
             float4 _SurvivorDarkHaze; // No-lamp darkness haze, opening exterior darkness, night blend
-            float4 _SurvivorWeatherHaze; // Cloud cover, rain
+            float4 _SurvivorWeatherHaze; // Cloud cover, rain, grading, lightning
             float4 _SurvivorBuildingLight; // x: dark interior, y: lit interior, z: flashlight on, w: hotel intro
             float4 _SurvivorBuildingBounds; // Current building center and extents on XZ
             float4 _SurvivorBuildingHeight; // Floor, ceiling, adaptation, physically indoors
@@ -109,7 +109,8 @@ Shader "ZombieSurvivor/SightFog"
                 float backShadow = noLamp * (1 - hazeWeight) * .10 * BlindSpotFactor(playerDelta, nearDistance) * smoothstep(5, 10, nearDistance);
                 shade = lerp(shade, wallShade, noLamp);
                 shade = max(shade, max(hazeWeight * mistAlpha, backShadow));
-                float weatherMist = _SurvivorWeatherHaze.x * .48 * smoothstep(11, 49, nearDistance);
+                float dense = smoothstep(.88, 1, _SurvivorWeatherHaze.x);
+                float weatherMist = _SurvivorWeatherHaze.x * (.48 + .33 * dense) * smoothstep(11 - 7*dense, 49 - 25*dense, nearDistance);
                 shade = min(saturate(shade + weatherMist * (1 - shade)), lerp(.81, .70, night));
                 shade *= lerp(.32, 1, smoothstep(3, 9, nearDistance));
                 if (_SurvivorBeacon.z > .5 && position.y > 1.5)
@@ -131,7 +132,9 @@ Shader "ZombieSurvivor/SightFog"
                 float2 cell = frac(rain);
                 float streak = (1 - smoothstep(.026, .16, abs(cell.x - .5))) * smoothstep(.1, .31, cell.y)
                     * (1 - smoothstep(.54, .91, cell.y));
-                return streak * step(.84, seed) * .15;
+                float heavy = saturate(_SurvivorWeatherHaze.y - 1);
+                return streak * step(.84 - heavy * .23, seed) * (.15 + heavy * .06)
+                    * smoothstep(.5, 1, _SurvivorWeatherHaze.y);
             }
         ENDHLSL
 
@@ -309,6 +312,7 @@ Shader "ZombieSurvivor/SightFog"
                     * (1-step(_ProjectionParams.z*.96,eye));
                 c = lerp(c,half3(.41,.51,.59),air*(.12+.08*cloud));
                 // Lift near outdoor shadows, retaining true black behind cover and the far silhouette.
+                c += half3(.72,.85,1) * outdoors * _SurvivorWeatherHaze.w * smoothstep(.01,.18,l);
                 half nearNight = outdoors * (1-day) * (1 - smoothstep(6, 19, distanceMetres));
                 c += half3(.024,.032,.045) * nearNight * smoothstep(.025,.12,l) * (1 - smoothstep(.2,.44,l));
                 // Sample the sky along the sun direction. No colour from hidden geometry is used.

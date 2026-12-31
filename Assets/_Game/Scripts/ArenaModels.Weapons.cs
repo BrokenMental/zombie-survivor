@@ -4,7 +4,46 @@ namespace ZombieSurvivor
 {
     internal static partial class ArenaModels
     {
-        private static Mesh CreateWeapon(bool shotgun, bool twin = false)
+        private static readonly System.Collections.Generic.Dictionary<(WeaponSettings.WeaponModel, bool, GunPart), Mesh> modifiedGuns = new();
+
+        internal static Mesh ModifiedGun(WeaponSettings.WeaponModel kind, bool special, GunPart part)
+        {
+            var key = (kind, special, part);
+            if (modifiedGuns.TryGetValue(key, out var mesh) && mesh != null) return mesh;
+            return modifiedGuns[key] = kind switch
+            {
+                WeaponSettings.WeaponModel.Smg => CreateLongGun(true, false, part),
+                WeaponSettings.WeaponModel.Rifle => CreateLongGun(false, special, part),
+                WeaponSettings.WeaponModel.Shotgun => CreateWeapon(true, special, part),
+                _ => CreateWeapon(false, false, part)
+            };
+        }
+
+        private static void AddPart(ModelBuilder model, GunPart part, float height, float muzzle, float magY, float magZ, bool twin = false)
+        {
+            if (part == GunPart.Suppressor)
+            {
+                for (int i = twin ? -1 : 0; i <= (twin ? 1 : 0); i += 2)
+                {
+                    float x = i * .047f, r = twin ? .046f : .059f;
+                    model.Barrel(x, height, muzzle - .014f, muzzle + .16f, r, Paint.Ink);
+                    model.Barrel(x, height, muzzle + .018f, muzzle + .039f, r + .003f, Paint.Steel);
+                }
+            }
+            else if (part == GunPart.Sight)
+            {
+                model.RoundedBox(0,.143f,.149f,.068f,.09f,.125f,Paint.Navy,.012f);
+                model.Barrel(0,.212f,.044f,.275f,.052f,Paint.Boots,Paint.Cyan);
+                model.Barrel(0,.212f,.24f,.29f,.059f,Paint.Steel,Paint.Cyan);
+            }
+            else if (part == GunPart.Magazine)
+            {
+                model.RoundedBox(0,magY,magZ,.092f,.115f,.118f,Paint.Steel,.014f);
+                model.RoundedBox(0,magY-.052f,magZ,.103f,.03f,.13f,Paint.Amber,.009f);
+            }
+        }
+
+        private static Mesh CreateWeapon(bool shotgun, bool twin = false, GunPart part = GunPart.None)
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, -.076f, -.004f, .096f, .205f, .136f, Paint.Boots, .024f);
@@ -48,6 +87,7 @@ namespace ZombieSurvivor
                     new Vector3(-13f, 0, 0));
                 AddReceiverDetail(model, .059f, .092f, .110f);
             }
+            AddPart(model, part, shotgun ? .084f : .086f, shotgun ? .735f : .382f, -.217f, -.004f, twin);
             return model.Build(shotgun ? "Shotgun" : "Pistol");
         }
 
@@ -76,7 +116,7 @@ namespace ZombieSurvivor
             return model.Build("Fists");
         }
 
-        private static Mesh CreateLongGun(bool compact, bool carbine = false)
+        private static Mesh CreateLongGun(bool compact, bool carbine = false, GunPart part = GunPart.None)
         {
             var model = new ModelBuilder();
             float muzzle = compact ? .58f : carbine ? .74f : .88f;
@@ -121,6 +161,7 @@ namespace ZombieSurvivor
             AddReceiverDetail(model, compact ? .072f : .060f, .052f, .246f);
             for (int i = 0; i < 4; i++)
                 model.Box(0, .108f, .272f + i * .027f, .066f, .012f, .010f, Paint.Steel, .003f);
+            AddPart(model, part, .078f, muzzle, compact ? -.253f : -.228f, compact ? .257f : .196f);
             return model.Build(compact ? "SMG" : "Rifle");
         }
     }

@@ -166,7 +166,7 @@ namespace ZombieSurvivor
                 $"{type} {Mathf.CeilToInt(driverCar.Energy)}%    {SurvivorInput.Hint("R")} {supply} ({inventory.Count(driverCar.Supply)})", PrototypeGUI.ObjectiveTask);
             HudPaint.Meter(new Rect(panel.x + 16, panel.y + 22, 238, 4), driverCar.Energy / 100,
                 driverCar.Electric ? Color.cyan : HudPaint.Amber);
-            string condition = $"{(driverCar.Electric ? "민첩형" : "고속형")}    내구도 {driverCar.Integrity}%    속도 {Mathf.RoundToInt(Mathf.Abs(driverCar.Speed) * 3.6f)} km/h";
+            string condition = $"{(driverCar.Electric ? "민첩형" : "고속형")} {driverCar.Fault}  내구도 {driverCar.Integrity}%    속도 {Mathf.RoundToInt(Mathf.Abs(driverCar.Speed) * 3.6f)} km/h";
             PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 26, 238, 17), condition, PrototypeGUI.ObjectiveTask);
             PrototypeGUI.Label(new Rect(panel.x + 16, panel.y + 44, 238, 20),
                 SurvivorInput.UsingPad ? "LS 전진·후진 및 조향    X 하차" : "W/S 전진·후진    A/D 조향    " + SurvivorInput.Hint("F") + " 하차", PrototypeGUI.ObjectiveTask);

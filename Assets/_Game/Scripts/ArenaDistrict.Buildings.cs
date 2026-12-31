@@ -263,9 +263,12 @@ namespace ZombieSurvivor
         internal void CloseStartingRoomAfterExit(Vector3 playerPosition) => startingRoomDoor?.CloseAfterExit(playerPosition);
         internal BuildingDoor SuiteDoor => startingRoomDoor;
 
+        internal readonly List<(Vector3 point, int floor, int stairs)> FieldSites = new();
+
         private Transform PlaceTower(Vector3 position, Vector2 footprint, int block)
         {
             const int occupiedFloors = 3;
+            int stairs = verticalAccesses.Count;
             const float height = ArenaModels.BuildingStoryHeight;
             float stairLeft = footprint.x * .5f - ArenaModels.StairShaftInset, stairRight = footprint.x * .5f - .48f;
             var floors = new List<Transform>(occupiedFloors + 1);
@@ -284,6 +287,8 @@ namespace ZombieSurvivor
                 AddBoxCover(storey, buildingCover);
                 PlaceGlazing(storey.transform, panes);
                 floors.Add(storey.transform);
+                if (floor > 0)
+                    FieldSites.Add((origin + ArenaModels.FieldDesk(footprint, floor), floor, stairs));
                 if (floor == occupiedFloors) break;
                 float switchX = floor == 0 ? ArenaModels.ShopDoorWidth * .5f + .19f : 0f;
                 var wallSwitch = new Pose(origin + new Vector3(switchX, 1.24f,

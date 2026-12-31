@@ -109,6 +109,10 @@ MonoBehaviour:
   - {fileID: 11400000, guid: d568816aea574bd9a3c2aa3a506862a5, type: 2}
   raider: {fileID: 11400000, guid: bc120344f9c54dce8d08629ebb1ea2e2, type: 2}
   lateArrival: 180
+  salvageInterval: 4
+  modificationCost: 3
+  fieldKitCost: 2
+  rescueMaterials: 5
   upgradeLimit: 5
   firstLevel: 3
   foodSeconds: 240

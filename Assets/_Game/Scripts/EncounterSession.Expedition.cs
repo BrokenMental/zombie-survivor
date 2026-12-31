@@ -117,7 +117,8 @@ namespace ZombieSurvivor
             internal TravelerArms arms;
             internal MeshFilter mesh;
             internal readonly List<Vector3> trail = new(64);
-            internal float nextShot;
+            internal float nextShot, evadeUntil;
+            internal Vector3 evade;
             internal bool mounted;
             internal WeaponSettings.WeaponModel gun;
             internal void Dispose()
@@ -266,7 +267,7 @@ namespace ZombieSurvivor
                 }
                 if (Driving)
                 {
-                    if (i < 2 && (from - player).sqrMagnitude < 25)
+                    if (i < 2 && order != Order.Wait && (from - player).sqrMagnitude < 25)
                     {
                         a.body.gameObject.SetActive(false);
                         a.mounted = true;
@@ -274,11 +275,12 @@ namespace ZombieSurvivor
                     continue;
                 }
                 // The military escort keeps a short moving perimeter for the 18 second support window.
-                Vector3 travel = FollowAlly(a, player, i, dt);
+                Vector3 travel = i < 2 && order == Order.Wait ? Vector3.zero : FollowAlly(a, player, i, dt);
+                bool covering = i < 2 && order == Order.Cover;
                 if (Elapsed >= a.nextShot && !Player.IsHiding && !Player.IsHiddenInShrub)
                 {
                     EnemyController nearest = null;
-                    float range = i == 0 ? 100 : 225;
+                    float range = covering ? 324 : i == 0 ? 100 : 225;
                     foreach (var enemy in activeEnemies)
                     {
                         var point = enemy.transform.position;
@@ -291,13 +293,18 @@ namespace ZombieSurvivor
                     if (nearest != null)
                     {
                         a.sight = Vector3.ProjectOnPlane(nearest.transform.position - from, Vector3.up).normalized;
+                        if (i < 2 && range < 6.25f)
+                        {
+                            a.evade = from - a.sight * 1.85f;
+                            a.evadeUntil = Elapsed + .28f;
+                        }
                         a.aimUntil = Elapsed + .43f;
                         if (Vector3.Dot(a.body.forward, a.sight) >= .94f)
                         {
                             nearest.TakeHit(i == 0 ? 7 : i == 1 ? 15 : 24, from, .12f, a.sight);
                             EmitNoise(from, 17);
                             a.shotTime = Elapsed;
-                            a.nextShot = Elapsed + (i == 0 ? 1.6f : i == 1 ? 1.1f : .52f);
+                            a.nextShot = Elapsed + (i == 0 ? 1.6f : i == 1 ? 1.1f : .52f) * (covering ? .72f : 1f);
                         }
                         else a.nextShot = Elapsed + .085f;
                     }
@@ -336,6 +343,10 @@ namespace ZombieSurvivor
                 goal = from + away * .55f + side;
                 if (!ArenaCover.CanTraverse(from, goal)) goal = from + away * .55f - side;
             }
+            if (Elapsed < a.evadeUntil && ArenaCover.CanTraverse(from, a.evade) && !ArenaCover.HasDrop(a.evade, Ground))
+                goal = a.evade;
+            else if (i < 2 && order == Order.Cover && Elapsed < a.aimUntil && (player - from).sqrMagnitude < 25)
+                return Vector3.zero;
             Vector3 step = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(goal - from, Vector3.up), 6.5f * Mathf.Min(dt, .1f));
             if (step.sqrMagnitude < .00001f) return Vector3.zero;
             Vector3 next = ArenaCover.Move(from, step, GroundBounds, this, companion: true);

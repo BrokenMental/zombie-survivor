@@ -51,6 +51,8 @@ namespace ZombieSurvivor
         private bool investigatingLight;
         private Vector3 lastSeenPlayer;
         private Vector3 intercept, rushDirection;
+        private float lieLowUntil, obstruction, bypassUntil;
+        private Vector3 bypass;
         private float lastObservation, prepareUntil, rushUntil, nextPursuit;
         private Vector3 wanderHeading;
         private Vector3 heardPosition;
@@ -142,6 +144,7 @@ namespace ZombieSurvivor
             chaseUntil = 0;
             lastObservation = prepareUntil = rushUntil = nextPursuit = 0f;
             intercept = rushDirection = Vector3.zero;
+            lieLowUntil = obstruction = bypassUntil = 0;
             ResetPursuit();
             inShelter = false;
             alignedWithDoor = false;
@@ -303,6 +306,8 @@ namespace ZombieSurvivor
             {
                 if (Time.time < canLookTowardSoundAt || Time.time < lookTowardHitUntil) return;
                 heardPosition = source;
+                if (session.Expedition && settings.kind == EnemySettings.EnemyKind.Ambusher && !VisibleToPlayer)
+                    lieLowUntil = Time.time + SoundLookDuration + 1.15f;
                 lookTowardSoundUntil = Time.time + SoundLookDuration;
                 canLookTowardSoundAt = lookTowardSoundUntil + SoundLookCooldown;
                 return;
@@ -321,6 +326,16 @@ namespace ZombieSurvivor
                 source = FollowEngine(source);
             }
             else lastEngineAt = float.NegativeInfinity;
+            if (session.Expedition && !engine && !decoy && distance > 16)
+            {
+                // Spread the approach lanes without sending a listener through a wall.
+                Vector3 side = Vector3.Cross(Vector3.up, source - transform.position).normalized;
+                int lane = Mathf.Abs(ActiveIndex % 5) - 2;
+                Vector3 flank = source + side * (lane * .68f);
+                if (ArenaCover.CanTraverse(source, flank) && !ArenaCover.HasDrop(flank, session.Ground))
+                    source = flank;
+            }
+            else lieLowUntil = 0;
             BeginInvestigation(source, distance);
             searchEntry = engine ? null : session.SearchEntrance(transform.position, source);
             sweeping = false;
@@ -418,6 +433,8 @@ namespace ZombieSurvivor
                 return;
             }
             bool alerted = IsChasing || (IsInvestigating && !turningTowardImpact);
+            if (seesPlayer || turningTowardImpact) lieLowUntil = bypassUntil = 0;
+            if (!IsChasing && Time.time < lieLowUntil) { SetPose(0f); return; }
             float targetHeight = IsChasing ? lastSeenPlayer.y : heardPosition.y;
             if (alerted && Time.time >= nextStairClimb && Mathf.Abs(targetHeight - position.y) > 2.5f)
             {
@@ -470,6 +487,7 @@ namespace ZombieSurvivor
             }
             if (!alerted && Time.time >= nextWanderTurn) ChooseWanderHeading();
             Vector3 heading = alerted ? AlertedHeading(position) : wanderHeading;
+            if (alerted && !seesPlayer && Time.time < bypassUntil) heading = bypass;
             if (!alerted && !turningTowardImpact && inShelter
                 && (position - shelter.Center).sqrMagnitude > (shelter.Indoors ? 3.3f : 1.8f))
                 heading = Vector3.ProjectOnPlane(shelter.Center - position, Vector3.up);
@@ -489,6 +507,20 @@ namespace ZombieSurvivor
                 session.FollowStreet(position, ref moved);
                 transform.position = moved;
                 float movedSqr = (moved - position).sqrMagnitude;
+                if (session.Expedition && alerted && !seesPlayer && Time.time >= bypassUntil
+                    && movedSqr < distance * distance * .08f)
+                {
+                    obstruction += Time.deltaTime;
+                    if (obstruction > .32f)
+                    {
+                        obstruction = 0;
+                        bypass = Vector3.Cross(Vector3.up, forward) * ((ActiveIndex & 2) == 0 ? 1 : -1);
+                        if (!ArenaCover.CanTraverse(position, position + bypass)) bypass = -bypass;
+                        if (ArenaCover.CanTraverse(position, position + bypass) && !ArenaCover.HasDrop(position + bypass, session.Ground))
+                            bypassUntil = Time.time + .46f;
+                    }
+                }
+                else obstruction = 0;
                 if (!alerted && Time.time >= lookTowardHitUntil && Vector3.Dot(forward, wanderHeading) > .98f
                     && movedSqr < distance * distance * .12f)
                     ChooseWanderHeading();

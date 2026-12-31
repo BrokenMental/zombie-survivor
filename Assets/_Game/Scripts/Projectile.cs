@@ -34,7 +34,7 @@ namespace ZombieSurvivor
             transform.position = origin;
             direction = heading.normalized;
             speed = settings.projectileSpeed;
-            range = remaining = settings.range;
+            range = remaining = owner.Weapons != null ? owner.Weapons.EffectiveRange(settings) : settings.range;
             damage = owner.AttackPower(settings.damage);
             knockback = settings.knockback;
             if (projectileRenderer != null) projectileRenderer.enabled = owner.ShowCombatDiagnostics;
