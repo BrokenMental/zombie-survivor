@@ -242,11 +242,11 @@ namespace ZombieSurvivor
                 || (rect.yMax > PrototypeGUI.CrouchButton.yMin && rect.xMax > PrototypeGUI.CrouchButton.xMin);
         }
 
-        private void DrawBottomGuidance(float width, float height)
+        private (string action, string loot) LayoutPrompts(bool drawIndicators)
         {
             var interaction = FindInteraction();
             var pickup = FindPickup();
-            DrawNearbyIndicators(interaction, pickup);
+            if (drawIndicators) DrawNearbyIndicators(interaction, pickup);
             Vector3 pos = Player.transform.position;
             Vector3 anchor = facingService ? district.ServiceButton : facingWorker ? WorkerAnchor :
                 interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
@@ -255,12 +255,18 @@ namespace ZombieSurvivor
                 ?? (interaction.television ? district.TvButtonTarget : nearbyCar?.Anchor ?? pos);
             actionRect = ObjectPrompt(anchor, interaction.prompt, "F", default);
             lootRect = ObjectPrompt(pickup.item?.Target ?? pos, pickup.prompt, "G", actionRect);
-            if (interaction.prompt != null)
-                PrototypeGUI.PromptControl(actionRect, "F", interaction.prompt);
-            if (pickup.item != null)
-                PrototypeGUI.PromptControl(lootRect, "G", pickup.prompt);
+            return (interaction.prompt, pickup.item != null ? pickup.prompt : null);
+        }
+
+        private void DrawBottomGuidance(float width, float height)
+        {
+            var prompts = LayoutPrompts(true);
+            if (prompts.action != null)
+                PrototypeGUI.PromptControl(actionRect, "F", prompts.action);
+            if (prompts.loot != null)
+                PrototypeGUI.PromptControl(lootRect, "G", prompts.loot);
             if (!Campaign && district != null && Player.IsGrounded
-                && (!Application.isMobilePlatform || (interaction.prompt == null && pickup.item == null))) DrawObjective();
+                && (!Application.isMobilePlatform || (prompts.action == null && prompts.loot == null))) DrawObjective();
             if (PowerOn && Player.transform.position.y >= 4.5f)
             {
                 Vector3 beacon = ArenaCamera.WorldToScreenPoint(RescuePoint + Vector3.up * 13.5f);

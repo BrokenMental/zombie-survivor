@@ -180,6 +180,9 @@ namespace ZombieSurvivor.Editor
             yield return VerifyKnockbackAndRecoil(session, player);
             yield return VerifyWeaponCarousel(session);
             yield return VerifyWeaponCarry(session, follow);
+            // A shuffled restart may put the player in the scripted lobby pan.
+            session.StartNewEscape();
+            session.SkipIntro();
             yield return VerifyStartingHouse(session, player, keyboard);
             Check(!weaponRange.enabled && !zombieSight.enabled, "ordinary play hides combat overlays");
             var traceProbe = Instantiate(session.Weapons.ProjectilePrefab);
@@ -604,15 +607,17 @@ namespace ZombieSurvivor.Editor
                 yield return new WaitForSeconds(.1f);
                 Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
                 Vector3 headingBeforeDrag = follow.Heading;
+                yield return new WaitForSeconds(.3f);
                 float pitchBeforeDrag = camera.transform.eulerAngles.x;
                 Vector2 lookStart = new Vector2(Screen.width * .61f, Screen.height * .72f);
-                Vector2 lookEnd = new Vector2(Screen.width * .73f, Screen.height * .78f);
+                Vector2 lookEnd = new Vector2(Screen.width * .73f, Screen.height * .62f);
                 InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Began, position = lookStart });
                 InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = lookEnd });
                 yield return null;
                 yield return null;
                 Check(Vector3.Angle(headingBeforeDrag, follow.Heading) > 9f, "right-side drag orbits the third-person camera");
-                Check(pitchBeforeDrag - camera.transform.eulerAngles.x > 3f, "vertical right-side drag adjusts camera pitch");
+                yield return new WaitForSeconds(.12f);
+                Check(Mathf.DeltaAngle(pitchBeforeDrag, camera.transform.eulerAngles.x) > 3f, "vertical right-side drag adjusts camera pitch");
                 InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = lookEnd });
                 Vector2 jumpPoint = PrototypeGUI.JumpButton.center;
                 Vector2 jumpPress = new Vector2(safeArea.x + jumpPoint.x * scale, safeArea.yMax - jumpPoint.y * scale);
@@ -796,6 +801,34 @@ namespace ZombieSurvivor.Editor
             yield return null;
             Check(Mathf.Approximately(View().width, 1f), "reverse scroll restores the district silhouette");
             InputSystem.RemoveDevice(mouse);
+            if (!WithTouch) yield break;
+            var touch = InputSystem.AddDevice<Touchscreen>();
+            void Pinch(UnityEngine.InputSystem.TouchPhase phase, float radius)
+            {
+                for (int finger = 1; finger <= 2; finger++)
+                    InputSystem.QueueStateEvent(touch, new TouchState {
+                        touchId = finger, phase = phase,
+                        position = center + Vector2.right * ((finger == 1 ? -1 : 1) * radius * Screen.height)
+                    });
+            }
+            try
+            {
+                Pinch(UnityEngine.InputSystem.TouchPhase.Began, .07f);
+                yield return null;
+                yield return null;
+                Pinch(UnityEngine.InputSystem.TouchPhase.Moved, .14f);
+                yield return null;
+                yield return null;
+                Check(Mathf.Abs(View().width - .5f) < .01f && session.MapOpen && !session.IsRunning,
+                    "spreading two touches doubles map scale while combat remains paused");
+                Pinch(UnityEngine.InputSystem.TouchPhase.Moved, .07f);
+                yield return null;
+                yield return null;
+                Check(Mathf.Approximately(View().width, 1f), "pinching restores the whole district");
+                Pinch(UnityEngine.InputSystem.TouchPhase.Ended, .07f);
+                yield return null;
+            }
+            finally { InputSystem.RemoveDevice(touch); }
         }
 
         private IEnumerator VerifyMapControls(EncounterSession session, PlayerController player)
@@ -979,6 +1012,14 @@ namespace ZombieSurvivor.Editor
             float scale = safe.width / PrototypeGUI.Width;
             yield return null;
             yield return null;
+            // Batch mode has no repaint. Project the same controls before injecting a touch.
+            void LayoutForTouch()
+            {
+                if (WithTouch && Application.isBatchMode)
+                    typeof(EncounterSession).GetMethod("LayoutPrompts", System.Reflection.BindingFlags.NonPublic |
+                        System.Reflection.BindingFlags.Instance).Invoke(session, new object[] { false });
+            }
+            LayoutForTouch();
             if (WithTouch) Check(session.InteractionButton.width > 0, "interaction is anchored to the focused bin");
             Vector2 openCenter = session.InteractionButton.center;
             var openTouch = new Vector2(safe.x + openCenter.x * scale, safe.yMax - openCenter.y * scale);
@@ -1001,6 +1042,7 @@ namespace ZombieSurvivor.Editor
             AimAt(smg);
             yield return null;
             yield return null;
+            LayoutForTouch();
             if (WithTouch) Check(session.PickupButton.width > 0 && !session.PickupButton.Overlaps(session.InteractionButton),
                 "pickup and interaction prompts have separate hit areas");
             Vector2 pickupCenter = session.PickupButton.center;
@@ -1460,6 +1502,9 @@ namespace ZombieSurvivor.Editor
             yield return null;
             yield return null;
             Check(!roof.forceRenderingOff, "the roof is visible from the close third-person camera");
+            // Begin the switch test with all previous input released.
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return null;
             // Keep interaction input active on the hotel floor.
             var room = session.CurrentBuilding;
             Check(room != null && room.IsOn && room.SwitchTransform != null,
@@ -1479,7 +1524,7 @@ namespace ZombieSurvivor.Editor
                 yield return null;
                 Vector4 darkRoom = Shader.GetGlobalVector("_SurvivorBuildingLight");
                 Check(!room.IsOn && darkRoom.x == 1f && darkRoom.y == 0f,
-                    "pressing F near a building switch turns off the interior light and darkens the room");
+                    $"pressing F near a building switch turns off the interior light and darkens the room (on={room.IsOn}, shader={darkRoom}, facing={player.TravelFacing})");
                 InputSystem.QueueStateEvent(input, new KeyboardState(Key.F));
                 yield return null;
                 InputSystem.QueueStateEvent(input, new KeyboardState());
@@ -1493,13 +1538,14 @@ namespace ZombieSurvivor.Editor
             Vector3 lobbySize = lobby.GetComponent<BoxCollider>().size;
             Vector3 lobbyInside = lobby.transform.position + new Vector3(0f, 1.025f, lobbySize.z * .5f - 1.5f);
             player.transform.SetPositionAndRotation(lobbyInside, Quaternion.identity);
+            player.FaceTravel(Vector3.forward);
             Physics.SyncTransforms();
             follow.SnapToTarget();
             yield return null;
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.W));
             yield return new WaitForSeconds(1.2f);
             Check(player.transform.position.z > lobbyInside.z + 2.0f && !InsideStartingHouse(player.transform.position),
-                "walking through the front door leaves the house");
+                $"walking through the front door leaves the house {lobbyInside} -> {player.transform.position} facing {player.TravelFacing}");
             InputSystem.QueueStateEvent(input, new KeyboardState(Key.S));
             yield return new WaitForSeconds(1.2f);
             Check(InsideStartingHouse(player.transform.position), "the front door can be used to go back inside");
@@ -1966,7 +2012,19 @@ namespace ZombieSurvivor.Editor
             int total = session.SpawnedCount, kills = session.Kills;
             var live = session.Enemies.Where(e => e.gameObject.activeSelf).ToArray();
             var positions = live.Select(e => e.transform.position).ToArray();
-            session.Player.transform.position = new Vector3(172, 1, -172);
+            // A shuffled arrival may already have populated that corner.
+            Vector3 farCorner = new Vector3(172, 1, -172);
+            int population = positions.Count(p => (p - farCorner).sqrMagnitude < 43 * 43);
+            foreach (var corner in new[] { new Vector3(-172, 1, 172), new Vector3(172, 1, 172), new Vector3(-172, 1, -172) })
+            {
+                int local = positions.Count(p => (p - corner).sqrMagnitude < 43 * 43);
+                if (local >= population) continue;
+                farCorner = corner;
+                population = local;
+            }
+            Check(population < 12, "the destination has spare shelter capacity");
+            session.Player.transform.position = farCorner;
+            session.Player.FaceTravel(new Vector3(farCorner.x, 0, farCorner.z));
             session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
             Physics.SyncTransforms();
             for (int tick = 0; tick < 5 && !live.Where((e, i) => e.transform.position != positions[i]).Any(); tick++)
@@ -1974,7 +2032,7 @@ namespace ZombieSurvivor.Editor
             var moved = live.Where((e, i) => e.transform.position != positions[i]).ToArray();
             Check(moved.Length == 1 && !moved[0].VisibleToPlayer && !session.Vision.CanSee(moved[0].transform.position)
                 && Vector3.Distance(moved[0].transform.position, session.Player.transform.position) <= 43,
-                "one unseen resident can move into a nearby hidden shelter");
+                $"one unseen resident can move into a nearby hidden shelter (moved={moved.Length})");
             Check(session.ActiveCount == 100 && session.SpawnedCount == total && session.Kills == kills,
                 "shelter changes preserve wave and kill counts");
             session.Player.transform.position = pickup;
@@ -2411,8 +2469,13 @@ namespace ZombieSurvivor.Editor
                 Check(AudioListener.volume == 0f, "the title mute button silences the listener");
                 yield return Drag(VolumePoint(titleButtons.slider, .9f), VolumePoint(titleButtons.slider, .64f));
                 session.CloseSettings();
-                Check(AudioListener.volume == 0f && PlayerPrefs.GetInt(volumeKey) == 64 && PlayerPrefs.GetInt(muteKey) == 1,
-                    "changing volume while muted stays silent and saves both preferences");
+                bool isolated = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-zs-no-save") >= 0;
+                bool preferencesCorrect = isolated
+                    ? PlayerPrefs.HasKey(volumeKey) == hadVolume && PlayerPrefs.HasKey(muteKey) == hadMute
+                        && PlayerPrefs.GetInt(volumeKey, 100) == savedVolume && PlayerPrefs.GetInt(muteKey, 0) == savedMute
+                    : PlayerPrefs.GetInt(volumeKey) == 64 && PlayerPrefs.GetInt(muteKey) == 1;
+                Check(AudioListener.volume == 0f && preferencesCorrect,
+                    "changing volume while muted stays silent and respects the save mode");
                 session.Restart();
                 Check(AudioListener.volume == 0f, "starting a game preserves mute");
                 typeof(PlayerVision).GetMethod("TryAcquireFlashlight", instance).Invoke(session.Vision, null);

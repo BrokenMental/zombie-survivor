@@ -210,7 +210,7 @@ namespace ZombieSurvivor
         private static GUIStyle MakeStyle(int size, FontStyle weight, Color tint, TextAnchor align = TextAnchor.MiddleLeft,
             bool wordWrap = false)
         {
-            var style = new GUIStyle(GUI.skin.label)
+            var style = new GUIStyle(Application.isBatchMode ? GUIStyle.none : GUI.skin.label)
             {
                 font = koreanFont ??= Resources.Load<Font>("NanumGothic-Regular"),
                 fontSize = size, fontStyle = weight, alignment = align, clipping = TextClipping.Clip, wordWrap = wordWrap
