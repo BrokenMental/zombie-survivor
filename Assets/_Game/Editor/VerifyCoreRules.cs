@@ -92,6 +92,7 @@ namespace ZombieSurvivor.Editor
                 session.SkipIntro();
                 yield return new WaitForSeconds(.4f);
 
+                VerifyWardrobeSides();
                 VerifyRoadSuppliesAndRoute(session);
                 VerifyMovablePropsAndSneakers(session);
                 VerifyWeaponSwapAndPower(session);
@@ -859,6 +860,37 @@ namespace ZombieSurvivor.Editor
                     if (wy < minY) minY = wy;
                 }
                 return minY;
+            }
+
+            private void VerifyWardrobeSides()
+            {
+                var body = GameObject.Find("501 wardrobe carcass");
+                var mesh = body != null ? body.GetComponent<MeshFilter>().sharedMesh : null;
+                Check(mesh != null, "Room 501 contains the wardrobe body");
+                if (mesh == null) return;
+
+                // A shelf ending flush with the outside produces a second layer
+                // of triangles. Sample off-centre, away from diagonal seams.
+                var vertices = mesh.vertices;
+                var indices = mesh.triangles;
+                foreach (int side in new[] { -1, 1 })
+                foreach (float height in new[] { .068f, .48f, 1.63f, 2.017f })
+                {
+                    float plane = mesh.bounds.center.z + side * mesh.bounds.extents.z;
+                    Vector3 sample = new Vector3(.123f, height, plane);
+                    int layers = 0;
+                    for (int i = 0; i < indices.Length; i += 3)
+                    {
+                        Vector3 a = vertices[indices[i]], b = vertices[indices[i + 1]], c = vertices[indices[i + 2]];
+                        if (Mathf.Abs(a.z - plane) > .0001f || Mathf.Abs(b.z - plane) > .0001f
+                            || Mathf.Abs(c.z - plane) > .0001f) continue;
+                        float ab = Vector3.Cross(b - a, sample - a).z;
+                        float bc = Vector3.Cross(c - b, sample - b).z;
+                        float ca = Vector3.Cross(a - c, sample - c).z;
+                        if (ab * bc > 0 && bc * ca > 0) layers++;
+                    }
+                    Check(layers == 1, $"Wardrobe side {side} at {height} has one outside layer (found {layers})");
+                }
             }
 
             private IEnumerator VerifyCameraResponse(EncounterSession session)

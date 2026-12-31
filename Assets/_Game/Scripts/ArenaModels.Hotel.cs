@@ -1067,63 +1067,74 @@ namespace ZombieSurvivor
         internal static Mesh SuiteWardrobe()
         {
             var model = new ModelBuilder(suiteTexture: true);
-            model.SoftBox(.32f, 1.04f, 0f, .10f, 2.08f, 1.48f, Paint.Rust, .035f);
+            // Seat the back and shelves inside the side panels. Shared exterior
+            // planes flicker between the two wood finishes as the viewpoint changes.
+            model.SoftBox(.313f, 1.04f, 0f, .10f, 2.044f, 1.316f, Paint.Rust, .018f);
             for (int side = -1; side <= 1; side += 2)
-                model.SoftBox(0f, 1.04f, side * .69f, .74f, 2.08f, .10f, Paint.Rust, .028f);
-            foreach (float height in new[] { .06f, .48f, 1.63f, 2.02f })
-                model.SoftBox(0f, height, 0f, .74f, .12f, 1.48f, Paint.OchreSkin, .026f);
-            model.Limb(new Vector3(.10f, 1.46f, -.62f), new Vector3(.10f, 1.46f, .62f), .03f, Paint.Silver);
+                model.SoftBox(.023f, 1.04f, side * .69f, .694f, 2.08f, .10f, Paint.Rust, .028f);
+            foreach (float height in new[] { .072f, .48f, 1.63f, 2.008f })
+                model.SoftBox(-.018f, height, 0f, .594f, .12f, 1.308f, Paint.OchreSkin, .022f);
+            model.Limb(new Vector3(.10f, 1.46f, -.65f), new Vector3(.10f, 1.46f, .65f), .03f, Paint.Silver);
+            var hook = new Vector3(.10f, 1.41f, .31f);
+            model.Pipe(new Vector3(.10f, 1.46f, .31f), hook, .008f, Paint.Silver);
+            for (int side = -1; side <= 1; side += 2)
+                model.Pipe(hook, new Vector3(.11f, 1.34f, .31f + side * .14f), .012f, Paint.OchreSkin);
             model.SoftBox(.11f, 1.01f, .31f, .17f, .72f, .36f, Paint.Denim, .075f, .05f);
             model.SoftBox(0f, .58f, -.36f, .41f, .08f, .35f, Paint.Bandage, .055f, .029f);
             return model.Build("501 wardrobe carcass");
         }
 
-        internal static Mesh SuiteWardrobeDoor()
+        internal static Mesh SuiteWardrobeDoor(bool sliding)
         {
             var model = new ModelBuilder(suiteTexture: true);
-            model.SoftBox(0f, 1.04f, .69f, .07f, 2f, 1.38f, Paint.Rust, .026f);
+            float z = sliding ? 1.035f : .345f;
+            model.SoftBox(0f, 1.04f, z, .07f, 2f, .70f, Paint.Rust, .026f);
             if (VisualTrial.DistrictDetail)
             {
-                // Build on the hinged mesh so the mouldings follow the full door swing.
-                for (int panel = 0; panel < 2; panel++)
+                model.SoftBox(-.04f, 1.04f, z, .018f, 1.822f, .559f, Paint.Boots, .008f);
+                model.SoftBox(-.051f, 1.04f, z, .027f, 1.782f, .518f, Paint.OchreSkin, .013f);
+                model.SoftBox(-.065f, 1.04f, z, .023f, 1.622f, .392f, Paint.Rust, .011f);
+                for (int side = -1; side <= 1; side += 2)
+                    model.Pipe(new Vector3(-.064f, .17f, z + side * .229f),
+                        new Vector3(-.064f, 1.91f, z + side * .229f), .01f, Paint.OchreSkin);
+                if (sliding)
                 {
-                    float z = .397f + panel * .586f;
-                    model.SoftBox(-.04f, 1.04f, z, .018f, 1.822f, .559f, Paint.Boots, .008f);
-                    model.SoftBox(-.051f, 1.04f, z, .027f, 1.782f, .518f, Paint.OchreSkin, .013f);
-                    model.SoftBox(-.065f, 1.04f, z, .023f, 1.622f, .392f, Paint.Rust, .011f);
-                    for (int side = -1; side <= 1; side += 2)
-                        model.Pipe(new Vector3(-.064f, .17f, z + side * .229f),
-                            new Vector3(-.064f, 1.91f, z + side * .229f), .01f, Paint.OchreSkin);
+                    for (int end = -1; end <= 1; end += 2)
+                    {
+                        float y = 1.09f + end * .097f;
+                        model.Pipe(new Vector3(-.057f, y, 1.23f), new Vector3(-.109f, y, 1.23f), .022f, Paint.Steel);
+                    }
+                    model.SoftBox(-.108f, 1.09f, 1.23f, .027f, .239f, .032f, Paint.Amber, .012f);
                 }
-                for (int end = -1; end <= 1; end += 2)
-                {
-                    float y = 1.09f + end * .097f;
-                    model.Pipe(new Vector3(-.057f, y, 1.23f), new Vector3(-.109f, y, 1.23f), .022f, Paint.Steel);
-                }
-                model.SoftBox(-.108f, 1.09f, 1.23f, .027f, .239f, .032f, Paint.Amber, .012f);
                 if (VisualTrial.Wear)
                 {
                     // Short nail marks behind the handle and longer luggage scuffs at ankle height.
                     int marks = model.VertexCount;
-                    for (int i = 0; i < 4; i++)
+                    if (sliding)
                     {
-                        float y = 1.03f + .029f * i;
-                        model.Streak(new Vector3(1.16f - .011f * i, y, .0785f),
-                            new Vector3(1.10f - .017f * i, y - .016f, .0785f), .004f, .001f, 1, Paint.OchreSkin);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            float y = 1.03f + .029f * i;
+                            model.Streak(new Vector3(1.16f - .011f * i, y, .0785f),
+                                new Vector3(1.10f - .017f * i, y - .016f, .0785f), .004f, .001f, 1, Paint.OchreSkin);
+                        }
                     }
-                    model.Streak(new Vector3(.31f, .32f, .0785f), new Vector3(.54f, .278f, .0785f),
-                        .012f, .002f, 1, Paint.Boots);
-                    model.Streak(new Vector3(.34f, .295f, .0785f), new Vector3(.465f, .268f, .0785f),
-                        .006f, .001f, 1, Paint.OchreSkin);
+                    else
+                    {
+                        model.Streak(new Vector3(.31f, .32f, .0785f), new Vector3(.54f, .278f, .0785f),
+                            .012f, .002f, 1, Paint.Boots);
+                        model.Streak(new Vector3(.34f, .295f, .0785f), new Vector3(.465f, .268f, .0785f),
+                            .006f, .001f, 1, Paint.OchreSkin);
+                    }
                     model.RotateFrom(marks, Vector3.zero, Quaternion.Euler(0, -90, 0));
                 }
             }
             else
             {
-                model.SoftBox(-.040f, 1.04f, .69f, .025f, 1.85f, 1.12f, Paint.OchreSkin, .035f, .036f);
-                model.SoftBox(-.086f, 1.09f, 1.23f, .07f, .23f, .045f, Paint.Amber, .014f, .015f);
+                model.SoftBox(-.040f, 1.04f, z, .025f, 1.85f, .556f, Paint.OchreSkin, .035f, .036f);
+                if (sliding) model.SoftBox(-.086f, 1.09f, 1.23f, .07f, .23f, .045f, Paint.Amber, .014f, .015f);
             }
-            return model.Build("501 wardrobe door");
+            return model.Build(sliding ? "501 wardrobe door" : "501 wardrobe fixed panel");
         }
 
         internal static Mesh HotelEntryPlaque()

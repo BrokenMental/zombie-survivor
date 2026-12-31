@@ -296,11 +296,13 @@ namespace ZombieSurvivor
             private readonly Vector3 closedLocalPos;
             private readonly float openDuration;
             private readonly Vector3 lootPosition;
-            private readonly float doorSwing;
+            private readonly float doorSlide;
             private bool openTarget;
             internal WeaponSettings Weapon { get; }
             internal PickableItem LootItem { get; }
-            internal Vector3 Target { get; }
+            private readonly Vector3 closedTarget;
+            internal Vector3 Target => doorSlide == 0f ? closedTarget :
+                closedTarget + movingPart.parent.TransformVector(movingPart.localPosition - closedLocalPos);
             internal string OpenPrompt { get; }
             internal string ClosePrompt { get; }
             internal bool CanInteract => !IsOpen || ClosePrompt != null;
@@ -310,16 +312,16 @@ namespace ZombieSurvivor
             internal float OpenProgress { get; private set; }
 
             internal WeaponContainer(WeaponSettings weapon, GameObject item, Transform movingPart, bool isDrawer,
-                Vector3 target, string prompt, PickableItem lootItem, float doorSwing = 0f, string closePrompt = null,
+                Vector3 target, string prompt, PickableItem lootItem, float doorSlide = 0f, string closePrompt = null,
                 bool lightLid = false)
             {
                 Weapon = weapon;
                 this.movingPart = movingPart;
                 this.isDrawer = isDrawer;
-                this.doorSwing = doorSwing;
+                this.doorSlide = doorSlide;
                 closedLocalPos = movingPart != null ? movingPart.localPosition : Vector3.zero;
-                openDuration = doorSwing != 0f ? .62f : isDrawer ? .42f : lightLid ? .33f : .48f;
-                Target = item.transform.TransformPoint(target);
+                openDuration = doorSlide != 0f ? .62f : isDrawer ? .42f : lightLid ? .33f : .48f;
+                closedTarget = item.transform.TransformPoint(target);
                 OpenPrompt = prompt;
                 ClosePrompt = closePrompt;
                 LootItem = lootItem;
@@ -353,7 +355,7 @@ namespace ZombieSurvivor
                 if (movingPart != null)
                 {
                     if (isDrawer) movingPart.localPosition = closedLocalPos + Vector3.forward * (.36f * eased);
-                    else if (doorSwing != 0f) movingPart.localRotation = Quaternion.Euler(0f, doorSwing * eased, 0f);
+                    else if (doorSlide != 0f) movingPart.localPosition = closedLocalPos + Vector3.forward * (doorSlide * eased);
                     else movingPart.localRotation = Quaternion.Euler(-88f * eased, 0f, 0f);
                 }
                 if (LootItem == null) return;
@@ -1714,14 +1716,19 @@ namespace ZombieSurvivor
         private void PlaceSuiteWardrobe(Transform suite)
         {
             Mesh body = ArenaModels.SuiteWardrobe();
-            Mesh door = ArenaModels.SuiteWardrobeDoor();
+            Mesh door = ArenaModels.SuiteWardrobeDoor(true);
+            Mesh fixedPanel = ArenaModels.SuiteWardrobeDoor(false);
+            districtMeshes.Add(fixedPanel);
             districtMeshes.Add(body);
             districtMeshes.Add(door);
             var wardrobe = Place(suite, body, suite.position + new Vector3(-2.30f, 0f, 3.25f),
                 new Vector3(.74f, 2.08f, 1.48f), material: suiteMaterials);
-            var panel = Place(wardrobe.transform, door, wardrobe.transform.position + new Vector3(-.37f, 0f, -.69f), material: suiteMaterials);
+            // Separate tracks keep the door out of the player's path and the mouldings clear of one another.
+            var rear = Place(wardrobe.transform, fixedPanel, wardrobe.transform.position + new Vector3(-.35f, 0f, -.69f), material: suiteMaterials);
+            var panel = Place(wardrobe.transform, door, wardrobe.transform.position + new Vector3(-.435f, 0f, -.69f), material: suiteMaterials);
+            rear.transform.localScale = panel.transform.localScale = new Vector3(.68f, 1f, 1f);
             weaponContainers.Add(new WeaponContainer(null, wardrobe, panel.transform, false,
-                new Vector3(-.48f, 1.09f, .54f), "옷장 열기", null, doorSwing: -94f, closePrompt: "옷장 닫기"));
+                new Vector3(-.51f, 1.09f, .54f), "옷장 열기", null, doorSlide: -.69f, closePrompt: "옷장 닫기"));
         }
 
         private void PlaceSuiteLight(Transform suite, Vector3 hotelHalfSize)
