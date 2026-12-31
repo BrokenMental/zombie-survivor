@@ -73,6 +73,10 @@ namespace ZombieSurvivor
             nearby.Clear();
             Energy = 35;
             frontAxle.localRotation = rearAxle.localRotation = Quaternion.identity;
+            contactEnd = 0;
+            foreach (var axle in new[] { frontAxle, rearAxle })
+                for (int i = 0; i < axle.childCount; i++)
+                    axle.GetChild(i).SetLocalPositionAndRotation(Vector3.right * (i == 0 ? -.84f : .84f), Quaternion.identity);
             if (VisualTrial.Vehicles)
             {
                 wheelAngle = steeringAngle = 0;
@@ -178,18 +182,20 @@ namespace ZombieSurvivor
             // Snapshot candidates before any lethal hit swaps the active list's last entry.
             session.GatherRoadTargets(Body.position, 3f + TopSpeed * dt, nearby);
             // Bound translation and rotation together so a slow frame cannot skip a wall.
+            float wet = session.Storm;
             float distance = 0;
             while (dt > 0)
             {
                 float step = Mathf.Min(dt, .01f);
                 dt -= step;
                 float decel = throttle * Speed < 0 ? Braking * 1.25f : (throttle == 0 ? Braking : Acceleration);
+                if (throttle == 0 || throttle * Speed < 0) decel *= 1f - wet * .24f;
                 Speed = Mathf.MoveTowards(Speed, throttle * (throttle < 0 ? 5 : TopSpeed), step * decel);
                 if (Speed == 0) break;
                 float travel = Mathf.Clamp(Speed * step, -Energy * 3, Energy * 3);
                 float speedRatio = Mathf.Clamp01(Mathf.Abs(Speed) / TopSpeed);
                 float steerScale = Electric ? Mathf.Lerp(.85f, .58f, speedRatio) : Mathf.Lerp(1f, .52f, speedRatio);
-                Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * TurnPerMeter * steerScale, 0);
+                Quaternion rotation = Body.rotation * Quaternion.Euler(0, steer * travel * TurnPerMeter * steerScale * (1f - wet * .12f), 0);
                 Vector3 next = Body.position + rotation * Vector3.forward * travel;
                 next.y = session.StreetHeight(next);
                 if (session.WorkerBlocksCar(next, rotation))
@@ -228,43 +234,60 @@ namespace ZombieSurvivor
                 wheelAngle = Mathf.Repeat(wheelAngle + distance * Mathf.Rad2Deg / .31f, 360f);
                 steeringAngle = Mathf.MoveTowards(steeringAngle, steer * 21f, 140f * duration);
                 Cabin?.Steer(steeringAngle);
-                PoseAxle(session, frontAxle, 1.25f);
-                PoseAxle(session, rearAxle, -1.25f);
+                PoseAxle(session, frontAxle, 1.25f, duration);
+                PoseAxle(session, rearAxle, -1.25f, duration);
             }
         }
 
         private float wheelAngle, steeringAngle;
 
-        // Sample each contact, then fit the two ends of a rigid axle to the road.
-        private void PoseAxle(EncounterSession session, Transform axle, float z)
+        private float contactEnd;
+
+        // Each pivot is centred on its tyre, so steering does not orbit the axle midpoint.
+        private void PoseAxle(EncounterSession session, Transform axle, float z, float dt)
         {
-            float left = session.StreetHeight(Body.TransformPoint(-.84f,0,z)) - Body.position.y;
-            float right = session.StreetHeight(Body.TransformPoint(.84f,0,z)) - Body.position.y;
-            float height = Mathf.Clamp((right + left) * .5f, -.11f, .11f);
-            float roll = Mathf.Clamp(Mathf.Atan2(right-left,1.68f)*Mathf.Rad2Deg,-6f,6f);
-            axle.SetLocalPositionAndRotation(new Vector3(0,.32f+height,z),
-                Quaternion.Euler(0,0,roll) * Quaternion.AngleAxis(wheelAngle, Vector3.right));
+            for (int i = 0; i < 2; i++)
+            {
+                var wheel = axle.GetChild(i);
+                var center = wheel.localPosition;
+                float rise = session.StreetHeight(Body.TransformPoint(center.x, 0, z)) - Body.position.y;
+                float sag = (z > 0 ? FrontWear : RearWear) >= 32 ? .033f : 0;
+                center.y = Mathf.Lerp(center.y, Mathf.Clamp(rise - sag, -.13f, .13f), 1 - Mathf.Exp(-38 * dt));
+                wheel.SetLocalPositionAndRotation(center, Quaternion.Euler(0, z > 0 ? steeringAngle : 0, 0)
+                    * Quaternion.AngleAxis(wheelAngle, Vector3.right));
+            }
         }
 
         private bool Clear(Vector3 next, Quaternion rotation, EncounterSession session)
         {
+            contactEnd = 0;
             Bounds bounds = session.GroundBounds;
             if (next.x < bounds.min.x + 2.3f || next.x > bounds.max.x - 2.3f ||
                 next.z < bounds.min.z + 2.3f || next.z > bounds.max.z - 2.3f) return false;
             int count = Physics.OverlapBoxNonAlloc(next + Vector3.up * .81f, contactsHalf, contacts,
                 rotation, 1 << Body.gameObject.layer, QueryTriggerInteraction.Ignore);
             if (count == contacts.Length) return false;
-            for (int i = 0; i < count; i++) if (contacts[i] != Hull) return false;
+            for (int i = 0; i < count; i++)
+            {
+                var hit = contacts[i];
+                if (hit == Hull) continue;
+                Vector3 origin = next + Vector3.up * .81f;
+                if (hit is BoxCollider || hit is SphereCollider || hit is CapsuleCollider || hit is MeshCollider { convex: true })
+                    contactEnd = Vector3.Dot(hit.ClosestPoint(origin) - origin, rotation * Vector3.forward);
+                return false;
+            }
             return true;
         }
 
         private void DamageHull(int damage, EncounterSession session, int hits = 0, int kills = 0)
         {
             damage = Mathf.Min(Integrity, damage);
-            if (Speed < 0) RearWear += damage;
+            bool rear = Mathf.Abs(contactEnd) > .08f ? contactEnd < 0 : Speed < 0;
+            contactEnd = 0;
+            if (rear) RearWear += damage;
             else FrontWear += damage;
             Integrity -= damage;
-            ShowCondition(Speed < 0 ? -1 : 1);
+            ShowCondition(rear ? -1 : 1);
             if (Integrity == 0)
             {
                 session.ShowInteractionTooltip("내구도 0%");
@@ -296,7 +319,7 @@ namespace ZombieSurvivor
                 float closing = Mathf.Max(0, normal.z * Speed);
                 // Deflect a surviving enemy away from the centre of the bumper.
                 Vector3 throwDir = (outward + rotation * Vector3.right * (.65f * Mathf.Sign(local.x))).normalized;
-                if (enemy.VehicleContact(next, throwDir, closing)) impacts++;
+                if (enemy.VehicleContact(next, throwDir, closing)) { impacts++; contactEnd += nearest.z; }
                 if (enemy.Health.IsDead) continue;
 
                 // Resolve the immediate overlap before the next physics frame. A trapped
@@ -348,7 +371,8 @@ namespace ZombieSurvivor
         private void ParkCars()
         {
             Cars.Clear();
-            var axle = KeepDistrict(ArenaModels.RoadAxle());
+            var leftWheel = KeepDistrict(ArenaModels.RoadWheel(-1));
+            var rightWheel = KeepDistrict(ArenaModels.RoadWheel(1));
             var petrol = KeepDistrict(ArenaModels.RoadCar(false));
             var electric = KeepDistrict(ArenaModels.RoadCar(true));
             var tools = KeepDistrict(ArenaModels.RepairKit());
@@ -363,8 +387,15 @@ namespace ZombieSurvivor
                         Physics.CheckBox(pos + Vector3.up, new Vector3(2.1f, .96f, 3.65f),
                             Quaternion.identity, 1 << coverLayer, QueryTriggerInteraction.Ignore)) continue;
                     var body = Place(districtRoot, ev ? electric : petrol, pos, new Vector3(1.96f, 1.52f, 4));
-                    Transform WheelPair(float z) => Place(body.transform, axle,
-                        pos + new Vector3(0, .32f, z)).transform;
+                    Transform WheelPair(float z)
+                    {
+                        var axle = new GameObject(z > 0 ? "Front suspension" : "Rear suspension").transform;
+                        axle.SetParent(body.transform, false);
+                        axle.localPosition = new Vector3(0, .32f, z);
+                        Place(axle, leftWheel, axle.position - Vector3.right * .84f);
+                        Place(axle, rightWheel, axle.position + Vector3.right * .84f);
+                        return axle;
+                    }
                     SetCarMaterials(body);
                     var car = new RoadVehicle(body, ev, WheelPair(1.25f), WheelPair(-1.25f));
                     Cars.Add(car);
@@ -418,14 +449,13 @@ namespace ZombieSurvivor
             return m.Build("Fuel can");
         }
 
-        internal static Mesh RoadAxle()
+        internal static Mesh RoadWheel(int side)
         {
             var model = new ModelBuilder();
-            model.WreckWheel(-1, 0, false);
-            model.WreckWheel(1, 0, false);
+            model.WreckWheel(side, 0, false);
             var mesh = model.Build("Road wheels");
             var vertices = mesh.vertices;
-            for (int i = 0; i < vertices.Length; i++) vertices[i].y -= .33f;
+            for (int i = 0; i < vertices.Length; i++) vertices[i] -= new Vector3(side * .84f, .33f, 0);
             mesh.vertices = vertices;
             mesh.RecalculateBounds();
             return mesh;

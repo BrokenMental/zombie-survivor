@@ -507,7 +507,7 @@ namespace ZombieSurvivor
         private Vector3 dismountAxis;
         internal void BeginDismount(Vector3 axis)
         {
-            dismountUntil = Time.time + .27f;
+            dismountUntil = Time.time + .36f;
             dismountAxis = axis;
         }
 
@@ -1866,9 +1866,9 @@ namespace ZombieSurvivor
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
             if (VisualTrial.Vehicles && Time.time < dismountUntil && stairs == null)
             {
-                float t = Mathf.SmoothStep(0,1,(dismountUntil-Time.time)/.27f);
+                float t = Mathf.SmoothStep(0,1,(dismountUntil-Time.time)/.36f);
                 Vector3 local = transform.InverseTransformDirection(dismountAxis);
-                BodyVisual.localPosition = -local * (.23f*t);
+                BodyVisual.localPosition = -local * (.42f*t) + Vector3.up * (.046f * Mathf.Sin(t * Mathf.PI) - .095f * t);
                 BodyVisual.localRotation *= Quaternion.Euler(10*t,local.x*19*t,-local.x*6*t);
             }
             SyncFaceOverlay();

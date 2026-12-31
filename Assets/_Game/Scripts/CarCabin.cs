@@ -174,7 +174,9 @@ namespace ZombieSurvivor
             if(Time.deltaTime<=0 || (!InUse && transition<=0)) return;
             transition=InUse ? Mathf.Min(.36f,transition+Time.deltaTime) : Mathf.Max(0,transition-Time.deltaTime);
             float t=transition/.36f;
-            float open = Mathf.Sin(t*Mathf.PI);
+            // Leave the door open while the hips cross the sill, then ease it shut.
+            float open = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(0, .27f, t))
+                * Mathf.SmoothStep(1, 0, Mathf.InverseLerp(.70f, 1, t));
             door.localRotation = Quaternion.Euler(0, !InUse && exit.x > 0 ? 0 : open*58f, 0);
             otherDoor.localRotation = Quaternion.Euler(0, passenger || (!InUse && exit.x>0) ? -open*58f : 0, 0);
             if(!InUse || seated) return;
@@ -182,9 +184,9 @@ namespace ZombieSurvivor
             for(int i=0;i<(passenger?2:1);i++)
             {
                 var seat = i==0 ? DriverSeat : DriverSeat + Vector3.right*.70f;
-                float s = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.13f,.93f,t));
+                float s = Mathf.SmoothStep(0,1,Mathf.InverseLerp(.21f,.87f,t));
                 var path = Vector3.Lerp(approach[i],seat,s);
-                path.y += .058f * open;
+                path.y += .072f * Mathf.Sin(Mathf.PI * s);
                 path.z -= .16f * open;
                 people[i].localPosition = path;
                 people[i].localRotation=Quaternion.Euler(16f*open,(i==0?70f:-70f)*(1-s),0);
