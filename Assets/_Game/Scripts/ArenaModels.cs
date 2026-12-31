@@ -313,8 +313,17 @@ namespace ZombieSurvivor
             return zombieIdle[slot] != null ? zombieIdle[slot] : zombieIdle[slot] = CreateZombie(kind, out _);
         }
 
-        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress, bool near = false)
+        private static readonly Mesh[,] weaponStrikes = new Mesh[ZombieKinds, 2 * AttackFrames - 1];
+
+        public static Mesh ZombieAttackPose(EnemySettings.EnemyKind kind, float progress, bool near = false, bool armed = false)
         {
+            if (armed)
+            {
+                // An armed walker must not share its shoulder and wrist poses with an unarmed walker.
+                const int last = (AttackFrames - 1) * 2;
+                int frame = Mathf.RoundToInt(Mathf.Clamp01(progress) * last);
+                return weaponStrikes[(int)kind, frame] ??= BuildStrike(kind, (float)frame / last, true).mesh;
+            }
             if (near)
             {
                 const int ticks = (AttackFrames - 1) * 2;
@@ -337,13 +346,13 @@ namespace ZombieSurvivor
             return zombieAttack[slot, frame] = BuildStrike(kind, frame / (float)(AttackFrames - 1));
         }
 
-        private static (Mesh mesh, float wristY) BuildStrike(EnemySettings.EnemyKind kind, float phase)
+        private static (Mesh mesh, float wristY) BuildStrike(EnemySettings.EnemyKind kind, float phase, bool armed = false)
         {
             float raised = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .375f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .55f, phase)));
             float reach = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.375f, .5f, phase))
                 * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.5f, 1f, phase)));
-            var mesh = CreateZombie(kind, out float wristY, raised: raised, reach: reach, attackPhase: phase);
+            var mesh = CreateZombie(kind, out float wristY, raised: raised, reach: reach, attackPhase: phase, armed: armed);
             mesh.name += " (attack)";
             return (mesh, wristY);
         }

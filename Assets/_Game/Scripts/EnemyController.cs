@@ -272,15 +272,15 @@ namespace ZombieSurvivor
         private void AlignClub(Mesh pose, float swing = -1)
         {
             Transform club = weaponRenderer.transform;
-            float pitch = 34;
-            if (pipe)
-            {
-                pitch = -18;
-                if (swing >= 0) pitch = swing < .28f ? Mathf.SmoothStep(-18, -62, swing / .28f)
-                    : swing < .55f ? Mathf.SmoothStep(-62, 33, (swing - .28f) / .27f)
-                    : Mathf.SmoothStep(33, -18, (swing - .55f) / .45f);
-            }
-            club.localRotation = Quaternion.Euler(pitch, 10, -12);
+            float rest = pipe ? -18f : 34f;
+            float wind = Mathf.SmoothStep(0, 1, swing / .29f);
+            float recover = Mathf.SmoothStep(0, 1, (swing - .71f) / .29f);
+            float weight = wind * (1 - recover);
+            float arc = Mathf.SmoothStep(0, 1, (swing - .30f) / .40f);
+            // Rotate about the grip, not the mesh origin. The head crosses forward at the hit.
+            float pitch = Mathf.Lerp(rest, Mathf.Lerp(-38f, 32f, arc), weight);
+            float yaw = Mathf.Lerp(10f, Mathf.Lerp(106f, -106f, arc), weight);
+            club.localRotation = Quaternion.Euler(pitch, yaw, -12f - 24f * weight * arc);
             club.localPosition = ArenaModels.ZombieGrip(pose)
                 - club.localRotation * (ArenaModels.WeaponGrip(WeaponSettings.WeaponModel.Club, false) * club.localScale.x);
         }
@@ -714,13 +714,12 @@ namespace ZombieSurvivor
             }
             if(stopping) return;
             Mesh pose = hitAge < ArenaModels.HitDuration ? ArenaModels.ZombieHitPose(modelKind, hitAge, impactSide)
-                : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress, NearPose)
+                : attackProgress >= 0f ? ArenaModels.ZombieAttackPose(modelKind, attackProgress, NearPose, HasWeapon)
                 : ArenaModels.ZombiePose(modelKind, distance, ref walkPhase, IsChasing || rushUntil > 0f, NearPose);
-            if (pipe) AlignClub(pose, attackProgress);
+            if (HasWeapon && (model.sharedMesh != pose || attackProgress >= 0f)) AlignClub(pose, hitAge < ArenaModels.HitDuration ? -1 : attackProgress);
             if (model.sharedMesh == pose) return;
             model.sharedMesh = pose;
             if (badge != null && badge.enabled) badge.transform.localPosition = ArenaModels.Collar(pose);
-            if (HasWeapon && !pipe) AlignClub(pose);
         }
 
         private static float FlatDistanceSquared(Vector3 from, Vector3 to) =>

@@ -7,9 +7,9 @@ namespace ZombieSurvivor
     [DefaultExecutionOrder(10)]
     public sealed class WeaponController : MonoBehaviour
     {
-        private const float ClubRaisedAt = .085f;
+        private const float ClubRaisedAt = .065f;
         private const float ClubImpactAt = .14f;
-        private const float ClubFollowThroughAt = .24f;
+        private const float ClubFollowThroughAt = .215f;
         private const float ClubRecoveredAt = .42f;
         private const float PunchWindupAt = .055f;
         private const float PunchImpactAt = .105f;
@@ -98,9 +98,9 @@ namespace ZombieSurvivor
                 }
                 if (age >= ClubRecoveredAt) return Quaternion.identity;
                 float raise = Phase(age, 0f, ClubRaisedAt);
-                float strike = Phase(age, ClubRaisedAt, ClubImpactAt);
+                float strike = Phase(age, ClubRaisedAt - .018f, ClubFollowThroughAt - .018f);
                 float recoverClub = 1f - Phase(age, ClubFollowThroughAt, ClubRecoveredAt);
-                return Quaternion.Euler(11f * strike * recoverClub, (20f * raise - 35f * strike) * recoverClub, 4f * strike * recoverClub);
+                return Quaternion.Euler(9f * strike * recoverClub, (26f * raise - 54f * strike) * recoverClub, 6f * strike * recoverClub);
             }
         }
 
@@ -809,12 +809,16 @@ namespace ZombieSurvivor
 
         private static Pose ClubSwingPose(float age, Pose carry, Vector3 offset, float aimPitch)
         {
-            Pose raised = new Pose(offset + new Vector3(.34f, .27f, .05f), Quaternion.Euler(-57f, 65f, 16f));
-            Pose impact = new Pose(offset + new Vector3(.09f, .03f, .49f), Quaternion.Euler(aimPitch + 12f, -6f, -16f));
-            Pose follow = new Pose(offset + new Vector3(-.23f, -.16f, .29f), Quaternion.Euler(aimPitch + 34f, -76f, -26f));
-            if (age < ClubRaisedAt) return BlendCarry(carry, raised, Phase(age, 0f, ClubRaisedAt));
-            if (age < ClubImpactAt) return BlendCarry(raised, impact, Phase(age, ClubRaisedAt, ClubImpactAt));
-            if (age < ClubFollowThroughAt) return BlendCarry(impact, follow, Phase(age, ClubImpactAt, ClubFollowThroughAt));
+            // One continuous arc: peak angular speed at contact instead of easing to a stop there.
+            float sweep = Phase(age, ClubRaisedAt, ClubFollowThroughAt);
+            float angle = Mathf.Lerp(58f, -58f, sweep) * Mathf.Deg2Rad;
+            var pivot = new Vector3(.045f + .235f * Mathf.Sin(angle), .235f - .32f * sweep,
+                .045f + .386f * Mathf.Cos(angle));
+            var rotation = Quaternion.Euler(aimPitch + Mathf.Lerp(-32f, 30f, sweep),
+                Mathf.Lerp(82f, -88f, sweep), Mathf.Lerp(12f, -27f, sweep));
+            Pose follow = new Pose(offset + pivot, rotation);
+            if (age < ClubRaisedAt) return BlendCarry(carry, follow, Phase(age, 0f, ClubRaisedAt));
+            if (age <= ClubFollowThroughAt) return follow;
             float recovery = Phase(age, ClubFollowThroughAt, ClubRecoveredAt);
             Pose returning = BlendCarry(follow, carry, recovery);
             float arc = 4f * recovery * (1f - recovery);

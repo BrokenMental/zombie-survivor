@@ -21,7 +21,7 @@ namespace ZombieSurvivor
 
         private static Mesh CreateZombie(EnemySettings.EnemyKind kind, out float wristY, float raised = 0, float reach = 0,
             float gaitPhase = -1f, float cycle = 0f, float grab = 0f, float bite = 0f,
-            bool pursuing = false, bool hurt = false, float attackPhase = -1f)
+            bool pursuing = false, bool hurt = false, float attackPhase = -1f, bool armed = false)
         {
             var model = new ModelBuilder { Undead = VisualTrial.Surfaces };
             bool fast = kind == EnemySettings.EnemyKind.Runner || kind == EnemySettings.EnemyKind.Charger;
@@ -115,6 +115,18 @@ namespace ZombieSurvivor
                 fast ? -4f : lunger ? 9f : ambusher ? -7f : brute ? 2f : 5f);
             Quaternion strike = Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (14f + bite * 12f),
                 -twist - raised * 22f + reach * 15f, roll + sway * (brute ? 4f : 8f));
+            float swingWeight = 0f, sweep = 0f;
+            if (armed)
+            {
+                swingWeight = Mathf.SmoothStep(0, 1, attackPhase / .29f)
+                    * (1 - Mathf.SmoothStep(0, 1, (attackPhase - .71f) / .29f));
+                sweep = Mathf.SmoothStep(0, 1, (attackPhase - .30f) / .40f);
+                // Rotate the shoulder girdle before the weapon catches up at contact.
+                float twistWeight = Mathf.SmoothStep(0, 1, (attackPhase - .23f) / .46f);
+                strike = Quaternion.Euler(roll * .3f + swingWeight * (13f * sweep - 5f),
+                    -twist + swingWeight * Mathf.Lerp(33, -36, twistWeight),
+                    roll + swingWeight * Mathf.Lerp(6f, -6f, sweep));
+            }
             model.UndeadOutfit(kind, hip, strike * chest);
             int upperBody = model.VertexCount;
             Vector3 ChestPoint(Vector3 point) => hip + chest * (FitUndeadTorso(point) - hip);
@@ -181,6 +193,17 @@ namespace ZombieSurvivor
                 {
                     elbow += joint - socket;
                     wrist += joint - socket;
+                }
+                if (armed)
+                {
+                    // A bent arm sweeps across the rib cage. The opposite arm guards the chest.
+                    float arc = Mathf.Sin(sweep * Mathf.PI);
+                    Vector3 upper = side > 0 ? new Vector3(.17f - .32f * sweep, .035f - .16f * sweep, .17f + .09f * arc)
+                        : new Vector3(-.13f, -.22f, .11f);
+                    Vector3 lower = side > 0 ? new Vector3(.09f - .37f * sweep, .16f - .23f * sweep, .21f + .08f * arc)
+                        : new Vector3(.18f, .14f, .14f);
+                    elbow = Vector3.Lerp(elbow, joint + upper.normalized * .30f, swingWeight);
+                    wrist = Vector3.Lerp(wrist, elbow + lower.normalized * .31f, swingWeight);
                 }
                 // Limit extension during the strike and let the forearm follow the elbow.
                 elbow = joint + Vector3.ClampMagnitude(elbow - joint, brute ? .38f : .32f);
