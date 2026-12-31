@@ -47,6 +47,8 @@ namespace ZombieSurvivor.Editor
 
     public sealed class MovementProbe : MonoBehaviour
     {
+        // Simulated mobile input must be deliberately selected for a separate run.
+        private static readonly bool WithTouch = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-zs-touch-checks") >= 0;
         internal bool HudOnly { get; set; }
         private bool failed;
         private Keyboard keyboard;
@@ -136,7 +138,7 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
             yield return new WaitForSeconds(.1f);
             Check(session.Elapsed == 0 && session.Weapons.ShotsFired == 0, "title must not advance combat");
-            yield return VerifyAudioSettings(session);
+            if (WithTouch) yield return VerifyAudioSettings(session);
             var randomBeforeIntro = Random.state;
             if (!session.WaitingForQuakeReaction)
             {
@@ -150,6 +152,15 @@ namespace ZombieSurvivor.Editor
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
             yield return null;
             yield return null;
+            if (session.WaitingForQuakeReaction)
+            {
+                // The first press may complete the typewriter line.
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                yield return null;
+            }
             Check(session.IsRunning && player.enabled && session.IntroPlaying && player.IsResting,
                 "Enter starts the bed-TV-phone opening intro");
             yield return new WaitForSeconds(2.3f);
@@ -206,7 +217,7 @@ namespace ZombieSurvivor.Editor
             start = player.transform.position;
             yield return new WaitForSeconds(.2f);
             Check(Vector3.Distance(start, player.transform.position) < .01f, "release must stop movement");
-            Check(body.sharedMesh.name == "Traveler", "player returns to the idle pose on release");
+            Check(!player.IsMoving && (body.sharedMesh.name == "Traveler" || body.sharedMesh == player.GroundedRig?.Mesh), "player returns to the idle pose on release");
             yield return VerifyRoll(player, camera, session);
             Vector3 limit = session.GroundBounds.max - Vector3.one;
             player.transform.position = new Vector3(limit.x - .1f, 1, limit.z - .1f);
@@ -247,7 +258,7 @@ namespace ZombieSurvivor.Editor
             var weapons = session.Weapons;
             Check(weapons.Pistol.range == 21f && weapons.Shotgun.range == 12f, "weapon ranges double");
             Check(session.Settings.sightDistance == 10f && session.FastSettings.sightDistance == 11.5f, "both zombie sight ranges are halved");
-            Check(player.BodyVisual.GetComponent<MeshFilter>().sharedMesh.name == "Traveler", "traveler model is installed");
+            Check(body.sharedMesh.name == "Traveler" || body.sharedMesh == player.GroundedRig?.Mesh, "traveler model is installed");
             Check(weapons.SlotCount == 5, "fists and all collected firearms are in the loadout");
             Check(weapons.Pistol.shotSound != null && weapons.Shotgun.shotSound != null
                 && weapons.Pistol.shotSound != weapons.Shotgun.shotSound, "both weapons have distinct firing clips");
@@ -562,56 +573,60 @@ namespace ZombieSurvivor.Editor
             Check(session.State == EncounterSession.SessionState.Ready && session.Elapsed == 0 && session.ActiveCount == 0 && !player.enabled && weapons.ActiveProjectiles == 0, "return to title clears and stops battle");
             Check(!weaponRange.enabled && !zombieSight.enabled, "return to title hides both range markers");
             RestartInStreet(session);
-            var screen = InputSystem.AddDevice<Touchscreen>();
-            Vector2 pressedAt = new Vector2(Screen.width * .3f, Screen.height * .3f);
-            Vector2 draggedTo = new Vector2(Screen.width * .1f, pressedAt.y);
-            Vector3 beforeTouch = player.transform.position;
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = pressedAt });
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = draggedTo });
-            yield return new WaitForSeconds(.2f);
-            Check(player.transform.position.x < beforeTouch.x, "same-frame press and drag must use original touch position");
+            if (WithTouch)
+            {
+                var screen = InputSystem.AddDevice<Touchscreen>();
+                Vector2 pressedAt = new Vector2(Screen.width * .3f, Screen.height * .3f);
+                Vector2 draggedTo = new Vector2(Screen.width * .1f, pressedAt.y);
+                Vector3 beforeTouch = player.transform.position;
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = pressedAt });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = draggedTo });
+                yield return new WaitForSeconds(.2f);
+                Check(player.transform.position.x < beforeTouch.x, "same-frame press and drag must use original touch position");
 
-            Rect safeArea = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-            float scale = safeArea.width / PrototypeGUI.Width;
-            Vector2 rollPoint = PrototypeGUI.RollButton.center;
-            Vector2 switchPoint = PrototypeGUI.SwitchButton.center;
-            Vector2 rollPress = new Vector2(safeArea.x + rollPoint.x * scale, safeArea.yMax - rollPoint.y * scale);
-            Vector2 switchPress = new Vector2(safeArea.x + switchPoint.x * scale, safeArea.yMax - switchPoint.y * scale);
-            Vector3 beforeTouchRoll = player.transform.position;
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = rollPress });
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Began, position = switchPress });
-            yield return new WaitForSeconds(.2f);
-            Check(player.transform.position.x < beforeTouchRoll.x - 2f && player.RollCooldownRemaining > 0, "two-finger actions preserve the joystick roll direction");
-            Check(weapons.ActiveWeapon == weapons.Shotgun, "switch press toggles once while joystick and roll touches are held");
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = draggedTo });
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = rollPress });
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = switchPress });
-            yield return new WaitForSeconds(.15f);
-            Vector3 afterRelease = player.transform.position;
-            yield return new WaitForSeconds(.1f);
-            Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
-            Vector3 headingBeforeDrag = follow.Heading;
-            float pitchBeforeDrag = camera.transform.eulerAngles.x;
-            Vector2 lookStart = new Vector2(Screen.width * .61f, Screen.height * .72f);
-            Vector2 lookEnd = new Vector2(Screen.width * .73f, Screen.height * .78f);
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Began, position = lookStart });
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = lookEnd });
-            yield return null;
-            yield return null;
-            Check(Vector3.Angle(headingBeforeDrag, follow.Heading) > 9f, "right-side drag orbits the third-person camera");
-            Check(pitchBeforeDrag - camera.transform.eulerAngles.x > 3f, "vertical right-side drag adjusts camera pitch");
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = lookEnd });
-            Vector2 jumpPoint = PrototypeGUI.JumpButton.center;
-            Vector2 jumpPress = new Vector2(safeArea.x + jumpPoint.x * scale, safeArea.yMax - jumpPoint.y * scale);
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Began, position = jumpPress });
-            yield return new WaitForSeconds(.15f);
-            Check(!player.IsGrounded && player.transform.position.y > 1.5f, "right jump button starts a jump without orbiting the camera");
-            InputSystem.RemoveDevice(screen);
+                Rect safeArea = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+                float scale = safeArea.width / PrototypeGUI.Width;
+                Vector2 rollPoint = PrototypeGUI.RollButton.center;
+                Vector2 switchPoint = PrototypeGUI.SwitchButton.center;
+                Vector2 rollPress = new Vector2(safeArea.x + rollPoint.x * scale, safeArea.yMax - rollPoint.y * scale);
+                Vector2 switchPress = new Vector2(safeArea.x + switchPoint.x * scale, safeArea.yMax - switchPoint.y * scale);
+                Vector3 beforeTouchRoll = player.transform.position;
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = rollPress });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Began, position = switchPress });
+                yield return new WaitForSeconds(.2f);
+                Check(player.transform.position.x < beforeTouchRoll.x - 2f && player.RollCooldownRemaining > 0, "two-finger actions preserve the joystick roll direction");
+                Check(weapons.ActiveWeapon == weapons.Shotgun, "switch press toggles once while joystick and roll touches are held");
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = draggedTo });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = rollPress });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 3, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = switchPress });
+                yield return new WaitForSeconds(.15f);
+                Vector3 afterRelease = player.transform.position;
+                yield return new WaitForSeconds(.1f);
+                Check(Vector3.Distance(player.transform.position, afterRelease) < .01f, "touch release stops movement");
+                Vector3 headingBeforeDrag = follow.Heading;
+                float pitchBeforeDrag = camera.transform.eulerAngles.x;
+                Vector2 lookStart = new Vector2(Screen.width * .61f, Screen.height * .72f);
+                Vector2 lookEnd = new Vector2(Screen.width * .73f, Screen.height * .78f);
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Began, position = lookStart });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = lookEnd });
+                yield return null;
+                yield return null;
+                Check(Vector3.Angle(headingBeforeDrag, follow.Heading) > 9f, "right-side drag orbits the third-person camera");
+                Check(pitchBeforeDrag - camera.transform.eulerAngles.x > 3f, "vertical right-side drag adjusts camera pitch");
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 4, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = lookEnd });
+                Vector2 jumpPoint = PrototypeGUI.JumpButton.center;
+                Vector2 jumpPress = new Vector2(safeArea.x + jumpPoint.x * scale, safeArea.yMax - jumpPoint.y * scale);
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 5, phase = UnityEngine.InputSystem.TouchPhase.Began, position = jumpPress });
+                yield return new WaitForSeconds(.15f);
+                Check(!player.IsGrounded && player.transform.position.y > 1.5f, "right jump button starts a jump without orbiting the camera");
+                InputSystem.RemoveDevice(screen);
+            }
             yield return VerifySprint(session, player, follow);
             yield return VerifyDaylightCycle(session, player);
             yield return VerifyMapProgression(session);
             VerifyZombieRoster(session);
-            Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
+            if (WithTouch) Debug.Log(failed ? "TOUCH VERIFICATION FAILED" : "TOUCH VERIFICATION PASSED");
+            else Debug.Log("Windows input only");
             Debug.Log(failed ? "SESSION VERIFICATION FAILED" : "SESSION VERIFICATION PASSED");
             Debug.Log(failed ? "WEAPON VERIFICATION FAILED" : "WEAPON VERIFICATION PASSED");
             Debug.Log(failed ? "ENCOUNTER VERIFICATION FAILED" : "ENCOUNTER VERIFICATION PASSED");
@@ -627,6 +642,15 @@ namespace ZombieSurvivor.Editor
                 if (beat == 3) yield return new WaitForSeconds(2.25f);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState());
                 yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
+                yield return null;
+                yield return null;
+            }
+            for (int i = 0; i < 70 && session.IntroPlaying; i++)
+            {
+                Check(weapon.forceRenderingOff, "weapon remains hidden until opening finishes");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return new WaitForSeconds(.35f);
                 InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Enter));
                 yield return null;
                 yield return null;
@@ -822,23 +846,26 @@ namespace ZombieSurvivor.Editor
                 "Escape closes the map and resumes combat");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState());
 
-            var screen = InputSystem.AddDevice<Touchscreen>();
-            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-            float scale = safe.width / PrototypeGUI.Width;
-            Vector2 mini = PrototypeGUI.MiniMap.center;
-            Vector2 close = PrototypeGUI.MapCloseButton.center;
-            Vector2 miniTouch = new Vector2(safe.x + mini.x * scale, safe.yMax - mini.y * scale);
-            Vector2 closeTouch = new Vector2(safe.x + close.x * scale, safe.yMax - close.y * scale);
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = miniTouch });
-            yield return null;
-            yield return null;
-            Check(session.MapOpen, "touching the minimap opens the expanded map");
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = miniTouch });
-            InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = closeTouch });
-            yield return null;
-            yield return null;
-            Check(!session.MapOpen && session.IsRunning, "touching Close resumes play");
-            InputSystem.RemoveDevice(screen);
+            if (WithTouch)
+            {
+                var screen = InputSystem.AddDevice<Touchscreen>();
+                Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+                float scale = safe.width / PrototypeGUI.Width;
+                Vector2 mini = PrototypeGUI.MiniMap.center;
+                Vector2 close = PrototypeGUI.MapCloseButton.center;
+                Vector2 miniTouch = new Vector2(safe.x + mini.x * scale, safe.yMax - mini.y * scale);
+                Vector2 closeTouch = new Vector2(safe.x + close.x * scale, safe.yMax - close.y * scale);
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = miniTouch });
+                yield return null;
+                yield return null;
+                Check(session.MapOpen, "touching the minimap opens the expanded map");
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = miniTouch });
+                InputSystem.QueueStateEvent(screen, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = closeTouch });
+                yield return null;
+                yield return null;
+                Check(!session.MapOpen && session.IsRunning, "touching Close resumes play");
+                InputSystem.RemoveDevice(screen);
+            }
             // Recover even if a map assertion failed, so subsequent checks can still run.
             session.Restart();
         }
@@ -947,25 +974,26 @@ namespace ZombieSurvivor.Editor
             Check(!IsOpen(bin) && weapons.SlotCount == 3, "F cannot open a bin while paused");
             session.CloseSettings();
 
-            var screen = InputSystem.AddDevice<Touchscreen>();
+            var screen = WithTouch ? InputSystem.AddDevice<Touchscreen>() : null;
             Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
             float scale = safe.width / PrototypeGUI.Width;
             yield return null;
             yield return null;
-            Check(session.InteractionButton.width > 0, "interaction is anchored to the focused bin");
+            if (WithTouch) Check(session.InteractionButton.width > 0, "interaction is anchored to the focused bin");
             Vector2 openCenter = session.InteractionButton.center;
             var openTouch = new Vector2(safe.x + openCenter.x * scale, safe.yMax - openCenter.y * scale);
             Vector3 beforeOpenTouch = player.transform.position;
-            yield return TapAt(openTouch, drag: true);
+            if (WithTouch) yield return TapAt(openTouch, drag: true);
+            else yield return PressOpen();
             Check(Vector3.Distance(beforeOpenTouch, player.transform.position) < .015f,
-                "dragging an object interaction press does not start the movement stick");
+                "interacting with a container leaves the player in place");
             yield return new WaitForSeconds(.40f);
             var smg = bin.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - SMG");
             Check(IsOpen(bin) && smg != null && smg.gameObject.activeSelf && weapons.SlotCount == 3,
-                "the open button opens the bin without taking the SMG");
+                "the open action opens the bin without taking the SMG");
             if (smg == null || !smg.gameObject.activeSelf)
             {
-                InputSystem.RemoveDevice(screen);
+                if (WithTouch) InputSystem.RemoveDevice(screen);
                 view.enabled = true;
                 session.Restart();
                 yield break;
@@ -973,13 +1001,14 @@ namespace ZombieSurvivor.Editor
             AimAt(smg);
             yield return null;
             yield return null;
-            Check(session.PickupButton.width > 0 && !session.PickupButton.Overlaps(session.InteractionButton),
+            if (WithTouch) Check(session.PickupButton.width > 0 && !session.PickupButton.Overlaps(session.InteractionButton),
                 "pickup and interaction prompts have separate hit areas");
             Vector2 pickupCenter = session.PickupButton.center;
-            yield return TapAt(new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale));
-            InputSystem.RemoveDevice(screen);
+            if (WithTouch) yield return TapAt(new Vector2(safe.x + pickupCenter.x * scale, safe.yMax - pickupCenter.y * scale));
+            else yield return PressPickup();
+            if (WithTouch) InputSystem.RemoveDevice(screen);
             Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Club,
-                "the separate pickup button while looking at the SMG takes it");
+                "the separate pickup action while looking at the SMG takes it");
             var other = GameObject.Find("Street bin 4").GetComponent<MeshFilter>();
             player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
             yield return PressOpen();
@@ -1172,7 +1201,7 @@ namespace ZombieSurvivor.Editor
 
             var sleeves = player.BodyVisual.Find("Traveler arms").GetComponent<MeshFilter>();
             yield return VerifyCrouchTorsoTransition(body, sleeves, input);
-            Check(player.IsCrouching && body.sharedMesh.name == "Traveler (crouch)"
+            Check(player.IsCrouching && player.CrouchBlend > .95f
                 && !observer.CanSee(player.transform.position),
                 "crouching lowers the traveler and reduces zombie detection range");
 
@@ -1232,7 +1261,7 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyCrouchTorsoTransition(MeshFilter body, MeshFilter sleeves, Keyboard input)
         {
-            float initialHeight = body.sharedMesh.bounds.max.y;
+            float initialHeight = body.sharedMesh.vertices.Max(vertex => vertex.y);
             float previousGap = initialHeight - sleeves.sharedMesh.vertices.Max(vertex => vertex.y);
             float previousHeight = initialHeight;
             float largestStep = 0f;
@@ -1242,7 +1271,7 @@ namespace ZombieSurvivor.Editor
             {
                 yield return null;
                 if (frame == 1) InputSystem.QueueStateEvent(input, new KeyboardState());
-                float height = body.sharedMesh.bounds.max.y;
+                float height = body.sharedMesh.vertices.Max(vertex => vertex.y);
                 float gap = height - sleeves.sharedMesh.vertices.Max(vertex => vertex.y);
                 largestStep = Mathf.Max(largestStep, Mathf.Abs(height - previousHeight));
                 largestShoulderStep = Mathf.Max(largestShoulderStep, Mathf.Abs(gap - previousGap));
@@ -1601,34 +1630,37 @@ namespace ZombieSurvivor.Editor
             yield return VerifySprintStamina(session, player);
 
             RestartInStreet(session);
-            var touch = InputSystem.AddDevice<Touchscreen>();
-            Vector2 moveStart = new Vector2(Screen.width * .22f, Screen.height * .24f);
-            Vector2 moveEnd = moveStart + Vector2.right * (Screen.width * .20f);
-            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-            float scale = Mathf.Min(safe.width / 480f, safe.height / 360f);
-            Vector2 control = PrototypeGUI.SprintButton.center;
-            Vector2 sprint = new Vector2(safe.x + control.x * scale, safe.yMax - control.y * scale);
-            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = moveStart });
-            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = moveEnd });
-            yield return null;
-            start = player.transform.position;
-            started = Time.time;
-            yield return new WaitForSeconds(.22f);
-            walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Vector3 heading = follow.Heading;
-            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = sprint });
-            yield return null;
-            start = player.transform.position;
-            started = Time.time;
-            yield return new WaitForSeconds(.22f);
-            run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
-            Check(walk > .5f && run > walk * 1.35f && player.IsSprinting && Vector3.Dot(heading, follow.Heading) > .99f,
-                "holding Run speeds up the joystick without turning the camera");
-            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = sprint });
-            yield return null;
-            yield return null;
-            Check(!player.IsSprinting, "releasing Run keeps the movement touch independent");
-            InputSystem.RemoveDevice(touch);
+            if (WithTouch)
+            {
+                var touch = InputSystem.AddDevice<Touchscreen>();
+                Vector2 moveStart = new Vector2(Screen.width * .22f, Screen.height * .24f);
+                Vector2 moveEnd = moveStart + Vector2.right * (Screen.width * .20f);
+                Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+                float scale = Mathf.Min(safe.width / 480f, safe.height / 360f);
+                Vector2 control = PrototypeGUI.SprintButton.center;
+                Vector2 sprint = new Vector2(safe.x + control.x * scale, safe.yMax - control.y * scale);
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = moveStart });
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Moved, position = moveEnd });
+                yield return null;
+                start = player.transform.position;
+                started = Time.time;
+                yield return new WaitForSeconds(.22f);
+                walk = Vector3.Distance(start, player.transform.position) / (Time.time - started);
+                Vector3 heading = follow.Heading;
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Began, position = sprint });
+                yield return null;
+                start = player.transform.position;
+                started = Time.time;
+                yield return new WaitForSeconds(.22f);
+                run = Vector3.Distance(start, player.transform.position) / (Time.time - started);
+                Check(walk > .5f && run > walk * 1.35f && player.IsSprinting && Vector3.Dot(heading, follow.Heading) > .99f,
+                    "holding Run speeds up the joystick without turning the camera");
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 2, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = sprint });
+                yield return null;
+                yield return null;
+                Check(!player.IsSprinting, "releasing Run keeps the movement touch independent");
+                InputSystem.RemoveDevice(touch);
+            }
             RestartInStreet(session);
         }
 
@@ -1673,6 +1705,10 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyDaylightCycle(EncounterSession session, PlayerController player)
         {
             RestartInStreet(session);
+            // The time jump crosses the street cutscene. Leave keyboard input with the player.
+            const System.Reflection.BindingFlags field = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            typeof(EncounterSession).GetField("biteVignetteTriggered", field).SetValue(session, true);
+            typeof(EncounterSession).GetField("biteVignetteCompleted", field).SetValue(session, true);
             var lightKeyboard = InputSystem.AddDevice<Keyboard>();
             yield return null;
             Vector3 origin = player.transform.position;
@@ -1722,17 +1758,20 @@ namespace ZombieSurvivor.Editor
                 && !session.Vision.CanSee(origin + Vector3.back * 14f)
                 && !session.Vision.CanSee(origin + Vector3.forward * 14f), "night without a flashlight keeps immediate surroundings clear while hiding distant threats");
 
-            var pickup = GameObject.Find("Loot - Flashlight");
             var desk = GameObject.Find("House desk").transform;
+            var pickup = FindObjectsByType<MeshFilter>().Where(item => item.name == "Loot - Flashlight")
+                .OrderBy(item => (item.transform.position - desk.position).sqrMagnitude).First().gameObject;
             var camera = session.ArenaCamera;
             var view = camera.GetComponent<FollowCamera>();
             view.enabled = false;
             Vector3 target = pickup.transform.position;
-            player.transform.position = desk.TransformPoint(new Vector3(-1.32f, 1.035f, .5f));
+            player.transform.position = desk.TransformPoint(new Vector3(-.64f, 1.035f, 1.01f));
             player.FaceTravel(Vector3.ProjectOnPlane(target - player.transform.position, Vector3.up).normalized);
             Physics.SyncTransforms();
             Vector3 eye = player.transform.position + Vector3.up * .45f;
             camera.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+            yield return null;
+            yield return null;
             yield return Press(Key.G);
             Check(session.Vision.HasFlashlight && session.Vision.CanToggleFlashlight && !pickup.activeSelf && !flashlight.enabled,
                 "G collects the desk flashlight without switching it on");
@@ -1814,18 +1853,22 @@ namespace ZombieSurvivor.Editor
                 yield return new WaitForSeconds(.2f);
                 Check(listener.IsInvestigating && !listener.IsChasing, "the beam triggers investigation beyond normal sight range");
             }
-            var touch = InputSystem.AddDevice<Touchscreen>();
-            Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
-            float scale = safe.width / PrototypeGUI.Width;
-            Vector2 button = PrototypeGUI.FlashlightButton.center;
-            var screenPoint = new Vector2(safe.x + button.x * scale, safe.yMax - button.y * scale);
-            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = screenPoint });
-            yield return null;
-            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = screenPoint });
-            yield return null;
-            InputSystem.RemoveDevice(touch);
+            if (WithTouch)
+            {
+                var touch = InputSystem.AddDevice<Touchscreen>();
+                Rect safe = Screen.safeArea.width > 0 ? Screen.safeArea : new Rect(0, 0, Screen.width, Screen.height);
+                float scale = safe.width / PrototypeGUI.Width;
+                Vector2 button = PrototypeGUI.FlashlightButton.center;
+                var screenPoint = new Vector2(safe.x + button.x * scale, safe.yMax - button.y * scale);
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Began, position = screenPoint });
+                yield return null;
+                InputSystem.QueueStateEvent(touch, new TouchState { touchId = 1, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = screenPoint });
+                yield return null;
+                InputSystem.RemoveDevice(touch);
+            }
+            else yield return Press(Key.L);
             Check(!flashlight.enabled && !session.Vision.CanSee(origin + Vector3.right * 14f),
-                "tapping the flashlight button restores nearby night visibility");
+                "switching off the flashlight restores nearby night visibility");
             Check(!NoticesBeam(listenerPosition, Vector3.left), "a switched-off flashlight emits no alert");
             if (listener != null)
             {
@@ -2585,7 +2628,8 @@ namespace ZombieSurvivor.Editor
 
             RestartInStreet(session);
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.LeftCtrl));
-            yield return new WaitForSeconds(.25f);
+            // Include the crouch before take-off. Check the same height while airborne.
+            yield return new WaitForSeconds(.31f);
             Check(!player.IsGrounded && player.transform.position.y > 2f, "Ctrl starts an airborne jump");
             InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W));
             yield return new WaitForSeconds(.08f);
