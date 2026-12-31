@@ -62,6 +62,15 @@ namespace ZombieSurvivor
             count = 0;
             if (VisualTrial.Vehicles && VisualTrial.Contacts)
                 session.DrawTyres(patch,shade);
+            if (VisualTrial.Contacts && session.Player.GroundedRig is TravelerRig rig)
+            {
+                for (int side = 0; side < 2; side++)
+                {
+                    Pose sole = rig.Sole(side);
+                    if (sole.position.y < -.68f)
+                        Place(session, session.Player.BodyVisual, sole.position, sole.forward);
+                }
+            }
             var active = session.ActiveEnemies;
             for (int i = 0; i < active.Count; i++)
             {
@@ -130,7 +139,7 @@ namespace ZombieSurvivor
             return center;
         }
 
-        private void Place(EncounterSession session, Transform body, Vector3 foot)
+        private void Place(EncounterSession session, Transform body, Vector3 foot, Vector3 facing = default)
         {
             Vector3 world = body.TransformPoint(foot);
             var ray = new Ray(world + Vector3.up * .19f, Vector3.down);
@@ -139,7 +148,10 @@ namespace ZombieSurvivor
             if (hit.collider == null || hit.normal.y < .8f) return;
             float weight = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .16f, hit.distance - .19f));
             if (weight <= .01f) return;
-            var rot = Quaternion.LookRotation(Vector3.ProjectOnPlane(body.forward, hit.normal), hit.normal);
+            Vector3 heading = facing == default ? body.forward : body.TransformDirection(facing);
+            var tangent = Vector3.ProjectOnPlane(heading, hit.normal);
+            if (tangent.sqrMagnitude < .001f) return;
+            var rot = Quaternion.LookRotation(tangent, hit.normal);
             Vector3 offset = Vector3.up * .07f;
             // Keep a smaller footprint at a stair edge, never project it onto the floor below.
             bool supported = false;

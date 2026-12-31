@@ -23,10 +23,13 @@ Shader "ZombieSurvivor/FootShade"
             {
                 half2 p = v.offset;
                 half r = dot(p,p);
-                half soft = 1 - smoothstep(0,1,r);
-                p.x *= 1 + .15 * cos(6 * p.y);
-                half sole = saturate(1 - dot(p * half2(1.72,1.32),p * half2(1.72,1.32)));
-                return half4(.008,.011,.019,.28 * soft * soft + .46 * smoothstep(0,1,sole));
+                half spread = min(.42, .5 * fwidth(r));
+                half soft = 1 - smoothstep(-spread, 1, r);
+                // The heel and forefoot have a narrow bridge. Soften it at subpixel scales.
+                p.x *= 1.74 + .23 * cos(6 * p.y + .65) - .14 * p.y;
+                p.y *= 1.28;
+                half sole = 1 - smoothstep(.045 - spread, 1 + spread, dot(p,p));
+                return half4(.008,.011,.019,.29 * soft * soft + .49 * sole);
             }
             ENDHLSL
         }

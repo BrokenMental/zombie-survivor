@@ -31,6 +31,8 @@ namespace ZombieSurvivor
         private readonly Vector3[] restVertices, restNormals, vertices, normals;
         private readonly Foot[] feet = { new(-.09f), new(.09f) };
         private readonly Transform body;
+        private readonly Pose[] solePoses = new Pose[2];
+        internal Pose Sole(int side) => solePoses[side];
         private readonly Vector3[] legWeights;
         private readonly float[] pelvisWeights;
         private readonly float[] torsoWeights;
@@ -748,6 +750,11 @@ namespace ZombieSurvivor
             Vector3 posedKnee = posedHip + axis * along + bend * Mathf.Sqrt(Mathf.Max(0f, Thigh * Thigh - along * along));
             Quaternion upper = Quaternion.FromToRotation(knee - hip, posedKnee - posedHip);
             Quaternion lower = Quaternion.FromToRotation(ankle - knee, posedAnkle - posedKnee);
+            // Track the final solved rig, including heel lift and a shortened stride on stairs.
+            Vector3 heel = boot * new Vector3(0, -.099f, -.052f);
+            Vector3 toe = boot * new Vector3(0, -.099f, .149f);
+            float support = Mathf.Clamp(.5f + (heel.y - toe.y) * 5f, .18f, .82f);
+            solePoses[side] = new Pose(posedAnkle + Vector3.Lerp(heel, toe, support), boot);
             skeleton?.Leg(side,posedHip,upper,posedKnee,lower,posedAnkle,boot);
             float crease = VisualTrial.Motion ? Mathf.Clamp01(Quaternion.Angle(upper,lower)/70f) : 0f;
             var leg = poses.Legs[side];
@@ -756,9 +763,14 @@ namespace ZombieSurvivor
                 var weight = legWeights[i];
                 Vector3 point = restVertices[i];
                 Vector3 normal = restNormals[i];
-                if (crease>0f && Mathf.Abs(point.y-knee.y)<.094f)
-                    point += normal*(.005f*crease*Mathf.Sin((point.y-knee.y)*96f)*
-                        (1f-Mathf.Abs(point.y-knee.y)/.094f));
+                if (crease > 0f && Mathf.Abs(point.y - knee.y) < .094f)
+                {
+                    float alongKnee = point.y - knee.y;
+                    float tension = crease * (1f - Mathf.Abs(alongKnee) / .094f);
+                    float fold = alongKnee * 96f + (point.x - knee.x) * (side == 0 ? 17f : -17f);
+                    point += normal * (.006f * tension * Mathf.Sin(fold) * (.68f - .32f * normal.z));
+                    normal = (normal - Vector3.up * (.24f * tension * Mathf.Cos(fold))).normalized;
+                }
                 // Blend the cuff onto the boot joint so it stays closed at large side angles.
                 vertices[i] = (point + hips) * (1f - weight.x - weight.y)
                     + (posedHip + upper * (point - hip)) * weight.x

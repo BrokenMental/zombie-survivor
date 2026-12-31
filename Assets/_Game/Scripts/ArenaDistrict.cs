@@ -1867,8 +1867,8 @@ namespace ZombieSurvivor
             if (VisualTrial.Breeze)
             {
                 tree.vertices=stillTree ??= tree.vertices;
-                if (!secondTree) secondTree = Keep(Instantiate(tree));
-                secondTree.vertices = stillTree;
+                if (!secondTree) secondTree = Keep(ArenaModels.ParkTree(alternate: true));
+                secondTree.vertices = stillSecondTree ??= secondTree.vertices;
                 windSurfaces.Add(new WindSurface(tree,0));
                 alternateCanopy = new WindSurface(secondTree,0,phase:1.37f);
             }

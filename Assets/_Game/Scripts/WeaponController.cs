@@ -781,7 +781,12 @@ namespace ZombieSurvivor
             if (age < ClubRaisedAt) return BlendCarry(carry, raised, Phase(age, 0f, ClubRaisedAt));
             if (age < ClubImpactAt) return BlendCarry(raised, impact, Phase(age, ClubRaisedAt, ClubImpactAt));
             if (age < ClubFollowThroughAt) return BlendCarry(impact, follow, Phase(age, ClubImpactAt, ClubFollowThroughAt));
-            return BlendCarry(follow, carry, Phase(age, ClubFollowThroughAt, ClubRecoveredAt));
+            float recovery = Phase(age, ClubFollowThroughAt, ClubRecoveredAt);
+            Pose returning = BlendCarry(follow, carry, recovery);
+            float arc = 4f * recovery * (1f - recovery);
+            returning.position += arc * new Vector3(.018f, -.041f, .063f);
+            returning.rotation *= Quaternion.Euler(9f * arc, 0, -12f * arc);
+            return returning;
         }
 
         private void KeepWeaponAboveFloor(float floor)

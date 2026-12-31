@@ -136,7 +136,7 @@ namespace ZombieSurvivor
             int z = Mathf.FloorToInt((point.z - bounds.min.z) * WetResolution / bounds.size.z);
             return (uint)x < WetResolution && (uint)z < WetResolution && !sheltered[z*WetResolution+x];
         }
-        private Vector3[] stillTree;
+        private Vector3[] stillTree, stillSecondTree;
         private Mesh secondTree;
 
         // Only foliage, loose curtain hems and the shop awning fringe move.

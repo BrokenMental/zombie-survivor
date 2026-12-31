@@ -53,6 +53,9 @@ namespace ZombieSurvivor
         private Bounds fallbackGround;
         private MeshFilter bodyModel;
         private TravelerRig travelerRig;
+        internal TravelerRig GroundedRig => useStandingRig && IsGrounded && !IsRolling
+            && travelerRig != null && bodyModel.sharedMesh == travelerRig.Mesh && BodyVisual.gameObject.activeInHierarchy
+            ? travelerRig : null;
         private ArenaModels.TravelerPoses poses = ArenaModels.Outfit(Clothing.None, false);
         private Vector3 gaitTravel;
         private bool useStandingRig;

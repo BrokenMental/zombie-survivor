@@ -76,7 +76,7 @@ Shader "ZombieSurvivor/SightFog"
             float SightShade(float3 position, float night)
             {
                 float inRoom = InCurrentBuilding(position);
-                float roomShade = lerp(lerp(.05, .14, night), lerp(.19, .49, night), _SurvivorBuildingLight.x);
+                float roomShade = lerp(lerp(.05, .14, night), lerp(.175, .425, night), _SurvivorBuildingLight.x);
                 roomShade = lerp(roomShade, min(roomShade, .11), _SurvivorBuildingLight.w);
                 if (inRoom >= .999) return roomShade;
                 float2 delta = position.xz - _SurvivorSightLighting.zw;
@@ -247,7 +247,9 @@ Shader "ZombieSurvivor/SightFog"
                 }
                 half night = saturate(_SurvivorSightLighting.y);
                 half rim = 1 - saturate(dot(normalize(input.normalWS), GetWorldSpaceNormalizeViewDir(input.positionWS)));
-                fill += night * unity_OrthoParams.w * (.14 + .28 * rim * rim);
+                half edge = smoothstep(.32, .96, rim);
+                fill += night * (.055 + .095 * edge + unity_OrthoParams.w * (.14 + .22 * edge));
+                albedo *= lerp(half3(1,1,1), half3(.94,1.04,1.13), night * edge);
                 return half4(albedo * fill, SightShade(input.positionWS, _SurvivorSightLighting.y) * (1 - weight));
             }
             ENDHLSL

@@ -252,7 +252,10 @@ namespace ZombieSurvivor
 
             Vector3 palm = Vector3.ProjectOnPlane(torso * new Vector3(-side, .12f, .16f), forearm);
             if (palm.sqrMagnitude < .01f) palm = frame;
-            Quaternion handAngle = Quaternion.LookRotation(palm, forearm);
+            // Let the open hand relax from the forearm. Keep grip and supporting palm constrained.
+            float relax = (1f - grasp) * (1f - plant) * (1f - phoneGrip);
+            Quaternion handAngle = Quaternion.LookRotation(palm, forearm)
+                * Quaternion.Euler(6f * relax, 0f, -side * 4f * relax);
             Vector3 handCenter = wrist + forearm * .021f;
             if (plant > 0f)
             {
@@ -340,6 +343,13 @@ namespace ZombieSurvivor
                 if (VisualTrial.Motion && !bareArms && ring >= 5 && ring <= 9)
                     fold += (ring%2==0 ? .006f : -.006f)*point.y;
                 float radius = (bareArms ? BareArmRadii : SleeveRadii)[ring];
+                if (!bareArms && ring >= 5 && ring < CuffStart)
+                {
+                    float seam = point.x * point.y * (ring < 9 ? 1f : -1f);
+                    float tuck = ring is 6 or 9 or 12 ? -.003f : .002f;
+                    radius += tuck * (.56f + seam);
+                    slope += (ring % 2 == 0 ? .14f : -.11f) * (point.x + seam);
+                }
                 if (roundShoulders && ring is 1 or 2) radius += ring == 1 ? .006f : .004f;
                 positions[start] = center + normal * radius + tangent * fold;
                 normals[start++] = (normal + tangent * (bareArms ? slope * .32f : slope)).normalized;
