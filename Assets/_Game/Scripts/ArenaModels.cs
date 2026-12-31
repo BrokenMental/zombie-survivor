@@ -25,7 +25,8 @@ namespace ZombieSurvivor
                 : PaletteSwatch(paint) + new Vector2((u - .5f) * .75f / 16f, (v - .5f) * .31f);
 
         private const int ZombieKinds = (int)EnemySettings.EnemyKind.Lunger + 1;
-        private const int WalkFrames = 20;
+        internal const int WalkSamples = 24;
+        private const int WalkFrames = WalkSamples;
         // Generate the half-steps from the same continuous curves, including the hand socket.
         // Never interpolate unrelated mouth or garment triangles.
         private static readonly Mesh[,] halfSteps = new Mesh[ZombieKinds * 2, WalkFrames];
@@ -102,7 +103,7 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieFlinch = new Mesh[ZombieKinds];
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private static readonly ModelBuilder[,] undeadHeadGeometry = new ModelBuilder[ZombieKinds, 4];
-        private const int AttackFrames = 13;
+        private const int AttackFrames = 17;
         private static readonly (Mesh mesh, float wristY)[,] zombieAttack = new (Mesh, float)[ZombieKinds, AttackFrames];
         private const int GrabFrames = 6;
         private static readonly Mesh[,] zombieGrab = new Mesh[ZombieKinds, GrabFrames];
@@ -273,7 +274,7 @@ namespace ZombieSurvivor
                 ? new Vector3(.052f, -.085f, .012f) : new Vector3(.056f, -.105f, .01f);
             float length = weapon switch
             {
-                WeaponSettings.WeaponModel.Club => .25f,
+                WeaponSettings.WeaponModel.Club => .277f,
                 WeaponSettings.WeaponModel.Shotgun => .36f,
                 WeaponSettings.WeaponModel.Smg => .33f,
                 WeaponSettings.WeaponModel.Rifle => .43f,
@@ -431,16 +432,15 @@ namespace ZombieSurvivor
             int sample = Mathf.RoundToInt(phase * samples) % samples;
             int frame = near ? sample / 2 : sample;
             int slot = (int)kind + (pursuing ? ZombieKinds : 0);
-            if (near && (sample & 1) != 0)
-                return halfSteps[slot, frame] ??= CreateZombie(kind, out _,
-                    gaitPhase: (frame + .5f) / WalkFrames, cycle: cycle, pursuing: pursuing);
-            var mesh = walkMeshes[slot, frame];
+            bool half = near && (sample & 1) != 0;
+            var cache = half ? halfSteps : walkMeshes;
+            var mesh = cache[slot, frame];
             if (mesh != null) return mesh;
 
-            float gaitPhase = frame / (float)WalkFrames;
+            float gaitPhase = (frame + (half ? .5f : 0f)) / WalkFrames;
             mesh = CreateZombie(kind, out _, gaitPhase: gaitPhase, cycle: cycle, pursuing: pursuing);
             mesh.name += " (walk)";
-            walkMeshes[slot, frame] = mesh;
+            cache[slot, frame] = mesh;
             return mesh;
         }
 
@@ -448,7 +448,7 @@ namespace ZombieSurvivor
         internal static Vector3 ShoulderNormal(Vector3 p)
         {
             float outward = Mathf.InverseLerp(.118f, .233f, Mathf.Abs(p.x));
-            float slope = Mathf.InverseLerp(.207f, .353f, p.y);
+            float slope = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.19f, .364f, p.y));
             return new Vector3(Mathf.Sign(p.x) * (.13f + .93f * outward),
                 slope * (.98f - .49f * outward), (p.z - .002f) * 10f).normalized;
         }
@@ -458,7 +458,7 @@ namespace ZombieSurvivor
             if (model.BareChest)
                 model.Profile(Vector3.zero, Paint.TravelerSkin, 1f, 48,
                     (-.274f, .148f, .106f, 0f), (-.245f, .155f, .113f, 0f),
-                    (-.148f, .145f, .105f, .003f), (-.054f, .158f, .109f, .004f),
+                    (-.185f, .150f, .111f, .001f), (-.148f, .146f, .107f, .003f), (-.092f, .151f, .108f, .004f), (-.054f, .158f, .109f, .004f),
                     (.055f, .186f, .120f, .009f), (.122f, .198f, .125f, .011f),
                     (.176f, .206f, .119f, .004f), (.211f, .205f, .110f, .001f),
                     (.241f, .182f, .097f, -.004f), (.264f, .130f, .084f, -.005f),
@@ -591,7 +591,7 @@ namespace ZombieSurvivor
                 {
                     float x = side * Mathf.Lerp(.09f, .115f, sitBlend);
                     var hip = Vector3.Lerp(new Vector3(x, TravelerRig.HipY, 0f), new Vector3(x, -.35f, .01f), sitBlend);
-                    var knee = Vector3.Lerp(new Vector3(x, TravelerRig.KneeY, .045f), new Vector3(x, -.43f, .37f), sitBlend);
+                    var knee = Vector3.Lerp(new Vector3(x, TravelerRig.KneeY, .045f), new Vector3(x, -.408f, .393f), sitBlend);
                     var ankle = Vector3.Lerp(new Vector3(x, -.90f, 0f), new Vector3(x, -.81f, .40f), sitBlend);
                     model.Trousers(hip, knee, ankle);
                     Vector3 boot = Vector3.Lerp(new Vector3(x, -.931f, .065f), new Vector3(x, -.855f, .46f), sitBlend);
@@ -802,7 +802,8 @@ namespace ZombieSurvivor
             model.Profile(center, Paint.TravelerSkin, 1f, 8,
                 (-length * .50f, radius * .84f, depth * .80f, -.003f),
                 (-length * .31f, radius, depth, -.003f),
-                (-length * .06f, radius * .91f, depth * .90f, -.001f),
+                (-length * .125f, radius * .87f, depth * .86f, -.002f),
+                (-length * .035f, radius * 1.045f, depth * 1.06f, -.001f),
                 (length * .06f, radius, depth * .97f, curl * .095f),
                 (length * .29f, radius * .86f, depth * .86f, curl * .43f),
                 (length * .41f, radius * .74f, depth * .76f, curl * .79f),
@@ -2006,7 +2007,7 @@ namespace ZombieSurvivor
             float height = chest ? .60f : .94f;
             float depth = chest ? .69f : .73f;
             Paint body = street ? Paint.Boots : chest ? Paint.Rust : Paint.DeepGreen;
-            model.Box(0, .08f, 0, width, .16f, depth, body, .035f);
+            model.Box(0, .09f, 0, width - .18f, .14f, depth - .18f, body, .024f);
             if (chest)
             {
                 model.Box(0f, .055f, 0f, width + .028f, .09f, depth + .028f, Paint.Ink, .045f);
@@ -2016,7 +2017,7 @@ namespace ZombieSurvivor
             for (int side = -1; side <= 1; side += 2)
             {
                 model.Box(side * (width - .11f) * .5f, height * .5f, 0, .11f, height, depth, body, .025f);
-                model.Box(0, height * .5f, side * (depth - .11f) * .5f, width - .19f, height, .11f, body, .025f);
+                model.Box(0, height * .5f, side * (depth - .13f) * .5f, width - .19f, height - .016f, .11f, body, .020f);
             }
             model.Box(0, height * .78f, depth * .5f + .021f, chest ? .22f : .35f, .10f, .045f,
                 chest ? Paint.Amber : Paint.Silver, .012f);
@@ -2101,7 +2102,7 @@ namespace ZombieSurvivor
             var model = new ModelBuilder(suiteTexture: true);
             model.SoftBox(0f, .725f, .381f, 1.11f, .18f, .077f, Paint.Rust, .026f);
             model.SoftBox(0f, .737f, .444f, .19f, .026f, .038f, Paint.Amber, .011f);
-            model.SoftBox(0f, .646f, .17f, 1.04f, .07f, .42f, Paint.OchreSkin, .018f);
+            model.SoftBox(0f, .646f, .17f, .98f, .07f, .392f, Paint.OchreSkin, .018f);
             model.SoftBox(-.50f, .704f, .17f, .06f, .13f, .42f, Paint.Rust, .018f);
             model.SoftBox(.50f, .704f, .17f, .06f, .13f, .42f, Paint.Rust, .018f);
             return model.Build("Desk drawer");
@@ -2512,8 +2513,8 @@ namespace ZombieSurvivor
                         float side = Mathf.Cos(angle);
                         float front = Mathf.Sin(angle);
                         float forehead = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.22f, .92f, front));
-                        float sideburn = Mathf.Clamp01(1f - Mathf.Abs(front - .30f) / .24f);
-                        float back = Mathf.Max(0f, -front);
+                        float sideburn = Mathf.SmoothStep(0f, 1f, 1f - Mathf.Abs(front - .30f) / .28f);
+                        float back = .5f * (Mathf.Sqrt(front * front + .0036f) - front);
                         // Smooth continuous asymmetrical side-parted hair with gentle natural volume.
                         float partSoft = Mathf.Exp(-Mathf.Pow((side + .34f) * 3.2f, 2f)) * forehead;
                         float hairline = .478f + .051f * forehead - .041f * sideburn

@@ -37,7 +37,8 @@ namespace ZombieSurvivor
         private readonly float[] pelvisWeights;
         private readonly float[] torsoWeights;
         private float gaitBlend, runBlend, hipDrop, stopTime, turnTime, turnStart, turnEnd;
-        private float previousTurnYaw, settledTime;
+        private float previousTurnYaw, settledTime, chestLag;
+        private Vector3 strideAxis;
         private bool wasWalking;
         private bool needsStandingTorso;
         private bool posingPhone;
@@ -140,6 +141,8 @@ namespace ZombieSurvivor
             gaitBlend = runBlend = hipDrop = stopTime = 0f;
             wasWalking = false;
             ResetTurn(yaw);
+            strideAxis = Vector3.zero;
+            chestLag = 0;
             Quaternion heading = Quaternion.Euler(0f, yaw, 0f);
             foreach (var foot in feet)
             {
@@ -176,10 +179,18 @@ namespace ZombieSurvivor
                     stopTime = 0f;
                     turningFoot = -1;
                 }
+                float angularStep = wasWalking ? Mathf.DeltaAngle(previousTurnYaw, yaw) : 0f;
+                chestLag = Mathf.Lerp(chestLag, Mathf.Clamp(-angularStep * .035f / Mathf.Max(.001f, dt), -8f, 8f),
+                    1f - Mathf.Exp(-21f * dt));
+                previousTurnYaw = yaw;
                 wasWalking = true;
-                gaitBlend = Mathf.MoveTowards(gaitBlend, 1f, dt * 8f);
+                gaitBlend = Mathf.MoveTowards(gaitBlend, 1f, dt * 7.25f);
                 runBlend = Mathf.MoveTowards(runBlend, sprinting ? 1f : 0f, dt * 5f);
                 Vector3 travelDirection = travel / distance;
+                // During a reversal, shorten the next step through neutral instead of
+                // snapping a free ankle across the planted leg. Keep root travel unchanged.
+                if (strideAxis == Vector3.zero || stairs != null) strideAxis = travelDirection;
+                strideAxis = Vector3.MoveTowards(strideAxis, travelDirection, dt * 17f);
                 Vector3 planar = Quaternion.Inverse(heading) * travelDirection;
                 float lateral = Mathf.Abs(planar.x);
                 float forwardCycle = Mathf.Lerp(1.62f, 2.28f, runBlend);
@@ -212,8 +223,8 @@ namespace ZombieSurvivor
                     bool wasPlanted = !foot.Swinging && Mathf.Abs(foot.Pitch) < .1f;
                     float phase = Mathf.Repeat(Phase + i * .5f, 1f);
                     Vector3 baseFoot = root + heading * (RestAnkle + foot.RestOffset * (1f + .26f * lateral));
-                    Vector3 frontFoot = baseFoot + travelDirection * maxStride;
-                    Vector3 backFoot = baseFoot - travelDirection * maxStride;
+                    Vector3 frontFoot = baseFoot + strideAxis * maxStride;
+                    Vector3 backFoot = baseFoot - strideAxis * maxStride;
                     float liftCurve = 0f;
                     if (stairs != null)
                     {
@@ -237,7 +248,7 @@ namespace ZombieSurvivor
                         // Cancel root travel during flat contact; keep heel strike and
                         // toe-off inside the leg's available reach.
                         float offset = Mathf.Clamp((.5f - s) * cycle * stance, -maxStride, maxStride);
-                        foot.Position = baseFoot + travelDirection * offset;
+                        foot.Position = baseFoot + strideAxis * offset;
                         float heelSettle = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .22f, s));
                         float toePush = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.70f, 1f, s));
                         foot.Pitch = heelSettle * heelAngle + toePush * toeAngle;
@@ -255,7 +266,7 @@ namespace ZombieSurvivor
                     // A new camera-relative direction can reverse the target in a
                     // single frame. Pivot the boot gradually instead of teleporting.
                     // A change of direction can reverse the goal while the foot is in the air.
-                    float limit = (foot.Swinging ? 2.22f : 1.22f) * distance;
+                    float limit = (foot.Swinging ? 2.10f : wasPlanted ? .82f : 1.16f) * distance;
                     Vector3 shift = Vector3.ProjectOnPlane(foot.Position - previous, Vector3.up);
                     if (shift.sqrMagnitude > limit * limit)
                         foot.Position += shift.normalized * limit - shift;
@@ -346,7 +357,12 @@ namespace ZombieSurvivor
                 exertion = Mathf.MoveTowards(exertion,runBlend,dt*.75f);
                 hairSwing = Mathf.Lerp(hairSwing,.00165f*gaitBlend*Mathf.Sin(Phase*6.283f-.8f),1-Mathf.Exp(-17f*dt));
                 foreach (var v in hair) vertices[v.index].x += hairSwing * v.weight;
-                foreach (var v in folds) vertices[v.index].z += gaitBlend * v.weight;
+                float crease = Mathf.Sin(Phase * Mathf.PI * 2f + .45f);
+                foreach (var v in folds)
+                {
+                    float side = Mathf.Clamp(restVertices[v.index].x * 8f, -1f, 1f);
+                    vertices[v.index].z += gaitBlend * v.weight * (1f + .58f * crease * side);
+                }
                 needsStandingTorso=true;
             }
             if (VisualTrial.Person && poses is ArenaModels.TravelerPoses { WearsPack: true })
@@ -476,7 +492,7 @@ namespace ZombieSurvivor
             RunTorso = new Pose(new Vector3(-shift * (.022f * walk + .032f * runBlend),
                 -(.030f + .020f * bob) * walk - .023f * bob * runBlend, .035f * runBlend),
                 Quaternion.Euler((5f + bob) * runBlend + .9f * bob * walk,
-                    -swing * (8f * walk + 15f * runBlend), shift * (1.7f * walk - 5f * runBlend)));
+                    chestLag * gaitBlend - swing * (8f * walk + 15f * runBlend), shift * (1.7f * walk - 5f * runBlend)));
             BendTorso(hips, torsoEnd);
         }
 

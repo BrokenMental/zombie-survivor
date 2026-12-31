@@ -57,8 +57,11 @@ namespace ZombieSurvivor
             var camera = session.ArenaCamera;
             var quality = RuntimeOptions.Effective;
             int limit = quality == RuntimeOptions.Quality.Economy ? 4 : quality == RuntimeOptions.Quality.Balanced ? 8 : 12;
-            for (int i = 0; i < count; i++)
-                if (selected[i] != null && (VisualTrial.SunShadows || VisualTrial.LampShadows)) selected[i].CastShadow(false);
+            // Keep the three incumbents until new casters are known. Setting a
+            // renderer off and on each frame dirties its shadow state twice.
+            var old0 = count > 0 ? selected[0] : null;
+            var old1 = count > 1 ? selected[1] : null;
+            var old2 = count > 2 ? selected[2] : null;
             count = 0;
             if (VisualTrial.Vehicles && VisualTrial.Contacts)
                 session.DrawTyres(patch,shade);
@@ -97,6 +100,15 @@ namespace ZombieSurvivor
                 ranks[slot] = rank;
                 count = Mathf.Min(limit, count + 1);
             }
+            ReleaseOld(old0);
+            ReleaseOld(old1);
+            ReleaseOld(old2);
+            void ReleaseOld(EnemyController old)
+            {
+                if (!old) return;
+                for (int j = 0; j < Mathf.Min(count, 3); j++) if (selected[j] == old) return;
+                old.CastShadow(false);
+            }
             for (int i = 0; i < count; i++)
             {
                 var enemy = selected[i];
@@ -114,6 +126,7 @@ namespace ZombieSurvivor
                 {
                     enemy.CastShadow(true);
                 }
+                else if (i < 3) enemy.CastShadow(false);
                 var pose = enemy.DisplayPose;
                 if (!soles.TryGetValue(pose, out var feet))
                 {

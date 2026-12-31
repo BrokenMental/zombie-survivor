@@ -161,6 +161,12 @@ namespace ZombieSurvivor
                 {
                     // The free hand recovers first. The weapon socket still follows the actual wrist.
                     float late = recovery * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.50f, .78f, attackPhase));
+                    if (!armed)
+                    {
+                        elbow.x += side * late * .052f;
+                        elbow.z -= .038f * recovery;
+                        wrist.z += late * .032f;
+                    }
                     if (side < 0) wrist.y += late * (brute ? .046f : .081f);
                     if (brawler) wrist.x += side * .096f * anticipation;
                     if (charger) elbow.x += side * .07f * recovery;

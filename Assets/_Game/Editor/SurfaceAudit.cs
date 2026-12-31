@@ -50,7 +50,24 @@ namespace ZombieSurvivor.Editor
             Debug.Log($"축에 평행한 중복 표면 후보 {hits}쌍 · 내부 면과 가려진 면은 화면에서 재확인하세요.");
         }
 
-        internal static int Scan(IEnumerable<MeshFilter> meshes, Bounds? region)
+        [MenuItem("Zombie Survivor/Audit unique meshes in scene")]
+        private static void InspectScene()
+        {
+            var seen = new HashSet<Mesh>();
+            int flagged = 0;
+            foreach (var filter in Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            {
+                var mesh = filter.sharedMesh;
+                if (!mesh || !mesh.isReadable || !seen.Add(mesh)) continue;
+                int count = Scan(new[] { filter }, null, local: true);
+                if (count == 0) continue;
+                flagged++;
+                Debug.Log($"중복 면 후보 · {mesh.name} · {count}쌍", filter);
+            }
+            Debug.Log($"읽을 수 있는 고유 메시 {seen.Count}개 중 {flagged}개를 이동 화면에서 확인하세요.");
+        }
+
+        internal static int Scan(IEnumerable<MeshFilter> meshes, Bounds? region, bool local = false)
         {
             var planes = new Dictionary<(int axis, int sign, int bin), List<Face>>();
             int hits = 0;
@@ -60,7 +77,8 @@ namespace ZombieSurvivor.Editor
                 if (!mesh || !mesh.isReadable) continue;
                 var vertices = mesh.vertices;
                 var matrix = filter.transform.localToWorldMatrix;
-                for (int i = 0; i < vertices.Length; i++) vertices[i] = matrix.MultiplyPoint3x4(vertices[i]);
+                if (!local)
+                    for (int i = 0; i < vertices.Length; i++) vertices[i] = matrix.MultiplyPoint3x4(vertices[i]);
                 var tris = mesh.triangles;
                 for (int k = 0; k < tris.Length; k += 3)
                 {
@@ -86,7 +104,7 @@ namespace ZombieSurvivor.Editor
                             foreach (var prev in list)
                             {
                                 if (Mathf.Abs(prev.depth - face.depth) > .001f || prev.Separates(face) || face.Separates(prev)) continue;
-                                if (++hits <= 8) Debug.LogWarning($"Surface overlap {prev.owner} / {face.owner}, axis={axis}, depth={face.depth:F4}", filter);
+                                if (++hits <= 8 && !local) Debug.LogWarning($"Surface overlap {prev.owner} / {face.owner}, axis={axis}, depth={face.depth:F4}", filter);
                             }
                         }
                         var key = (axis, sign, bin);

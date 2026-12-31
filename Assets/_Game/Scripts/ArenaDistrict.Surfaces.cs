@@ -228,6 +228,12 @@ namespace ZombieSurvivor
             }
             suiteFinish = MakeDataMap(packed, w, h);
             suiteGrain = MakeDataMap(grain, w, h);
+            foreach (var map in new Texture[] { suiteMaterials.mainTexture, suiteFinish, suiteGrain })
+            {
+                if (!map) continue;
+                map.filterMode = FilterMode.Trilinear;
+                map.anisoLevel = 4;
+            }
             suiteMaterials.SetTexture("_MetallicGlossMap", suiteFinish);
             suiteMaterials.SetFloat("_Smoothness", 1f);
             suiteMaterials.EnableKeyword("_METALLICSPECGLOSSMAP");

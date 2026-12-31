@@ -38,7 +38,7 @@ namespace ZombieSurvivor
         private Vector3 boomOffset;
         private Vector3 lastAnchor, lastRequest;
         private float boomLift, boomPitch;
-        private float releaseDelay, retractSpeed;
+        private float releaseDelay, retractSpeed, extendSpeed;
         private Vector3 coverNormal, coverTangent;
         private float introReturn;
         private float introFieldOfView;
@@ -154,7 +154,7 @@ namespace ZombieSurvivor
         {
             if (introReturn > 0f) view.fieldOfView = FieldOfView;
             boomReady = false;
-            releaseDelay = retractSpeed = 0f;
+            releaseDelay = retractSpeed = extendSpeed = 0f;
             kick=Vector2.zero;
             lastSpeed=brakeHold=shoulderShift=cabinBlend=0;
             walkLead = Vector3.zero;
@@ -637,6 +637,7 @@ namespace ZombieSurvivor
             bool obstructed = distance < offset.magnitude - .001f;
             if (boomReady && obstructed && distance <= previous + .015f)
                 releaseDelay = Mode == CameraMode.Orbit ? VisualTrial.WallDelay : .06f;
+            if (distance <= previous || releaseDelay > 0f) extendSpeed = 0f;
             if (boomReady && distance < previous - 10f * dt)
             {
                 // Retract on the last clear bearing before rounding a sharp edge.
@@ -649,7 +650,8 @@ namespace ZombieSurvivor
                 // Ignore tiny releases at contact and ease back only along a tested ray.
                 float gap = distance - previous;
                 float speed = VisualTrial.CameraWork ? Mathf.Lerp(3.2f, 7f, Mathf.InverseLerp(.05f, .95f, gap)) : 7f;
-                float step = Mathf.Min(speed * dt, gap * (1f - Mathf.Exp(-14f * dt)));
+                extendSpeed = Mathf.MoveTowards(extendSpeed, speed, 85f * dt);
+                float step = Mathf.Min(extendSpeed * dt, gap * (1f - Mathf.Exp(-14f * dt)));
                 if (releaseDelay > 0f) step = 0f;
                 safe *= (previous + step) / distance;
             }

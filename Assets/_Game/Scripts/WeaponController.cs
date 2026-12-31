@@ -575,7 +575,7 @@ namespace ZombieSurvivor
                 muzzleFlash.enabled = !hideWeapon && !melee && age < .075f && !passivePose;
                 if (muzzleFlash.enabled)
                 {
-                    float size = Mathf.SmoothStep(.46f, .06f, age / .075f) * (Suppressed ? .28f : 1f) * (RuntimeOptions.Steady ? .48f : 1f);
+                    float size = Mathf.SmoothStep(.375f, .038f, age / .064f) * (Suppressed ? .28f : 1f) * (RuntimeOptions.Steady ? .48f : 1f);
                     Vector3 p = muzzleFlash.transform.localPosition;
                     p.y += (muzzleFlash.transform.localScale.x - size) * .1f;
                     muzzleFlash.transform.localPosition = p;
@@ -812,12 +812,18 @@ namespace ZombieSurvivor
             // One continuous arc: peak angular speed at contact instead of easing to a stop there.
             float sweep = Phase(age, ClubRaisedAt, ClubFollowThroughAt);
             float angle = Mathf.Lerp(58f, -58f, sweep) * Mathf.Deg2Rad;
-            var pivot = new Vector3(.045f + .235f * Mathf.Sin(angle), .235f - .32f * sweep,
+            var pivot = new Vector3(.052f + .242f * Mathf.Sin(angle), .235f - .32f * sweep,
                 .045f + .386f * Mathf.Cos(angle));
             var rotation = Quaternion.Euler(aimPitch + Mathf.Lerp(-32f, 30f, sweep),
                 Mathf.Lerp(82f, -88f, sweep), Mathf.Lerp(12f, -27f, sweep));
             Pose follow = new Pose(offset + pivot, rotation);
-            if (age < ClubRaisedAt) return BlendCarry(carry, follow, Phase(age, 0f, ClubRaisedAt));
+            if (age < ClubRaisedAt)
+            {
+                float draw = Phase(age, 0f, ClubRaisedAt);
+                Pose ready = BlendCarry(carry, follow, draw);
+                ready.position += new Vector3(.045f, .018f, -.045f) * (4f * draw * (1f - draw));
+                return ready;
+            }
             if (age <= ClubFollowThroughAt) return follow;
             float recovery = Phase(age, ClubFollowThroughAt, ClubRecoveredAt);
             Pose returning = BlendCarry(follow, carry, recovery);

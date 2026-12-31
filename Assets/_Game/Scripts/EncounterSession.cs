@@ -448,19 +448,39 @@ namespace ZombieSurvivor
         {
             // Pay the first prefab, material and pose costs across loading and menu
             // frames. Never call Spawn, advance the wave RNG or register a live enemy.
-            int count = RuntimeOptions.Effective == RuntimeOptions.Quality.Economy ? 6 : 16;
+            int count = RuntimeOptions.Effective == RuntimeOptions.Quality.Economy ? 16 : 100;
             for (int i = 0; i < count && !IsRunning; i++)
             {
                 var spare = Instantiate(EnemyPrefab, transform);
                 spare.gameObject.SetActive(false);
                 enemies.Add(spare);
-                yield return null;
+                if ((i & 3) == 3) yield return null;
             }
             if (Waves == null || Waves.phases == null) yield break;
+            // Start with the two most common sources of first-use geometry.
+            foreach (var kind in new[] { EnemySettings.EnemyKind.Walker, EnemySettings.EnemyKind.Armored })
+            {
+                float idle = 0;
+                ArenaModels.ZombiePose(kind, 0, ref idle);
+                // Fill the standard samples first. Limit preparation time per menu frame.
+                double slice = Time.realtimeSinceStartupAsDouble;
+                for (int pass = 0; pass < 2; pass++)
+                for (int frame = 0; frame < ArenaModels.WalkSamples; frame++)
+                {
+                    if (IsRunning && !IsCinematicPlaying) yield break;
+                    float step = (frame + pass * .5f) / ArenaModels.WalkSamples;
+                    ArenaModels.ZombiePose(kind, .0001f, ref step, true, pass != 0);
+                    if (Time.realtimeSinceStartupAsDouble - slice < .0015) continue;
+                    yield return null;
+                    slice = Time.realtimeSinceStartupAsDouble;
+                }
+            }
+            int seen = 0;
             foreach (var wave in Waves.phases)
             foreach (var kind in wave.variants ?? System.Array.Empty<EnemySettings>())
             {
-                if (kind == null) continue;
+                if (kind == null || (seen & (1 << (int)kind.kind)) != 0) continue;
+                seen |= 1 << (int)kind.kind;
                 if (IsRunning && !IsCinematicPlaying) yield break;
                 float phase = 0f;
                 ArenaModels.ZombiePose(kind.kind, 0f, ref phase);
@@ -758,6 +778,7 @@ namespace ZombieSurvivor
         {
             SurvivorInput.UpdateDevice();
             UpdatePerformanceDisplay();
+            ReadDisplayMode(Keyboard.current);
             var pad = SurvivorInput.Pad;
             var keyboard = Keyboard.current;
             if (InFlight) FlyHome();

@@ -27,13 +27,15 @@ namespace ZombieSurvivor
                 {
                     float x = i * .047f, r = twin ? .046f : .059f;
                     model.Barrel(x, height, muzzle - .014f, muzzle + .16f, r, Paint.Ink);
-                    model.Barrel(x, height, muzzle + .018f, muzzle + .039f, r + .003f, Paint.Steel);
+                    model.Barrel(x, height, muzzle + .018f, muzzle + .042f, r + .004f, Paint.Silver);
+                    model.Barrel(x, height, muzzle + .127f, muzzle + .145f, r + .004f, Paint.Steel);
                 }
             }
             else if (part == GunPart.Sight)
             {
                 model.RoundedBox(0,.143f,.149f,.068f,.09f,.125f,Paint.Navy,.012f);
                 model.Barrel(0,.212f,.044f,.275f,.052f,Paint.Boots,Paint.Cyan);
+                model.Barrel(0,.212f,.052f,.072f,.057f,Paint.Silver,Paint.Cyan);
                 model.Barrel(0,.212f,.24f,.29f,.059f,Paint.Steel,Paint.Cyan);
             }
             else if (part == GunPart.Magazine)

@@ -536,8 +536,8 @@ namespace ZombieSurvivor
                 // Cool skylight separates rooftops and shoulders from the dark side of the street.
                 RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
                 RenderSettings.ambientSkyColor = Color.Lerp(ambient, new Color(.39f, .48f, .61f), night);
-                RenderSettings.ambientEquatorColor = Color.Lerp(ambient, new Color(.30f, .335f, .395f), night);
-                RenderSettings.ambientGroundColor = Color.Lerp(ambient, new Color(.19f, .20f, .235f), night);
+                RenderSettings.ambientEquatorColor = Color.Lerp(ambient, new Color(.334f, .37f, .43f), night);
+                RenderSettings.ambientGroundColor = Color.Lerp(ambient, new Color(.215f, .235f, .27f), night);
             }
             else
             {

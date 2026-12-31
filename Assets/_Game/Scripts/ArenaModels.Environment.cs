@@ -556,8 +556,8 @@ namespace ZombieSurvivor
             for (int i = 0; i < 9; i++)
             {
                 float a = seed * 1.07f + i * 2.4f;
-                float rise = .24f + .42f * Mathf.Sin(a * 3.2f);
-                float scale = .38f + .12f * Mathf.Cos(a * 2);
+                float rise = .23f + .43f * Mathf.Sin(a * 3.2f + seed * .53f);
+                float scale = .38f + .12f * Mathf.Cos(a * 2 + seed);
                 var leaf = center + new Vector3(x * Mathf.Cos(a) * .65f, y * rise, z * Mathf.Sin(a) * .64f);
                 float r = x * scale, h = y * scale, d = z * scale;
                 model.Profile(leaf, rise < .03f ? Paint.DeepGreen : Paint.Jacket, 1, 6,

@@ -7,11 +7,17 @@ namespace ZombieSurvivor
     {
         private const float FlashDuration = .38f;
         private readonly Texture2D vignette = CreateVignette();
-        private float flashUntil;
+        private float flashUntil, previousHit;
+        private bool repeated;
 
-        internal void Play() => flashUntil = Time.unscaledTime + FlashDuration;
+        internal void Play()
+        {
+            repeated = previousHit > 0f && Time.unscaledTime - previousHit < 1.35f;
+            previousHit = Time.unscaledTime;
+            flashUntil = previousHit + FlashDuration;
+        }
 
-        internal void Reset() => flashUntil = 0;
+        internal void Reset() => previousHit = flashUntil = 0;
 
         internal void Draw()
         {
@@ -22,6 +28,11 @@ namespace ZombieSurvivor
             Color tint = GUI.color;
             GUI.color = new Color(1f, 1f, 1f, RuntimeOptions.Steady ? strength * .35f : strength);
             GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), vignette);
+            if (repeated && !RuntimeOptions.Steady)
+            {
+                GUI.color = new Color(1f, .74f, .48f, strength * .58f);
+                GUI.DrawTexture(new Rect(-4, -4, Screen.width + 8, Screen.height + 8), vignette);
+            }
             GUI.color = tint;
         }
 
