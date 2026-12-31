@@ -235,7 +235,7 @@ namespace ZombieSurvivor
                 {
                     Mesh frameMesh = op.IsGlass
                         ? Cached(1, op.Width, op.Height, () => ArenaModels.LobbyGlassDoorFrame(op.Width, op.Height))
-                        : Cached(0, op.Width, op.Height, () => ArenaModels.BuildingDoor(op.Width));
+                        : Cached(0, op.Width, op.Height, () => ArenaModels.BuildingDoor(op.Width, op.Height));
                     var doorObj = Place(floorTransform, frameMesh, floorOrigin + op.LocalPosition,
                         name: $"Hotel F{floorNumber} Door {i + 1}");
                     doorObj.layer = coverLayer;

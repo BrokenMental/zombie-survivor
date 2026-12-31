@@ -342,6 +342,9 @@ namespace ZombieSurvivor.Editor
             player.transform.position = hotel + new Vector3(-1.0f, 1.025f, 1.0f);
             follow.SnapToTarget();
             yield return null;
+            // Teleporting down from an upper floor can take another update to regain ground.
+            // Start timing the dialogue only after the lobby sequence actually begins.
+            for (int i = 0; i < 30 && !session.IsLobbyScenePlaying; i++) yield return null;
             SavePortrait(follow.GetComponent<Camera>(), "hotel-lobby");
             Check(session.IsLobbyScenePlaying, "entering the lobby starts the dialogue");
             yield return VerifyLobbyDialogue(session, keyboard);

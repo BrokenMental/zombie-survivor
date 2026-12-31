@@ -59,7 +59,9 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder(suiteTexture: true);
             float w = footprint.x, d = footprint.y, hx = w * .5f, hz = d * .5f;
-            const float h = HotelStoreyHeight, wall = .31f, inWall = .16f, lobbyDoorWidth = 2.60f;
+            const float h = HotelStoreyHeight, wall = .31f, inWall = .16f, lobbyDoorWidth = 2.40f;
+            const float lobbyLeafHeight = 2.26f, lobbyLintel = lobbyLeafHeight + .04f;
+            const float stairLintel = BuildingDoorHeight + .03f, guestLintel = BuildingDoorHeight + .02f;
             float stairWallX = stairLeft - SuiteWallOffset;
             int landingSide = (floor & 1) == 0 ? -1 : 1;
             float stairDoorCenter = landingSide > 0 ? 4.85f : -3.85f;
@@ -105,18 +107,18 @@ namespace ZombieSurvivor
                     for (int wing = -1; wing <= 1; wing += 2)
                         AddWindowBay(model, cover, panes, z, wing * (lobbyDoorWidth + sideWall) * .5f,
                             sideWall, sideWall - 1.45f, .55f, 2.42f, h, wall, stone, Paint.Denim);
-                    BoxCover(0f, (h + 2.38f) * .5f, z, lobbyDoorWidth, h - 2.38f, wall, Paint.Denim);
+                    BoxCover(0f, (h + lobbyLintel) * .5f, z, lobbyDoorWidth, h - lobbyLintel, wall, Paint.Denim);
                     // Double lobby glass doors (start open for smooth exit, closable with F).
                     float leafWidth = lobbyDoorWidth * .5f;
                     openings.Add(HotelOpening.Hinged(
                         new Vector3(-leafWidth, 0f, z),
                         new Vector3(-leafWidth * .5f, 1.05f, z),
-                        leafWidth, 2.34f, 0f, side > 0 ? 96f : -96f,
+                        leafWidth, lobbyLeafHeight, 0f, side > 0 ? 96f : -96f,
                         startsClosed: false, isGlass: true, openPrompt: "로비 문 열기", closePrompt: "로비 문 닫기"));
                     openings.Add(HotelOpening.Hinged(
                         new Vector3(leafWidth, 0f, z),
                         new Vector3(leafWidth * .5f, 1.05f, z),
-                        leafWidth, 2.34f, 180f, side > 0 ? -96f : 96f,
+                        leafWidth, lobbyLeafHeight, 180f, side > 0 ? -96f : 96f,
                         startsClosed: false, isGlass: true, openPrompt: "로비 문 열기", closePrompt: "로비 문 닫기"));
 
                     model.SoftBox(0f, 2.85f, z + side * 1.06f, 5.25f, .26f, 2.45f, Paint.Navy, .045f);
@@ -167,10 +169,10 @@ namespace ZombieSurvivor
 
             // On the north landings, keep the open leaf beyond both stair approaches.
             {
-                const float doorHalf = .78f;
+                const float doorHalf = .72f;
                 WallZ(stairWallX, -hz + wall, stairDoorCenter - doorHalf, Paint.Peach);
                 WallZ(stairWallX, stairDoorCenter + doorHalf, hz - wall, Paint.Peach);
-                BoxCover(stairWallX, (h + 2.18f) * .5f, stairDoorCenter, inWall, h - 2.18f, doorHalf * 2f, Paint.Denim);
+                BoxCover(stairWallX, (h + stairLintel) * .5f, stairDoorCenter, inWall, h - stairLintel, doorHalf * 2f, Paint.Denim);
                 model.FloorPatch(stairWallX - .25f, stairWallX + .25f,
                     stairDoorCenter - doorHalf, stairDoorCenter + doorHalf,
                     floor == 0 ? GroundFloorFinishHeight + .012f : .038f, Paint.Amber);
@@ -181,7 +183,7 @@ namespace ZombieSurvivor
                 openings.Add(HotelOpening.Hinged(
                     new Vector3(stairWallX, 0f, stairDoorCenter + landingSide * doorHalf),
                     new Vector3(stairWallX, 1.05f, stairDoorCenter),
-                    doorHalf * 2f, 2.15f, landingSide * 90f, -landingSide * 92f,
+                    doorHalf * 2f, BuildingDoorHeight, landingSide * 90f, -landingSide * 92f,
                     startsClosed: false, isGlass: false, openPrompt: "계단실 문 열기", closePrompt: "계단실 문 닫기"));
             }
 
@@ -213,8 +215,8 @@ namespace ZombieSurvivor
 
             void AddBalconyBay(float z, int side, float center, float bayWidth, float slideDir)
             {
-                const float openingWidth = 2.00f;
-                const float lintel = 2.40f;
+                const float openingWidth = 1.84f;
+                const float lintel = 2.32f;
                 AddWindowBay(model, cover, panes, z, center, bayWidth, openingWidth,
                     .04f, lintel, h, wall, stone, Paint.Denim, glazed: false);
                 // Bottom aluminum sliding track
@@ -222,7 +224,7 @@ namespace ZombieSurvivor
                 openings.Add(HotelOpening.Sliding(
                     new Vector3(center, .04f, z),
                     openingWidth, lintel - .04f,
-                    new Vector3(slideDir * 1.65f, 0f, 0f),
+                    new Vector3(slideDir * (openingWidth - .35f), 0f, 0f),
                     startsClosed: true, roomLock: floor == 4 && side == 1 && slideDir < 0f
                         ? ArenaDistrict.RoomLock.None : ArenaDistrict.RoomLock.OtherGuest));
 
@@ -358,7 +360,7 @@ namespace ZombieSurvivor
                 const float restLeft = 2.15f;
                 const float restSouth = 3.70f;
                 const float restDoorCenter = 3.35f;
-                const float restDoorHalf = .50f;
+                const float restDoorHalf = .48f;
                 WallZ(restLeft, restSouth, innerNorth, Paint.Peach);
                 WallX(restLeft, restDoorCenter - restDoorHalf, restSouth, Paint.Peach);
                 WallX(restDoorCenter + restDoorHalf, stairWallX, restSouth, Paint.Peach);
@@ -431,7 +433,7 @@ namespace ZombieSurvivor
                 {
                     float corridorZ = side * HotelCorridorHalf;
                     float outerZ = side > 0 ? innerNorth : innerSouth;
-                    float doorHalf = isStartingSuite ? .72f : .58f;
+                    float doorHalf = isStartingSuite ? .66f : .54f;
                     float doorCenter = right - 1.00f;
 
                     // Corridor wall with room entry door
@@ -439,7 +441,7 @@ namespace ZombieSurvivor
                     WallX(doorCenter + doorHalf, right + .08f, corridorZ, Paint.Peach);
                     AddBaseboard(left - .08f, doorCenter - doorHalf);
                     AddBaseboard(doorCenter + doorHalf, right + .08f);
-                    BoxCover(doorCenter, (h + 2.16f) * .5f, corridorZ, doorHalf * 2f, h - 2.16f, inWall, Paint.Denim);
+                    BoxCover(doorCenter, (h + guestLintel) * .5f, corridorZ, doorHalf * 2f, h - guestLintel, inWall, Paint.Denim);
                     int roomNumber = (floor + 1) * 100 + (isWest ? 1 : 3) + (side < 0 ? 1 : 0);
                     model.HotelSign(roomNumber.ToString(), new Vector3(doorCenter, 2.41f, corridorZ - side * .115f),
                         side > 0 ? 180f : 0f, .60f, .023f, Paint.Navy);
@@ -447,14 +449,14 @@ namespace ZombieSurvivor
                     openings.Add(HotelOpening.Hinged(
                         new Vector3(doorCenter - doorHalf, 0f, corridorZ),
                         new Vector3(doorCenter, 1.05f, corridorZ),
-                        doorHalf * 2f, 2.14f, 0f, isStartingSuite || side < 0 ? 92f : -92f,
+                        doorHalf * 2f, BuildingDoorHeight, 0f, isStartingSuite || side < 0 ? 92f : -92f,
                         startsClosed: true, isGlass: false, openPrompt: "객실 문 열기", closePrompt: "객실 문 닫기",
                         roomLock: isStartingSuite ? ArenaDistrict.RoomLock.StartingRoom : ArenaDistrict.RoomLock.OtherGuest));
 
                     // En-suite bathroom in the inner-west corner of the room
                     float bathWallX = left + 2.40f;
                     float bathOuterZ = side * 3.72f;
-                    const float bathDoorHalf = .70f;
+                    const float bathDoorHalf = .64f;
                     float bathDoorCenter = side * 2.50f;
                     WallX(left, bathWallX, bathOuterZ, Paint.Peach);
                     float nearWallZ = side * (HotelCorridorHalf + .08f);

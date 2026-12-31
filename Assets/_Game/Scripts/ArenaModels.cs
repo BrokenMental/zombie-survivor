@@ -1508,8 +1508,8 @@ namespace ZombieSurvivor
         }
 
         internal const float BuildingWallThickness = .36f;
-        internal const float ShopDoorWidth = 1.65f;
-        internal const float BuildingDoorHeight = 2.15f;
+        internal const float ShopDoorWidth = 1.52f;
+        internal const float BuildingDoorHeight = 2.10f;
         internal const float BuildingStoryHeight = 2.90f;
         internal const float BuildingWindowWidth = 1.25f;
         internal const float BuildingWindowHeight = 1.10f;
@@ -1608,11 +1608,11 @@ namespace ZombieSurvivor
             return model.Build("Street shop door surround");
         }
 
-        internal static Mesh BuildingDoor(float width)
+        internal static Mesh BuildingDoor(float width, float height = BuildingDoorHeight)
         {
             var model = new ModelBuilder();
             // The left jamb is the door's pivot.
-            model.Box(width * .5f, BuildingDoorHeight * .5f, 0f, width - .035f, BuildingDoorHeight - .04f, .10f, Paint.Rust, .02f);
+            model.Box(width * .5f, height * .5f, 0f, width - .035f, height - .04f, .10f, Paint.Rust, .02f);
             model.Box(width * .5f, 1.54f, 0f, width - .27f, .67f, .116f, Paint.Boots, .012f);
             model.Box(width * .5f, 1.54f, 0f, width - .32f, .62f, .124f, Paint.Navy, .012f);
             model.RoundedBox(width * .5f, .177f, 0f, width - .12f, .23f, .114f, Paint.Steel, .014f);
