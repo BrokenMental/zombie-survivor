@@ -70,6 +70,8 @@ namespace ZombieSurvivor
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private MeshFilter handsModel;
         private MeshRenderer handsRenderer;
+        private MeshFilter reloadAmmo;
+        private MeshRenderer reloadAmmoRenderer, reloadHand;
         private Renderer muzzleFlash;
         private const float ShotVolume = .65f;
         private AudioSource shotAudio;
@@ -148,6 +150,21 @@ namespace ZombieSurvivor
             handsRenderer.sharedMaterial = modelMaterial;
             handsRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             handsRenderer.enabled = false;
+            reloadHand = ReloadPart("Loading hand", ArenaModels.ReloadPalm());
+            reloadAmmoRenderer = ReloadPart("Loading ammunition", null);
+            reloadAmmo = reloadAmmoRenderer.GetComponent<MeshFilter>();
+
+            MeshRenderer ReloadPart(string name, Mesh mesh)
+            {
+                var part = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
+                part.transform.SetParent(hands.transform, false);
+                part.GetComponent<MeshFilter>().sharedMesh = mesh;
+                var renderer = part.GetComponent<MeshRenderer>();
+                renderer.sharedMaterial = modelMaterial;
+                renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                renderer.enabled = false;
+                return renderer;
+            }
 
             var flash = new GameObject("Muzzle Flash", typeof(MeshFilter), typeof(MeshRenderer));
             flash.transform.SetParent(gunModel.transform, false);
@@ -274,7 +291,7 @@ namespace ZombieSurvivor
         {
             if (SuppressAttacksForBenchmark) return;
             if (!Session.IsRunning || Session.Driving || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
-            if (Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder || Session.Player.IsUsingObstacle)
+            if (Session.Player.IsTripping || Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder || Session.Player.IsUsingObstacle)
             {
                 CancelClubSwing();
                 target = null;
@@ -437,13 +454,14 @@ namespace ZombieSurvivor
                 || player.IsClimbingLadder || (player.IsUsingObstacle && !player.IsStrikingWindow);
             bool firstPerson = !Session.Driving && !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
             bool passivePose = player.IsResting || player.IsHiding;
+            bool loading = !melee && Supply.Reloading && !passivePose && !player.IsTripping && !hideWeapon && !Session.IsPlayerGrabbed && !player.IsRolling;
             bool firearmLowReady = !melee && !firstPerson;
             float carryBlend = player.IsHiding ? 1f : player.RestGripBlend;
             float clubAge = ClubAge;
             bool clubSwing = model == WeaponSettings.WeaponModel.Club && !passivePose && clubAge < ClubRecoveredAt;
             bool punchSwing = fists && !passivePose && clubAge < PunchRecoveredAt;
-            bool attacking = !passivePose && (melee ? (clubSwing || punchSwing) : Session.IsRunning && (target != null || age < .20f));
-            bool usingItem = player.UpdateItemGesture(attacking || Session.IsPlayerGrabbed || Session.Driving ||
+            bool attacking = !passivePose && !player.IsTripping && !loading && (melee ? (clubSwing || punchSwing) : Session.IsRunning && (target != null || age < .20f));
+            bool usingItem = player.UpdateItemGesture(loading || attacking || Session.IsPlayerGrabbed || Session.Driving ||
                 Session.IsCinematicPlaying || player.HitReaction > 0f, firstPerson);
             hideWeapon |= usingItem || player.ShrubHideBlend > 0f;
             // Commit the attack pose with the shot. Drawing early and returning to carry use the same hand path.
@@ -514,11 +532,21 @@ namespace ZombieSurvivor
                 mount = strike.position;
                 rotation = strike.rotation;
             }
-            if (!melee && Supply.Reloading && !passivePose)
+            float progress = loading ? Supply.ReloadProgress : 0;
+            float lift = Phase(progress, 0, .21f) * (1 - Phase(progress, .80f, 1));
+            if (loading)
             {
-                float tilt = Mathf.Sin(Mathf.PI * Supply.ReloadProgress);
-                rotation *= Quaternion.Euler(-18f * tilt, 0f, -32f * tilt);
-                mount += Vector3.up * (.10f * tilt);
+                // Present the feed port, seat the round, then bring the muzzle back on line.
+                float seat = Phase(progress, .61f, .70f) * (1 - Phase(progress, .70f, .78f));
+                // Eye height changes when crouching or looking downhill.
+                Transform parent = GunVisual.parent;
+                Vector3 chest = firstPerson ? parent.InverseTransformPoint(
+                    view.transform.TransformPoint(new Vector3(.14f, -.105f, .54f))) :
+                    new Vector3(.105f, .08f, .36f) + ArenaModels.CrouchTorsoOffset * player.CrouchPoseBlend;
+                mount = Vector3.Lerp(mount, chest + Vector3.up * (.026f * seat), lift);
+                Quaternion tilt = Quaternion.Euler(-14 - seat * 6, -23, -48);
+                if (firstPerson) tilt = Quaternion.Inverse(parent.rotation) * view.transform.rotation * tilt;
+                rotation = Quaternion.Slerp(rotation, tilt, lift);
             }
             float tuck = player.RollTuck;
             if (tuck > 0f)
@@ -542,7 +570,7 @@ namespace ZombieSurvivor
             Vector3 bodyOffset = followBody ? body.localPosition : Vector3.zero;
             GunVisual.SetLocalPositionAndRotation(bodyOffset + bodyRotation * (mount - rotation * barrel), bodyRotation * rotation);
             if ((tuck > 0f || player.LandingWeight > 0f) && followBody) KeepWeaponAboveFloor(player.transform.position.y - 1f);
-            bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || draw > .04f || player.IsStrikingWindow);
+            bool showFirstPersonWeapon = !hideWeapon && !passivePose && (oneHandedCarry || lift > .04f || draw > .04f || player.IsStrikingWindow);
             bool showFirstPersonPunch = firstPerson && punchSwing && !Session.IsCinematicPlaying && Session.State != EncounterSession.SessionState.Ready;
             gunRenderer.forceRenderingOff = hideWeapon || (firstPerson && !showFirstPersonWeapon);
             int tintState = IsUnarmed || Supply == null ? 0 : Broken ? 2
@@ -557,6 +585,33 @@ namespace ZombieSurvivor
             }
             handsRenderer.enabled = (firstPerson && showFirstPersonWeapon && !player.IsStrikingWindow) || showFirstPersonPunch;
             bool holdsFlashlight = Session.Vision.HoldingFlashlight;
+            bool feed = loading && !hideWeapon && !holdsFlashlight;
+            Vector3 loadingWrist = Vector3.zero;
+            float reach = Phase(progress, .12f, .40f) * (1 - Phase(progress, .74f, .94f));
+            reloadHand.enabled = feed && firstPerson && handsRenderer.enabled;
+            reloadAmmoRenderer.enabled = feed && progress >= .37f && progress < .69f;
+            if (feed)
+            {
+                bool shell = model == WeaponSettings.WeaponModel.Shotgun;
+                float forward = model switch
+                {
+                    WeaponSettings.WeaponModel.Smg => .246f,
+                    WeaponSettings.WeaponModel.Rifle => .172f,
+                    WeaponSettings.WeaponModel.Shotgun => .16f,
+                    _ => 0f
+                };
+                Vector3 socket = new Vector3(0, shell ? -.068f : -.175f, forward) * ArenaModels.HeldScale(model);
+                Vector3 approach = socket + new Vector3(-.04f, -.18f, -.04f);
+                Vector3 pocket = new Vector3(-.20f, -.36f, -.10f);
+                Vector3 cartridge = Vector3.Lerp(pocket, approach, Phase(progress, .38f, .57f));
+                cartridge = Vector3.Lerp(cartridge, socket, Phase(progress, .57f, .71f));
+                reloadAmmo.sharedMesh = ArenaModels.ReloadAmmo(shell);
+                reloadAmmo.transform.localPosition = cartridge;
+                Vector3 support = ArenaModels.WeaponGrip(model, true) * ArenaModels.HeldScale(model);
+                Vector3 wrist = Vector3.Lerp(support, cartridge + new Vector3(-.052f, -.032f, -.018f), reach);
+                reloadHand.transform.localPosition = wrist;
+                loadingWrist = body.InverseTransformPoint(reloadHand.transform.position);
+            }
             if (handsRenderer.enabled)
             {
                 if (showFirstPersonPunch)
@@ -568,7 +623,7 @@ namespace ZombieSurvivor
                 }
                 else
                 {
-                    handsModel.sharedMesh = ArenaModels.WeaponHands(model, draw > .65f && !holdsFlashlight);
+                    handsModel.sharedMesh = ArenaModels.WeaponHands(model, !loading && draw > .65f && !holdsFlashlight);
                 }
             }
             if (muzzleFlash != null)
@@ -680,6 +735,7 @@ namespace ZombieSurvivor
                 freeLeft = PlayerController.TiltPoint(freeLeft, hitTilt);
                 Vector3 finalRight = Vector3.Lerp(freeRight, right, rightGrip);
                 Vector3 finalLeft = holdsFlashlight ? Session.Vision.FlashlightGrip : Vector3.Lerp(freeLeft, left, leftGrip);
+                if (feed && !firstPerson) finalLeft = loadingWrist;
                 if (punchSwing)
                 {
                     float windup = Phase(clubAge, 0f, PunchWindupAt);
@@ -743,7 +799,7 @@ namespace ZombieSurvivor
                 else
                 {
                     grasp = punchSwing ? Vector2.one : new Vector2(rightGrip, holdsFlashlight ? 1f : leftGrip);
-                    if (!attacking && !passivePose && player.HasReach(out Vector3 reachWorld, out float reachBlend))
+                    if (!loading && !attacking && !passivePose && player.HasReach(out Vector3 reachWorld, out float reachBlend))
                     {
                         Vector3 reachLocal = body.InverseTransformPoint(reachWorld);
                         reachLocal = Vector3.ClampMagnitude(reachLocal - TravelerRig.Shoulder, .66f)

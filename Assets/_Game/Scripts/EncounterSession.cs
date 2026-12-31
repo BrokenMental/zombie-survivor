@@ -295,6 +295,8 @@ namespace ZombieSurvivor
         private int spawnCount;
         private float resumeTimeScale;
         private ArenaDistrict district;
+        internal bool CatchesFoot(Vector3 root, Vector3 direction, float step) =>
+            district != null && district.CatchesFoot(root, direction, step);
         private FollowCamera followCamera;
         private BattleRangeOverlay rangeOverlay;
         private readonly Plane[] spawnPlanes = new Plane[6];

@@ -659,12 +659,15 @@ namespace ZombieSurvivor
             return Mesh;
         }
 
-        internal Mesh Land(float weight)
+        internal Mesh Land(float weight, bool tripped = false)
         {
             Pose torso = LandingTorso(weight);
             FoldTorso(torso);
             // Stagger the feet around the supporting hand without rotating the soles into the floor.
-            SkinLeg(0, torso.position, RestAnkle + feet[0].RestOffset + new Vector3(-.065f, 0, -.25f) * weight, Quaternion.identity);
+            // A caught toe trails behind the hips while the other leg and the supporting palm brake the fall.
+            Vector3 trailing = tripped ? new Vector3(-.08f, .12f, -.43f) : new Vector3(-.065f, 0, -.25f);
+            SkinLeg(0, torso.position, RestAnkle + feet[0].RestOffset + trailing * weight,
+                tripped ? Quaternion.Euler(48f * weight, 0, 0) : Quaternion.identity);
             SkinLeg(1, torso.position, RestAnkle + feet[1].RestOffset + new Vector3(.075f, 0, .09f) * weight, Quaternion.identity);
             UploadPose();
             return Mesh;

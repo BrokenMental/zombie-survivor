@@ -118,6 +118,38 @@ namespace ZombieSurvivor
             return model.Build("Fists");
         }
 
+        // The support hand and the cartridge are separate from the fixed firing grip.
+        private static Mesh reloadPalm, spareMagazine, spareShell;
+        internal static Mesh ReloadPalm()
+        {
+            if (reloadPalm) return reloadPalm;
+            var model = new ModelBuilder();
+            model.Limb(new Vector3(-.19f, -.34f, -.22f), Vector3.zero, .123f, Paint.Jacket);
+            model.Limb(new Vector3(-.044f, -.08f, -.05f), Vector3.zero, .131f, Paint.DeepGreen);
+            model.RoundedBox(0, .023f, .015f, .107f, .12f, .139f, Paint.TravelerSkin, .035f);
+            for (int i = 0; i < 4; i++)
+                model.RoundedBox(.039f, -.013f + i * .024f, .072f, .090f, .023f, .046f, Paint.Peach, .011f);
+            model.RoundedBox(.049f, .058f, -.021f, .067f, .038f, .092f, Paint.TravelerSkin, .018f);
+            return reloadPalm = model.Build("Loading hand");
+        }
+
+        internal static Mesh ReloadAmmo(bool shell)
+        {
+            if (shell && spareShell) return spareShell;
+            if (!shell && spareMagazine) return spareMagazine;
+            var model = new ModelBuilder();
+            if (shell)
+            {
+                model.Barrel(0, 0, -.048f, .046f, .019f, Paint.Rust);
+                model.Barrel(0, 0, -.052f, -.029f, .020f, Paint.Amber);
+                return spareShell = model.Build("Shotgun shell");
+            }
+            model.RoundedBox(0, 0, 0, .049f, .14f, .072f, Paint.Steel, .009f);
+            model.RoundedBox(0, -.068f, 0, .059f, .018f, .078f, Paint.Ink, .005f);
+            model.Barrel(0, .070f, -.028f, .030f, .012f, Paint.Amber);
+            return spareMagazine = model.Build("Spare magazine");
+        }
+
         private static Mesh CreateLongGun(bool compact, bool carbine = false, GunPart part = GunPart.None)
         {
             var model = new ModelBuilder();

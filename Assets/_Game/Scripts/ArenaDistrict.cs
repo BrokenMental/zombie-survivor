@@ -2084,6 +2084,7 @@ namespace ZombieSurvivor
             // Append after downtown to preserve the original roof chest and interaction order.
             foreach (var shop in outerShops)
                 PlaceBuilding(shop.position, new Vector3(14f, 0f, 15f), shop.block, string.Empty);
+            tripHazards.Clear();
             BuildEarthquakeRuins();
             SetStreetWeather();
             if (theme == Theme.HarborMarket) BuildHarborMarketLandmarks();
@@ -2142,6 +2143,16 @@ namespace ZombieSurvivor
             particleMaterial.mainTexture = softParticleTex;
             if (particleMaterial.HasProperty("_BaseMap")) particleMaterial.SetTexture("_BaseMap", softParticleTex);
             particleMaterial.renderQueue = 3000;
+        }
+
+        // Only real, jagged debris catches a foot. Stairs, pavements and pickup triggers are safe.
+        private readonly HashSet<Collider> tripHazards = new();
+
+        internal bool CatchesFoot(Vector3 root, Vector3 direction, float step)
+        {
+            Vector3 ankle = root + Vector3.down * .86f;
+            return Physics.SphereCast(ankle, .085f, direction, out RaycastHit hit, .51f + step,
+                1 << coverLayer, QueryTriggerInteraction.Ignore) && tripHazards.Contains(hit.collider);
         }
 
         private void BuildEarthquakeRuins()
@@ -2215,6 +2226,7 @@ namespace ZombieSurvivor
                 Vector3 edge = longAlongStreet ? new Vector3(dip.half.x, 0f, .72f) : new Vector3(.72f, 0f, -dip.half.y);
                 var rim = ArenaModels.DepressionDebris(index);
                 var fracturedRoad = PlaceBuildingDebris(rim, At(dip.center.x, 0f, dip.center.y) + edge, $"Broken road edge {index + 1}");
+                tripHazards.Add(fracturedRoad.GetComponent<Collider>());
                 fracturedRoad.transform.rotation = Quaternion.Euler(0f, longAlongStreet ? 90f : 0f, 0f);
             }
             var cones = ArenaModels.RoadIncidentMarkers();
@@ -2246,7 +2258,9 @@ namespace ZombieSurvivor
                 var obj = Place(districtRoot, rubble, pos, name: $"Earthquake rubble {++placedRubble}");
                 obj.layer = coverLayer;
                 mapMeshes.Add((obj.transform, rubble, MapMaterial.Debris));
-                obj.AddComponent<MeshCollider>().sharedMesh = rubble;
+                var hazard = obj.AddComponent<MeshCollider>();
+                hazard.sharedMesh = rubble;
+                tripHazards.Add(hazard);
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = Vector3.one * s;
             }

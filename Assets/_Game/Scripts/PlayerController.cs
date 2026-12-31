@@ -84,6 +84,23 @@ namespace ZombieSurvivor
         private float landingStarted = float.NegativeInfinity;
         private float landingDuration;
         private float landingBrace;
+        private float sprintDistance;
+        private float tripUntil, tripRearm;
+        internal bool IsTripping => Time.time < tripUntil;
+
+        private void Trip(Vector3 heading)
+        {
+            FaceTravel(heading);
+            IsSprinting = false;
+            sprintDistance = 0;
+            landingStarted = Time.time;
+            landingBrace = 1;
+            landingDuration = .88f;
+            tripUntil = landingStarted + landingDuration;
+            tripRearm = tripUntil + 1.25f;
+            arena.Audio?.PlayStep(BattleAudio.StepSound.Land);
+        }
+
         internal float LandingReach => LandingWeight > 0f
             ? 1f - Mathf.SmoothStep(0f, 1f, (Time.time - landingStarted) / .14f) : 0f;
         internal float LandingWeight { get; private set; }
@@ -391,6 +408,7 @@ namespace ZombieSurvivor
             ResetPhysicalActions();
             verticalSpeed = 0;
             fallDistance = FallRecoveryRemaining = LandingWeight = 0f;
+            sprintDistance = tripUntil = tripRearm = 0f;
             landingStarted = float.NegativeInfinity;
             elevatorDamagePaid = 0;
             injurySpeed = 1f;
@@ -460,7 +478,7 @@ namespace ZombieSurvivor
 
         public void RequestRoll()
         {
-            if (IsTraversing || FallRecoveryRemaining > 0f) return;
+            if (IsTripping || IsTraversing || FallRecoveryRemaining > 0f) return;
             if (IsResting && !TryStandUp()) return;
             if (IsHiding) ExitHide();
             if (isActiveAndEnabled && IsGrounded && rollRemaining <= 0 && RollCooldownRemaining <= 0)
@@ -472,6 +490,7 @@ namespace ZombieSurvivor
 
         public void RequestJump()
         {
+            if (IsTripping) return;
             if (IsHanging)
             {
                 ledgeActive = false;
@@ -1451,10 +1470,21 @@ namespace ZombieSurvivor
                 : view == null ? Vector3.forward : Vector3.ProjectOnPlane(view.forward, Vector3.up).normalized;
             Vector3 right = Vector3.Cross(Vector3.up, forward);
             Vector3 direction = Vector3.ClampMagnitude(input.x * right + input.y * forward, 1f);
-            if (SurvivorInput.Roll) RequestRoll();
-            if (SurvivorInput.Jump) RequestJump();
-            if (SurvivorInput.Crouch) ToggleCrouch();
-            else if (SurvivorInput.Prone) ToggleProne();
+            if (IsTripping && (IsTraversing || IsResting || IsHiding || arena?.IsPlayerGrabbed == true || arena?.IsCinematicPlaying == true))
+            {
+                tripUntil = 0;
+                landingStarted = float.NegativeInfinity;
+                LandingWeight = 0f;
+            }
+            if (IsTripping)
+            {
+                jumpRequested = rollRequested = false;
+                direction = Vector3.zero;
+            }
+            else if (SurvivorInput.Roll) RequestRoll();
+            if (!IsTripping && SurvivorInput.Jump) RequestJump();
+            if (!IsTripping && SurvivorInput.Crouch) ToggleCrouch();
+            else if (!IsTripping && SurvivorInput.Prone) ToggleProne();
             if (IsTraversing || IsResting || IsHiding || IsRolling || arena?.IsPlayerGrabbed == true)
                 takeoff = softLanding = 0f;
             if (arena != null && arena.IsPlayerGrabbed)
@@ -1608,7 +1638,7 @@ namespace ZombieSurvivor
             else transform.forward = TravelFacing;
 
             bool sprintKeyHeld = SurvivorInput.Sprint;
-            bool wantsSprint = FallRecoveryRemaining <= 0f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
+            bool wantsSprint = !IsTripping && FallRecoveryRemaining <= 0f && (sprintKeyHeld || sprintTouchHeld || sprintMouseHeld);
             if (wantsSprint) IsCrouching = false;
             CrouchBlend = Mathf.MoveTowards(CrouchBlend, IsCrouching && IsGrounded && rollingTime <= 0f ? 1f : 0f,
                 dt / CrouchTransitionDuration);
@@ -1660,6 +1690,15 @@ namespace ZombieSurvivor
             // Preserve the 60 Hz noise floor as a speed, even for very short frames.
             float motionThreshold = .06f * dt;
             IsMoving = direction.sqrMagnitude > .01f && Vector3.Dot(travel, direction) > motionThreshold;
+            bool running = IsSprinting && IsGrounded && !jumping && takeoff <= 0 && !IsRolling;
+            if (!running) sprintDistance = 0f;
+            else
+            {
+                if (sprintDistance >= .8f && Time.time >= tripRearm && arena != null &&
+                    arena.CatchesFoot(startPosition, direction.normalized, displacement.magnitude))
+                    Trip(direction.normalized);
+                else sprintDistance += travel.magnitude;
+            }
             UpdateLanding();
             UpdateStamina(dt, IsSprinting && IsGrounded && Vector3.Dot(travel, direction.normalized) > .1f * dt);
 
@@ -1820,7 +1859,7 @@ namespace ZombieSurvivor
                 visualYaw = yaw;
                 BodyVisual.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
                 travelerRig.Reset(transform.position, yaw);
-                bodyModel.sharedMesh = travelerRig.Land(LandingWeight);
+                bodyModel.sharedMesh = travelerRig.Land(LandingWeight, IsTripping);
                 SyncFaceOverlay();
                 return;
             }

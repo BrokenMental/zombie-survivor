@@ -92,6 +92,7 @@ namespace ZombieSurvivor.Editor
                 session.SkipIntro();
                 yield return new WaitForSeconds(.4f);
 
+                VerifyStreetAndDamage(session);
                 VerifyWardrobeSides();
                 VerifyRoadSuppliesAndRoute(session);
                 VerifyMovablePropsAndSneakers(session);
@@ -111,6 +112,46 @@ namespace ZombieSurvivor.Editor
                 VerifyCampaign(session);
 
                 Finish();
+            }
+
+            private void VerifyStreetAndDamage(EncounterSession session)
+            {
+                Vector3 pass = new Vector3(-34.4f, 0, 44);
+                float low = session.StreetHeight(pass + Vector3.right * 8);
+                float high = session.StreetHeight(pass + Vector3.left * 8);
+                Check(high > low && session.StreetHeight(pass) > low && session.StreetHeight(pass) < high,
+                    "the western approach climbs between two level lots");
+                Check(!session.CatchesFoot(pass + Vector3.up * (session.StreetHeight(pass) + 1), Vector3.left, .1f),
+                    "a continuous slope is not a trip hazard");
+                if (!VisualTrial.Surfaces) return;
+
+                // Cinematic spawns stay out of the live wave, allowing reuse of the same object.
+                var enemy = Instantiate(session.EnemyPrefab, session.transform);
+                try
+                {
+                    var armor = session.Waves.phases.SelectMany(phase => phase.variants).First(
+                        settings => settings != null && settings.kind == EnemySettings.EnemyKind.Armored);
+                    var renderer = enemy.GetComponent<Renderer>();
+                    foreach (var kind in new[] { armor, session.BruteSettings })
+                    {
+                        enemy.Spawn(session, kind, Vector3.up, cinematic: true);
+                        Material intact = renderer.sharedMaterial;
+                        for (int stage = 1; stage <= 3; stage++)
+                        {
+                            int remaining = kind.health * (4 - stage) / 4;
+                            enemy.Health.TakeDamage(enemy.Health.Current - remaining);
+                            Material damaged = renderer.sharedMaterial;
+                            Check(damaged != intact && damaged.HasProperty("_Wear") && damaged.GetFloat("_Wear") == stage
+                                && damaged.GetFloat("_Plate") == (kind == armor ? 1 : 0),
+                                kind.name + " damage stage " + stage);
+                        }
+                        enemy.gameObject.SetActive(false);
+                        enemy.Spawn(session, session.Settings, Vector3.up, cinematic: true);
+                        Check(renderer.sharedMaterial == intact, "reuse clears " + kind.name + " damage");
+                        enemy.gameObject.SetActive(false);
+                    }
+                }
+                finally { Destroy(enemy.gameObject); }
             }
 
             private void VerifyFieldChoices(EncounterSession session, CampaignSettings data)
@@ -700,7 +741,8 @@ namespace ZombieSurvivor.Editor
                     int total = supply.Loaded + supply.Reserve;
                     supply.SpendUse();
                     Check(!supply.ReadyToFire(0, true) && !supply.ReadyToFire(gun.reloadSeconds * .5f, false)
-                        && supply.Loaded == gun.magazineSize - 1, gun.name + " partial reload waits");
+                        && Mathf.Approximately(supply.ReloadProgress, .5f)
+                        && supply.Loaded == gun.magazineSize - 1, gun.name + " half reload animates before transfer");
                     supply.CancelReload();
                     Check(supply.ReadyToFire(0, false) && supply.Loaded + supply.Reserve == total - 1,
                         gun.name + " cancellation preserves rounds");
