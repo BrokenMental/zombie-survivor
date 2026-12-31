@@ -298,6 +298,7 @@ namespace ZombieSurvivor
                 HudPaint.Dot(player, 3f, Color.white);
             }
             if (full) DrawLegend(rect, legend);
+            else PlaceMapKey(rect, player);
 
             void MarkObject(Vector3 target, Icon icon, bool active)
             {
@@ -309,6 +310,24 @@ namespace ZombieSurvivor
                 p = SeparateIcon(p, player, radius + 5f, gap, rect, radius);
                 placedIcons.Add(p);
                 HudPaint.MapIcon(p, size, icon, active);
+            }
+        }
+
+        internal Rect MapKey { get; private set; }
+
+        private void PlaceMapKey(Rect rect, Vector2 player)
+        {
+            // Keep position markers accurate. If one occupies the corner, slide the key along the edge.
+            for (int slot = 0; slot < 6; slot++)
+            {
+                Rect key = new Rect(rect.xMax - 12 - slot % 3 * 12, rect.yMax - 11 - slot / 3 * 11, 11, 10);
+                MapKey = key;
+                Rect clearance = Rect.MinMaxRect(key.x - 6, key.y - 6, key.xMax + 6, key.yMax + 6);
+                if (clearance.Contains(player)) continue;
+                bool occupied = false;
+                foreach (Vector2 marker in placedIcons)
+                    if (clearance.Contains(marker)) { occupied = true; break; }
+                if (!occupied) break;
             }
         }
 

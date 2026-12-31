@@ -149,7 +149,7 @@ namespace ZombieSurvivor
             glass = activeGlass = life = energy = exhausted = heart = bolt = halo = null;
         }
 
-        private static void Round(Rect rect, Color tint, float radius, Texture texture = null, float border = 0f)
+        internal static void Round(Rect rect, Color tint, float radius, Texture texture = null, float border = 0f)
         {
             if (rect.width <= 0f) return;
             GUI.DrawTexture(rect, texture ?? Texture2D.whiteTexture, ScaleMode.StretchToFill, true,

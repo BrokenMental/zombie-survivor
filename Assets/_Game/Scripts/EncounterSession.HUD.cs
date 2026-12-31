@@ -249,7 +249,9 @@ namespace ZombieSurvivor
 
         private bool OverlapsGuidance(Rect rect)
         {
-            if (rect.Overlaps(PrototypeGUI.ObjectivePanel)) return true;
+            Rect mini = PrototypeGUI.MiniMap;
+            if (rect.Overlaps(mini) || (routeDisplay > 0 && rect.Overlaps(new Rect(mini.x, mini.yMax, 110, 188)))
+                || rect.Overlaps(PrototypeGUI.ObjectivePanel)) return true;
             if (Application.isMobilePlatform)
                 return rect.yMax > PrototypeGUI.ObjectivePanel.yMin
                     && (rect.yMax > PrototypeGUI.Height - 31f || rect.xMax > PrototypeGUI.CrouchButton.xMin);
@@ -333,6 +335,7 @@ namespace ZombieSurvivor
 
         private void DrawMiniMap()
         {
+            if (Event.current.type != EventType.Repaint) return;
             Rect mini = PrototypeGUI.MiniMap;
             float size = PrototypeGUI.MiniMapSize;
             PrototypeGUI.HudFrame(mini, false);
@@ -346,11 +349,13 @@ namespace ZombieSurvivor
                     lastMapDistance = meters;
                     mapDistance = $"{meters}m";
                 }
-                PrototypeGUI.Label(new Rect(mini.x + 5, mini.yMax - 16, mini.width - 28, 14), mapDistance, PrototypeGUI.HelpAction);
+                var distance = new Rect(mini.x, mini.yMax + 1, 28, 11);
+                HudPaint.GuidancePanel(distance);
+                PrototypeGUI.Label(distance, mapDistance, PrototypeGUI.KeyCaption);
             }
-            var map = new Rect(mini.xMax - 21, mini.yMax - 16, 18, 13);
-            PrototypeGUI.HudFrame(map, mini.Contains(Event.current.mousePosition));
-            PrototypeGUI.Label(map, SurvivorInput.Hint("M"), PrototypeGUI.KeyCaption);
+            var map = explorationMap.MapKey;
+            HudPaint.Round(map, new Color32(6, 16, 24, 225), 3);
+            PrototypeGUI.Label(map, SurvivorInput.Hint("M"), PrototypeGUI.MapKey);
         }
 
         private void DrawStatus(int currentHp, int maxHp)
@@ -863,9 +868,6 @@ namespace ZombieSurvivor
             if (biteVignetteStage == 4 && Event.current.type == EventType.Repaint)
             {
                 DrawRouteMessage(width, height, true);
-                const float pillW = 240f;
-                HudPaint.DialoguePanel(new Rect((width - pillW) * .5f, 40f, pillW, 28f));
-                PrototypeGUI.Label(new Rect((width - pillW) * .5f + 12f, 44f, pillW - 24f, 20f), "긴급 재난문자 수신 · 대사관 구조팀", PrototypeGUI.Caption);
             }
             if (typedBiteStage == biteVignetteStage && biteVignetteStage != 3)
                 DrawDialogueBox(width, height, BiteLines[biteVignetteStage].speaker, biteDialogue.Visible, showControls: false);
