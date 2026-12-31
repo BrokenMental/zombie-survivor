@@ -18,7 +18,7 @@ namespace ZombieSurvivor
         internal static int PuffBudget => Effective == Quality.Economy ? 4 : Effective == Quality.Balanced ? 8 : 11;
         private static UniversalRenderPipelineAsset pipeline;
         private static float scale, shadow, lod;
-        private static int vsync, rate;
+        private static int vsync, rate, samples;
         private static bool changed;
         private static string Key(string key) => $"Display.{Application.platform}.{key}";
         private static int Read(string key, int fallback = 0) => PlayerPrefs.GetInt(Key(key), fallback);
@@ -26,7 +26,7 @@ namespace ZombieSurvivor
         internal static void Load()
         {
             pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (pipeline) { scale = pipeline.renderScale; shadow = pipeline.shadowDistance; }
+            if (pipeline) { scale = pipeline.renderScale; shadow = pipeline.shadowDistance; samples = pipeline.msaaSampleCount; }
             lod = QualitySettings.lodBias;
             vsync = QualitySettings.vSyncCount;
             rate = Application.targetFrameRate;
@@ -75,10 +75,14 @@ namespace ZombieSurvivor
                 memory > 0 && memory <= 4096 ? Quality.Economy :
                 Application.isMobilePlatform || (memory > 0 && memory <= 8192) ? Quality.Balanced : Quality.Detail;
             bool low = Effective == Quality.Economy, high = Effective == Quality.Detail;
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = low ? 30 : 60;
+            // Present once per actual display refresh, including 120/144 Hz windowed desktops.
+            bool desktop = Application.platform == RuntimePlatform.WindowsPlayer;
+            QualitySettings.vSyncCount = desktop ? 1 : 0;
+            Application.targetFrameRate = desktop ? -1 : low ? 30 : 60;
             QualitySettings.lodBias = low ? .8f : high ? 1.2f : 1f;
             if (!pipeline) return;
+            // Spatial coverage only. No previous-frame colour at moving silhouettes.
+            if (desktop) pipeline.msaaSampleCount = high ? 4 : low ? 1 : 2;
             pipeline.renderScale = low ? .7f : high ? 1f : .9f;
             pipeline.shadowDistance = low ? 24f : high ? 95f : 56f;
         }
@@ -86,7 +90,7 @@ namespace ZombieSurvivor
         internal static void Restore()
         {
             Save();
-            if (pipeline) { pipeline.renderScale = scale; pipeline.shadowDistance = shadow; }
+            if (pipeline) { pipeline.renderScale = scale; pipeline.shadowDistance = shadow; pipeline.msaaSampleCount = samples; }
             QualitySettings.lodBias = lod;
             QualitySettings.vSyncCount = vsync;
             Application.targetFrameRate = rate;

@@ -68,7 +68,7 @@ namespace ZombieSurvivor
         internal Quaternion HitTilt => hitMesh != null && bodyModel.sharedMesh == hitMesh ? hitTilt : Quaternion.identity;
         internal static Vector3 TiltPoint(Vector3 point, Quaternion tilt) =>
             TravelerRig.Pivot + tilt * (point - TravelerRig.Pivot);
-        private float walkPhase;
+        private float walkPhase, crouchStride;
         private Vector2 origin;
         private int touchId = -1;
         private int sprintTouchId = -1;
@@ -241,7 +241,7 @@ namespace ZombieSurvivor
             : TravelerRig.SeatOffset * (BedMountBlend > 0f || LieBlend > 0f ? 1f : SitBlend);
         internal float LieBlend { get; private set; }
         internal float CrouchPoseBlend => LandingWeight > 0f || !IsGrounded || HitReaction > 0f || IsRolling ? 0f
-            : ArenaModels.CrouchPoseWeight(Mathf.Max(CrouchBlend, JumpCompression));
+            : Mathf.Max(CrouchBlend, JumpCompression);
         internal float RestGripBlend => furniture.HasValue
             ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(restProgress / (furniture.Value.Lying ? .35f : 1f)))
             : 0f;
@@ -398,7 +398,7 @@ namespace ZombieSurvivor
             rollRemaining = 0;
             rollVisualRemaining = RollTuck = 0f;
             RollCooldownRemaining = 0;
-            walkPhase = 0;
+            walkPhase = crouchStride = 0;
             ArmSwing = 0f;
             furniture?.Blanket?.SetBlend(0f);
             IsWakingUp = false;
@@ -1485,7 +1485,7 @@ namespace ZombieSurvivor
                 else if (bodyModel != null)
                 {
                     if (cinematicArmMode == CinematicArmMode.TvReach)
-                        bodyModel.sharedMesh = poses.CrouchPose(CrouchPoseBlend, 0f, ref walkPhase);
+                        bodyModel.sharedMesh = travelerRig.Crouch(CrouchPoseBlend, 0f, 0f);
                     else if (deskPhone != null) ApproachDesk();
                     else bodyModel.sharedMesh = phonePoseMode == PhonePoseMode.LookAtScreen && travelerRig != null
                         ? travelerRig.LookAtPhone(PhoneHeadRotation)
@@ -1657,7 +1657,9 @@ namespace ZombieSurvivor
             }
             transform.position = nextPosition;
             Vector3 travel = Vector3.ProjectOnPlane(nextPosition - startPosition, Vector3.up);
-            IsMoving = direction.sqrMagnitude > .01f && Vector3.Dot(travel, direction) > .001f;
+            // Preserve the 60 Hz noise floor as a speed, even for very short frames.
+            float motionThreshold = .06f * dt;
+            IsMoving = direction.sqrMagnitude > .01f && Vector3.Dot(travel, direction) > motionThreshold;
             UpdateLanding();
             UpdateStamina(dt, IsSprinting && IsGrounded && Vector3.Dot(travel, direction.normalized) > .1f * dt);
 
@@ -1667,10 +1669,14 @@ namespace ZombieSurvivor
                 float walked = rollingTime > 0 || direction.sqrMagnitude <= .01f ? 0f : moved;
                 float hitAge = Time.time - hitStarted;
                 bool posingRoll = rollVisualRemaining > 0f && IsGrounded;
-                useStandingRig = LandingWeight <= 0f && IsGrounded && rollingTime <= 0f && CrouchBlend <= .01f && JumpCompression <= 0f
+                useStandingRig = LandingWeight <= 0f && IsGrounded && rollingTime <= 0f && CrouchBlend <= 0f && JumpCompression <= 0f
                     && hitAge >= ArenaModels.HitDuration;
-                canTurnInPlace = moved <= .001f;
-                gaitTravel = walked > .001f ? travel : Vector3.zero;
+                canTurnInPlace = moved <= motionThreshold;
+                gaitTravel = walked > motionThreshold ? travel : Vector3.zero;
+                float crouch = CrouchPoseBlend;
+                bool crouchWalking = crouch > 0f && walked > motionThreshold;
+                crouchStride = Mathf.MoveTowards(crouchStride, crouchWalking ? 1f : 0f, dt * 8f);
+                if (crouchWalking) walkPhase = Mathf.Repeat(walkPhase + walked / .95f, 1f);
                 if (!useStandingRig && !posingRoll && LandingWeight <= 0f)
                 {
                     if (hitAge < ArenaModels.HitDuration)
@@ -1683,10 +1689,10 @@ namespace ZombieSurvivor
                     else if (FallBlend > 0f && travelerRig != null)
                         bodyModel.sharedMesh = travelerRig.Fall(FallBlend, FallBrace);
                     else bodyModel.sharedMesh = !IsGrounded ? poses.Air
-                        : CrouchPoseBlend > 0f ? poses.CrouchPose(CrouchPoseBlend, walked, ref walkPhase)
+                        : crouch > 0f ? travelerRig.Crouch(crouch, walkPhase, crouchStride)
                         : poses.Idle;
                 }
-                bool onFoot = walked > .001f && IsGrounded && hitAge >= ArenaModels.HitDuration;
+                bool onFoot = walked > motionThreshold && IsGrounded && hitAge >= ArenaModels.HitDuration;
                 float stepAngle = StepAngle;
                 float armTarget = onFoot
                     ? (CrouchBlend >= .5f ? Mathf.Sin(stepAngle) * .085f
@@ -1852,7 +1858,7 @@ namespace ZombieSurvivor
             if (stairs != null)
             {
                 // Only lower the rendered body. Movement and combat use the capsule.
-                rigRoot.y = stairs.FloorY(rigRoot.z, gaitTravel.sqrMagnitude > .000001f) + 1f;
+                rigRoot.y = stairs.FloorY(rigRoot.z, gaitTravel.sqrMagnitude > 0f) + 1f;
                 BodyVisual.localPosition = Vector3.up * (rigRoot.y - transform.position.y);
             }
             Mesh pose = travelerRig.Advance(rigRoot, gaitTravel, renderedYaw, IsSprinting,

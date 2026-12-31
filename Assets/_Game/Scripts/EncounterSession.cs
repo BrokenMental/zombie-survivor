@@ -1591,20 +1591,8 @@ namespace ZombieSurvivor
             for (int i = 0; i < activeEnemies.Count; i++) activeEnemies[i].Hear(decoyPoint, 40f, decoy: true);
         }
 
-        internal ArenaDistrict.BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)
-        {
-            if (district == null) return null;
-            for (int i = 0; i < district.BuildingDoors.Count; i++)
-            {
-                var door = district.BuildingDoors[i];
-                if (!door.IsClosed || door.IsBroken || door.IsJammed || Mathf.Abs(door.Target.y - position.y) > 2.2f) continue;
-                Vector3 offset = Vector3.ProjectOnPlane(door.Target - position, Vector3.up);
-                if (offset.sqrMagnitude <= 1.55f * 1.55f && Vector3.Dot(forward, offset.normalized) > .2f
-                    && ArenaCover.Reaches(position, door.Target, door.ClosedPanel.transform))
-                    return door;
-            }
-            return null;
-        }
+        internal ArenaDistrict.BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward) =>
+            district == null ? null : district.FindBlockingDoor(position, forward);
 
         internal void DamageDoor(ArenaDistrict.BuildingDoor door, int damage)
         {
@@ -1652,20 +1640,8 @@ namespace ZombieSurvivor
             }
         }
 
-        internal ArenaDistrict.MovableProp FindBlockingProp(Vector3 position, Vector3 forward)
-        {
-            if (district == null) return null;
-            for (int i = 0; i < district.MovableProps.Count; i++)
-            {
-                var prop = district.MovableProps[i];
-                if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 2.2f) continue;
-                Vector3 offset = Vector3.ProjectOnPlane(prop.Target - position, Vector3.up);
-                if (offset.sqrMagnitude <= 1.85f * 1.85f && Vector3.Dot(forward, offset.normalized) > .25f
-                    && ArenaCover.Reaches(position, prop.Target, prop.Transform))
-                    return prop;
-            }
-            return null;
-        }
+        internal ArenaDistrict.MovableProp FindBlockingProp(Vector3 position, Vector3 forward) =>
+            district == null ? null : district.FindBlockingProp(position, forward);
 
         internal void DamageProp(ArenaDistrict.MovableProp prop, int damage, bool armed, bool grouped = false)
         {

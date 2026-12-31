@@ -952,6 +952,38 @@ namespace ZombieSurvivor
             }
         }
 
+        // Reject distant objects before testing their state, facing or line of sight.
+        // Preserve the original district order when two blockers are within reach.
+        internal BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)
+        {
+            foreach (var door in buildingDoors)
+            {
+                Vector3 offset = door.Target - position;
+                if (offset.x * offset.x + offset.z * offset.z > 1.55f * 1.55f || Mathf.Abs(offset.y) > 2.2f) continue;
+                if (!door.IsClosed || door.IsJammed) continue;
+                offset.y = 0f;
+                if (Vector3.Dot(forward, offset.normalized) > .2f
+                    && ArenaCover.Reaches(position, door.Target, door.ClosedPanel.transform)) return door;
+            }
+            return null;
+        }
+
+        internal MovableProp FindBlockingProp(Vector3 position, Vector3 forward)
+        {
+            int frame = Time.frameCount;
+            foreach (var prop in movableProps)
+            {
+                if (prop.IsBroken) continue;
+                Vector3 target = prop.AttackTarget(frame);
+                Vector3 offset = target - position;
+                if (offset.x * offset.x + offset.z * offset.z > 1.85f * 1.85f || Mathf.Abs(offset.y) > 2.2f) continue;
+                offset.y = 0f;
+                if (Vector3.Dot(forward, offset.normalized) > .25f
+                    && ArenaCover.Reaches(position, target, prop.Transform)) return prop;
+            }
+            return null;
+        }
+
         public sealed class MovableProp
         {
             public string DisplayName { get; }
@@ -963,6 +995,20 @@ namespace ZombieSurvivor
             public bool IsBroken { get; private set; }
             public Transform Transform { get; }
             public Vector3 Target => Transform.position + Vector3.up * .7f;
+            private int attackFrame = -1;
+            private Vector3 attackTarget;
+
+            // All attackers share this read, unless a push or restart moved the prop this frame.
+            internal Vector3 AttackTarget(int frame)
+            {
+                if (attackFrame != frame)
+                {
+                    attackTarget = Target;
+                    attackFrame = frame;
+                }
+                return attackTarget;
+            }
+
             internal BuildingDoor Entry { get; set; }
             internal bool CoversDoor => Entry != null && !IsBroken &&
                 (pushProgress < 1f || Mathf.Abs(Transform.position.x - initialPosition.x) > .1f);
@@ -1055,6 +1101,7 @@ namespace ZombieSurvivor
                     return false;
                 }
                 Transform.position = next;
+                attackFrame = -1;
                 return true;
             }
 
@@ -1076,6 +1123,7 @@ namespace ZombieSurvivor
                 IsBroken = false;
                 pushProgress = 1f;
                 if (Transform != null) Transform.position = initialPosition;
+                attackFrame = -1;
                 if (intactRenderer != null) intactRenderer.enabled = true;
                 if (brokenVisual != null) brokenVisual.SetActive(false);
                 if (blocker != null) blocker.enabled = true;

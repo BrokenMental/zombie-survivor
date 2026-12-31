@@ -109,8 +109,6 @@ namespace ZombieSurvivor
         private const int HitFrames = 6;
         private const int SitFrames = 16;
         private const int BedFrames = 8;
-        private const int CrouchWalkFrames = 6;
-        private const int CrouchFrames = 16;
         internal const float CrouchTorsoPitch = 22f;
         internal static readonly Vector3 CrouchTorsoOffset = new(0f, -.24f, .04f);
         internal enum CoverPose { Standing, Wall, Crouch, Kneel, Prone }
@@ -171,7 +169,6 @@ namespace ZombieSurvivor
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return renderer;
         }
-        internal static float CrouchPoseWeight(float blend) => Mathf.Round(blend * CrouchFrames) / CrouchFrames;
 
         // The walking rig needs the leg offsets of the particular body it deforms.
         internal abstract class WalkingBody
@@ -186,8 +183,6 @@ namespace ZombieSurvivor
             private readonly bool wearPack;
             private readonly Mesh[] sitPoses = new Mesh[SitFrames];
             private readonly Mesh[] bedPoses = new Mesh[BedFrames];
-            private readonly Mesh[] crouchWalkPoses = new Mesh[CrouchWalkFrames];
-            private readonly Mesh[] crouchTransitions = new Mesh[CrouchFrames];
             private Mesh idle, air, seated, lying, crouch, wallCover, kneel, prone;
 
             private readonly Clothing clothing;
@@ -243,24 +238,6 @@ namespace ZombieSurvivor
                 if (bedPoses[frame] != null) return bedPoses[frame];
                 float kneeBend = p < .5f ? Mathf.SmoothStep(.65f, 1f, p * 2f) : Mathf.SmoothStep(1f, 0f, (p - .5f) * 2f);
                 return bedPoses[frame] = CreateSurvivorBed(clothing, wearPack, recline, kneeBend);
-            }
-
-            internal Mesh CrouchPose(float blend, float distance, ref float phase)
-            {
-                if (blend < 1f)
-                {
-                    int frameIndex = Mathf.RoundToInt(blend * CrouchFrames);
-                    if (frameIndex == 0) return Idle;
-                    if (frameIndex == CrouchFrames) return Crouch;
-                    return crouchTransitions[frameIndex] != null ? crouchTransitions[frameIndex]
-                        : crouchTransitions[frameIndex] = CreateSurvivor(clothing, wearPack, crouch: blend);
-                }
-                if (distance <= .001f) return Crouch;
-                phase = Mathf.Repeat(phase + distance / .95f, 1f);
-                int frame = Mathf.Min(CrouchWalkFrames - 1, (int)(phase * CrouchWalkFrames));
-                if (crouchWalkPoses[frame] != null) return crouchWalkPoses[frame];
-                float angle = frame * (2f * Mathf.PI / CrouchWalkFrames);
-                return crouchWalkPoses[frame] = CreateSurvivor(clothing, wearPack, Mathf.Sin(angle), Mathf.Cos(angle), crouch: 1f);
             }
         }
 

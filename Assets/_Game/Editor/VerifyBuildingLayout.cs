@@ -2584,6 +2584,44 @@ namespace ZombieSurvivor.Editor
 
     public sealed class MotionAuditProbe : MonoBehaviour
     {
+        // Fixed-step pose regression only. Throughput must be measured in a real player.
+        private static void CheckHighRefreshStride()
+        {
+            const float dt = 1f / 144f;
+            var body = new GameObject("Stride check").transform;
+            using var rig = new TravelerRig(body, ArenaModels.Outfit(Clothing.Shoes, false));
+            rig.Reset(Vector3.zero, 0f);
+            var previous = new Pose[2];
+            bool sampled = false;
+            float yaw = 0f, maxLift = 0f, maxTurn = 0f;
+            foreach (Vector3 direction in new[] { Vector3.forward, Vector3.left, Vector3.right,
+                         Vector3.back, Vector3.zero, Vector3.forward, Vector3.zero })
+            {
+                for (int frame = 0; frame < 87; frame++)
+                {
+                    Vector3 travel = direction * (6.5f * dt);
+                    if (direction != Vector3.zero)
+                        yaw = Mathf.LerpAngle(yaw, Quaternion.LookRotation(direction).eulerAngles.y, 1f - Mathf.Exp(-13f * dt));
+                    body.SetPositionAndRotation(body.position + travel, Quaternion.Euler(0f, yaw, 0f));
+                    rig.Advance(body.position, travel, yaw, true, direction == Vector3.zero, dt);
+                    for (int side = 0; side < 2; side++)
+                    {
+                        Pose sole = rig.Sole(side).GetTransformedBy(body);
+                        if (sampled)
+                        {
+                            maxLift = Mathf.Max(maxLift, Mathf.Abs(sole.position.y - previous[side].position.y));
+                            maxTurn = Mathf.Max(maxTurn, Quaternion.Angle(sole.rotation, previous[side].rotation));
+                        }
+                        previous[side] = sole;
+                    }
+                    sampled = true;
+                }
+            }
+            Object.Destroy(body.gameObject);
+            Debug.Log($"144 Hz stride peak height change {maxLift:F4} m, rotation {maxTurn:F2} degrees");
+            if (maxLift > .04f || maxTurn > 10f) Debug.LogError("Motion audit: boot snapped between frames.");
+        }
+
         private bool failed;
         private Keyboard keyboard;
 
@@ -2611,6 +2649,8 @@ namespace ZombieSurvivor.Editor
             var cam = follow.GetComponent<Camera>();
             session.StartNewEscape();
             yield return null;
+
+            CheckHighRefreshStride();
 
             // 1. Bed lying (at opening start)
             follow.SetMode(FollowCamera.CameraMode.Orbit, false);

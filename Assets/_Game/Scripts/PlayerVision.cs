@@ -432,9 +432,13 @@ namespace ZombieSurvivor
                 return;
             }
 
-            if (!hasSample || (Time.time >= nextSample && (rayOrigin - sampledEye).sqrMagnitude > .012f))
+            // Keep the visibility mask close to moving edges without reraycasting a stationary view.
+            bool fastSight = Application.platform == RuntimePlatform.WindowsPlayer
+                && RuntimeOptions.Effective != RuntimeOptions.Quality.Economy;
+            float threshold = fastSight ? .03f * .03f : .012f;
+            if (!hasSample || (Time.time >= nextSample && (rayOrigin - sampledEye).sqrMagnitude > threshold))
             {
-                nextSample = Time.time + .075f;
+                nextSample = Time.time + (fastSight ? 1f / 100f : .075f);
                 sampledEye = rayOrigin;
                 hasSample = true;
                 for (int i = 0; i < rayLengths.Length; i++)
