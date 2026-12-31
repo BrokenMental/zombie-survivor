@@ -32,7 +32,10 @@ namespace ZombieSurvivor
         private bool bareStrike;
         private float HandPain => bareStrike && IsStrikingWindow
             ? Phase(strikeElapsed, .33f, .63f) * (1f - Phase(strikeElapsed, 1.20f, HandRecoveryTime)) : 0f;
-        internal Vector2 ObstacleGrasp => IsStrikingWindow && bareStrike
+        internal Vector2 ObstacleGrasp => throwingStone ? new Vector2(throwAge < ReleaseTime ? .82f : .04f, 0f)
+            : tryingHandle
+            ? new Vector2(.7f * Phase(handleAge, .10f, .21f) * (1f - Phase(handleAge, .34f, .49f)), 0f)
+            : IsStrikingWindow && bareStrike
             ? new Vector2(1f - .85f * Phase(strikeElapsed, .34f, .48f), .55f * HandPain)
             : IsHanging ? Vector2.one * .68f : Vector2.zero;
         private const float WindowStrikeDuration = .53f;
@@ -207,7 +210,7 @@ namespace ZombieSurvivor
         private (Renderer renderer, UnityEngine.Rendering.ShadowCastingMode mode)[] shadowCasters;
         private bool indoorShadows;
         public bool IsTraversing => traversalDuration > 0f || IsClimbingLadder || IsUsingObstacle;
-        internal bool IsUsingObstacle => IsStrikingWindow || IsVaultingObstacle || ledgeActive;
+        internal bool IsUsingObstacle => throwingStone || tryingHandle || IsStrikingWindow || IsVaultingObstacle || ledgeActive;
         internal bool IsVaultingObstacle => vaultElapsed >= 0f;
         private bool windowCrossing, doorCrossing;
         private float CrossingTime => windowCrossing ? 1.08f : doorCrossing ? .90f : VaultDuration;
@@ -367,6 +370,8 @@ namespace ZombieSurvivor
         {
             landingStarted = float.NegativeInfinity;
             hitStarted = Time.time;
+            if (throwingStone && throwAge < ReleaseTime) arena.CancelHeldStone();
+            throwingStone = tryingHandle = false;
             strikeWindow = null;
             strikeDoor = null;
             avatarRig?.TriggerHit();
@@ -446,6 +451,8 @@ namespace ZombieSurvivor
             climbingLadder = null;
             ladderRoute = null;
             traversalIsElevator = false;
+            if (throwingStone && throwAge < ReleaseTime) arena.CancelHeldStone();
+            throwingStone = tryingHandle = false;
             strikeWindow = null;
             strikeDoor = null;
             windowCrossing = doorCrossing = brushingGlass = false;
@@ -754,6 +761,35 @@ namespace ZombieSurvivor
         private bool CanStartObstacle => IsGrounded && !IsTraversing && !IsRolling && !IsResting && !IsHiding
             && arena != null && arena.IsRunning && !arena.IsCinematicPlaying && !arena.IsPlayerGrabbed;
 
+        private bool tryingHandle;
+        private string handleFailure;
+        private Vector3 handlePoint;
+        private float handleAge;
+
+        internal void TryLockedHandle(ArenaDistrict.BuildingDoor door, string message)
+        {
+            if (!CanStartObstacle) return;
+            Vector3 handle = door.Handle(transform.position);
+            Vector3 direction = Vector3.ProjectOnPlane(handle - transform.position, Vector3.up);
+            if (direction.sqrMagnitude > .001f) PrepareObstaclePose(direction.normalized);
+            tryingHandle = true;
+            handleAge = 0f;
+            handlePoint = handle;
+            handleFailure = message;
+        }
+
+        private void UpdateLockedHandle(float dt)
+        {
+            float previous = handleAge;
+            handleAge += dt;
+            if (previous < .33f && handleAge >= .33f)
+            {
+                arena.Audio.PlayDoorThud(handlePoint);
+                arena.ShowInteractionTooltip(handleFailure);
+            }
+            if (handleAge >= .56f) tryingHandle = false;
+        }
+
         internal bool TryStrikeDoor(ArenaDistrict.BuildingDoor door)
         {
             if (!CanStartObstacle || !door.IsClosed || door.IsMoving || !arena.Weapons.CanStrike) return false;
@@ -762,7 +798,8 @@ namespace ZombieSurvivor
             Vector3 facing = door.Normal * Mathf.Sign(Vector3.Dot(target - from, door.Normal));
             Vector3 step = new Vector3(target.x, from.y, target.z) - facing * .82f;
             if (Vector3.Distance(from, step) > 1.45f || !ArenaCover.CanTraverse(from, step)
-                || arena.IsVaultLandingOccupied(step) || !ArenaCover.Reaches(from, target, door.ClosedPanel.transform))
+                || !SupportedApproach(from, step, facing) || arena.IsVaultLandingOccupied(step)
+                || !ArenaCover.Reaches(from, target, door.ClosedPanel.transform))
                 return false;
             strikeDoor = door;
             bareStrike = brushingGlass = false;
@@ -789,18 +826,39 @@ namespace ZombieSurvivor
             return true;
         }
 
+        private bool SupportedApproach(Vector3 from, Vector3 to, Vector3 facing)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, facing) * .15f;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to) / .18f));
+            for (int i = 0; i <= steps; i++)
+            {
+                Vector3 root = Vector3.Lerp(from, to, i / (float)steps);
+                if (!ArenaCover.SupportsStep(root, arena.Ground)
+                    || !ArenaCover.SupportsStep(root + side, arena.Ground)
+                    || !ArenaCover.SupportsStep(root - side, arena.Ground)) return false;
+            }
+            return true;
+        }
+
+        internal bool WindowApproach(ArenaDistrict.BuildingWindow window, Vector3 target,
+            out Vector3 facing, out Vector3 step)
+        {
+            Vector3 position = transform.position;
+            Vector3 inward = (window.InsidePoint - window.OutsidePoint).normalized;
+            bool outside = Vector3.Dot(position - target, inward) < 0f;
+            facing = outside ? inward : -inward;
+            step = new Vector3(target.x, position.y, target.z) - facing * (outside ? .74f : .95f);
+            return IsGrounded && facing != Vector3.zero && Vector3.Distance(position, step) <= 1.4f
+                && ArenaCover.CanTraverse(position, step) && HasWindowStrikeAccess(step, target, facing)
+                && SupportedApproach(position, step, facing);
+        }
+
         internal bool TryStrikeWindow(ArenaDistrict.BuildingWindow window)
         {
             if (!CanStartObstacle || window.Cleared || arena.Weapons == null || arena.Weapons.Broken || (window.IsBroken && !arena.Weapons.CanStrike)) return false;
             Vector3 position = transform.position;
             Vector3 target = window.ApproachTarget(position);
-            Vector3 inward = (window.InsidePoint - window.OutsidePoint).normalized;
-            bool outside = Vector3.Dot(position - target, inward) < 0f;
-            Vector3 facing = outside ? inward : -inward;
-            // The projecting sill extends further into the room than the exterior trim.
-            Vector3 step = new Vector3(target.x, position.y, target.z) - facing * (outside ? .74f : .95f);
-            if (facing == Vector3.zero || Vector3.Distance(position, step) > 1.4f
-                || !ArenaCover.CanTraverse(position, step) || !HasWindowStrikeAccess(step, target, facing)) return false;
+            if (!WindowApproach(window, target, out var facing, out var step)) return false;
             bareStrike = arena.Weapons.IsUnarmed;
             brushingGlass = window.IsBroken;
             strikeWindow = window;
@@ -984,7 +1042,8 @@ namespace ZombieSurvivor
             float previous = strikeElapsed;
             strikeElapsed += dt;
             Vector3 step = Vector3.Lerp(strikeStart, strikeStep, Phase(strikeElapsed, 0f, .15f));
-            if (!ArenaCover.CanTraverse(transform.position, step) || arena.IsVaultLandingOccupied(step))
+            if (!ArenaCover.CanTraverse(transform.position, step) || arena.IsVaultLandingOccupied(step)
+                || !ArenaCover.SupportsStep(step, arena.Ground))
             {
                 strikeWindow = null;
                 strikeDoor = null;
@@ -1035,6 +1094,22 @@ namespace ZombieSurvivor
             right = left = default;
             if (!IsUsingObstacle || BodyVisual == null) return false;
             Vector3 guard = new(.20f, .05f, .24f);
+            if (throwingStone)
+            {
+                right = ThrowHand(throwAge);
+                left = new Vector3(-.26f, .06f, .24f);
+                return true;
+            }
+            if (tryingHandle)
+            {
+                Vector3 point = BodyVisual.InverseTransformPoint(handlePoint);
+                point = TravelerRig.Shoulder + Vector3.ClampMagnitude(point - TravelerRig.Shoulder, TravelerRig.ArmLength);
+                float tug = Phase(handleAge, .21f, .31f) * (1f - Phase(handleAge, .31f, .39f));
+                point -= new Vector3(0f, .045f, .085f) * tug;
+                right = Vector3.Lerp(guard, point, Phase(handleAge, 0f, .20f) * (1f - Phase(handleAge, .36f, .56f)));
+                left = new Vector3(-.22f, .04f, .22f);
+                return true;
+            }
             if (ledgeActive)
             {
                 Vector3 grip = BodyVisual.InverseTransformPoint(ledgeHold);
@@ -1529,6 +1604,16 @@ namespace ZombieSurvivor
                 MoveOnLadder(input.y, dt);
                 return;
             }
+            if (throwingStone)
+            {
+                if (arena.IsRunning) UpdateStoneThrow(dt);
+                return;
+            }
+            if (tryingHandle)
+            {
+                if (arena.IsRunning) UpdateLockedHandle(dt);
+                return;
+            }
             if (ledgeActive)
             {
                 if (arena.IsRunning) UpdateLedge(dt);
@@ -1826,6 +1911,19 @@ namespace ZombieSurvivor
                     return;
                 }
                 float tuck = VaultTuck;
+                if ((tryingHandle || throwingStone) && travelerRig != null)
+                {
+                    float reach = tryingHandle
+                        ? Phase(handleAge, 0f, .21f) * (1f - Phase(handleAge, .31f, .56f))
+                        : Phase(throwAge, .17f, ReleaseTime) * (1f - Phase(throwAge, .34f, .59f));
+                    float pull = tryingHandle ? 0f : Phase(throwAge, 0f, .17f) * (1f - Phase(throwAge, .17f, ReleaseTime));
+                    useStandingRig = true;
+                    BodyVisual.localRotation = Quaternion.identity;
+                    var turn = Quaternion.Euler(15f * reach - 6f * pull, 19f * pull - 18f * reach, 0f);
+                    bodyModel.sharedMesh = travelerRig.PoseUpperBody(turn, Quaternion.identity);
+                    SyncFaceOverlay();
+                    return;
+                }
                 if (IsStrikingWindow && bareStrike && travelerRig != null)
                 {
                     float punch = Phase(strikeElapsed, .17f, WindowImpactTime) * (1f - Phase(strikeElapsed, .29f, .43f));

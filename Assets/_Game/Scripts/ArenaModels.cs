@@ -3374,6 +3374,31 @@ namespace ZombieSurvivor
                 }
             }
 
+            public void ChippedStone()
+            {
+                // Two offset rings give the stone a broad resting face and uneven, tapered edges.
+                const int sides = 9;
+                var lower = new Vector3[sides];
+                var upper = new Vector3[sides];
+                for (int i = 0; i < sides; i++)
+                {
+                    float angle = i * 2f * Mathf.PI / sides;
+                    float radius = .067f + .007f * Mathf.Sin(3f * angle + 1f);
+                    lower[i] = new Vector3(radius * Mathf.Cos(angle), -.013f + .006f * Mathf.Cos(2f * angle),
+                        radius * .82f * Mathf.Sin(angle));
+                    upper[i] = new Vector3(radius * .82f * Mathf.Cos(angle + .25f) - .006f,
+                        .021f + .008f * Mathf.Cos(angle), radius * .65f * Mathf.Sin(angle + .25f));
+                }
+                for (int i = 0; i < sides; i++)
+                {
+                    int next = (i + 1) % sides;
+                    Face(Paint.Steel, lower[i], lower[next], new Vector3(.005f, -.038f, 0f));
+                    Face(Paint.Steel, lower[i], upper[i], lower[next]);
+                    Face(Paint.Steel, upper[i], upper[next], lower[next]);
+                    Face(Paint.Steel, upper[next], upper[i], new Vector3(.008f, .042f, -.004f));
+                }
+            }
+
             public void BrokenSlab(Vector3 center, Vector3 size, Vector3 euler, Paint paint, int seed)
             {
                 const int edges = 8;

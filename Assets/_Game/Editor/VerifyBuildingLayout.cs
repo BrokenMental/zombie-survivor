@@ -1121,8 +1121,8 @@ namespace ZombieSurvivor.Editor
             yield return new WaitForSeconds(.60f);
             Check(thick.IsBroken && !player.IsTraversing && !Physics.Linecast(thick.Target - Vector3.right * .22f,
                 thick.Target + Vector3.right * .22f, cover), "a firearm strike clears reinforced glass");
-            var upper = district.BuildingWindows.First(w => w.InsidePoint.y > 3f && w.Width > 1.2f
-                && w.InsidePoint.y < 5f && w.OutsidePoint.z > w.InsidePoint.z
+            var upper = district.BuildingWindows.First(w => !w.IsBroken && w.InsidePoint.y > 7f && w.Width > 1.2f
+                && w.InsidePoint.y > session.StreetHeight(w.OutsidePoint) + 3f && w.OutsidePoint.z > w.InsidePoint.z
                 && !Physics.CheckSphere(w.InsidePoint, .5f, cover)
                 && !Physics.Raycast(w.OutsidePoint, Vector3.down, 1.5f, cover));
             yield return PressFAt(upper.InsidePoint + Vector3.up * .025f, Vector3.forward);
@@ -1393,7 +1393,9 @@ namespace ZombieSurvivor.Editor
             follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
             follow.SnapToTarget();
             yield return PressFAt(from, Vector3.forward);
-            Check(door.Health == 45 && door.IsClosed, "a locked panel resists bare hands");
+            Check(player.IsTraversing && door.IsClosed, "trying a locked handle starts before feedback");
+            yield return new WaitForSeconds(.60f);
+            Check(!player.IsTraversing && door.Health == 45 && door.IsClosed, "a locked panel resists bare hands");
             session.Weapons.TryAcquire(session.Weapons.Club);
             if (session.Weapons.IsUnarmed) session.Weapons.SwitchWeapon();
             yield return PressFAt(from, Vector3.forward);

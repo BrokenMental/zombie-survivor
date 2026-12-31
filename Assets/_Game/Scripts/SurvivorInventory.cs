@@ -5,7 +5,7 @@ namespace ZombieSurvivor
     internal enum InventoryItem
     {
         Battery, Medkit, Decoy, Cloth, Brochure, RoomKey, Bag, Outfit, Cap, Shoes, Fuel, Water, Snack,
-        ShopKey, HouseKey, TraumaKit, RepairKit
+        ShopKey, HouseKey, TraumaKit, RepairKit, Stone
     }
 
     [System.Flags]
@@ -16,7 +16,7 @@ namespace ZombieSurvivor
         internal const int Columns = 4;
         internal static bool CanUse(InventoryItem item) =>
             item is InventoryItem.Battery or InventoryItem.Medkit or InventoryItem.Decoy or InventoryItem.Water
-                or InventoryItem.Snack or InventoryItem.TraumaKit;
+                or InventoryItem.Snack or InventoryItem.TraumaKit or InventoryItem.Stone;
         private readonly List<InventoryItem> items = new();
         private readonly List<InventoryItem> progress = new();
         internal IReadOnlyList<InventoryItem> Items => items;
@@ -130,6 +130,7 @@ namespace ZombieSurvivor
             InventoryItem.TraumaKit => "특수 구급함",
             InventoryItem.Medkit => "응급 키트",
             InventoryItem.Decoy => "소음 유인기",
+            InventoryItem.Stone => "돌멩이",
             InventoryItem.Cap => "야구 모자",
             InventoryItem.Shoes => "운동화",
             InventoryItem.Outfit => "외출복",

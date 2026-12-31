@@ -4,7 +4,7 @@ namespace ZombieSurvivor
 {
     internal static class ArenaCover
     {
-        private static readonly int Mask = LayerMask.GetMask("ArenaCover");
+        internal static readonly int Mask = LayerMask.GetMask("ArenaCover");
         internal const float BodyRadius = .48f;
         internal const float BodyHeight = 1.85f;
         internal const float BruteRadius = .57f;
@@ -107,6 +107,14 @@ namespace ZombieSurvivor
             hold = edge.point;
             hold.y = lip.point.y + .025f;
             return true;
+        }
+
+        // Striking is a short walk at the current height, never a jump down to a lower floor.
+        internal static bool SupportsStep(Vector3 root, Collider ground)
+        {
+            Ray down = new(root - Vector3.up * .83f, Vector3.down);
+            return (Physics.Raycast(down, out var hit, .38f, Mask, QueryTriggerInteraction.Ignore)
+                    || (ground && ground.Raycast(down, out hit, .38f))) && hit.normal.y >= .75f;
         }
 
         internal static bool HasDrop(Vector3 position, Collider ground)

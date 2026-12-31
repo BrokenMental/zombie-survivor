@@ -697,6 +697,7 @@ namespace ZombieSurvivor
 
         private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false, ArrivalCheckpoint resume = null)
         {
+            ResetStone();
             ClearStage();
             Effects?.Clear();
             LeaveCar();
@@ -960,6 +961,7 @@ namespace ZombieSurvivor
                 fieldOpen = notebook && InventoryOpen;
                 if (InventoryOpen) return;
             }
+            if (stoneFlying) FlyStone(Time.deltaTime);
             if (pulsesLeft > 0 && Time.time >= nextPulse) PulseDecoy();
             if (Driving)
             {
@@ -988,6 +990,7 @@ namespace ZombieSurvivor
                 if (SurvivorInput.Press(Key.K, pad?.leftTrigger)) CycleFlashlightMount();
                 if (SurvivorInput.Press(Key.J, pad?.rightTrigger)) CycleFlashlightStrength();
                 if (SurvivorInput.Press(Key.T, pad?.dpad.right)) UseDecoy();
+                if (keyboard?.bKey.wasPressedThisFrame == true && ActionBindings.StoneShortcutAvailable) ThrowStone();
             }
             district?.CloseStartingRoomAfterExit(Player.transform.position);
             ListenToMovement();
@@ -1060,6 +1063,7 @@ namespace ZombieSurvivor
                 // Aim at the near surface so the pane does not occlude itself in first person.
                 Vector3 surface = Vector3.MoveTowards(target, eye, .12f);
                 if (!IsLookingAtTarget(surface) || ArenaCover.Blocks(eye, surface)) continue;
+                if (!window.Cleared && !Player.WindowApproach(window, target, out _, out _)) continue;
                 bestDistance = distance;
                 bool drop = window.Cleared && ArenaCover.HasDrop(window.VaultDestination(position)
                     + target - window.Target - Vector3.up, Ground);
@@ -1285,6 +1289,7 @@ namespace ZombieSurvivor
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
                 Vector3 target = window.ApproachTarget(position);
                 if ((target - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                if (!window.Cleared && !Player.WindowApproach(window, target, out _, out _)) continue;
                 DrawWorldIndicator(target, interaction.window == window);
             }
             foreach (var access in district.VerticalAccesses)
@@ -1549,8 +1554,7 @@ namespace ZombieSurvivor
                     ? "남동쪽 공원 벤치의 열쇠 또는 무기 필요" : "남동쪽 외곽 공원 벤치의 열쇠 또는 무기 필요";
             }
             if (message == null) return true;
-            ShowInteractionTooltip(message);
-            Audio.PlayDoorThud(door.Target);
+            Player.TryLockedHandle(door, message);
             return false;
         }
 
@@ -1802,7 +1806,8 @@ namespace ZombieSurvivor
             if (pickup.item != null && pickup.item.TryCollect(this))
             {
                 Player.TriggerReach(pickup.item.Target);
-                pickupNotice = $"획득 · {pickup.item.DisplayName}";
+                pickupNotice = ActionBindings.StoneShortcutAvailable && pickup.item.DisplayName == SurvivorInventory.Name(InventoryItem.Stone)
+                    ? "돌멩이 획득 · B 던지기" : $"획득 · {pickup.item.DisplayName}";
                 pickupNoticeUntil = Time.time + 2.5f;
             }
         }

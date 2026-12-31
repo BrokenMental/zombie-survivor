@@ -116,6 +116,10 @@ namespace ZombieSurvivor.Editor
 
             private void VerifyStreetAndDamage(EncounterSession session)
             {
+                var balcony = new Vector3(18.81f, 14.03f, 7.52f);
+                var gap = new Vector3(19.85f, 14.03f, 8.14f);
+                Check(ArenaCover.SupportsStep(balcony, session.Ground) && !ArenaCover.SupportsStep(gap, session.Ground),
+                    "the fifth-floor balcony supports the player but not the adjacent exterior sill");
                 Vector3 pass = new Vector3(-34.4f, 0, 44);
                 float low = session.StreetHeight(pass + Vector3.right * 8);
                 float high = session.StreetHeight(pass + Vector3.left * 8);
@@ -764,6 +768,12 @@ namespace ZombieSurvivor.Editor
                         && !supply.Reloading && supply.Condition > 0, gun.name + " no firing on empty");
                 }
                 var pack = new SurvivorInventory();
+                Check(SurvivorInventory.CanUse(InventoryItem.Stone) && pack.TryCollect(InventoryItem.Stone),
+                    "loose stones fit a regular inventory slot");
+                pack.LeaveDistrict();
+                Check(pack.Count(InventoryItem.Stone) == 1, "carry a stone to the next district");
+                pack.ConsumeAt(pack.IndexOf(InventoryItem.Stone));
+                Check(pack.Count(InventoryItem.Stone) == 0, "release consumes one stone");
                 Check(!pack.ExchangeBattery(), "trade requires payment");
                 pack.TryCollect(InventoryItem.Battery);
                 while (!pack.IsFull) pack.TryCollect(InventoryItem.Water);

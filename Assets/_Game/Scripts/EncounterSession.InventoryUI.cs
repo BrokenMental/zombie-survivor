@@ -124,12 +124,14 @@ namespace ZombieSurvivor
                     inventoryNotice = WaterNotice();
                 if (selected == InventoryItem.Snack && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = SnackNotice();
+                if (selected == InventoryItem.Stone && string.IsNullOrEmpty(inventoryNotice))
+                    inventoryNotice = ActionBindings.StoneShortcutAvailable ? "B · 정면으로 던져 소리 내기" : "정면으로 던져 소리 내기";
                 if (selected == InventoryItem.RepairKit && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = $"차 뒤에서 {SurvivorInput.Hint("F")} · 내구도 최대 +{RoadVehicle.RepairAmount}%";
                 if (selected == InventoryItem.TraumaKit && string.IsNullOrEmpty(inventoryNotice))
                     inventoryNotice = "특수 구급함 · 체력 최대 70 회복";
                 if (SurvivorInventory.CanUse(selected)
-                    && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), "사용", true, compact: true))
+                    && PrototypeGUI.Button(new Rect(right - 112f, footer, 52f, 24f), selected == InventoryItem.Stone ? "던지기" : "사용", true, compact: true))
                 {
                     UseSelectedInventoryItem(selected);
                     if (!InventoryOpen) return;
@@ -178,6 +180,12 @@ namespace ZombieSurvivor
         {
             if (selectedInventorySlot < 0 || selectedInventorySlot >= inventory.Items.Count
                 || inventory.Items[selectedInventorySlot] != item) return;
+            if (item == InventoryItem.Stone)
+            {
+                CloseInventory();
+                ThrowStone();
+                return;
+            }
             if (item == InventoryItem.Decoy)
             {
                 CloseInventory();

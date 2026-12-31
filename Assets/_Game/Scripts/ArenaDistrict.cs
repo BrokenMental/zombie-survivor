@@ -790,7 +790,14 @@ namespace ZombieSurvivor
             internal Transform Grip => hinge;
             internal Vector3 Handle(Vector3 actor)
             {
-                if(isSliding || OutsideSign==0) return Target;
+                if (isSliding)
+                {
+                    Vector3 local = hinge.InverseTransformPoint(actor);
+                    float grip = -.5f * blocker.size.x + .16f;
+                    // From the middle of a wide panel the central rail is closer than the latch.
+                    return hinge.TransformPoint(local.x < grip * .5f ? grip : 0f, 1.08f, .08f * Mathf.Sign(local.z));
+                }
+                if (OutsideSign == 0) return Target;
                 float side=Mathf.Sign(hinge.InverseTransformPoint(actor).z);
                 return hinge.TransformPoint(ArenaModels.ShopDoorWidth-.214f,1.02f,.09f*side);
             }
@@ -2086,6 +2093,7 @@ namespace ZombieSurvivor
                 PlaceBuilding(shop.position, new Vector3(14f, 0f, 15f), shop.block, string.Empty);
             tripHazards.Clear();
             BuildEarthquakeRuins();
+            PlaceStones();
             SetStreetWeather();
             if (theme == Theme.HarborMarket) BuildHarborMarketLandmarks();
             if (theme == Theme.BotanicalGarden) BuildRescuePier();

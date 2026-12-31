@@ -14,6 +14,8 @@ namespace ZombieSurvivor
         internal static string Name(int slot) => names[slot];
         private static string Preference(int index) => $"ActionKey.{index}";
 
+        internal static bool StoneShortcutAvailable => System.Array.IndexOf(keys, Key.B) < 0;
+
         internal static Key Resolve(Key action)
         {
             int i = System.Array.IndexOf(defaults, action);
