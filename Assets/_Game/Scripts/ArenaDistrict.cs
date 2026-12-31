@@ -979,14 +979,36 @@ namespace ZombieSurvivor
             }
         }
 
-        // Reject distant objects before testing their state, facing or line of sight.
-        // Preserve the original district order when two blockers are within reach.
-        internal BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)
+        private const float DoorAttackRange = 1.55f;
+        private readonly Dictionary<Vector2Int, List<BuildingDoor>> attackDoors = new();
+
+        // Targets stay fixed when panels swing. Index all cells the attack radius touches,
+        // keeping door order for overlapping entrances and stacked floors.
+        private void IndexAttackDoors()
         {
+            attackDoors.Clear();
+            var reach = new Vector3(DoorAttackRange, 0f, DoorAttackRange);
             foreach (var door in buildingDoors)
             {
+                var min = Cell(door.Target - reach);
+                var max = Cell(door.Target + reach);
+                for (int x = min.x; x <= max.x; x++)
+                for (int z = min.y; z <= max.y; z++)
+                {
+                    var key = new Vector2Int(x, z);
+                    if (!attackDoors.TryGetValue(key, out var doors)) attackDoors.Add(key, doors = new());
+                    doors.Add(door);
+                }
+            }
+        }
+
+        internal BuildingDoor FindBlockingDoor(Vector3 position, Vector3 forward)
+        {
+            if (!attackDoors.TryGetValue(Cell(position), out var doors)) return null;
+            foreach (var door in doors)
+            {
                 Vector3 offset = door.Target - position;
-                if (offset.x * offset.x + offset.z * offset.z > 1.55f * 1.55f || Mathf.Abs(offset.y) > 2.2f) continue;
+                if (offset.x * offset.x + offset.z * offset.z > DoorAttackRange * DoorAttackRange || Mathf.Abs(offset.y) > 2.2f) continue;
                 if (!door.IsClosed || door.IsJammed) continue;
                 offset.y = 0f;
                 if (Vector3.Dot(forward, offset.normalized) > .2f
@@ -2096,6 +2118,7 @@ namespace ZombieSurvivor
             foreach (var tower in towerCutaways) tower.CacheRenderers();
             BuildGeneratorsAndBeacon();
             BuildOutskirtShelters();
+            IndexAttackDoors();
             Physics.SyncTransforms();
             ParkCars();
             Physics.SyncTransforms();

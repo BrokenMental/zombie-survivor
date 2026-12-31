@@ -66,6 +66,39 @@ namespace ZombieSurvivor.Editor
                 }
             }
 
+            private void VerifyDoorSearch(ArenaDistrict district)
+            {
+                // Compare with a full scan so an omitted cell or a change in door order fails.
+                ArenaDistrict.BuildingDoor Scan(Vector3 position, Vector3 forward)
+                {
+                    foreach (var door in district.BuildingDoors)
+                    {
+                        var offset = door.Target - position;
+                        if (!door.IsClosed || door.IsJammed || Mathf.Abs(offset.y) > 2.2f) continue;
+                        offset.y = 0f;
+                        if (offset.sqrMagnitude <= 1.55f * 1.55f && Vector3.Dot(forward, offset.normalized) > .2f
+                            && ArenaCover.Reaches(position, door.Target, door.ClosedPanel.transform)) return door;
+                    }
+                    return null;
+                }
+
+                Physics.SyncTransforms();
+                int hits = 0, mismatches = 0;
+                var directions = new[] { Vector3.forward, Vector3.back, Vector3.left, Vector3.right };
+                var distances = new[] { .65f, 1.549f, 1.55f, 1.551f };
+                foreach (var door in district.BuildingDoors)
+                foreach (var direction in directions)
+                foreach (var distance in distances)
+                {
+                    var origin = door.Target - direction * distance;
+                    var expected = Scan(origin, direction);
+                    if (expected != null) hits++;
+                    if (district.FindBlockingDoor(origin, direction) != expected) mismatches++;
+                }
+                Check(hits > 0 && mismatches == 0,
+                    $"door attack search matches the full scan at reach boundaries ({hits} hits, {mismatches} differences)");
+            }
+
             private void VerifyDisplayPacing()
             {
                 var saved = new RefreshRate { numerator = 120, denominator = 1 };
@@ -534,6 +567,7 @@ namespace ZombieSurvivor.Editor
 
                 session.Restart();
                 session.Weapons.enabled = false;
+                VerifyDoorSearch(district);
                 var door = district.BuildingDoors.First(d => d.RequiredKey == InventoryItem.ShopKey);
                 var cabinet = door.Barricade;
                 session.Player.transform.position = door.Target + Vector3.forward * 4;
