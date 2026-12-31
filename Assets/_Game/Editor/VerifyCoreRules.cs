@@ -150,7 +150,7 @@ namespace ZombieSurvivor.Editor
                 VerifyDisplayPacing();
                 VerifyHealthRules();
                 VerifyInventoryRules();
-                VerifyMinimapSeparation();
+                VerifyMapProjection();
 
                 session.StartNewEscape();
                 yield return null;
@@ -704,36 +704,16 @@ namespace ZombieSurvivor.Editor
                     "Inventory Reset restores 4 slots and clears bag/clothing");
             }
 
-            private void VerifyMinimapSeparation()
+            private void VerifyMapProjection()
             {
-                var asm = typeof(EncounterSession).Assembly;
-                var mapType = asm.GetType("ZombieSurvivor.ExplorationMap");
-                object map = Activator.CreateInstance(mapType);
-                var placedField = mapType.GetField("placedIcons", AnyMember);
-                var placed = (List<Vector2>)placedField.GetValue(map);
-                var sepMethod = mapType.GetMethod("SeparateIcon", AnyMember);
-
                 var rect = new Rect(10f, 30f, 110f, 110f);
-                var playerPos = new Vector2(65f, 85f);
-                float iconGap = 8f * .92f;
-                placed.Clear();
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector2 p = (Vector2)sepMethod.Invoke(map, new object[] { playerPos, playerPos, 9f, iconGap, rect, 4f });
-                    placed.Add(p);
-                }
-
-                float minPair = float.MaxValue;
-                float minPlayer = float.MaxValue;
-                for (int i = 0; i < placed.Count; i++)
-                {
-                    minPlayer = Mathf.Min(minPlayer, Vector2.Distance(placed[i], playerPos));
-                    for (int j = i + 1; j < placed.Count; j++)
-                        minPair = Mathf.Min(minPair, Vector2.Distance(placed[i], placed[j]));
-                }
-                Check(minPair >= iconGap - 0.5f && minPlayer >= 8.0f,
-                    $"Minimap icon separation prevents overlap (minPair={minPair:F2}, minPlayer={minPlayer:F2})");
-                (map as IDisposable)?.Dispose();
+                var chest = new Vector2(.5f, .5f);
+                var region = new Rect(.25f, .25f, .5f, .5f);
+                var pinned = ExplorationMap.ProjectPoint(rect, region, chest);
+                var shifted = ExplorationMap.ProjectPoint(rect, new Rect(.375f, .25f, .5f, .5f), chest);
+                var edge = ExplorationMap.ProjectPoint(rect, region, new Vector2(.25f, .75f));
+                Check(pinned == rect.center && shifted == rect.center - Vector2.right * 27.5f && edge == rect.min,
+                    "map landmarks use the terrain projection at centre, after panning and at the edge");
             }
 
             private void VerifyMovablePropsAndSneakers(EncounterSession session)

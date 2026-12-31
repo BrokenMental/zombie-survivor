@@ -241,6 +241,10 @@ namespace ZombieSurvivor
             HudPaint.MapIcon(FlagCenter(Project(destination), rect, flagSize), flagSize, Icon.Destination, false);
         }
 
+        internal static Vector2 ProjectPoint(Rect rect, Rect region, Vector2 uv) =>
+            new(rect.x + rect.width * (uv.x - region.x) / region.width,
+                rect.yMax - rect.height * (uv.y - region.y) / region.height);
+
         internal void Draw(Rect rect, Vector3 position, bool full, Vector3? destination)
         {
             if (Event.current.type != EventType.Repaint) return;
@@ -254,8 +258,7 @@ namespace ZombieSurvivor
             }
             GUI.DrawTextureWithTexCoords(rect, texture, region, false);
 
-            Vector2 ToScreen(Vector2 uv) => new(rect.x + rect.width * (uv.x - region.x) / region.width,
-                rect.yMax - rect.height * (uv.y - region.y) / region.height);
+            Vector2 ToScreen(Vector2 uv) => ProjectPoint(rect, region, uv);
             Vector2 player = ToScreen(point);
             float diameter = Mathf.Clamp(rect.width / (region.width * Size), 1.3f, 3f);
             foreach (var step in trail)
@@ -265,53 +268,50 @@ namespace ZombieSurvivor
                 if ((dot - player).sqrMagnitude > 25f)
                     HudPaint.Dot(dot, diameter, TrailColor);
             }
-            float size = full ? Mathf.Lerp(8f, 21f, Mathf.InverseLerp(1f, 16f, 1f / region.width)) : 8f;
-            float minGap = size * .92f;
+            float size = full ? Mathf.Lerp(7f, 18f, Mathf.InverseLerp(1f, 16f, 1f / region.width)) : 7f;
+            bool overlapping = false;
             int legend = 0;
             placedIcons.Clear();
+            // Clip at the map edge without shifting a landmark from its world position.
+            GUI.BeginGroup(rect);
+            foreach (var landmark in landmarks)
+            {
+                if (!landmark.seen || !landmark.Available) continue;
+                Vector2 p = ToScreen(MapPosition(landmark.target));
+                if (!rect.Contains(p)) continue;
+                legend |= 1 << (int)landmark.icon;
+                placedIcons.Add(p);
+                float reach = 5f + size * .5f;
+                if ((p - player).sqrMagnitude < reach * reach) overlapping = true;
+                HudPaint.MapIcon(p - rect.position, size, landmark.icon, landmark.generator != null && landmark.generator.IsRunning);
+            }
+            GUI.EndGroup();
             if (destination.HasValue)
             {
                 Vector2 goal = ToScreen(MapPosition(destination.Value));
                 if (full) legend |= 1 << (int)Icon.Destination;
                 placedIcons.Add(DrawDestination(rect, player, goal, full));
             }
-            for (int pass = 0; pass < 4; pass++)
-            {
-                Icon targetIcon = pass switch
-                {
-                    0 => Icon.Power,
-                    1 => Icon.Bag,
-                    2 => Icon.Chest,
-                    _ => Icon.Wardrobe
-                };
-                foreach (var landmark in landmarks)
-                {
-                    if (!landmark.seen || !landmark.Available || landmark.icon != targetIcon) continue;
-                    MarkObject(landmark.target, landmark.icon, landmark.generator != null && landmark.generator.IsRunning);
-                }
-            }
             if (rect.Contains(player))
             {
                 player.x = Mathf.Clamp(player.x, rect.x + 5f, rect.xMax - 5f);
                 player.y = Mathf.Clamp(player.y, rect.y + 5f, rect.yMax - 5f);
-                HudPaint.Dot(player, 10f, new Color32(9, 24, 35, 255));
-                HudPaint.Dot(player, 6f, HudPaint.Silver);
-                HudPaint.Dot(player, 3f, Color.white);
+                var ink = new Color32(9, 24, 35, 255);
+                if (overlapping)
+                {
+                    var ring = new Rect(player.x - 5f, player.y - 5f, 10f, 10f);
+                    HudPaint.Round(ring, ink, 5f, border: 1.8f);
+                    HudPaint.Round(ring, Color.white, 5f, border: 1f);
+                }
+                else
+                {
+                    HudPaint.Dot(player, 10f, ink);
+                    HudPaint.Dot(player, 6f, HudPaint.Silver);
+                    HudPaint.Dot(player, 3f, Color.white);
+                }
             }
             if (full) DrawLegend(rect, legend);
             else PlaceMapKey(rect, player);
-
-            void MarkObject(Vector3 target, Icon icon, bool active)
-            {
-                Vector2 p = ToScreen(MapPosition(target));
-                if (!rect.Contains(p)) return;
-                legend |= 1 << (int)icon;
-                float radius = size * .5f;
-                float gap = destination.HasValue ? Mathf.Max(minGap, radius + (full ? 10f : 6f)) : minGap;
-                p = SeparateIcon(p, player, radius + 5f, gap, rect, radius);
-                placedIcons.Add(p);
-                HudPaint.MapIcon(p, size, icon, active);
-            }
         }
 
         internal Rect MapKey { get; private set; }
@@ -372,32 +372,6 @@ namespace ZombieSurvivor
                 PrototypeGUI.Segment(tail - side * (radius * .48f), tip, HudPaint.Amber, 2.3f);
                 return p;
             }
-        }
-
-        private Vector2 SeparateIcon(Vector2 p, Vector2 playerPos, float playerGap, float iconGap, Rect rect, float radius)
-        {
-            for (int iter = 0; iter < 5; iter++)
-            {
-                Vector2 fromPlayer = p - playerPos;
-                if (fromPlayer.sqrMagnitude < playerGap * playerGap)
-                {
-                    Vector2 dir = fromPlayer.sqrMagnitude > .01f ? fromPlayer.normalized
-                        : new Vector2(Mathf.Cos(placedIcons.Count * 2.39996f), Mathf.Sin(placedIcons.Count * 2.39996f));
-                    p = playerPos + dir * playerGap;
-                }
-                for (int i = 0; i < placedIcons.Count; i++)
-                {
-                    Vector2 delta = p - placedIcons[i];
-                    float sqr = delta.sqrMagnitude;
-                    if (sqr >= iconGap * iconGap) continue;
-                    float angle = (placedIcons.Count * 1.7f + i + 1) * 2.39996f;
-                    Vector2 dir = sqr > .001f ? delta / Mathf.Sqrt(sqr) : new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-                    p = placedIcons[i] + dir * iconGap;
-                }
-                p.x = Mathf.Clamp(p.x, rect.xMin + radius, rect.xMax - radius);
-                p.y = Mathf.Clamp(p.y, rect.yMin + radius, rect.yMax - radius);
-            }
-            return p;
         }
 
         private static readonly string[] IconLabels = { "보물상자", "발전기", "목적지", "옷장", "가방" };
