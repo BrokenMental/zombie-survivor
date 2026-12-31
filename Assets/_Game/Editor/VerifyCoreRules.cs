@@ -383,6 +383,22 @@ namespace ZombieSurvivor.Editor
                 Check(tunnel && tunnel.layer == terrain && crossing &&
                     crossing.GetComponent<MeshRenderer>().shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off,
                     "tunnel remains on the terrain layer and street paint casts no shadow");
+                if (VisualTrial.LampShadows)
+                {
+                    var lamp = GameObject.Find("Street downlight").transform;
+                    var generator = district.PowerGenerators[0];
+                    bool started = generator.TryStart();
+                    district.UpdateRoomLamps(1f, 1f, lamp.position);
+                    var lit = lamp.position + lamp.forward * 2.5f;
+                    float center = session.LampShadowWeight(lit);
+                    float side = session.LampShadowWeight(lit + lamp.right * 2f);
+                    if (started) generator.Reset();
+                    district.UpdateRoomLamps(0f, 1f, lamp.position);
+                    Check((RuntimeOptions.Effective == RuntimeOptions.Quality.Economy
+                            ? center == 0f : center > side && side > 0f)
+                        && session.LampShadowWeight(lit) == 0f,
+                        "street shadow priority follows the beam and clears when the lamp goes out");
+                }
                 var sessionType = typeof(EncounterSession);
                 var tick = sessionType.GetMethod("TickRoute", AnyMember);
                 var display = sessionType.GetField("routeDisplay", AnyMember);

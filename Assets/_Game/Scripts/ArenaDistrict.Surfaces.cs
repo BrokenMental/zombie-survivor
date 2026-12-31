@@ -12,11 +12,11 @@ namespace ZombieSurvivor
         {
             internal Light spot;
             internal Renderer pole;
-            internal Vector3 position;
+            internal Vector3 position, direction;
             internal float strength;
         }
         private readonly System.Collections.Generic.List<StreetLamp> streetLamps = new();
-        private readonly System.Collections.Generic.List<Vector3> shadowLamps = new();
+        private readonly System.Collections.Generic.List<StreetLamp> shadowLamps = new();
         private Material streetFixture;
         private MaterialPropertyBlock lens;
 
@@ -74,15 +74,25 @@ namespace ZombieSurvivor
                 poleRenderer.SetPropertyBlock(lens);
             }
             // Poles are static once the district has placed and tilted them.
-            streetLamps.Add(new StreetLamp { spot = spot, pole = poleRenderer, position = spot.transform.position });
+            streetLamps.Add(new StreetLamp { spot = spot, pole = poleRenderer, position = spot.transform.position,
+                direction = spot.transform.forward });
         }
 
-        internal bool NearShadowLamp(Vector3 position)
+        internal float LampShadowWeight(Vector3 position)
         {
+            float best = 0f;
             foreach (var lamp in shadowLamps)
-                if ((lamp - position).sqrMagnitude < LampRange * LampRange)
-                    return true;
-            return false;
+            {
+                Vector3 offset = position - lamp.position;
+                float distance2 = offset.sqrMagnitude;
+                if (distance2 >= LampRange * LampRange) continue;
+                // Match the 78° outer and 37° inner cones. Keep a small margin for limbs at the rim.
+                float alignment = Vector3.Dot(lamp.direction, offset.normalized);
+                float cone = Mathf.InverseLerp(.777f, .948f, alignment);
+                float weight = lamp.strength * (.05f + .95f * cone) / (1f + distance2);
+                best = Mathf.Max(best, weight);
+            }
+            return best;
         }
 
         private void UpdateStreetLamps(Vector3 observer, float night)
@@ -100,7 +110,7 @@ namespace ZombieSurvivor
                 var light = lamp.spot;
                 if (lit)
                 {
-                    if (shadows != LightShadows.None) shadowLamps.Add(lamp.position);
+                    if (shadows != LightShadows.None) shadowLamps.Add(lamp);
                     if (light.shadows != shadows) light.shadows = shadows;
                 }
                 float strength = lit ? power * fade : 0f;

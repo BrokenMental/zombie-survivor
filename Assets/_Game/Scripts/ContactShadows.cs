@@ -31,6 +31,9 @@ namespace ZombieSurvivor
     internal sealed class ContactShadows
     {
         private readonly EnemyController[] selected = new EnemyController[12];
+        private readonly EnemyController[] casters = new EnemyController[3];
+        private readonly int[] candidates = new int[3];
+        private readonly float[] weights = new float[3];
         private readonly float[] ranks = new float[12];
         private readonly Dictionary<Mesh, (Vector3 left, Vector3 right)> soles = new();
         private readonly List<Vector3> points = new();
@@ -57,8 +60,7 @@ namespace ZombieSurvivor
             var camera = session.ArenaCamera;
             var quality = RuntimeOptions.Effective;
             int limit = quality == RuntimeOptions.Quality.Economy ? 4 : quality == RuntimeOptions.Quality.Balanced ? 8 : 12;
-            // Keep the three incumbents until new casters are known. Setting a
-            // renderer off and on each frame dirties its shadow state twice.
+            // Preserve the existing pose order independently of changes in lighting.
             var old0 = count > 0 ? selected[0] : null;
             var old1 = count > 1 ? selected[1] : null;
             var old2 = count > 2 ? selected[2] : null;
@@ -88,7 +90,7 @@ namespace ZombieSurvivor
                 if (view.z <= 0f || view.x < -.1f || view.x > 1.1f || view.y < -.1f || view.y > 1.1f) continue;
                 float rank = (camera.orthographic ? delta.sqrMagnitude : view.z * view.z) * (enemy.PreparingAttack ? .5f : 1f);
                 if (retained) rank *= .90f;
-                // A small change in depth must not swap two equally close shadow casters.
+                // Keep the nearest poses stable at similar depths.
                 if (enemy == old0 || enemy == old1 || enemy == old2) rank *= .78f;
                 int slot = count;
                 while (slot > 0 && ranks[slot - 1] > rank) slot--;
@@ -102,15 +104,7 @@ namespace ZombieSurvivor
                 ranks[slot] = rank;
                 count = Mathf.Min(limit, count + 1);
             }
-            ReleaseOld(old0);
-            ReleaseOld(old1);
-            ReleaseOld(old2);
-            void ReleaseOld(EnemyController old)
-            {
-                if (!old) return;
-                for (int j = 0; j < Mathf.Min(count, 3); j++) if (selected[j] == old) return;
-                old.CastShadow(false);
-            }
+            if (VisualTrial.Contacts) UpdateCasters(session, quality);
             for (int i = 0; i < count; i++)
             {
                 var enemy = selected[i];
@@ -119,16 +113,6 @@ namespace ZombieSurvivor
                 if (frayedCloth && enemy.NearPose) enemy.DrawFray(frayedCloth,camera);
                 if (!VisualTrial.Contacts) continue;
                 Transform body = enemy.transform;
-                // Reuse the visible pose budget. Never reveal an unseen enemy via a shadow.
-                if (i < 3 && ((VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail)
-                    || (VisualTrial.LampShadows && session.NearShadowLamp(body.position)))
-                    && session.Ground.Raycast(new Ray(body.position, Vector3.down), out var road, 1.16f)
-                    && road.distance > .80f
-                    && !Physics.Raycast(body.position, Vector3.up, 12f, mask, QueryTriggerInteraction.Ignore))
-                {
-                    enemy.CastShadow(true);
-                }
-                else if (i < 3) enemy.CastShadow(false);
                 var pose = enemy.DisplayPose;
                 if (!soles.TryGetValue(pose, out var feet))
                 {
@@ -137,6 +121,51 @@ namespace ZombieSurvivor
                 }
                 Place(session, body, feet.left);
                 Place(session, body, feet.right);
+            }
+        }
+
+        private void UpdateCasters(EncounterSession session, RuntimeOptions.Quality quality)
+        {
+            bool sun = VisualTrial.SunShadows && quality == RuntimeOptions.Quality.Detail;
+            int used = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var enemy = selected[i];
+                // A nearer unlit actor must not displace one directly under a lamp.
+                float weight = sun ? 1f : session.LampShadowWeight(enemy.transform.position);
+                if (weight <= 0f) continue;
+                if (!sun && (enemy == casters[0] || enemy == casters[1] || enemy == casters[2]))
+                    weight *= 1.25f;
+
+                int slot = used;
+                while (slot > 0 && weight > weights[slot - 1]) slot--;
+                if (slot >= candidates.Length) continue;
+                for (int j = Mathf.Min(used, candidates.Length - 1); j > slot; j--)
+                {
+                    candidates[j] = candidates[j - 1];
+                    weights[j] = weights[j - 1];
+                }
+                candidates[slot] = i;
+                weights[slot] = weight;
+                used = Mathf.Min(used + 1, candidates.Length);
+            }
+
+            foreach (var old in casters)
+            {
+                if (!old) continue;
+                bool retained = false;
+                for (int j = 0; j < used; j++)
+                    if (old == selected[candidates[j]]) retained = true;
+                if (!retained) old.CastShadow(false);
+            }
+            for (int i = 0; i < casters.Length; i++)
+            {
+                var enemy = casters[i] = i < used ? selected[candidates[i]] : null;
+                if (!enemy) continue;
+                Vector3 position = enemy.transform.position;
+                enemy.CastShadow(session.Ground.Raycast(new Ray(position, Vector3.down), out var road, 1.16f)
+                    && road.distance > .80f
+                    && !Physics.Raycast(position, Vector3.up, 12f, mask, QueryTriggerInteraction.Ignore));
             }
         }
 
