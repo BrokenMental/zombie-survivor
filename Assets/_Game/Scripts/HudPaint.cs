@@ -233,10 +233,11 @@ namespace ZombieSurvivor
         {
             Prepare();
             var ink = new Color32(9, 24, 35, 240);
-            float u = size / 16f;
+            bool flag = icon == ExplorationMap.Icon.Destination;
+            float u = size / (flag ? 20f : 16f);
             void Part(float x, float y, float w, float h, Color color, float radius = 0f) =>
                 Round(new Rect(p.x + x * u, p.y + y * u, w * u, h * u), color, radius * u);
-            Dot(p, size, ink);
+            if (!flag) Dot(p, size, ink);
             switch (icon)
             {
                 case ExplorationMap.Icon.Power:
@@ -251,7 +252,7 @@ namespace ZombieSurvivor
                     break;
                 case ExplorationMap.Icon.Destination:
                     Part(-5, -6, 2, 12, Color.white);
-                    Part(-3, -6, 8, 6, Amber, 1);
+                    Part(-3, -6, 8, 6, new Color32(255, 76, 65, 255), 1);
                     break;
                 case ExplorationMap.Icon.Wardrobe:
                     Part(-5, -6, 10, 12, new Color32(222, 170, 128, 255), 1);

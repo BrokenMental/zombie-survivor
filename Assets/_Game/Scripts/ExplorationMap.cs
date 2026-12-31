@@ -237,7 +237,8 @@ namespace ZombieSurvivor
             Vector2 here = Project(senderFix);
             HudPaint.Dot(here, 8f, Color.black);
             HudPaint.Dot(here, 5f, Color.cyan);
-            HudPaint.MapIcon(Project(destination), 13f, Icon.Destination, false);
+            const float flagSize = 13f;
+            HudPaint.MapIcon(FlagCenter(Project(destination), rect, flagSize), flagSize, Icon.Destination, false);
         }
 
         internal void Draw(Rect rect, Vector3 position, bool full, Vector3? destination)
@@ -331,6 +332,14 @@ namespace ZombieSurvivor
             }
         }
 
+        // The white pole sits four units left of centre and ends six units below it.
+        private static Vector2 FlagCenter(Vector2 goal, Rect map, float size)
+        {
+            float unit = size / 20f;
+            return new Vector2(Mathf.Clamp(goal.x + 4 * unit, map.xMin + 5 * unit, map.xMax - 5 * unit),
+                Mathf.Clamp(goal.y - 6 * unit, map.yMin + 6 * unit, map.yMax - 6 * unit));
+        }
+
         private static Vector2 DrawDestination(Rect rect, Vector2 player, Vector2 goal, bool full)
         {
             float radius = full ? 10f : 6f;
@@ -338,13 +347,14 @@ namespace ZombieSurvivor
             if (inset.Contains(goal))
             {
                 // Keep the tip at the true location even when the player reaches the flag.
-                Vector2 pin = goal;
-                if ((pin - player).sqrMagnitude < 225f)
+                float size = radius * 2f;
+                Vector2 pin = FlagCenter(goal, rect, size);
+                if ((goal - player).sqrMagnitude < 225f)
                 {
-                    pin.y += pin.y < rect.center.y ? 16f : -16f;
-                    PrototypeGUI.Segment(goal, pin, HudPaint.Amber, 2f);
+                    pin.y = goal.y + (goal.y < rect.center.y ? 16f : -16f);
+                    PrototypeGUI.Segment(goal, new Vector2(goal.x, pin.y), Color.white, size * .1f);
                 }
-                HudPaint.MapIcon(pin, radius * 2f, Icon.Destination, false);
+                HudPaint.MapIcon(pin, size, Icon.Destination, false);
                 return pin;
             }
             else
