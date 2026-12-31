@@ -66,7 +66,7 @@ namespace ZombieSurvivor
 
             name ??= new GUIStyle(PrototypeGUI.SmallHeading) { fontSize = Application.isMobilePlatform ? 9 : 7, padding = new RectOffset() };
             float footer = button.yMax - (Application.isMobilePlatform ? 14f : 11f);
-            string label = WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon));
+            string label = weapons.ActiveWeapon.campaignReward ? weapons.ActiveWeapon.displayName : WeaponController.WeaponName(weapons.ModelFor(weapons.ActiveWeapon));
             name.alignment = count > 1 ? TextAnchor.MiddleLeft : TextAnchor.MiddleCenter;
             GUI.Label(new Rect(button.x + 3f, footer, count > 1 ? button.width - 24f : button.width - 6f, 11f), label, name);
             if (count > 1)

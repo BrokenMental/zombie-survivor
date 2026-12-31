@@ -1612,6 +1612,7 @@ namespace ZombieSurvivor
             IsSprinting = rollingTime <= 0 && !IsCrouching && !StaminaExhausted && direction.sqrMagnitude > .01f
                 && wantsSprint;
             float moveSpeed = IsSprinting ? sprintSpeed : Mathf.Lerp(speed, CrouchSpeed, CrouchBlend) * injurySpeed;
+            if (arena != null) moveSpeed *= arena.TravelFactor;
             Vector3 recoilStep = Vector3.ClampMagnitude(recoilRemaining, RecoilSpeed * dt);
             recoilRemaining -= recoilStep;
             Vector3 displacement = rollDirection * (rollSpeed * rollingTime) + direction * (moveSpeed * (dt - rollingTime)) + recoilStep;
@@ -1728,7 +1729,7 @@ namespace ZombieSurvivor
             }
             float recoveryTime = Mathf.Max(0f, dt - staminaRecoveryRemaining);
             staminaRecoveryRemaining = Mathf.Max(0f, staminaRecoveryRemaining - dt);
-            Stamina = Mathf.Min(MaxStamina, Stamina + StaminaRecoveryPerSecond * recoveryTime);
+            Stamina = Mathf.Min(MaxStamina, Stamina + StaminaRecoveryPerSecond * recoveryTime * (arena != null ? arena.RecoveryFactor : 1f));
             if (Stamina >= SprintRecoveryThreshold) StaminaExhausted = false;
         }
 

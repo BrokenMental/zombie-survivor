@@ -1,0 +1,115 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee6504ebcf6f4ae08c24d4b017ad8964, type: 3}
+  m_Name: Homecoming
+  m_EditorClassIdentifier: Assembly-CSharp::ZombieSurvivor.CampaignSettings
+  stages:
+  - title: 첫걸음
+    theme: 0
+    support: 0
+    holdSeconds: 0
+  - title: 시장입구
+    theme: 1
+    support: 1
+    holdSeconds: 8
+  - title: 온실길
+    theme: 2
+    support: 3
+    holdSeconds: 12
+    reward: {fileID: 11400000, guid: 4048a7c3de6e4b168cca9d908875b815, type: 2}
+  - title: 방파제
+    theme: 0
+    support: 4
+    holdSeconds: 18
+  - title: 돌파
+    theme: 1
+    support: 2
+    holdSeconds: 0
+    boss: {fileID: 11400000, guid: 43c891570b9f4b379c2043da802b2f34, type: 2}
+    bossName: 브루트
+  - title: 부두창고
+    theme: 2
+    support: 0
+    holdSeconds: 20
+  - title: 유리정원
+    theme: 2
+    support: 3
+    holdSeconds: 25
+    reward: {fileID: 11400000, guid: 28bb2deff11f4e499342506e41e6a6e9, type: 2}
+  - title: 해안도로
+    theme: 0
+    support: 4
+    holdSeconds: 15
+  - title: 하역장
+    theme: 1
+    support: 1
+    holdSeconds: 32
+  - title: 사이렌
+    theme: 2
+    support: 2
+    holdSeconds: 0
+    boss: {fileID: 11400000, guid: c3f32dfa9f2549c78bb0c7302706a39c, type: 2}
+    bossName: 호출자
+  - title: 대피로
+    theme: 0
+    support: 3
+    holdSeconds: 30
+  - title: 보급선
+    theme: 1
+    support: 4
+    holdSeconds: 35
+  - title: 야시장
+    theme: 1
+    support: 1
+    holdSeconds: 28
+  - title: 해무
+    theme: 0
+    support: 3
+    holdSeconds: 42
+  - title: 철갑
+    theme: 2
+    support: 4
+    holdSeconds: 0
+    boss: {fileID: 11400000, guid: 1a79b98976d842e9b3689a8fe0048dd0, type: 2}
+    bossName: 철갑병
+  - title: 검역소
+    theme: 0
+    support: 2
+    holdSeconds: 40
+  - title: 우회로
+    theme: 2
+    support: 3
+    holdSeconds: 48
+  - title: 마지막항구
+    theme: 0
+    support: 4
+    holdSeconds: 50
+  - title: 외곽선
+    theme: 1
+    support: 3
+    holdSeconds: 55
+  - title: 이착륙장
+    theme: 2
+    support: 0
+    holdSeconds: 0
+    boss: {fileID: 11400000, guid: c7787ff1e7ab4cae944bd0e9ac06ddd8, type: 2}
+    bossName: 지휘관
+  veterans:
+  - {fileID: 11400000, guid: 5e3532a6c1d741608670cb840b40ca35, type: 2}
+  - {fileID: 11400000, guid: f577a3484d8b4bbb90955fd669f0e2e2, type: 2}
+  - {fileID: 11400000, guid: d568816aea574bd9a3c2aa3a506862a5, type: 2}
+  raider: {fileID: 11400000, guid: bc120344f9c54dce8d08629ebb1ea2e2, type: 2}
+  lateArrival: 180
+  upgradeLimit: 5
+  firstLevel: 3
+  foodSeconds: 240
+  waterSeconds: 180

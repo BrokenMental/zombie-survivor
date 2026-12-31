@@ -107,8 +107,60 @@ namespace ZombieSurvivor.Editor
                 yield return VerifyNightPerformanceProfile(session);
                 yield return VerifyFoundation.Run(session, Check);
                 yield return VerifyMarketRescue(session);
+                VerifyCampaign(session);
 
                 Finish();
+            }
+
+            private void VerifyCampaign(EncounterSession session)
+            {
+                var data = Resources.Load<CampaignSettings>("Homecoming");
+                Check(data != null && data.stages.Length == 20 && data.firstLevel > 0 && data.upgradeLimit > 0,
+                    "Campaign has twenty stages and finite progression");
+                if (data == null) return;
+                Check(data.stages.Where((stage, i) => (stage.boss != null) != ((i + 1) % 5 == 0)).Count() == 0
+                    && data.stages.Where(stage => stage.boss != null).Select(stage => stage.boss).Distinct().Count() == 4,
+                    "One distinct boss every fifth stage");
+                Check(data.stages.Where(stage => stage.reward != null).Select(stage => stage.reward).Distinct().Count() == 2
+                    && data.stages.All(stage => stage.reward == null || stage.reward.campaignReward),
+                    "Only campaign weapons can be granted at shelters");
+
+                var type = typeof(EncounterSession);
+                T Field<T>(string field) => (T)type.GetField(field, AnyMember).GetValue(session);
+                void Run(string name, params object[] args) => type.GetMethod(name, AnyMember).Invoke(session, args);
+                session.ReturnToTitle();
+                Run("StartCampaign");
+                var start = session.Player.transform.position;
+                Check(session.IsRunning && start.y < 1.5f && Field<int>("party") == 0,
+                    "Solo tutorial starts at street level");
+                for (int i = 0; i < data.firstLevel; i++)
+                {
+                    var enemy = (EnemyController)type.GetMethod("RentEnemy", AnyMember).Invoke(session, null);
+                    enemy.Spawn(session, session.Settings, start + Vector3.forward);
+                    enemy.Health.TakeDamage(10000);
+                }
+                session.Advance(.1f);
+                float paused = session.Elapsed;
+                session.Advance(200);
+                Check(Field<bool>("choosing") && !session.IsRunning && Time.timeScale == 0
+                    && session.Elapsed == paused && Field<int>("dropCount") == 0,
+                    "Collected kills pause the wave and combat together");
+                Run("Upgrade", 0);
+                Check(session.IsRunning && Time.timeScale > 0 && Field<int[]>("upgrades")[0] == 1,
+                    "An upgrade resumes play once");
+                session.Player.transform.position = session.RescuePoint + Vector3.up;
+                session.Advance(.1f);
+                Check(session.CanAdvance, "First shelter is reachable without the prototype timer");
+                session.AdvanceToNextMap();
+                Check(Field<int>("stageNumber") == 2 && Field<int[]>("upgrades")[0] == 1
+                    && Field<Transform>("pump").gameObject.activeSelf && Field<Transform>("charger").gameObject.activeSelf,
+                    "Progress and service points are available on the second route");
+                session.Restart();
+                Check(Field<int>("stageNumber") == 1 && Field<int>("level") == 1 && Field<int[]>("upgrades")[0] == 0
+                    && session.Weapons.SlotCount == 1 && session.ActiveCount == 0, "Campaign restart clears progress");
+                session.ReturnToTitle();
+                Check(Field<int>("stageNumber") == 0 && !Field<Transform>("facilities").gameObject.activeSelf,
+                    "Returning to title detaches campaign rules");
             }
 
             private void Finish()

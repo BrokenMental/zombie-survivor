@@ -4,7 +4,7 @@ namespace ZombieSurvivor
 {
     internal static partial class ArenaModels
     {
-        private static Mesh CreateWeapon(bool shotgun)
+        private static Mesh CreateWeapon(bool shotgun, bool twin = false)
         {
             var model = new ModelBuilder();
             model.RoundedBox(0, -.076f, -.004f, .096f, .205f, .136f, Paint.Boots, .024f);
@@ -13,7 +13,12 @@ namespace ZombieSurvivor
                 model.RoundedBox(0, -.020f, -.162f, .118f, .148f, .326f, Paint.Rust, .050f);
                 model.RoundedBox(0, -.022f, -.328f, .118f, .162f, .036f, Paint.Boots, .012f);
                 model.RoundedBox(0, .038f, .136f, .144f, .134f, .296f, Paint.Steel, .026f);
-                model.Barrel(0, .084f, .225f, .735f, .048f, Paint.Steel);
+                if (twin)
+                {
+                    model.Barrel(-.042f, .084f, .225f, .735f, .041f, Paint.Silver);
+                    model.Barrel(.042f, .084f, .225f, .735f, .041f, Paint.Silver);
+                }
+                else model.Barrel(0, .084f, .225f, .735f, .048f, Paint.Steel);
                 model.Box(0, .134f, .472f, .036f, .010f, .430f, Paint.Silver, .003f);
                 model.RoundedBox(0, -.004f, .405f, .164f, .114f, .265f, Paint.Rust, .038f);
                 for (int i = 0; i < 4; i++)
@@ -64,10 +69,11 @@ namespace ZombieSurvivor
             return model.Build("Fists");
         }
 
-        private static Mesh CreateLongGun(bool compact)
+        private static Mesh CreateLongGun(bool compact, bool carbine = false)
         {
             var model = new ModelBuilder();
-            float muzzle = compact ? .58f : .88f;
+            float muzzle = compact ? .58f : carbine ? .74f : .88f;
+            if (carbine) model.RoundedBox(0, .14f, .19f, .09f, .085f, .15f, Paint.Amber, .026f);
             model.RoundedBox(0, -.066f, .010f, .094f, .188f, .106f, Paint.Boots, .022f);
             model.RoundedBox(0, .038f, .192f, compact ? .142f : .118f, .118f, .472f, Paint.Steel, .024f);
             model.RoundedBox(0, .078f, .184f, .116f, .058f, .448f, Paint.Silver, .020f);

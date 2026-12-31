@@ -164,11 +164,11 @@ namespace ZombieSurvivor
                 model.sharedMesh = ArenaModels.ZombiePose(modelKind, 0, ref walkPhase);
                 float tint = VisualTrial.Detailed(modelKind) ? .12f + .16f * walkPhase : .2f;
                 if (VisualTrial.Horde) tint = .065f + .30f * Mathf.Repeat(walkPhase*17.23f,1f);
-                appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, tint));
+                appearance.SetColor("_BaseColor", Color.Lerp(Color.white, data.color, owner.IsBoss(data) ? .79f : tint));
             }
             else appearance.SetColor("_BaseColor", data.color);
             modelRenderer.SetPropertyBlock(appearance);
-            HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler
+            HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler || (owner.IsBoss(data) && data.kind == EnemySettings.EnemyKind.Armored)
                 || (data.kind == EnemySettings.EnemyKind.Walker && (owner.SpawnedCount % 4 == 0));
             UpdateWeaponVisual();
             SetPlayerVisibility(cinematic || owner.Vision == null || owner.Vision.CanSee(position));
@@ -227,7 +227,13 @@ namespace ZombieSurvivor
                 weaponRenderer.sharedMaterial = equipmentMaterial;
                 weaponRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             }
-            if (weaponRenderer != null) weaponRenderer.enabled = HasWeapon;
+            if (weaponRenderer != null)
+            {
+                weaponRenderer.enabled = HasWeapon;
+                if (HasWeapon) weaponRenderer.GetComponent<MeshFilter>().sharedMesh =
+                    session.IsRaider(settings) || session.IsBoss(settings) ? ArenaModels.PipeWeapon
+                        : ArenaModels.Weapon(WeaponSettings.WeaponModel.Club);
+            }
             if (HasWeapon && useCharacterModel) AlignClub(model.sharedMesh);
         }
 
@@ -455,7 +461,7 @@ namespace ZombieSurvivor
 
         private bool Pursue(Vector3 position, Vector3 delta)
         {
-            bool charger = settings.kind == EnemySettings.EnemyKind.Charger;
+            bool charger = settings.kind == EnemySettings.EnemyKind.Charger || session.CanRush(settings);
             if (!charger && settings.kind != EnemySettings.EnemyKind.Tracker) return false;
             float now = Time.time;
             if (rushUntil > 0f)
@@ -481,7 +487,15 @@ namespace ZombieSurvivor
                     return true;
                 }
                 prepareUntil = 0f;
-                if (charger) rushUntil = now + 1.45f;
+                if (charger)
+                {
+                    rushUntil = now + 1.45f;
+                    if (session.IsCommander(settings) && Health.Current <= Health.Maximum / 2)
+                    {
+                        session.EmitNoise(position, settings.callRadius);
+                        session.ShowInteractionTooltip("지휘관의 포효 · 무리가 접근합니다");
+                    }
+                }
                 else if (seesPlayer && CanSee(session.Player.transform.position))
                 {
                     session.EmitNoise(position, settings.callRadius);
@@ -775,6 +789,7 @@ namespace ZombieSurvivor
             if(VisualTrial.Horde && VisibleToPlayer && model.sharedMesh != null)
                 session.Effects?.Fall(transform,model.sharedMesh,modelRenderer.sharedMaterial,impactDirection);
             session.UnregisterActiveEnemy(this);
+            session.DropExperience(this);
             session.RegisterKill();
             gameObject.SetActive(false);
         }

@@ -7,6 +7,7 @@ namespace ZombieSurvivor
     {
         public enum WeaponModel { Default, Pistol, Shotgun, Smg, Rifle, Club, Fists }
         public WeaponModel model;
+        public bool campaignReward;
         public string displayName = "Pistol";
         [Min(1)] public int damage = 15;
         [Min(0)] public int magazineSize;

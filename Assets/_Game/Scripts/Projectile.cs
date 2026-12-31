@@ -35,7 +35,7 @@ namespace ZombieSurvivor
             direction = heading.normalized;
             speed = settings.projectileSpeed;
             range = remaining = settings.range;
-            damage = settings.damage;
+            damage = owner.AttackPower(settings.damage);
             knockback = settings.knockback;
             if (projectileRenderer != null) projectileRenderer.enabled = owner.ShowCombatDiagnostics;
             gameObject.SetActive(true);

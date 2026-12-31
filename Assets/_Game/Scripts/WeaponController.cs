@@ -123,7 +123,7 @@ namespace ZombieSurvivor
             foreach (var weapon in ExtraWeapons ?? System.Array.Empty<WeaponSettings>())
                 if (weapon != null && weapon != Club && weapon != Fists && !firearms.Contains(weapon)) firearms.Add(weapon);
             loadout.Add(Fists);
-            readyAt = new float[firearms.Count + 2];
+            readyAt = new float[firearms.Count + 4];
             supplies = new WeaponSupply[readyAt.Length];
             if (Session != null && Session.ArenaCamera != null) Session.ArenaCamera.TryGetComponent(out view);
             shotAudio = gameObject.AddComponent<AudioSource>();
@@ -159,7 +159,7 @@ namespace ZombieSurvivor
         {
             if (gunModel == null) return;
             var model = ModelFor(ActiveWeapon);
-            gunModel.sharedMesh = ArenaModels.Weapon(model);
+            gunModel.sharedMesh = ActiveWeapon.campaignReward ? ArenaModels.RewardWeapon(model) : ArenaModels.Weapon(model);
             handsModel.sharedMesh = ArenaModels.WeaponHands(model, false);
             float muzzle = model switch
             {
@@ -183,7 +183,7 @@ namespace ZombieSurvivor
         public bool TryAcquire(WeaponSettings weapon)
         {
             if (!Session.IsRunning || weapon == null) return false;
-            bool allowed = weapon == Club || firearms.Contains(weapon);
+            bool allowed = weapon == Club || firearms.Contains(weapon) || (weapon.campaignReward && Session.HasReward(weapon));
             if (!allowed || loadout.Contains(weapon)) return false;
             supplies[SlotCount] = new WeaponSupply(weapon);
             loadout.Add(weapon);
@@ -298,10 +298,10 @@ namespace ZombieSurvivor
             {
                 // Death can swap-remove the primary from the enemy list. Pick both before applying damage.
                 var secondary = settings.sweepDamage > 0 ? SweepTarget(origin, settings.range) : null;
-                target.TakeHit(settings.damage, origin, settings.knockback, AimDirection, melee: true);
+                target.TakeHit(Session.AttackPower(settings.damage), origin, settings.knockback, AimDirection, melee: true);
                 if (secondary != null)
                 {
-                    secondary.TakeHit(settings.sweepDamage, origin, settings.knockback,
+                    secondary.TakeHit(Session.AttackPower(settings.sweepDamage), origin, settings.knockback,
                         (secondary.transform.position - origin).normalized, melee: true);
                     Session.ShowInteractionTooltip("휩쓸기 · 두 번째 적 타격");
                 }

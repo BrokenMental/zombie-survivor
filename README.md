@@ -2,6 +2,8 @@
 
 Unity로 만드는 좀비 생존 액션 게임입니다. 현재 Windows PC판을 먼저 개발합니다. 프로젝트 이름은 가칭입니다.
 
+**[귀국 캠페인](docs/GAME_DESIGN.md#12-후속-캠페인-설계)** · 지진 뒤 대사 또는 이어하기 화면에서 **C**를 누르거나 캠페인 버튼을 선택하세요. 세 지역을 오가는 20단계를 한 번에 플레이합니다. 기존 3구역 저장은 유지하며 캠페인에는 중간 저장이 없습니다. 구조소에서는 **1·2**로 합류한 동료를 편성하고 **Enter**로 출발합니다. 현장 지원과 정차 중 보급, 마지막 헬기 탑승은 **H**입니다. H를 다른 조작에 지정했으면 **Enter**를 사용하세요. 강화는 **1·2·3** 또는 마우스로 선택합니다.
+
 **Windows 개선판** · [기본 적용 범위와 비교 방법](docs/REALISM_REFINEMENT.md#windows-개선판-적용-범위)을 참고하세요. Unity의 `ZombieSurvivor.Editor.BuildWindows.BuildEdition`으로 빌드하면 `Builds/Windows-Edition/ZombieSurvivor.exe`가 생성됩니다. 실행 인수 없이 열면 [여행자와 좀비 재질](docs/CHARACTER_PIPELINE.md#windows-인물-재질), 창가와 외벽, 501호 가구, 노면, 접촉 음영, 발전기와 연결된 야간 가로등, 바람, 차량 실내와 조향이 적용됩니다. 공원 식생과 상점의 지진 피해·마모, 가로등 그림자와 실내외 빛 전환은 `-baseStreet`로 직전 구성과 비교할 수 있습니다. `-baseDistrict`는 이전 거리·객실 개선도 함께 끕니다. `-baseForm`은 얼굴·어깨·머리카락과 장갑형 보호구를 직전 상태로 보여 줍니다. `-plainActors`는 인물 재질까지, `-baseEdition`은 창가와 화면 효과까지 이전 구성으로 비교할 수 있습니다.
 
 **캐릭터 검수** · [좀비 도감](docs/review/zombies.html)에서 10종을 비교하고 [플레이어 동작](docs/review/player.html)에서 19개 동작을 살펴볼 수 있습니다. 저장소를 내려받은 뒤 HTML 파일을 브라우저로 여세요. [조작법과 촬영본 갱신 방법](docs/review/README.md)

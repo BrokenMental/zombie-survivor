@@ -58,6 +58,17 @@ namespace ZombieSurvivor
                 DrawSettings(width, height);
                 return;
             }
+            if (Campaign && (choosing || State != SessionState.Playing))
+            {
+                DrawCampaignMenu(width, height);
+                return;
+            }
+            if (WaitingForQuakeReaction && PrototypeGUI.Button(new Rect(width * .5f - 134, ShowContinue ? height - 66 : height - 187, 268, 36),
+                "C   귀국 캠페인 · 20단계 (저장 없음)"))
+            {
+                StartCampaign();
+                return;
+            }
             if (ShowContinue)
             {
                 DrawContinue(width, height);
@@ -131,6 +142,11 @@ namespace ZombieSurvivor
             }
             if (IsRunning)
             {
+                if (Campaign)
+                {
+                    DrawJourney();
+                    DrawObjective();
+                }
                 Rect settings = PrototypeGUI.SettingsButton;
                 PrototypeGUI.StatusControl(settings, "설정", PrototypeGUI.EscapeKeyLabel);
                 if (GUI.Button(settings, GUIContent.none, GUIStyle.none)) OpenSettings();
@@ -236,7 +252,7 @@ namespace ZombieSurvivor
                 PrototypeGUI.PromptControl(actionRect, "F", interaction.prompt);
             if (pickup.item != null)
                 PrototypeGUI.PromptControl(lootRect, "G", pickup.prompt);
-            if (district != null && Player.IsGrounded
+            if (!Campaign && district != null && Player.IsGrounded
                 && (!Application.isMobilePlatform || (interaction.prompt == null && pickup.item == null))) DrawObjective();
             if (PowerOn && Player.transform.position.y >= 4.5f)
             {
@@ -300,7 +316,7 @@ namespace ZombieSurvivor
                 lastSupply = key;
                 var weapon = Weapons.ActiveWeapon;
                 string button = SurvivorInput.UsingPad ? "↓" : "R";
-                supplyTitle = WeaponController.WeaponName(Weapons.ModelFor(weapon)) +
+                supplyTitle = (weapon.campaignReward ? weapon.displayName : WeaponController.WeaponName(Weapons.ModelFor(weapon))) +
                     (weapon.magazineSize > 0 ? $"   {supply.Loaded} / {supply.Reserve}" : "   휩쓸기");
                 supplyDetail = Weapons.Broken ? $"파손 · {button} 공구 수리" : supply.Reloading ? "재장전 중" :
                     weapon.magazineSize > 0 && supply.Loaded + supply.Reserve == 0 ? "탄약 소진 · 교체" :
@@ -1272,6 +1288,13 @@ namespace ZombieSurvivor
             var context = new Rect(panel.x + 64f, panel.y + 4f, panel.width - 72f, 12f);
             var task = new Rect(panel.x + 8f, panel.y + 16f, panel.width - 16f, 16f);
             Vector3 position = Player.transform.position;
+            if (Campaign)
+            {
+                string progress = Elapsed < Stage.holdSeconds ? $"대기 {Mathf.CeilToInt(Stage.holdSeconds - Elapsed)}초" : Stage.title;
+                PrototypeGUI.Label(context, $"{stageNumber} · {progress}", PrototypeGUI.ObjectiveContext);
+                DrawRescueObjective(task);
+                return;
+            }
             int floor = !leftStartingHotel && CurrentTheme == ArenaDistrict.Theme.SeasidePromenade
                 ? district.HotelFloorAt(position) : 0;
             if (floor > 0)
@@ -1317,10 +1340,13 @@ namespace ZombieSurvivor
 
         private void DrawRescueObjective(Rect task)
         {
-            Vector3 offset = RescuePoint - Player.transform.position;
+            bool hunt = Campaign && boss != null;
+            bool tutorial = stageNumber == 1 && tutorialChest != null && Weapons.SlotCount == 1 && Elapsed < 35;
+            Vector3 goalPosition = hunt ? boss.transform.position : tutorial ? tutorialChest.Target : RescuePoint;
+            Vector3 offset = goalPosition - Player.transform.position;
             Vector3 flatOffset = Vector3.ProjectOnPlane(offset, Vector3.up);
             int distance = Mathf.CeilToInt(flatOffset.magnitude);
-            bool atDock = IsAtRescuePoint(offset);
+            bool atDock = !hunt && !tutorial && IsAtRescuePoint(offset);
             Vector3 forward = Vector3.ProjectOnPlane(ArenaCamera.transform.forward, Vector3.up);
             float angle = Vector3.SignedAngle(forward, flatOffset, Vector3.up);
             string direction = atDock ? "현재 위치" : Mathf.Abs(angle) < 35f ? "앞"
@@ -1333,7 +1359,14 @@ namespace ZombieSurvivor
             }
             var center = new Vector2(task.x + 6f, task.center.y);
             if (!atDock) task.xMin += 16f;
-            PrototypeGUI.ObjectiveLabel(task, rescueHudText);
+            string goal = rescueHudText;
+            if (Campaign)
+            {
+                string label = hunt ? Stage.bossName + " " + boss.Health.Current : FinalStage ? "헬기" : "구조소";
+                goal = atDock ? (FinalStage && bossDefeated ? $"{SupportKey} 헬기 탑승" : "구조 지점 도착") : $"{label} · {distance}m";
+                if (tutorial) goal = tutorialChest.IsOpen ? $"{SurvivorInput.Hint("G")} 몽둥이 줍기" : $"{SurvivorInput.Hint("F")} 상자 열기 · {distance}m";
+            }
+            PrototypeGUI.ObjectiveLabel(task, goal);
             if (atDock) return;
 
             // Map camera-relative forward to screen up, including targets behind the camera.

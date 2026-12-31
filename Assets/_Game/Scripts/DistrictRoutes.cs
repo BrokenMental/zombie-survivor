@@ -87,11 +87,28 @@ namespace ZombieSurvivor
                 && ArenaCover.CanTraverse(point, point - Vector3.forward * 4f);
         }
 
-        internal void SelectRoute(bool shuffle, ArrivalCheckpoint resume = null)
+        internal void SelectRoute(bool shuffle, ArrivalCheckpoint resume = null, int campaignStage = 0)
         {
             Physics.SyncTransforms();
             Vector3 previous = StartPosition;
             StartPosition = activeTheme == Theme.SeasidePromenade ? suiteStart : At(0, 1, 0);
+            // The campaign starts outdoors. Hotel arrivals can be several floors above the street.
+            if (campaignStage > 0 && activeTheme == Theme.SeasidePromenade)
+            {
+                StartPosition = At(0, 1, 0);
+                if (campaignStage > 1)
+                {
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var point = At(((campaignStage + i) % 5 - 2) * StreetSpacing, 1, -StreetSpacing);
+                        if (!ClearArrival(point) || ArenaCover.HasDrop(point, streetSurface)
+                            || !ArenaCover.CanTraverse(point, point + Vector3.forward * 4)) continue;
+                        StartPosition = point;
+                        break;
+                    }
+                }
+                shuffle = false;
+            }
             // Retain only valid authored positions after a layout update.
             if (resume != null && (resume.start == StartPosition ||
                 (arrivals.Contains(resume.start) && ClearArrival(resume.start))))

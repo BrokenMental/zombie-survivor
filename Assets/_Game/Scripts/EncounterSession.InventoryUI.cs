@@ -170,6 +170,7 @@ namespace ZombieSurvivor
             : $"간식 · {SnackDuration}초간 달리기 소모 25% 감소";
 
         private string WaterNotice() => BeforeStreet ? "거리로 나간 뒤 사용할 수 있습니다."
+            : Campaign && water < 100 ? "생수 · 수분 +60 / 스태미나 회복"
             : Player.WaterRecovery <= 0f ? "스태미나가 가득 찼습니다."
             : $"생수 · 스태미나 +{Player.WaterRecovery:0.#}";
 
@@ -192,7 +193,8 @@ namespace ZombieSurvivor
                     break;
                 case InventoryItem.Water:
                     inventoryNotice = WaterNotice();
-                    if (BeforeStreet || !Player.DrinkWater()) return;
+                    if (BeforeStreet || (!Player.DrinkWater() && !(Campaign && water < 100))) return;
+                    if (Campaign) water = Mathf.Min(100, water + 60);
                     inventoryNotice = "사용 · " + inventoryNotice;
                     break;
                 case InventoryItem.Battery:
@@ -201,11 +203,12 @@ namespace ZombieSurvivor
                     break;
                 case InventoryItem.Medkit:
                 case InventoryItem.TraumaKit:
-                    if (!PlayerHealth.Heal(item == InventoryItem.TraumaKit ? 70 : 35))
+                    if (!PlayerHealth.Heal(item == InventoryItem.TraumaKit ? 70 : 35) && !(Campaign && wounds > 0))
                     {
                         inventoryNotice = "체력이 가득 찼습니다.";
                         return;
                     }
+                    if (Campaign) wounds = 0;
                     inventoryNotice = "사용 · " + SurvivorInventory.Name(item);
                     break;
                 default:

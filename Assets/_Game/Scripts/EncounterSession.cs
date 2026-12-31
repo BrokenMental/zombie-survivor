@@ -37,7 +37,7 @@ namespace ZombieSurvivor
         public bool SettingsOpen { get; private set; }
         public bool MapOpen { get; private set; }
         internal bool InventoryOpen { get; private set; }
-        public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen && !InventoryOpen;
+        public bool IsRunning => State == SessionState.Playing && !SettingsOpen && !MapOpen && !InventoryOpen && !choosing;
         internal bool ShowsInteractionControl => IsRunning && FindInteraction().prompt != null;
         internal bool ShowsPickupControl => IsRunning && FindPickup().prompt != null;
         private int interactionPressFrame = -1;
@@ -79,7 +79,7 @@ namespace ZombieSurvivor
         }
         internal void UpdateRoomLamps(float night) => district?.UpdateRoomLamps(night, OpeningBrightness, Player.transform.position);
         internal bool NearShadowLamp(Vector3 position) => district != null && district.NearShadowLamp(position);
-        public bool CanAdvance => State == SessionState.Won && CurrentTheme != ArenaDistrict.Theme.BotanicalGarden;
+        public bool CanAdvance => State == SessionState.Won && (Campaign ? !FinalStage : CurrentTheme != ArenaDistrict.Theme.BotanicalGarden);
         public Vector3 RescuePoint => district != null ? district.Destination : GroundBounds.center;
         internal float StreetHeight(Vector3 position) => district != null ? district.StreetHeight(position) : GroundBounds.max.y;
 
@@ -100,6 +100,7 @@ namespace ZombieSurvivor
         {
             if (BeforeStreet || SnackRemaining > 0f || State != SessionState.Playing) return false;
             snackUntil = (double)Elapsed + SnackDuration;
+            if (Campaign) food = Mathf.Min(100, food + 55);
             return true;
         }
 
@@ -313,7 +314,7 @@ namespace ZombieSurvivor
 
         public void OpenSettings()
         {
-            if (SettingsOpen || MapOpen || InventoryOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
+            if (choosing || SettingsOpen || MapOpen || InventoryOpen || (State != SessionState.Ready && State != SessionState.Playing)) return;
             SettingsOpen = true;
             if (State == SessionState.Playing)
             {
@@ -450,6 +451,7 @@ namespace ZombieSurvivor
             playerHit?.Dispose();
             CleanupBiteVignette(destroyVictim: true);
             explorationMap?.Dispose();
+            foreach (var member in team) member?.Dispose();
             workerRig?.Dispose();
             workerArms?.Dispose();
             if (workerExpression != null) Destroy(workerExpression);
@@ -463,6 +465,7 @@ namespace ZombieSurvivor
 
         private void OnDisable()
         {
+            EndChoice();
             CloseSettings();
             CloseMap();
             CloseInventory();
@@ -479,6 +482,7 @@ namespace ZombieSurvivor
 
         private void OnPlayerDamaged()
         {
+            if (Campaign) wounds = Mathf.Min(3, wounds + 1);
             playerHit.Play();
             Audio.PlayPlayerHit(PlayerHealth.LastHitRegion);
         }
@@ -496,8 +500,20 @@ namespace ZombieSurvivor
             Audio.StopEncounter();
         }
 
-        public void Restart() => ResetEncounter(true, false);
-        public void StartNewEscape() => ResetEncounter(true, CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
+        public void Restart()
+        {
+            if (Campaign) StartCampaign();
+            else ResetEncounter(true, false);
+        }
+        public void StartNewEscape()
+        {
+            if (Campaign)
+            {
+                stageNumber = 0;
+                CurrentTheme = ArenaDistrict.Theme.SeasidePromenade;
+            }
+            ResetEncounter(true, CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
+        }
         private void ContinueAfterQuake()
         {
             if (openingDialogue.Complete()) return;
@@ -555,6 +571,7 @@ namespace ZombieSurvivor
         }
         public void ReturnToTitle()
         {
+            stageNumber = 0;
             CurrentTheme = ArenaDistrict.Theme.SeasidePromenade;
             ResetEncounter(false, false);
         }
@@ -563,12 +580,19 @@ namespace ZombieSurvivor
         {
             if (!CanAdvance) return;
             inventory.LeaveDistrict();
+            if (Campaign)
+            {
+                stageNumber++;
+                LoadStage(true);
+                return;
+            }
             CurrentTheme++;
             ResetEncounter(true, false, keepInventory: true);
         }
 
         private void ResetEncounter(bool play, bool playIntro = false, bool keepInventory = false, ArrivalCheckpoint resume = null)
         {
+            ClearStage();
             Effects?.Clear();
             LeaveCar();
             actionRect = lootRect = default;
@@ -590,7 +614,7 @@ namespace ZombieSurvivor
                 district.ReturnRemote();
                 district.StartingBed?.Blanket?.SetBlend(0f);
                 RefreshGround();
-                district.SelectRoute(play && !playIntro, resume);
+                district.SelectRoute(play && !playIntro, resume, stageNumber);
             }
             gridCount = 0;
             gridFrame = -1;
@@ -623,7 +647,16 @@ namespace ZombieSurvivor
             Elapsed = 0;
             snackUntil = 0f;
             Kills = 0;
-            if (!keepInventory) inventory.Reset();
+            if (!keepInventory)
+            {
+                inventory.Reset();
+                if (Campaign)
+                {
+                    inventory.TryCollect(InventoryItem.Outfit);
+                    inventory.TryCollect(InventoryItem.Shoes);
+                    inventory.TryCollect(InventoryItem.Bag);
+                }
+            }
             Player.SetOutfit(inventory.HasBag, inventory.Worn);
             if (district != null && district.SuitePhone != null)
                 district.SuitePhone.gameObject.SetActive(CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
@@ -679,7 +712,7 @@ namespace ZombieSurvivor
             lowBatteryWarned = false;
             if (play) ResetWorker(start);
             else if (worker != null) worker.gameObject.SetActive(false);
-            if (play && resume == null) RecordArrival(playIntro);
+            if (play && !Campaign && resume == null) RecordArrival(playIntro);
         }
 
         private void Update()
@@ -688,6 +721,7 @@ namespace ZombieSurvivor
             UpdatePerformanceDisplay();
             var pad = SurvivorInput.Pad;
             var keyboard = Keyboard.current;
+            if (ReadCampaignMenu(keyboard)) return;
             if (InventoryOpen)
             {
                 if (SurvivorInput.Back || keyboard?.iKey.wasPressedThisFrame == true)
@@ -1734,7 +1768,7 @@ namespace ZombieSurvivor
             float noiseRange = Player.IsProne ? 4f : Player.IsInWallCover ? 6f
                 : Player.IsCrouching ? 8f
                 : Player.IsSprinting || Player.RollCooldownRemaining > .64f ? 30f : 23f;
-            EmitNoise(position, noiseRange);
+            EmitNoise(position, Campaign && (party & 1) != 0 ? noiseRange * .7f : noiseRange);
         }
 
         internal void EmitNoise(Vector3 source, float range)
@@ -1801,6 +1835,15 @@ namespace ZombieSurvivor
             ref Vector3 normal, bool companion = false)
         {
             float radius = mover != null ? mover.BodyRadius : ArenaCover.BodyRadius;
+            if (Campaign)
+                foreach (var ally in team)
+                {
+                    if (ally == null || !ally.body.gameObject.activeSelf) continue;
+                    Vector3 center = ally.body.position;
+                    if (companion && (center - position).sqrMagnitude < .001f) continue;
+                    ArenaCover.LimitBodySweep(position, direction, center, radius + ArenaCover.BodyRadius,
+                        ref distance, ref normal);
+                }
             if (!companion && WorkerOnFoot)
                 ArenaCover.LimitBodySweep(position, direction, worker.transform.position, radius + ArenaCover.BodyRadius,
                     ref distance, ref normal);
@@ -1859,6 +1902,7 @@ namespace ZombieSurvivor
 
         internal bool IsPlayerSpaceFree(Vector3 position)
         {
+            if (AllyAt(position, ArenaCover.BodyRadius)) return false;
             if (WorkerOnFoot && ArenaCover.BodiesOverlap(position, worker.transform.position, 2f * ArenaCover.BodyRadius))
                 return false;
             foreach (var enemy in activeEnemies)
@@ -2062,10 +2106,15 @@ namespace ZombieSurvivor
             var previousWave = CurrentWave;
             bool requiresRescue = CurrentTheme == ArenaDistrict.Theme.BotanicalGarden;
             Elapsed += deltaTime;
-            TickRoute(deltaTime);
-            if (!requiresRescue) Elapsed = Mathf.Min(SurvivalDuration, Elapsed);
+            if (Campaign)
+            {
+                TickCampaign(deltaTime);
+                if (!IsRunning) return;
+            }
+            else TickRoute(deltaTime);
+            if (!Campaign && !requiresRescue) Elapsed = Mathf.Min(SurvivalDuration, Elapsed);
             if (PlayerHealth.IsDead) { Finish(SessionState.Lost); return; }
-            if (Elapsed >= SurvivalDuration && (!requiresRescue || IsAtRescuePoint(Player.transform.position - RescuePoint)))
+            if (!Campaign && Elapsed >= SurvivalDuration && (!requiresRescue || IsAtRescuePoint(Player.transform.position - RescuePoint)))
             {
                 Finish(SessionState.Won);
                 return;
@@ -2149,6 +2198,8 @@ namespace ZombieSurvivor
             var phase = CurrentWave;
             int sequence = spawnCount + 1;
             EnemySettings definition = phase.SelectEnemy(sequence, Settings, FastSettings, BruteSettings, AmbusherSettings);
+            if (Campaign && sequence % 10 < stageNumber / 4)
+                definition = campaign.veterans[sequence % campaign.veterans.Length];
             return TryPlaceInShelter(definition, null);
         }
 
@@ -2166,7 +2217,7 @@ namespace ZombieSurvivor
                 Vector3 position = enemy.transform.position;
                 float distance = (position - origin).sqrMagnitude;
                 if (distance < NearbyShelterRange * NearbyShelterRange && ++nearby >= 12) return;
-                if (distance <= farthest || !enemy.CanChangeShelter) continue;
+                if (enemy == boss || distance <= farthest || !enemy.CanChangeShelter) continue;
                 if (GeometryUtility.TestPlanesAABB(spawnPlanes, new Bounds(position, new Vector3(1.8f, 2.65f, 1.8f)))) continue;
                 resident = enemy;
                 farthest = distance;
@@ -2248,6 +2299,7 @@ namespace ZombieSurvivor
 
         private bool HasNeighborAtSpawn(Vector3 point, float radius)
         {
+            if (AllyAt(point, radius)) return true;
             if (WorkerOnFoot && ArenaCover.BodiesOverlap(point, worker.transform.position, radius + ArenaCover.BodyRadius))
                 return true;
             for (int i = 0; i < activeEnemies.Count; i++)

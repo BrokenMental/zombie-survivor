@@ -24,7 +24,7 @@ namespace ZombieSurvivor
             tradeGestureUntil = 0f;
             footsteps.Clear();
             if (worker != null) worker.gameObject.SetActive(false);
-            if (CurrentTheme != ArenaDistrict.Theme.HarborMarket || district == null || Player.BodyVisual == null) return;
+            if (Campaign || CurrentTheme != ArenaDistrict.Theme.HarborMarket || district == null || Player.BodyVisual == null) return;
             // Arrival validation reserves a clear strip in front of each market spawn.
             for (int side = 1; side >= -1; side--)
             {
