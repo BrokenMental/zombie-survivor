@@ -190,6 +190,7 @@ namespace ZombieSurvivor
             for (int i = 0; i < cullDistances.Length; i++)
                 cullDistances[i] = i == terrainLayer ? 0f : distance;
             view.layerCullDistances = cullDistances;
+            Shader.SetGlobalFloat("_DistrictDrawRange", distance);
         }
 
         private void Update()

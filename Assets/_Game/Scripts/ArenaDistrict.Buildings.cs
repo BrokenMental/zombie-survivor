@@ -189,7 +189,7 @@ namespace ZombieSurvivor
             };
             for (int i = 0; i < crossings.Length; i++)
             {
-                var mark = Place(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
+                var mark = PlaceCrosswalk(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
                     name: $"Resort street crosswalk {i + 1}");
                 mapMeshes.Add((mark.transform, crosswalk, MapMaterial.Marking));
                 mark.transform.rotation = Quaternion.Euler(0f, crossings[i].yaw, 0f);

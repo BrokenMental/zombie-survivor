@@ -378,6 +378,11 @@ namespace ZombieSurvivor.Editor
                 Check(terrain >= 0 && distances[terrain] == 0 && camera.farClipPlane > 800f
                     && distances[0] > 0 && distances[0] < camera.farClipPlane,
                     "mountains and sea use the horizon while ordinary objects keep a shorter range");
+                var tunnel = GameObject.Find("Mountain tunnel");
+                var crossing = GameObject.Find("Resort street crosswalk 1");
+                Check(tunnel && tunnel.layer == terrain && crossing &&
+                    crossing.GetComponent<MeshRenderer>().shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off,
+                    "tunnel remains on the terrain layer and street paint casts no shadow");
                 var sessionType = typeof(EncounterSession);
                 var tick = sessionType.GetMethod("TickRoute", AnyMember);
                 var display = sessionType.GetField("routeDisplay", AnyMember);

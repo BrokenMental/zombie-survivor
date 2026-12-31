@@ -10,6 +10,7 @@ Shader "ZombieSurvivor/SightFog"
 
             TEXTURE2D(_SurvivorSightRays);
             float4 _SurvivorSightOrigin; // XZ, maximum distance, ray count (zero while inactive)
+            float _DistrictDrawRange;
             float4 _DistrictFinish;
             float4 _DistrictEffects; // Intro focus, atmospheric perspective, shafts, unused
             float4 _SurvivorSightForward;
@@ -190,6 +191,23 @@ Shader "ZombieSurvivor/SightFog"
                 fog = lerp(fog, weatherTint, (1 - inRoom) * _SurvivorWeatherHaze.x * .62);
                 fog = lerp(fog, half3(.006, .009, .016), inRoom * _SurvivorBuildingLight.x);
                 float shade = SightShade(position, night);
+                // Blend toward the local horizon before the layer cutoff. Use the same range
+                // across the screen, including outdoor scenery seen through a window.
+                if (_DistrictDrawRange > 0 && unity_OrthoParams.w < .5)
+                {
+                    float range = distance(position, _WorldSpaceCameraPos);
+                    float veil = smoothstep(.36 * _DistrictDrawRange, .98 * _DistrictDrawRange, range);
+                    if (veil > 0)
+                    {
+                        half3 horizon = lerp(half3(.51, .66, .78), half3(.64, .32, .19), _SurvivorSunDirection.w);
+                        horizon = lerp(horizon, half3(.43, .51, .58), _SurvivorWeatherHaze.x);
+                        horizon = lerp(horizon, half3(.046, .062, .092), night);
+                        float air = veil * .85;
+                        // Combine the two overlays without increasing contrast at their join.
+                        shade = lerp(shade, 1, air);
+                        fog = lerp(fog, horizon, air / max(shade, .0001));
+                    }
+                }
                 float alpha = shade + rain * (1 - shade);
                 half3 composite = lerp(fog, half3(.57, .68, .78), rain / max(alpha, .0001));
                 return half4(composite, alpha);

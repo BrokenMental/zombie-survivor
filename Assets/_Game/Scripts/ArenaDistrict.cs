@@ -2498,6 +2498,14 @@ namespace ZombieSurvivor
             shelters.Add(new Shelter(home, exit, false));
         }
 
+        private GameObject PlaceCrosswalk(Transform parent, Mesh mesh, Vector3 position, string name)
+        {
+            // Painted lines receive shadows but must not cast thin stripes onto the road.
+            var mark = Place(parent, mesh, position, name: name);
+            mark.GetComponent<MeshRenderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            return mark;
+        }
+
         private void BuildHarborMarketLandmarks()
         {
             Mesh crosswalk = ArenaModels.StreetCrosswalk();
@@ -2511,7 +2519,7 @@ namespace ZombieSurvivor
             };
             for (int i = 0; i < crossings.Length; i++)
             {
-                var mark = Place(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
+                var mark = PlaceCrosswalk(districtRoot, crosswalk, At(crossings[i].x, 0f, crossings[i].z),
                     name: $"Harbor crosswalk {i + 1}");
                 mark.transform.rotation = Quaternion.Euler(0f, crossings[i].yaw, 0f);
             }
@@ -2538,7 +2546,7 @@ namespace ZombieSurvivor
             Place(pierRoot, arch, Vector3.left * 6.2f, name: "Rescue pier arch")
                 .transform.rotation = Quaternion.Euler(0f, 90f, 0f);
             foreach (float x in new[] { 14f, 32f })
-                Place(pierRoot, crosswalk, Vector3.left * x, name: $"Rescue route crosswalk {x:0}");
+                PlaceCrosswalk(pierRoot, crosswalk, Vector3.left * x, name: $"Rescue route crosswalk {x:0}");
         }
 
         private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y + Relief(x, z), bounds.center.z + z);
@@ -2591,7 +2599,7 @@ namespace ZombieSurvivor
             float bankCenter = (x + tunnelHalfWidth) * .5f;
             Place(scenery, bankMesh, At(-bankCenter, 0, z - .6f), bank);
             Place(scenery, bankMesh, At(bankCenter, 0, z - .6f), bank);
-            Place(scenery, KeepDistrict(ArenaModels.Tunnel()), At(0, 0, z + 1f));
+            PlaceDistant(scenery, KeepDistrict(ArenaModels.Tunnel()), At(0, 0, z + 1f));
             var barricade = new Vector3(11f, 1.15f, .55f);
             Place(scenery, KeepDistrict(ArenaModels.BorderWall(barricade, true)), At(0, 0, z - 1f));
             var closure = new GameObject("Tunnel barrier", typeof(BoxCollider)) { layer = coverLayer };
