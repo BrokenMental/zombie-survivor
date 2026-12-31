@@ -926,9 +926,38 @@ namespace ZombieSurvivor.Editor
                 yield return null;
                 yield return null;
                 Check(!arms.forceRenderingOff, "Benchmark restores third-person arms on return");
+                yield return VerifyTurningRun(player, follow);
                 follow.SetMode(previous, false);
                 session.Restart();
                 Check(!(bool)suppression.GetValue(session.Weapons), "Restart restores automatic attacks");
+            }
+
+            private IEnumerator VerifyTurningRun(PlayerController player, FollowCamera follow)
+            {
+                // Reproduce the promenade corner at 60 steps/s. Heading keeps turning
+                // even when the old obstruction response freezes the rendered camera.
+                follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+                player.transform.SetPositionAndRotation(new Vector3(3.1f, 1.025f, 1.6f), Quaternion.identity);
+                player.FaceTravel(Vector3.forward);
+                follow.SnapToTarget();
+                Physics.SyncTransforms();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.W, Key.E, Key.LeftShift));
+                for (int i = 0; i < 20; i++) yield return null;
+                float previous = follow.transform.eulerAngles.y;
+                float minStep = float.MaxValue, maxStep = float.MinValue;
+                for (int i = 0; i < 90; i++)
+                {
+                    yield return null;
+                    float current = follow.transform.eulerAngles.y;
+                    float step = Mathf.DeltaAngle(previous, current);
+                    minStep = Mathf.Min(minStep, step);
+                    maxStep = Mathf.Max(maxStep, step);
+                    previous = current;
+                }
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                yield return null;
+                Check(minStep > 1f && maxStep < 3f,
+                    $"Turning run keeps the rendered yaw near 2 degrees per frame ({minStep:F3}..{maxStep:F3})");
             }
 
             private IEnumerator VerifyPauseAndRestart(EncounterSession session)

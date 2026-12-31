@@ -36,8 +36,9 @@ namespace ZombieSurvivor
         }
         private bool boomReady;
         private Vector3 boomOffset;
+        private Vector3 lastAnchor, lastRequest;
         private float boomLift, boomPitch;
-        private float releaseDelay;
+        private float releaseDelay, retractSpeed;
         private Vector3 coverNormal, coverTangent;
         private float introReturn;
         private float introFieldOfView;
@@ -153,7 +154,7 @@ namespace ZombieSurvivor
         {
             if (introReturn > 0f) view.fieldOfView = FieldOfView;
             boomReady = false;
-            releaseDelay = 0f;
+            releaseDelay = retractSpeed = 0f;
             kick=Vector2.zero;
             lastSpeed=brakeHold=shoulderShift=cabinBlend=0;
             walkLead = Vector3.zero;
@@ -571,7 +572,7 @@ namespace ZombieSurvivor
             {
                 float bearing = Mathf.Atan2(toPlayer.x, toPlayer.z) * Mathf.Rad2Deg;
                 float offset = Mathf.DeltaAngle(bearing, viewYaw);
-                float margin = Mathf.SmoothStep(0f, 9f, Mathf.InverseLerp(.5f, 3f, clearance));
+                float margin = Mathf.SmoothStep(0f, 12f, Mathf.InverseLerp(.5f, 1.5f, clearance));
                 viewYaw = bearing + Mathf.Clamp(offset, -margin, margin);
             }
             if (VisualTrial.CameraWork)
@@ -579,10 +580,50 @@ namespace ZombieSurvivor
             transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch+kick.x, viewYaw+kick.y, 0f));
         }
 
+        // Retract before the outer end of a turning boom crosses a corner. These
+        // probes can only shorten the request. ResolveBoom still checks the actual ray.
+        private Vector3 AnticipateCorner(Vector3 anchor, Vector3 request, Collider panel, float radius, float dt)
+        {
+            Vector3 movement = Vector3.ProjectOnPlane(anchor - lastAnchor, Vector3.up);
+            float turn = Vector3.SignedAngle(Vector3.ProjectOnPlane(lastRequest, Vector3.up),
+                Vector3.ProjectOnPlane(request, Vector3.up), Vector3.up) / dt;
+            if (Mathf.Abs(turn) < 15f || Mathf.Abs(turn) > 300f || movement.magnitude > 9f * dt)
+            {
+                retractSpeed = 0f;
+                return request;
+            }
+
+            float limit = request.magnitude;
+            for (int i = 1; i <= 6; i++)
+            {
+                float ahead = i * .05f;
+                Vector3 pivot = anchor + Quaternion.Euler(0, turn * ahead * .5f, 0) * movement * (ahead / dt);
+                Vector3 next = pivot + Quaternion.Euler(0, turn * ahead, 0) * request;
+                Vector3 hit = ArenaCover.CameraPosition(pivot, next, panel, radius + .04f);
+                // The corner may start anywhere between this sample and the last.
+                limit = Mathf.Min(limit, Vector3.Distance(pivot, hit) + (ahead - .05f) * 5.5f);
+            }
+            // A forecast must never activate the emergency retreat along the old
+            // bearing. Only an obstruction on the live ray can force that fallback.
+            float previous = boomOffset.magnitude;
+            // Ramp the radial velocity so an intermittent preview hit does not
+            // start and stop the zoom in one frame. Leave close framing to the live ray.
+            float targetSpeed = Mathf.Clamp((previous - limit) * 32f, 0f, 9.5f);
+            retractSpeed = Mathf.MoveTowards(retractSpeed, targetSpeed, 195f * dt);
+            if (retractSpeed <= 0f) return request;
+            releaseDelay = Mathf.Max(releaseDelay, .075f);
+            return Vector3.ClampMagnitude(request, Mathf.Max(1.5f, previous - retractSpeed * dt));
+        }
+
         private Vector3 ResolveBoom(Vector3 anchor, Vector3 desired, Collider panel, float radius, float dt)
         {
             Vector3 offset = desired - anchor;
             float previous = boomOffset.magnitude;
+            if (boomReady && dt > .0001f && introReturn <= 0f && coverNormal == Vector3.zero)
+                offset = AnticipateCorner(anchor, offset, panel, radius, dt);
+            else retractSpeed = 0f;
+            lastAnchor = anchor;
+            lastRequest = desired - anchor;
             if (boomReady && previous > .001f)
             {
                 // Limit arc length as well as angle when catching up on a long boom.
