@@ -453,6 +453,7 @@ namespace ZombieSurvivor
             {
                 var spare = Instantiate(EnemyPrefab, transform);
                 spare.gameObject.SetActive(false);
+                if (Settings != null) spare.PrepareAppearance(this, Settings);
                 enemies.Add(spare);
                 if ((i & 3) == 3) yield return null;
             }
@@ -489,10 +490,51 @@ namespace ZombieSurvivor
                 ArenaModels.ZombiePose(kind.kind, .001f, ref phase, true);
                 yield return null;
             }
+
+            // Patrol and pursuit have separate mesh caches. A crowd otherwise creates
+            // the patrol cycle and close-range attacks during the first few shots.
+            if (RuntimeOptions.Effective == RuntimeOptions.Quality.Economy) yield break;
+            foreach (var kind in new[] { EnemySettings.EnemyKind.Walker, EnemySettings.EnemyKind.Armored })
+            {
+                double slice = Time.realtimeSinceStartupAsDouble;
+                for (int i = 0; i < ArenaModels.WalkSamples + ArenaModels.StrikeSamples; i++)
+                {
+                    if (IsRunning && !IsCinematicPlaying) yield break;
+                    if (i < ArenaModels.WalkSamples)
+                    {
+                        float phase = (float)i / ArenaModels.WalkSamples;
+                        ArenaModels.ZombiePose(kind, .0001f, ref phase);
+                    }
+                    else
+                    {
+                        float progress = (float)(i - ArenaModels.WalkSamples) / (ArenaModels.StrikeSamples - 1);
+                        ArenaModels.ZombieAttackPose(kind, progress, near: true);
+                    }
+                    if (Time.realtimeSinceStartupAsDouble - slice < .0015) continue;
+                    yield return null;
+                    slice = Time.realtimeSinceStartupAsDouble;
+                }
+            }
+        }
+
+        // At most six shared damage materials across the crowd, also used by falling bodies.
+        private readonly Material[,] damaged = new Material[2, 3];
+
+        internal Material DamagedSurface(Material source, bool armor, int stage)
+        {
+            ref Material skin = ref damaged[armor ? 1 : 0, stage - 1];
+            if (skin) return skin;
+            var shader = Resources.Load<Shader>("UndeadWear");
+            if (!shader || !shader.isSupported) return source;
+            skin = new Material(source) { shader = shader };
+            skin.SetFloat("_Wear", stage);
+            skin.SetFloat("_Plate", armor ? 1 : 0);
+            return skin;
         }
 
         private void OnDestroy()
         {
+            foreach (var surface in damaged) if (surface) Destroy(surface);
             if (PlayerHealth != null)
             {
                 PlayerHealth.Died -= OnPlayerDeath;

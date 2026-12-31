@@ -127,7 +127,9 @@ namespace ZombieSurvivor
                     -twist + swingWeight * Mathf.Lerp(33, -36, twistWeight),
                     roll + swingWeight * Mathf.Lerp(6f, -6f, sweep));
             }
+            int trunk = model.VertexCount;
             model.UndeadOutfit(kind, hip, strike * chest);
+            int leftPad = 0, leftSleeve = 0, rightPad = 0, rightSleeve = 0;
             int upperBody = model.VertexCount;
             Vector3 ChestPoint(Vector3 point) => hip + chest * (FitUndeadTorso(point) - hip);
             Vector3 grip = default;
@@ -180,6 +182,8 @@ namespace ZombieSurvivor
                 Vector3 socket = new Vector3(side * shoulder * .91f, brute ? .18f : .123f, .024f);
                 Vector3 joint = ChestPoint(socket);
                 float scale = brute ? 1.24f : brawler ? 1.11f : fast && !charger ? .80f : .89f;
+                if (side < 0) leftPad = model.VertexCount;
+                else rightPad = model.VertexCount;
                 if (armored)
                 {
                     var pad = joint + (VisualTrial.Horde ? new Vector3(0, -.012f * recovery,
@@ -220,8 +224,11 @@ namespace ZombieSurvivor
                     wristY = (hip + strike * (wrist - hip)).y;
                     if (croucher) wristY = (wristY + 1f) * croucherScale - 1f;
                 }
+                if (side < 0) leftSleeve = model.VertexCount;
+                else rightSleeve = model.VertexCount;
                 AddUndeadArm(model, joint, elbow, wrist, scale, side, clothing, skin, brawler);
             }
+            int endArms = model.VertexCount;
             Vector3 collar = ChestPoint(new Vector3(0f, brute ? .266f : .232f, .045f));
             model.Profile(collar, clothing, .94f, 16,
                 (-.078f, .133f, .107f, -.035f), (-.025f, .101f, .081f, -.017f),
@@ -260,6 +267,18 @@ namespace ZombieSurvivor
                 _ => kind.ToString()
             };
             Mesh mesh = model.Build(name);
+            if (VisualTrial.Surfaces && (brute || brawler || tracker))
+            {
+                // Store the coat coordinates before it bends. Damage stays on the same
+                // garment and arm segments through walking, attacks, flinches and grabs.
+                var wear = new Vector2[mesh.vertexCount];
+                model.MarkOutfit(wear, trunk, kind);
+                for (int i = leftPad; i < leftSleeve; i++) wear[i].x = 1;
+                for (int i = rightPad; i < rightSleeve; i++) wear[i].x = 2;
+                for (int i = leftSleeve; i < rightPad; i++) wear[i].x = 3;
+                for (int i = rightSleeve; i < endArms; i++) wear[i].x = 4;
+                mesh.uv2 = wear;
+            }
             Collars[mesh] = strike * (collar-hip) + hip;
             ClubGrips[mesh] = grip;
             return mesh;

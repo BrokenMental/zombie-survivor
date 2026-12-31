@@ -104,6 +104,7 @@ namespace ZombieSurvivor
         private static readonly Mesh[] zombieIdle = new Mesh[ZombieKinds];
         private static readonly ModelBuilder[,] undeadHeadGeometry = new ModelBuilder[ZombieKinds, 4];
         private const int AttackFrames = 17;
+        internal const int StrikeSamples = (AttackFrames - 1) * 2 + 1;
         private static readonly (Mesh mesh, float wristY)[,] zombieAttack = new (Mesh, float)[ZombieKinds, AttackFrames];
         private const int GrabFrames = 6;
         private static readonly Mesh[,] zombieGrab = new Mesh[ZombieKinds, GrabFrames];
@@ -321,13 +322,13 @@ namespace ZombieSurvivor
             if (armed)
             {
                 // An armed walker must not share its shoulder and wrist poses with an unarmed walker.
-                const int last = (AttackFrames - 1) * 2;
+                const int last = StrikeSamples - 1;
                 int frame = Mathf.RoundToInt(Mathf.Clamp01(progress) * last);
                 return weaponStrikes[(int)kind, frame] ??= BuildStrike(kind, (float)frame / last, true).mesh;
             }
             if (near)
             {
-                const int ticks = (AttackFrames - 1) * 2;
+                const int ticks = StrikeSamples - 1;
                 int tick = Mathf.RoundToInt(Mathf.Clamp01(progress) * ticks);
                 if ((tick & 1) != 0)
                     return halfStrikes[(int)kind, tick / 2] ??= BuildStrike(kind, (float)tick / ticks).mesh;
@@ -2326,6 +2327,13 @@ namespace ZombieSurvivor
                     outfit.UV[i] = TexturedSwatch(paint, Mathf.Clamp01(.5f + rest.x / .62f),
                         Mathf.InverseLerp(-.53f, .29f, rest.y));
                 }
+            }
+
+            public void MarkOutfit(Vector2[] tags, int start, EnemySettings.EnemyKind kind)
+            {
+                var points = outfits[(int)kind].Points;
+                for (int i = 0; i < points.Length; i++)
+                    tags[start + i] = new Vector2(6f + points[i].x, points[i].y);
             }
 
             public void UndeadOutfit(EnemySettings.EnemyKind kind, Vector3 hip, Quaternion rotation)

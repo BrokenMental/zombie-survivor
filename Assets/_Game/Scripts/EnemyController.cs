@@ -20,6 +20,19 @@ namespace ZombieSurvivor
         private float impactLevel;
         private Renderer modelRenderer;
         private static Material undeadSurface;
+        private int damageStage;
+        private bool showsDamage;
+
+        private void UpdateDamage()
+        {
+            if (!showsDamage) return;
+            int hp = Health.Current * 4;
+            int stage = hp <= Health.Maximum ? 3 : hp <= Health.Maximum * 2 ? 2 : hp <= Health.Maximum * 3 ? 1 : 0;
+            if (stage == damageStage) return;
+            damageStage = stage;
+            modelRenderer.sharedMaterial = stage == 0 ? undeadSurface :
+                session.DamagedSurface(undeadSurface, modelKind == EnemySettings.EnemyKind.Armored, stage);
+        }
         private Material equipmentMaterial;
         private Renderer weaponRenderer, badge;
         private bool pipe;
@@ -113,6 +126,7 @@ namespace ZombieSurvivor
 
         private void ShowHitReaction()
         {
+            UpdateDamage();
             hitStarted = Time.time;
             prepareUntil = rushUntil = 0f;
         }
@@ -167,6 +181,23 @@ namespace ZombieSurvivor
             lookTowardHitUntil = 0;
             nextSight = Time.time + Random.Range(0f, SightInterval);
             sightDot = Mathf.Cos(data.fieldOfView * .5f * Mathf.Deg2Rad);
+            if (damageStage != 0) modelRenderer.sharedMaterial = undeadSurface;
+            damageStage = 0;
+            PrepareAppearance(owner, data);
+            showsDamage = useCharacterModel && VisualTrial.Surfaces && undeadSurface &&
+                (modelKind == EnemySettings.EnemyKind.Armored || data.health >= 40);
+            HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler || (owner.IsBoss(data) && data.kind == EnemySettings.EnemyKind.Armored)
+                || (data.kind == EnemySettings.EnemyKind.Walker && (owner.SpawnedCount % 4 == 0));
+            UpdateWeaponVisual();
+            lastRendered = null;
+            SetPlayerVisibility(cinematic || owner.Vision == null || owner.Vision.CanSee(position));
+            gameObject.SetActive(true);
+            if (!cinematic) owner.RegisterActiveEnemy(this);
+        }
+
+        // Safe on a pooled, inactive object. Spawn applies the actual kind and random tint again.
+        internal void PrepareAppearance(EncounterSession owner, EnemySettings data)
+        {
             if (appearance == null) appearance = new MaterialPropertyBlock();
             if (useCharacterModel)
             {
@@ -178,19 +209,13 @@ namespace ZombieSurvivor
             }
             else appearance.SetColor("_BaseColor", data.color);
             modelRenderer.SetPropertyBlock(appearance);
-            HasWeapon = data.kind == EnemySettings.EnemyKind.Brawler || (owner.IsBoss(data) && data.kind == EnemySettings.EnemyKind.Armored)
-                || (data.kind == EnemySettings.EnemyKind.Walker && (owner.SpawnedCount % 4 == 0));
-            UpdateWeaponVisual();
-            lastRendered = null;
-            SetPlayerVisibility(cinematic || owner.Vision == null || owner.Vision.CanSee(position));
-            gameObject.SetActive(true);
-            if (!cinematic) owner.RegisterActiveEnemy(this);
         }
 
         private bool? lastRendered;
 
         internal void SetPlayerVisibility(bool visible)
         {
+            if (visible && damageStage != 0) UpdateDamage();
             VisibleToPlayer = visible;
             if (!visible && (VisualTrial.SunShadows || VisualTrial.LampShadows)) CastShadow(false);
             if (visible)
