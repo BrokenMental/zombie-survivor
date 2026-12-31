@@ -583,9 +583,20 @@ namespace ZombieSurvivor
             flashlight.innerSpotAngle = fov - 16f;
             Quaternion aim = Quaternion.LookRotation(facing - Vector3.up * .10f);
             // Adapt to nearby panes and walls without feeding exposure back into AI visibility.
-            float distance = ArenaCover.StopDistance(lampPosition, aim * Vector3.forward, 5f);
+            Vector3 axis = aim * Vector3.forward;
+            float distance = ArenaCover.StopDistance(lampPosition, axis, 5f);
+            if (indoors && distance > 2.1f && distance < 5f)
+            {
+                // The edge of a wide beam can reach a near wall before its centre does.
+                var offset = Quaternion.AngleAxis(fov * .40f, Vector3.up);
+                float left = ArenaCover.StopDistance(lampPosition, Quaternion.Inverse(offset) * axis, 5f);
+                float right = ArenaCover.StopDistance(lampPosition, offset * axis, 5f);
+                float nearest = Mathf.Min(distance, Mathf.Min(left, right));
+                // Let a long sightline stay bright when only the edges graze a doorway.
+                distance = Mathf.Lerp(nearest, distance, Mathf.InverseLerp(4f, 5f, distance));
+            }
             float target = Mathf.SmoothStep(.028f, 1f, Mathf.InverseLerp(2.1f, 5f, distance));
-            float response = target < beamExposure ? 22f : 8f;
+            float response = target < beamExposure ? (indoors ? 48f : 22f) : 8f;
             beamExposure = beamExposure <= 0f ? target :
                 Mathf.Lerp(beamExposure, target, 1f - Mathf.Exp(-response * Time.deltaTime));
             float low = Mathf.InverseLerp(20f, 0f, Battery);
