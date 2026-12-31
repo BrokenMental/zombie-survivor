@@ -9,6 +9,11 @@ namespace ZombieSurvivor
         private bool ReadCampaignMenu(Keyboard keyboard)
         {
             if (SettingsOpen || MapOpen || InventoryOpen) return false;
+            if (WaitingForQuakeReaction && shelters?.Latest != null && keyboard?.vKey.wasPressedThisFrame == true)
+            {
+                ContinueCampaign();
+                return true;
+            }
             if (WaitingForQuakeReaction && keyboard?.cKey.wasPressedThisFrame == true)
             {
                 StartCampaign();
@@ -31,7 +36,9 @@ namespace ZombieSurvivor
 
         private void ToggleAlly(int slot)
         {
-            if ((recruits & slot) != 0) party ^= slot;
+            if ((recruits & slot) == 0) return;
+            party ^= slot;
+            RecordShelter();
         }
 
         private static readonly Color JourneyBlue = new(.31f, .87f, .93f);
@@ -68,7 +75,16 @@ namespace ZombieSurvivor
             var button = new Rect(width * .5f - 134, ShowContinue ? height - 66 : height - 187, 268, 36);
             PrototypeGUI.Fill(button, JourneyInk);
             PrototypeGUI.Fill(new Rect(button.x, button.y + 3, 3, 30), JourneyBlue);
-            return PrototypeGUI.Button(button, "귀국 캠페인  ·  20단계 (저장 없음)", shortcut: "C");
+            if (shelters?.Latest == null)
+                return PrototypeGUI.Button(button, "귀국 캠페인  ·  20단계", shortcut: "C");
+            var resume = new Rect(button.x + 118, button.y, 150, button.height);
+            if (PrototypeGUI.Button(resume, $"{shelters.Latest.shelter.next}단계 이어하기", true, shortcut: "V"))
+            {
+                ContinueCampaign();
+                return false;
+            }
+            button.width = 114;
+            return PrototypeGUI.Button(button, "새 캠페인", shortcut: "C");
         }
 
         private void DrawCampaignMenu(float width, float height)
@@ -130,7 +146,7 @@ namespace ZombieSurvivor
                 }
                 string mission = next.boss != null ? next.bossName + " 처치" : $"최소 {next.holdSeconds}초 생존";
                 if (next.reward != null) mission += "  ·  " + next.reward.displayName + " 지급";
-                PrototypeGUI.Label(Row(147, 20), mission, PrototypeGUI.Caption);
+                PrototypeGUI.Label(Row(147, 20), shelterWriteFailed ? "저장 실패 · 기록과 공간 확인" : mission, PrototypeGUI.Caption);
                 if (PrototypeGUI.Button(Row(171, 38), $"{stageNumber + 1}단계  {next.title} 출발", true,
                     shortcut: PrototypeGUI.EnterKeyLabel)) { AdvanceToNextMap(); return; }
             }

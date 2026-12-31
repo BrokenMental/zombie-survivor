@@ -8,6 +8,10 @@ namespace ZombieSurvivor
     [Serializable]
     internal sealed class ArrivalCheckpoint
     {
+        // JsonUtility expands a null nested class into a zero-filled object.
+        // An explicit discriminator also keeps pre-campaign version 1 saves readable.
+        public bool isShelter;
+        public ShelterProgress shelter;
         public int version;
         public long revision;
         public ArenaDistrict.Theme theme;
@@ -40,6 +44,9 @@ namespace ZombieSurvivor
     internal sealed class CheckpointStore
     {
         private readonly string folder;
+        private readonly CampaignSettings rules;
+        private bool Accept(ArrivalCheckpoint data) => data != null && data.Valid()
+            && (rules == null ? !data.isShelter : data.isShelter && data.shelter != null && data.shelter.Valid(rules));
         private int currentSlot = -1;
         private bool newerFormat;
         internal ArrivalCheckpoint Latest { get; private set; }
@@ -47,8 +54,11 @@ namespace ZombieSurvivor
         internal bool Unavailable { get; private set; }
         private string FileName(int slot) => Path.Combine(folder, $"arrival-{slot}.json");
 
-        internal CheckpointStore(string directory)
+        internal CheckpointStore(string directory) : this(directory, null) { }
+
+        internal CheckpointStore(string directory, CampaignSettings rules)
         {
+            this.rules = rules;
             folder = directory;
             for (int slot = 0; slot < 2; slot++)
             {
@@ -59,7 +69,7 @@ namespace ZombieSurvivor
                     if (new FileInfo(file).Length > 65536) { Unavailable = true; continue; }
                     var data = JsonUtility.FromJson<ArrivalCheckpoint>(File.ReadAllText(file));
                     if (data != null && data.version > 1) newerFormat = true;
-                    if (data == null || !data.Valid()) { Unavailable = true; continue; }
+                    if (!Accept(data)) { Unavailable = true; continue; }
                     if (Latest != null && Latest.revision >= data.revision) continue;
                     Latest = data;
                     currentSlot = slot;
@@ -79,7 +89,7 @@ namespace ZombieSurvivor
             if (newerFormat) return false;
             data.version = 1;
             data.revision = (Latest?.revision ?? 0) + 1;
-            if (!data.Valid()) return false;
+            if (!Accept(data)) return false;
             int slot = currentSlot == 0 ? 1 : 0;
             try
             {

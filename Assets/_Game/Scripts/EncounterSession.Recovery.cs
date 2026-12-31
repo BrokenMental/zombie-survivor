@@ -19,6 +19,8 @@ namespace ZombieSurvivor
             // Editor and automated runs must never replace the player's local progress.
             if (Application.isEditor || Application.isBatchMode || AutomatedRun) return;
             checkpoints = new CheckpointStore(Path.Combine(Application.persistentDataPath, "Checkpoints"));
+            shelters = new CheckpointStore(Path.Combine(Application.persistentDataPath, "Shelters"),
+                Resources.Load<CampaignSettings>("Homecoming"));
         }
 
         private void RecordArrival(bool intro)

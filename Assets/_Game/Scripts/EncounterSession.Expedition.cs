@@ -117,7 +117,8 @@ namespace ZombieSurvivor
             internal TravelerArms arms;
             internal MeshFilter mesh;
             internal readonly List<Vector3> trail = new(64);
-            internal float nextShot, evadeUntil;
+            internal float nextShot, evadeUntil, nextRoute;
+            internal Vector3 corner;
             internal Vector3 evade;
             internal bool mounted;
             internal WeaponSettings.WeaponModel gun;
@@ -161,6 +162,8 @@ namespace ZombieSurvivor
         private bool AllyAt(Vector3 point, float radius)
         {
             if (!Campaign) return false;
+            if (survivor != null && survivor.body.gameObject.activeSelf &&
+                ArenaCover.BodiesOverlap(point, survivor.body.position, radius + ArenaCover.BodyRadius)) return true;
             foreach (var ally in team)
                 if (ally != null && ally.body.gameObject.activeSelf &&
                     ArenaCover.BodiesOverlap(point, ally.body.position, radius + ArenaCover.BodyRadius)) return true;
@@ -178,7 +181,8 @@ namespace ZombieSurvivor
                 if (!IsPlayerSpaceFree(point)) continue;
                 var a = team[i] ??= CreateAlly();
                 a.trail.Clear();
-                a.nextShot = a.aimUntil = 0;
+                a.nextShot = a.aimUntil = a.nextRoute = a.evadeUntil = 0;
+                a.corner = a.evade = Vector3.zero;
                 a.shotTime = -1;
                 a.sight = Vector3.zero;
                 var role = i == 0 ? Support.Scout : i == 1 ? Support.Gunner : Stage.support;
@@ -336,6 +340,24 @@ namespace ZombieSurvivor
             else
                 for (int k = trail.Count - 1; k >= 0; k--)
                     if (ArenaCover.CanTraverse(from, trail[k])) { goal = trail[k]; break; }
+            if (goal == player && !ArenaCover.CanTraverse(from, player))
+            {
+                if (Elapsed >= a.nextRoute)
+                {
+                    a.nextRoute = Elapsed + .4f + i * .047f;
+                    RouteActor(from, player, out a.corner);
+                }
+                if (a.corner != default && (a.corner - from).sqrMagnitude > .18f &&
+                    ArenaCover.CanTraverse(from, a.corner)) goal = a.corner;
+            }
+            foreach (var peer in team)
+            {
+                if (peer == null || peer == a || peer.mounted || !peer.body.gameObject.activeSelf) continue;
+                var gap = Vector3.ProjectOnPlane(from - peer.body.position, Vector3.up);
+                if (gap.sqrMagnitude > 1.15f || Mathf.Abs(from.y - peer.body.position.y) > 1.5f) continue;
+                var shifted = goal + gap.normalized * .68f;
+                if (ArenaCover.CanTraverse(from, shifted) && !ArenaCover.HasDrop(shifted, Ground)) goal = shifted;
+            }
             if ((player - from).sqrMagnitude < 1.55f)
             {
                 Vector3 away = Vector3.ProjectOnPlane(from - player, Vector3.up).normalized;

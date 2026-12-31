@@ -502,6 +502,7 @@ namespace ZombieSurvivor
             playerHit?.Dispose();
             CleanupBiteVignette(destroyVictim: true);
             explorationMap?.Dispose();
+            survivor?.Dispose();
             foreach (var member in team) member?.Dispose();
             workerRig?.Dispose();
             workerArms?.Dispose();
@@ -553,6 +554,7 @@ namespace ZombieSurvivor
             if (!IsRunning) return;
             if (IsLobbyScenePlaying) FinishLobbyScene();
             State = result;
+            if (Campaign && CanAdvance) RecordShelter();
             snackUntil = 0f;
             Player.enabled = false;
             if (Weapons != null) Weapons.StopShotEffects();
@@ -2238,7 +2240,7 @@ namespace ZombieSurvivor
             var phase = CurrentWave;
             int sequence = spawnCount + 1;
             EnemySettings definition = phase.SelectEnemy(sequence, Settings, FastSettings, BruteSettings, AmbusherSettings);
-            if (Campaign && sequence % 10 < stageNumber / 4)
+            if (Campaign && sequence % 10 < Mathf.Min(4, stageNumber / 4))
                 definition = campaign.veterans[sequence % campaign.veterans.Length];
             return TryPlaceInShelter(definition, null);
         }

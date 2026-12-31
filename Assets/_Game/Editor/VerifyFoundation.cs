@@ -124,7 +124,7 @@ namespace ZombieSurvivor.Editor
             check(store.Write(first), "first checkpoint written");
             var second = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.BotanicalGarden, start = Vector3.up };
             inventory.Capture(second);
-            check(store.Write(second) && new CheckpointStore(path).Latest.theme == second.theme, "newest arrival wins");
+            check(store.Write(second) && new CheckpointStore(path).Latest?.theme == second.theme, "newest arrival wins");
             File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{");
             var recovery = new CheckpointStore(path);
             check(recovery.Recovered && recovery.Latest?.theme == first.theme, "torn write falls back to older arrival");
@@ -139,6 +139,29 @@ namespace ZombieSurvivor.Editor
             check(!store.Write(first), "invalid clothing rejected");
             File.WriteAllText(Path.Combine(path, "arrival-1.json"), "{\"version\":2}");
             check(!new CheckpointStore(path).Write(second), "unknown future version is not overwritten");
+
+            string shelterPath = Path.Combine(path, "Shelters");
+            var rules = Resources.Load<CampaignSettings>("Homecoming");
+            var shelters = new CheckpointStore(shelterPath, rules);
+            var arrival = new ArrivalCheckpoint { theme = ArenaDistrict.Theme.HarborMarket, isShelter = true };
+            inventory.Capture(arrival);
+            arrival.shelter = new ShelterProgress { next = 2, level = 1, party = 1, recruits = 1,
+                upgrades = new[] { 0, 0, 0 }, food = 41, water = 62, materials = 9 };
+            check(shelters.Write(arrival) && new CheckpointStore(shelterPath, rules).Latest?.shelter?.materials == 9,
+                "a separate shelter slot restores campaign progress");
+            check(new CheckpointStore(shelterPath).Latest == null && !shelters.Write(second),
+                "district and campaign saves cannot be exchanged");
+            var changed = JsonUtility.FromJson<ArrivalCheckpoint>(JsonUtility.ToJson(arrival));
+            changed.shelter.party = 2;
+            check(!shelters.Write(changed), "an unrecruited companion cannot join");
+            changed.shelter.party = 0;
+            changed.shelter.next = rules.stages.Length + 1;
+            check(!shelters.Write(changed), "a stage beyond the ending cannot load");
+            changed.shelter.next = 3;
+            check(shelters.Write(changed), "the alternate slot accepts a valid later stage");
+            File.WriteAllText(Path.Combine(shelterPath, "arrival-1.json"), "{");
+            var previous = new CheckpointStore(shelterPath, rules);
+            check(previous.Recovered && previous.Latest?.shelter?.next == 2, "recover the previous shelter after a torn write");
         }
     }
 }

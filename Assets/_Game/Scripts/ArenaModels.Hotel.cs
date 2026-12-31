@@ -576,6 +576,8 @@ namespace ZombieSurvivor
                 model.RoundedBox(x,y+.13f,z,.49f,.26f,.39f,Paint.Navy,.04f);
                 model.RoundedBox(x,y+.242f,z,.51f,.08f,.41f,accent,.027f);
                 model.Box(x,y+.108f,z,.108f,.132f,.404f,accent,.01f);
+                for (int side = -1; side <= 1; side += 2)
+                    model.RoundedBox(x+side*.17f,y+.186f,z,.046f,.08f,.425f,Paint.Silver,.009f);
                 if (floor == 2)
                 {
                     model.Box(x,y+.286f,z,.23f,.012f,.075f,Paint.Rust);

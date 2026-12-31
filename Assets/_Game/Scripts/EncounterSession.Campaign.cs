@@ -58,6 +58,7 @@ namespace ZombieSurvivor
         {
             SurvivorInput.ConsumeMenuPress();
             campaign = Resources.Load<CampaignSettings>("Homecoming");
+            shelterWriteFailed = false;
             stageNumber = level = 1;
             experience = wounds = campaignKills = party = recruits = 0;
             campaignTime = foodReserve = waterReserve = 0;
@@ -104,6 +105,7 @@ namespace ZombieSurvivor
         private void ClearStage()
         {
             EndChoice();
+            if (survivor != null) survivor.body.gameObject.SetActive(false);
             boss = null;
             tutorialChest = null;
             while (dropCount > 0) drops[--dropCount].gameObject.SetActive(false);
@@ -146,6 +148,7 @@ namespace ZombieSurvivor
                 nextRaider = Elapsed + (TryPlaceInShelter(campaign.raider, null) ? 40 : 3);
             TickFacilities();
             TickTeam(dt);
+            AnimateSurvivor(dt);
             if (Driving || IsPlayerGrabbed || Player.IsTraversing || Player.IsResting) return;
             GatherExperience();
             if (choosing || !bossDefeated || Elapsed < Stage.holdSeconds || !Player.IsGrounded
@@ -173,7 +176,7 @@ namespace ZombieSurvivor
         private Vector3 detour;
         private float nextHint;
 
-        // Only advise a local turn on foot. Retain the true objective and total distance on the map.
+        // Keep the true objective and total distance on the map during a detour.
         private void FindApproach()
         {
             if (Elapsed < nextHint) return;
@@ -194,6 +197,7 @@ namespace ZombieSurvivor
                 detour = previous;
                 return;
             }
+            if (routeSearch.Find(from, target, GroundBounds, Ground, 96, out detour)) return;
             for (int a = 30; a <= 90; a += 30)
                 for (int s = -1; s <= 1; s += 2)
                 {

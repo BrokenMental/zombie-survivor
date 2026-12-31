@@ -515,6 +515,8 @@ namespace ZombieSurvivor
                     {
                         obstruction = 0;
                         bypass = Vector3.Cross(Vector3.up, forward) * ((ActiveIndex & 2) == 0 ? 1 : -1);
+                        if (session.RouteActor(position, IsChasing ? lastSeenPlayer : heardPosition, out var turn))
+                            bypass = (turn - position).normalized;
                         if (!ArenaCover.CanTraverse(position, position + bypass)) bypass = -bypass;
                         if (ArenaCover.CanTraverse(position, position + bypass) && !ArenaCover.HasDrop(position + bypass, session.Ground))
                             bypassUntil = Time.time + .46f;
@@ -838,6 +840,8 @@ namespace ZombieSurvivor
             float sightRange = settings.sightDistance;
             if (session != null && session.Player != null && FlatDistanceSquared(point, session.Player.transform.position) < .25f)
                 sightRange *= session.Player.VisibilityScale;
+            if (session != null && session.Expedition && session.Mist > 0 && session.CurrentBuilding == null)
+                sightRange *= 1f - .32f * session.Mist;
             return delta.sqrMagnitude <= sightRange * sightRange
                 && (delta.sqrMagnitude < .01f || Vector3.Dot(transform.forward, delta.normalized) >= sightDot)
                 && !ArenaCover.Blocks(position, point);

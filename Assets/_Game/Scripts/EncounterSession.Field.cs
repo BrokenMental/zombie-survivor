@@ -57,6 +57,63 @@ namespace ZombieSurvivor
             scrapCount = unlockedParts = rescued = 0;
         }
 
+        private Ally survivor;
+        private float farewellUntil;
+
+        private void PlaceSurvivor()
+        {
+            farewellUntil = 0;
+            if (survivor != null) survivor.body.gameObject.SetActive(false);
+            if (incident < 0) return;
+            var site = district.FieldSites[incident];
+            var center = site.point;
+            center.y += 1.025f - (site.floor == 1 ? .92f : site.floor == 2 ? .50f : .79f);
+            // Stand beside the station and leave the front free for the search action.
+            for (int i = 0; i < 8; i++)
+            {
+                var direction = Quaternion.Euler(0, i * 45, 0) * Vector3.forward;
+                var point = center + 1.16f * direction;
+                if (ArenaCover.Occupies(point) || ArenaCover.HasDrop(point, Ground)
+                    || ArenaCover.Blocks(point + Vector3.up * .35f, site.point + Vector3.up * .33f)
+                    || !IsPlayerSpaceFree(point)) continue;
+                survivor ??= CreateAlly();
+                survivor.body.name = "Stranded civilian";
+                survivor.weapon.gameObject.SetActive(false);
+                survivor.kit.GetComponent<MeshFilter>().sharedMesh = ArenaModels.SupportKit(CampaignSettings.Support.Civilian);
+                survivor.body.SetPositionAndRotation(point, Quaternion.LookRotation(-direction));
+                survivor.rig.Reset(point, survivor.body.eulerAngles.y);
+                survivor.body.gameObject.SetActive(true);
+                AnimateSurvivor(0);
+                break;
+            }
+        }
+
+        private void AnimateSurvivor(float dt)
+        {
+            var a = survivor;
+            if (a == null || !a.body.gameObject.activeSelf) return;
+            if (resolved && Elapsed >= farewellUntil)
+            {
+                a.body.gameObject.SetActive(false);
+                return;
+            }
+            Vector3 toPlayer = Player.transform.position - a.body.position;
+            if (dt > 0 && toPlayer.sqrMagnitude > 225) return;
+            toPlayer.y = 0;
+            if (toPlayer.sqrMagnitude > .04f)
+                a.body.rotation = Quaternion.RotateTowards(a.body.rotation, Quaternion.LookRotation(toPlayer), 150 * dt);
+            a.mesh.sharedMesh = a.rig.Advance(a.body.position, Vector3.zero, a.body.eulerAngles.y, false, false, dt);
+            var pose = a.rig.RunTorso;
+            var pivot = TravelerRig.Pivot;
+            a.face.SetLocalPositionAndRotation(pivot + pose.position - pose.rotation * pivot, pose.rotation);
+            a.kit.SetLocalPositionAndRotation(a.face.localPosition, pose.rotation);
+            float wave = Mathf.Sin(Elapsed * 6f);
+            float thanks = resolved ? Mathf.SmoothStep(0, 1, (1.6f - farewellUntil + Elapsed) * 2) : 0;
+            var right = Vector3.Lerp(new Vector3(.31f + .11f * wave, .53f, .21f), new Vector3(.03f,.16f,.23f), thanks);
+            a.arms.Pose(right, new Vector3(-.22f,-.15f,.19f), 0, true,
+                torsoOffset: pose.position, torsoTurn: pose.rotation, grasp: Vector2.zero);
+        }
+
         private void PrepareField()
         {
             searched.Clear();
@@ -75,6 +132,7 @@ namespace ZombieSurvivor
                 best = distance;
                 incident = i;
             }
+            PlaceSurvivor();
         }
 
         private void AddMaterials(int amount) => materials = Mathf.Min(99, materials + amount);
@@ -101,10 +159,24 @@ namespace ZombieSurvivor
             searched.Add(i);
             bool saved = i == incident && !resolved;
             int before = materials;
-            AddMaterials(saved ? campaign.rescueMaterials : 2);
+            int floor = district.FieldSites[i].floor;
+            AddMaterials(saved ? campaign.rescueMaterials : floor == 1 ? 3 : 2);
+            string bonus = "";
+            if (!saved && floor == 2 && fieldDressings < 2)
+            {
+                fieldDressings++;
+                bonus = " · 붕대 +1";
+            }
+            else if (!saved && floor == 3 && !resolved && incident >= 0 && !tracking)
+            {
+                tracking = true;
+                nextHint = 0;
+                bonus = " · 구조 신호 추적";
+            }
             if (saved)
             {
                 resolved = true;
+                farewellUntil = Elapsed + 1.6f;
                 rescued++;
                 fieldDressings++;
                 tracking = false;
@@ -112,7 +184,7 @@ namespace ZombieSurvivor
                 nextHint = 0;
                 fieldMessage = $"구조 성공  ·  누적 {rescued}팀  ·  붕대 1개 확보";
             }
-            ShowInteractionTooltip($"{(saved ? "구조 성공 · 붕대 +1" : "수색 완료")}  ·  재료 +{materials - before}");
+            ShowInteractionTooltip($"{(saved ? "구조 성공 · 붕대 +1" : "수색 완료")}  ·  재료 +{materials - before}{bonus}");
             return true;
         }
 
@@ -149,8 +221,10 @@ namespace ZombieSurvivor
             if (action >= 7)
             {
                 order = (Order)(action - 7);
-                fieldMessage = order == Order.Wait ? "현재 위치에서 대기하며 방어" :
-                    order == Order.Cover ? "위험을 피하며 원거리 집중 사격" : "일행과 간격을 유지하며 추종";
+                fieldMessage = party == 0 ? "합류할 동료에게 명령을 예약했습니다" :
+                    order == Order.Wait ? "대원  ·  이 위치를 지키겠습니다." :
+                    order == Order.Cover ? "대원  ·  제가 엄호할게요. 먼저 가세요." :
+                    (party & 1) != 0 ? "정찰 대원  ·  발소리를 낮추고 따라갈게요." : "전투 대원  ·  뒤를 맡겠습니다.";
                 return;
             }
             bool gun = action <= 3;
@@ -191,8 +265,20 @@ namespace ZombieSurvivor
             int part = Weapons.CanModify ? (int)Weapons.Supply.Part : -1;
             Line(36, $"총기  ·  {(part < 0 ? "미장착" : PartNames[part])}    /    부품당 재료 {campaign.modificationCost}  ·  교체 무료");
             Row(57, 1, "소음기", "조준경", "확장 탄창", part);
+            var gun = Weapons.CanModify ? Weapons.ActiveWeapon : null;
             for (int i = 0; i < 3; i++)
-                PrototypeGUI.Label(new Rect(x+i*141,y+89,134,20), i==0 ? "총성 범위 -58%" : i==1 ? "사거리 +25%" : "장탄량 +50%", PrototypeGUI.Clock);
+            {
+                string description = i == 0 ? "총성 범위 -58%" : i == 1 ? "사거리 +25%" : "장탄량 +50%";
+                if (gun != null)
+                {
+                    float sound = gun.pellets > 1 ? 54f : 44f;
+                    int capacity = gun.magazineSize;
+                    description = i == 0 ? $"소리 {sound:0}→{sound*.42f:0.#}m" :
+                        i == 1 ? $"거리 {gun.range:0.#}→{gun.range*1.25f:0.#}m" :
+                        $"탄창 {capacity}→{capacity + (capacity+1)/2}발";
+                }
+                PrototypeGUI.Label(new Rect(x+i*141,y+89,134,20), description, PrototypeGUI.Clock);
+            }
             Line(114, $"제작    /    각 재료 {campaign.fieldKitCost}개    ·    부상 {wounds}단계");
             Row(135, 4, "응급처치", "유인기", "수리 공구", -1);
             Line(171, "동료 명령    /    합류한 대원에게 적용");
