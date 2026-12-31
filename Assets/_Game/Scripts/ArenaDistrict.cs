@@ -1906,7 +1906,7 @@ namespace ZombieSurvivor
             if (streetSurface != null)
             {
                 planeBounds = streetSurface.sharedMesh.bounds;
-                if (VisualTrial.DistrictDetail) ApplyStreetSurface();
+                ApplyStreetSurface();
             }
         }
 
@@ -2005,7 +2005,24 @@ namespace ZombieSurvivor
                 for (int column = 0; column < BlocksPerSide; column++)
                 {
                     int block = row * BlocksPerSide + column;
-                    Vector3 center = At((column - centerIndex) * StreetSpacing, 0, (row - centerIndex) * StreetSpacing);
+                    // Keep the starting suite and service sites fixed, but stagger the remaining street fronts.
+                    float setback = block is 21 or 22 or 4 or 16 ? 0 : 2.1f;
+                    Vector3 center = At((column - centerIndex) * StreetSpacing + Mathf.Sin(block*4.1f)*setback, 0,
+                        (row - centerIndex) * StreetSpacing + Mathf.Cos(block*2.3f)*setback);
+                    if (CutThrough(block))
+                    {
+                        // The diagonal roads cross these former lots. Keep the middle open for vehicles.
+                        float direction = block is 11 or 33 ? -1 : 1;
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        {
+                            Vector3 verge = At((column-centerIndex)*StreetSpacing + sign*6.4f, 0,
+                                (row-centerIndex)*StreetSpacing - sign*direction*6.4f);
+                            Place(districtRoot, tree, verge, new Vector3(.34f,2.3f,.34f));
+                            Place(districtRoot, planter, verge + Vector3.forward * sign*direction*2,
+                                new Vector3(3.4f,.64f,2.7f)).transform.rotation = Quaternion.Euler(0, -direction*45, 0);
+                        }
+                        continue;
+                    }
                     Vector3 lampPosition = center - new Vector3(Mathf.Sign(column - centerIndex), 0, Mathf.Sign(row - centerIndex)) * (StreetSpacing * .30f);
                     if ((row + column) % 2 == 0)
                     {
@@ -2184,7 +2201,7 @@ namespace ZombieSurvivor
                 float x = NextRange(-bounds.extents.x + 8f, bounds.extents.x - 8f);
                 float z = NextRange(-bounds.extents.z + 8f, bounds.extents.z - 8f);
                 Vector3 pos = At(x, 0f, z);
-                if (OverlapsAnyBuilding(pos, 2.6f) || StreetOffset(x, z) < 0f) continue;
+                if (OnGrade(x, z, 4) || OverlapsAnyBuilding(pos, 2.6f) || StreetOffset(x, z) < 0f) continue;
                 var obj = Place(districtRoot, crack, pos, name: $"Earthquake fissure {++placedCracks}");
                 obj.transform.rotation = Quaternion.Euler(0f, NextRange(0f, 360f), 0f);
                 obj.transform.localScale = new Vector3(NextRange(.8f, 1.3f), 1f, NextRange(.8f, 1.25f));
@@ -2223,7 +2240,7 @@ namespace ZombieSurvivor
                     Vector3 rel = p - bounds.center;
                     return rel.x >= -5.5f && rel.x <= 6.5f && rel.z >= 7.0f && rel.z <= 22.5f;
                 }
-                if (OverlapsAnyBuilding(pos, 2.2f) || InWestDetour(pos) || StreetOffset(x, z) < 0f) continue;
+                if (OnGrade(x, z, 4) || OverlapsAnyBuilding(pos, 2.2f) || InWestDetour(pos) || StreetOffset(x, z) < 0f) continue;
                 float s = NextRange(.78f, 1.38f);
                 Mesh rubble = placedRubble % 2 == 0 ? rubbleA : rubbleB;
                 var obj = Place(districtRoot, rubble, pos, name: $"Earthquake rubble {++placedRubble}");
@@ -2488,7 +2505,7 @@ namespace ZombieSurvivor
                 Place(pierRoot, crosswalk, Vector3.left * x, name: $"Rescue route crosswalk {x:0}");
         }
 
-        private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y, bounds.center.z + z);
+        private Vector3 At(float x, float y, float z) => new Vector3(bounds.center.x + x, bounds.max.y + y + Relief(x, z), bounds.center.z + z);
 
         private int distantLayer;
 
@@ -2585,6 +2602,14 @@ namespace ZombieSurvivor
                     if (x1 <= x0 || z1 <= z0) continue;
                     var xCuts = new List<float> { x0, x1 };
                     var zCuts = new List<float> { z0, z1 };
+                    // The same cuts on both sides of a tile keep neighbouring ramps watertight.
+                    if (column < 0)
+                    {
+                        foreach (float cut in new[] { startX + Ramp, startX + StreetSpacing - Ramp })
+                            if (cut > x0 && cut < x1) xCuts.Add(cut);
+                        foreach (float cut in new[] { startZ + Ramp, startZ + StreetSpacing - Ramp })
+                            if (cut > z0 && cut < z1) zCuts.Add(cut);
+                    }
                     foreach (var dip in StreetDepressions)
                     {
                         if (dip.center.x + dip.half.x <= x0 || dip.center.x - dip.half.x >= x1
@@ -2617,13 +2642,13 @@ namespace ZombieSurvivor
                             streetSurface.transform.InverseTransformPoint(world).y, localBounds.center.z +
                             z * localBounds.size.z / bounds.size.z));
                         uvs.Add(wornRoad != null
-                            ? new Vector2(x, z) / (2f * StreetSpacing)
+                            ? new Vector2(.5f + x / bounds.size.x, .5f + z / bounds.size.z)
                             : new Vector2(tileStart + (x - startX) * tileWidth / StreetSpacing,
                                 tileStart + (z - startZ) * tileWidth / StreetSpacing));
                     }
                 }
             }
-            var mesh = new Mesh { name = "City street grid" };
+            var mesh = new Mesh { name = "District slopes and roads" };
             mesh.SetVertices(vertices);
             mesh.SetUVs(0, uvs);
             mesh.SetTriangles(indices, 0);
@@ -2643,10 +2668,11 @@ namespace ZombieSurvivor
 
         internal float StreetHeight(Vector3 position)
         {
-            if (streetSurface != null && StreetOffset(position.x - bounds.center.x, position.z - bounds.center.z) < 0f)
+            float x = position.x - bounds.center.x, z = position.z - bounds.center.z;
+            if (streetSurface != null && (StreetOffset(x,z) < 0f || (x < -StreetSpacing + Ramp && Mathf.Abs(z) > StreetSpacing - Ramp)))
             {
-                var ray = new Ray(new Vector3(position.x, bounds.max.y + 1f, position.z), Vector3.down);
-                if (streetSurface.Raycast(ray, out var hit, 3f)) return hit.point.y;
+                var ray = new Ray(new Vector3(position.x, bounds.max.y + 16f, position.z), Vector3.down);
+                if (streetSurface.Raycast(ray, out var hit, 20f)) return hit.point.y;
             }
             return bounds.max.y;
         }

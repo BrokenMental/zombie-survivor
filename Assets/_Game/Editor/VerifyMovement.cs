@@ -703,7 +703,7 @@ namespace ZombieSurvivor.Editor
             AcquireFirearms(session.Weapons);
             if (equipPistol) session.Weapons.SwitchWeapon();
             Bounds ground = session.GroundBounds;
-            session.Player.transform.position = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
+            session.Player.transform.position = new Vector3(ground.center.x, session.StreetHeight(ground.center) + 1f, ground.center.z);
             session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
         }
 
@@ -1077,7 +1077,7 @@ namespace ZombieSurvivor.Editor
             weapons.SwitchWeapon();
             Check(weapons.ActiveWeapon == weapons.Club, "switching equips the acquired club");
             Bounds ground = session.GroundBounds;
-            Vector3 street = new Vector3(ground.center.x, ground.max.y + 1f, ground.center.z);
+            Vector3 street = new Vector3(ground.center.x, session.StreetHeight(ground.center) + 1f, ground.center.z);
             player.transform.position = street;
             session.ArenaCamera.GetComponent<FollowCamera>().SnapToTarget();
             Check(session.TrySpawn(), "spawn a club target");

@@ -179,7 +179,7 @@ namespace ZombieSurvivor
         private void UpdateDrawDistance()
         {
             // Use the player's height, independent of camera boom collisions and pitch.
-            float ground = Session != null ? Session.GroundBounds.max.y : 0f;
+            float ground = Session != null && target != null ? Session.StreetHeight(target.position) : 0f;
             float height = target != null ? target.position.y - ground : 0f;
             float rise = Mathf.InverseLerp(2.5f, 1f + 4f * ArenaModels.HotelStoreyHeight, height);
             float distance = view.orthographic ? 230f : Mathf.SmoothStep(130f, 290f, rise);

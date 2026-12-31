@@ -553,14 +553,14 @@ namespace ZombieSurvivor
                 for (int j = i + 1; j < multiStoryRoofs.Count; j++)
                 {
                     var b = multiStoryRoofs[j];
-                    if (Mathf.Abs(a.size.y - b.size.y) > .5f) continue;
+                    if (Mathf.Abs(a.position.y + a.size.y - b.position.y - b.size.y) > .1f) continue;
                     float dx = Mathf.Abs(a.position.x - b.position.x);
                     float dz = Mathf.Abs(a.position.z - b.position.z);
                     bool xAligned = dz < 4f && dx > (a.size.x + b.size.x) * .5f + 1f && dx < (a.size.x + b.size.x) * .5f + 16f;
                     bool zAligned = dx < 4f && dz > (a.size.z + b.size.z) * .5f + 1f && dz < (a.size.z + b.size.z) * .5f + 16f;
                     if (!xAligned && !zAligned) continue;
-                    Vector3 from = new Vector3(a.position.x, a.size.y, a.position.z);
-                    Vector3 to = new Vector3(b.position.x, b.size.y, b.position.z);
+                    Vector3 from = a.position + Vector3.up * a.size.y;
+                    Vector3 to = b.position + Vector3.up * b.size.y;
                     Vector3 dir = (to - from).normalized;
                     float span = Vector3.Distance(from, to) - (xAligned ? (a.size.x + b.size.x) * .45f : (a.size.z + b.size.z) * .45f);
                     if (span < 1.5f) continue;

@@ -23,9 +23,20 @@ namespace ZombieSurvivor
         private void ApplyStreetSurface()
         {
             var surface = streetSurface.GetComponent<MeshRenderer>();
-            var street = Resources.Load<Texture2D>("WornStreet");
-            if (!street || !surface || !surface.sharedMaterial) return;
-            wornRoad = new Material(surface.sharedMaterial) { name = "Repaired asphalt", mainTexture = street };
+            if (!surface || !surface.sharedMaterial) return;
+            wornRoad = new Material(Resources.Load<Shader>("CityRoad")) { name = "District pavement" };
+            var grain = new Color32[256 * 256];
+            var rng = new System.Random(361);
+            for (int i = 0; i < grain.Length; i++)
+            {
+                byte tone = (byte)rng.Next(68, 189);
+                grain[i] = new Color32(tone, tone, tone, 255);
+            }
+            streetGrain = new Texture2D(256, 256, TextureFormat.RGBA32, true, true)
+                { name = "Pavement aggregate", filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            streetGrain.SetPixels32(grain);
+            streetGrain.Apply(true, true);
+            wornRoad.SetTexture("_Grain", streetGrain);
             wornRoad.SetFloat("_Smoothness", .12f);
             surface.sharedMaterial = wornRoad;
         }
@@ -315,6 +326,8 @@ namespace ZombieSurvivor
         {
             if (carFinishes != null)
                 foreach (var finish in carFinishes) Destroy(finish);
+            if (districtPaving) Destroy(districtPaving);
+            if (streetGrain) Destroy(streetGrain);
             if (wornRoad != null) Destroy(wornRoad);
             if (wetFilm != null) Destroy(wetFilm);
             if (shards != null) Destroy(shards);

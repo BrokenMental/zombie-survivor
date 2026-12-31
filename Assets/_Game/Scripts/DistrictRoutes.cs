@@ -36,6 +36,7 @@ namespace ZombieSurvivor
                 var board = GameObject.Find("Board Base");
                 if (board != null) board.transform.localScale = new Vector3(size.x, 1, size.y);
                 bounds.size = new Vector3(size.x, bounds.size.y, size.y);
+                if (wornRoad) BuildStreets();
                 var mesh = KeepDistrict(CityFloor(planeBounds));
                 streetSurface.GetComponent<MeshFilter>().sharedMesh = mesh;
                 streetSurface.sharedMesh = mesh;
@@ -176,8 +177,11 @@ namespace ZombieSurvivor
                 }
             }
             Mesh glass = activeTheme == Theme.BotanicalGarden ? KeepDistrict(ArenaModels.DomeGlass()) : null;
-            var paving = KeepDistrict(ArenaModels.DistrictGround(activeTheme, halfX, halfZ));
-            Place(districtRoot, paving, At(0, 0, 0));
+            if (activeTheme == Theme.SeasidePromenade)
+            {
+                var paving = KeepDistrict(ArenaModels.DistrictGround(activeTheme, halfX, halfZ));
+                Place(districtRoot, paving, At(0, 0, 0));
+            }
             int cols = Mathf.FloorToInt(halfX / StreetSpacing);
             int rows = Mathf.FloorToInt(halfZ / StreetSpacing);
             for (int row = -rows; row < rows; row++)
@@ -208,11 +212,15 @@ namespace ZombieSurvivor
                     shops.Add((pos, shop));
                     continue;
                 }
-                if (activeTheme == Theme.BotanicalGarden)
-                    pos += new Vector3(Mathf.Sin(index) * 3, 0, Mathf.Cos(index) * 3);
+                float yaw = 0;
+                if (pos.y == bounds.max.y && !OnGrade(x, z, 15))
+                {
+                    pos += new Vector3(Mathf.Sin(index*2.31f+row)*2.8f, 0, Mathf.Cos(index*1.7f+col)*2.9f);
+                    yaw = Mathf.Sin(row*8+col*1.9f)*21f;
+                }
                 var feature = kit[kind];
                 var obj = Place(districtRoot, feature.mesh, pos);
-                obj.transform.rotation = Quaternion.Euler(0, col == cols - 1 ? -90 : row == -rows ? 0 : (index % 4) * 90, 0);
+                obj.transform.rotation = Quaternion.Euler(0, yaw + (col == cols - 1 ? -90 : row == -rows ? 0 : (index % 4) * 90), 0);
                 AddBoxCover(obj, feature.cover);
                 mapMeshes.Add((obj.transform, feature.mesh, activeTheme == Theme.BotanicalGarden
                     && kind == 0 ? MapMaterial.Foliage : MapMaterial.Roof));

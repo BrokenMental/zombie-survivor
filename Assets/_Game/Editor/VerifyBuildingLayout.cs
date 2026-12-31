@@ -996,7 +996,7 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyFallRecovery(EncounterSession session)
         {
             // An unobstructed street intersection gives every drop the same landing height.
-            var street = new Vector3(0f, session.GroundBounds.max.y + 1f, 0f);
+            var street = new Vector3(0f, session.StreetHeight(Vector3.zero) + 1f, 0f);
             player.transform.position = street;
             player.FaceTravel(Vector3.forward);
             Camera.main.GetComponent<FollowCamera>().SnapToTarget();

@@ -121,23 +121,24 @@ namespace ZombieSurvivor
                 bool walk = south >= 12 && south < 18 || east >= 15 && east < 21 && south >= 18;
                 return walk ? new Color32(144, 97, 70, 255) : new Color32(205, 178, 126, 255);
             }
-            static float Lane(float p) => Mathf.Abs(Mathf.Repeat(p + StreetSpacing * .5f, StreetSpacing) - StreetSpacing * .5f);
-            if (activeTheme == Theme.BotanicalGarden && (Mathf.Abs(x) > 103 || Mathf.Abs(z) > 103))
-            {
-                static bool Path(float a, float b) => Mathf.Abs(b) > 103 &&
-                    Lane(a - 4 * Mathf.Sin((Mathf.Abs(b) - 103) * .09f)) <= 2;
-                return Path(x, z) || Path(z, x) ? new Color32(183, 158, 106, 255) : new Color32(42, 89, 70, 255);
-            }
             if (StreetOffset(x, z) < -.1f) return new Color32(60, 53, 49, 255);
-            float ax = Lane(x), az = Lane(z);
-            float lane = Mathf.Min(ax, az);
-            if (lane < .32f && Mathf.Max(ax, az) > 6 && Mathf.Repeat(ax < az ? z : x, 6) < 3)
-                return new Color32(136, 135, 109, 255);
-            // Rounded curb returns at street intersections.
-            if (ax < 8 && az < 8) lane = 8 - Mathf.Sqrt((8 - ax) * (8 - ax) + (8 - az) * (8 - az));
-            if (lane < 4.8f) return new Color32(45, 58, 70, 255);
-            if (lane < 5.6f) return new Color32(134, 147, 144, 255);
-            return new Color32(85, 101, 103, 255);
+            if (streets == null) return new Color32(85, 101, 103, 255);
+            int i = Mathf.Clamp((int)((x + bounds.extents.x) * Density), 0, streetWidth - 1);
+            int j = Mathf.Clamp((int)((z + bounds.extents.z) * Density), 0, streetDepth - 1);
+            bool garden = activeTheme == Theme.BotanicalGarden && (Mathf.Abs(x) > 103 || Mathf.Abs(z) > 103);
+            switch (streets[j * streetWidth + i])
+            {
+                case 4: return new Color32(55,109,79,255);
+                case 3: return new Color32(166, 153, 106, 255);
+                case 2: return garden ? new Color32(183,158,106,255) : new Color32(39,53,65,255);
+                case 1: return new Color32(133,149,144,255);
+            }
+            float height = Relief(x,z);
+            if (height <= 0) return garden ? new Color32(42,89,70,255) : new Color32(89,107,109,255);
+            Color tint = Color.Lerp(new Color32(61,106,80,255), new Color32(178,187,125,255), height / 8);
+            if (Mathf.Repeat(height, 1) < .13f) tint *= .73f;
+            tint.a = 1;
+            return tint;
         }
     }
 }

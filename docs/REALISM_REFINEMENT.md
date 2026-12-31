@@ -25,7 +25,9 @@ Windows 플레이어의 기본 실행은 여행자와 동료, 좀비 10종, 시�
 
 `-baseEdition`은 창가·외벽·화면 효과와 인물 재질을 추가하기 전의 구성을 비교하는 옵션이다. `-noContacts`는 발밑 음영을 끈다. `-nearShadows`는 Detail에서 지면에 있는 가까운 실외 좀비 최대 세 마리의 주광 그림자를 추가한다. 비용을 분리해 장시간 검증하기 전까지 이 옵션은 기본으로 끈다. 로컬 전후 비교 자료는 이 작업 PC의 `Logs/Realism/GraphicsCompare.html`에서 확인한다. 촬영본과 비교 페이지는 Git에서 제외했다.
 
-노면과 가로등 발광 마스크의 원본 생성 코드는 `Assets/_Game/Editor/BakeStreetSurface.cs`다. Unity의 `Zombie Survivor/Bake street surface`로 `Resources/WornStreet.png`와 `Resources/StreetFixture.mat`를 다시 만들 수 있다. 도로 간격을 변경하면 생성기의 34.4m 기준과 바닥 UV 간격을 함께 확인한다.
+현재 노면과 지도는 [CityRelief](../Assets/_Game/Scripts/CityRelief.cs)에서 구역별 경로를 함께 만든다. [CityRoad](../Assets/_Game/Resources/CityRoad.shader)는 가까운 포장 표면의 입자를 반복해 표시한다. 도로 위치를 조정할 때 건물과 지름길의 통행, 경사로와 충돌체의 연결을 같이 확인한다.
+
+이전 격자 노면과 가로등 발광 마스크의 원본 생성 코드는 `Assets/_Game/Editor/BakeStreetSurface.cs`다. Unity의 `Zombie Survivor/Bake street surface`로 `Resources/WornStreet.png`와 `Resources/StreetFixture.mat`를 다시 만들 수 있다. 이전 노면 텍스처를 다시 만들어도 현재 경로는 바뀌지 않는다.
 
 ### 직전 Windows 개선판의 작업 순서
 
