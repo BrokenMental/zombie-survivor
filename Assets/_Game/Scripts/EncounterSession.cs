@@ -442,6 +442,14 @@ namespace ZombieSurvivor
             Audio = new BattleAudio(this);
             playerHit = new PlayerHitFeedback();
             PlayerHealth.Damaged += OnPlayerDamaged;
+            if (BattleAudio.Comparing)
+            {
+                Audio.SetMasterVolume(1);
+                Audio.SetMuted(false);
+                StartNewEscape();
+                SkipIntro();
+                return;
+            }
             ResetEncounter(false);
             if (Application.platform == RuntimePlatform.WindowsPlayer && EnemyPrefab != null)
                 StartCoroutine(PrepareCrowd());
@@ -827,6 +835,7 @@ namespace ZombieSurvivor
             SurvivorInput.UpdateDevice();
             UpdatePerformanceDisplay();
             ReadDisplayMode(Keyboard.current);
+            if (BattleAudio.Comparing && IsRunning) Audio.ReadComparison(Keyboard.current);
             var pad = SurvivorInput.Pad;
             var keyboard = Keyboard.current;
             if (InFlight) FlyHome();

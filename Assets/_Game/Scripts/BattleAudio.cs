@@ -4,6 +4,27 @@ namespace ZombieSurvivor
 {
     internal sealed class BattleAudio
     {
+        // The listening session must never write preferences or resume a save.
+        internal static readonly bool Comparing = Application.platform == RuntimePlatform.WindowsPlayer
+            && EncounterSession.AutomatedRun
+            && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-zs-audio-check") >= 0;
+
+        internal string ComparisonLabel { get; private set; }
+
+        internal void ReadComparison(UnityEngine.InputSystem.Keyboard keyboard)
+        {
+            if (keyboard == null) return;
+            if (keyboard.f6Key.wasPressedThisFrame) steps.mute = !steps.mute;
+            else if (keyboard.f7Key.wasPressedThisFrame) music.mute = tension.mute = !music.mute;
+            else if (keyboard.f8Key.wasPressedThisFrame) seashore.mute = !seashore.mute;
+            else if (keyboard.f9Key.wasPressedThisFrame) steps.mute = music.mute = tension.mute = seashore.mute = false;
+            else if (ComparisonLabel != null) return;
+
+            string StateOf(AudioSource source) => source.mute ? "꺼짐" : "켜짐";
+            ComparisonLabel = $"F6 발소리 {StateOf(steps)}    F7 음악 {StateOf(music)}    F8 파도 {StateOf(seashore)}    F9 모두 켜기";
+            Debug.Log(ComparisonLabel);
+        }
+
         internal enum StepSound { Walk, Run, Land }
         private const string VolumePreference = "Audio.MasterVolumePercent";
         private const string MutePreference = "Audio.Muted";

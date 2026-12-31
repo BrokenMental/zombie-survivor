@@ -154,7 +154,13 @@ namespace ZombieSurvivor
                 if (Driving && GUI.Button(settings, GUIContent.none, GUIStyle.none)) OpenSettings();
                 PrototypeGUI.StatusControl(PrototypeGUI.InventoryButton, false, "I");
                 DrawMiniMap();
-                if (RuntimeOptions.Metrics && metricsLabel != null)
+                if (BattleAudio.Comparing && Audio.ComparisonLabel != null)
+                {
+                    var comparison = new Rect(width * .5f - 128, PrototypeGUI.MiniMap.y, 256, 17);
+                    HudPaint.DialoguePanel(comparison);
+                    PrototypeGUI.Label(comparison, Audio.ComparisonLabel, PrototypeGUI.Clock);
+                }
+                else if (RuntimeOptions.Metrics && metricsLabel != null)
                 {
                     var stats = new Rect(width * .5f - 66, PrototypeGUI.MiniMap.y, 132, 17);
                     HudPaint.DialoguePanel(stats);
