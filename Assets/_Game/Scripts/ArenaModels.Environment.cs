@@ -552,12 +552,13 @@ namespace ZombieSurvivor
                     (-h, r * .21f, d * .26f, 0), (0, r, d, 0), (h * .84f, r * .37f, d * .36f, d * .12f));
                 for (int spray = -2; spray <= 2; spray++)
                 {
-                    float yaw = a + spray * .57f;
+                    float curl = Mathf.Sin(17 * a + spray * 2.31f);
+                    float yaw = a + spray * .57f + curl * .21f;
                     var direction = new Vector3(Mathf.Cos(yaw), 0, Mathf.Sin(yaw));
                     var stem = leaf + direction * .065f;
-                    var tip = leaf + direction * (.12f + r * .78f) + Vector3.up * (h * .65f + .109f * Mathf.Cos(yaw * 3));
-                    model.Leaf(stem, (stem + tip) * .5f + Vector3.up * .27f, tip,
-                        Vector3.Cross(direction, Vector3.up) * .068f,
+                    var tip = leaf + direction * (.12f + r * (.78f + .27f * curl)) + Vector3.up * (h * .65f + .109f * Mathf.Cos(yaw * 3));
+                    model.Leaf(stem, (stem + tip) * .5f + Vector3.up * (.21f - .09f * curl), tip,
+                        Vector3.Cross(direction, Vector3.up) * (.061f + curl * .019f),
                         spray == 0 && rise > .32f ? Paint.GreenSkin : spray > 0 ? Paint.Jacket : Paint.DeepGreen);
                 }
             }
@@ -581,12 +582,13 @@ namespace ZombieSurvivor
                     float height = .09f + Unit() * .19f;
                     for (int blade = 0; blade < 7; blade++)
                     {
-                        float angle = a + blade * 2.4f;
+                        float bend = Unit();
+                        float angle = a + blade * 2.4f + bend * .75f;
                         var dir = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
                         var stem = root + dir * (Unit() * .12f);
                         var tip = stem + dir * (.04f + Unit() * .14f) + Vector3.up * (height * (.56f + Unit() * .61f));
-                        model.Leaf(stem, Vector3.Lerp(stem, tip, .41f) + Vector3.up * .225f, tip,
-                            Vector3.Cross(dir, Vector3.up) * .023f,
+                        model.Leaf(stem, Vector3.Lerp(stem, tip, .41f) + Vector3.up * (.058f + bend * .154f), tip,
+                            Vector3.Cross(dir, Vector3.up) * (.014f + .014f * Unit()),
                             blade % 4 == 0 ? Paint.GreenSkin : blade % 2 == 0 ? Paint.DeepGreen : Paint.Jacket);
                     }
                 }
@@ -612,7 +614,11 @@ namespace ZombieSurvivor
                 {
                     float a = i * 2.4f;
                     var dir = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a));
-                    model.Pipe(Vector3.up * .23f, dir * .39f, .056f, Paint.Rust);
+                    var knee = dir * (.24f + .047f * Mathf.Cos(a)) + Vector3.up * .061f;
+                    var lateral = Vector3.Cross(dir, Vector3.up) * (.12f * Mathf.Sin(a * 3));
+                    model.Pipe(Vector3.up * (.19f + .063f * Mathf.Cos(i)), knee, .066f, Paint.Rust);
+                    model.Pipe(knee - dir * .023f, dir * (.44f + .079f * Mathf.Sin(i)) + lateral
+                        - Vector3.up * .018f, .038f, Paint.Rust);
                     var joint = Vector3.up * (1.61f + .15f * i) - Vector3.forward * .05f;
                     var fork = joint + dir * .43f + Vector3.up * .35f;
                     var crown = dir * (.78f - i * .055f) + Vector3.up * (2.52f + i * .124f);

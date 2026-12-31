@@ -22,9 +22,11 @@ Shader "ZombieSurvivor/FootShade"
             half4 Frag(V v) : SV_Target
             {
                 half2 p = v.offset;
-                half soft = saturate(1 - dot(p,p));
+                half r = dot(p,p);
+                half soft = 1 - smoothstep(0,1,r);
+                p.x *= 1 + .15 * cos(6 * p.y);
                 half sole = saturate(1 - dot(p * half2(1.72,1.32),p * half2(1.72,1.32)));
-                return half4(.008,.011,.019,.33 * soft * soft + .38 * sole);
+                return half4(.008,.011,.019,.28 * soft * soft + .46 * smoothstep(0,1,sole));
             }
             ENDHLSL
         }

@@ -295,7 +295,7 @@ namespace ZombieSurvivor
                     if (bareArms)
                     {
                         var rest = local + new Vector3(TravelerRig.Shoulder.x * side, TravelerRig.ShoulderY, 0f);
-                        float weight = Mathf.InverseLerp(.220f, .163f, Mathf.Abs(rest.x))
+                        float weight = Mathf.InverseLerp(.232f, .157f, Mathf.Abs(rest.x))
                             * Mathf.InverseLerp(.185f, .249f, rest.y);
                         normals[i] = Vector3.Lerp(normals[i], torso * ArenaModels.ShoulderNormal(rest), weight).normalized;
                     }
@@ -317,6 +317,13 @@ namespace ZombieSurvivor
                 float gap = side * p.x - surface;
                 if (gap >= .016f || gap < -.12f) continue;
                 float lift = gap < -.016f ? -gap : (.016f - gap) * (.016f - gap) / .064f;
+                if (roundShoulders && bareArms)
+                {
+                    // Keep reach clearance and evaluate the shading field at the displaced surface.
+                    p.x += side * lift;
+                    float blend = Mathf.InverseLerp(.165f, .25f, p.y) * Mathf.InverseLerp(.23f, .16f, Mathf.Abs(p.x));
+                    normals[i] = Vector3.Lerp(normals[i], torso * ArenaModels.ShoulderNormal(p), blend).normalized;
+                }
                 positions[i] += torso * Vector3.right * (side * lift);
             }
         }

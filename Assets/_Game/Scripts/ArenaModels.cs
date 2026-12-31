@@ -454,7 +454,7 @@ namespace ZombieSurvivor
         private static void AddTravelerTorso(ModelBuilder model, bool wearPack)
         {
             if (model.BareChest)
-                model.Profile(Vector3.zero, Paint.TravelerSkin, 1f, 32,
+                model.Profile(Vector3.zero, Paint.TravelerSkin, 1f, 48,
                     (-.274f, .148f, .106f, 0f), (-.245f, .155f, .113f, 0f),
                     (-.148f, .145f, .105f, .003f), (-.054f, .158f, .109f, .004f),
                     (.055f, .186f, .120f, .009f), (.122f, .198f, .125f, .011f),
