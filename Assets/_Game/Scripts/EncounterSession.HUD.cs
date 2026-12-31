@@ -210,7 +210,7 @@ namespace ZombieSurvivor
                 {
                     if (!IsPlayerGrabbed) DrawBottomGuidance(width, height);
                 }
-                if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
+                if (!IsPlayerGrabbed && followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
                     PrototypeGUI.Fill(new Rect(width * .5f - 2f, height * .5f - 2f, 4f, 4f), PrototypeGUI.Accent);
                 if (IsPlayerGrabbed) DrawGrabPrompt(width, height);
             }
@@ -552,31 +552,32 @@ namespace ZombieSurvivor
             }
         }
 
-        private static Rect GrabButtonRect(float width, float height)
+        private Rect GrabButtonRect(float width, float height)
         {
-            if (!Application.isMobilePlatform)
-                return new Rect(width * .5f - 58f, height - 42f, 116f, 30f);
-            float bw = Mathf.Min(210f, width - 48f);
-            return new Rect((width - bw) * .5f, height - (height >= 520f ? 214f : 112f), bw, 44f);
+            bool large = RuntimeOptions.LargeText || Application.isMobilePlatform;
+            float w = large ? 83f : 65f, h = large ? 29f : 23f;
+            var center = new Vector2(width * .5f, height * .5f);
+            if (Player != null && ArenaCamera != null && followCamera?.Mode != FollowCamera.CameraMode.FirstPerson)
+            {
+                // Follow the thighs without following the arm struggle or the individual knees.
+                Vector3 screen = ArenaCamera.WorldToScreenPoint(Player.transform.position - Vector3.up * .275f);
+                if (screen.z > 0f) center = PrototypeGUI.FromScreen(screen);
+            }
+            return new Rect(Mathf.Clamp(center.x - w * .5f, 4, width - w - 4),
+                Mathf.Clamp(center.y - h * .5f, 4, height - h - 4), w, h);
         }
 
         private void DrawGrabPrompt(float width, float height)
         {
             if (Event.current.type != EventType.Repaint) return;
-            Rect btn = GrabButtonRect(width, height);
-            bool mobile = Application.isMobilePlatform;
-            Rect panel = mobile ? new Rect(btn.x - 16f, btn.y - 54f, btn.width + 32f, btn.height + 66f)
-                : new Rect(btn.x - 8f, btn.y - 34f, btn.width + 16f, btn.height + 42f);
-            PrototypeGUI.HudFrame(panel, false);
-            PrototypeGUI.Fill(new Rect(panel.x + 8f, panel.y + 1f, panel.width - 16f, 1.5f), HudPaint.Coral);
-            PrototypeGUI.Label(new Rect(btn.x, panel.y + 5f, btn.width, 16f),
-                "좀비에게 붙잡혔습니다!", mobile ? PrototypeGUI.SmallHeading : PrototypeGUI.ObjectiveTask);
-            Rect bar = new Rect(btn.x, panel.y + (mobile ? 30f : 23f), btn.width, mobile ? 12f : 6f);
-            HudPaint.Meter(bar, GrabStruggle, Color.Lerp(new Color(.95f, .42f, .24f), PrototypeGUI.Accent, GrabStruggle));
-            float pulse = StrugglePulse * 3f;
-            Rect animatedBtn = new Rect(btn.x - pulse, btn.y - pulse * .5f, btn.width + pulse * 2f, btn.height + pulse);
-            PrototypeGUI.HudControl(animatedBtn, "뿌리치기 (연타)", true, SurvivorInput.UsingPad ? "A / X" :
-                SurvivorInput.Hint("F") + " / " + SurvivorInput.Hint(PrototypeGUI.SpaceKeyLabel));
+            Rect button = GrabButtonRect(width, height);
+            string keys = SurvivorInput.UsingPad ? "A / X" :
+                SurvivorInput.Hint("F") + " / " + SurvivorInput.Hint(PrototypeGUI.SpaceKeyLabel);
+            PrototypeGUI.HudControl(button, "뿌리치기 연타", true, keys);
+            var track = new Rect(button.x + 3f, button.yMax - 4f, button.width - 6f, 2.8f);
+            HudPaint.Meter(track, GrabStruggle, Color.Lerp(HudPaint.Coral, PrototypeGUI.Accent, GrabStruggle));
+            if (StrugglePulse > 0)
+                PrototypeGUI.Fill(new Rect(track.x + 3f, button.y + 1f, track.width - 6f, 1f), new Color(1f, .83f, .56f, StrugglePulse));
         }
 
         private bool TryFindBiteRoute(out Vector3 victimStart, out Vector3 biterStart, out Vector3 direction)

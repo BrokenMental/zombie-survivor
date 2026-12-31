@@ -46,7 +46,8 @@ namespace ZombieSurvivor
         private int lastFlashlightMountFrame = -1;
         private int lastFlashlightStrengthFrame = -1;
         internal bool CoversInteractionControl(Vector2 point) =>
-            InventoryOpen || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
+            InventoryOpen || (IsPlayerGrabbed && GrabButtonRect(PrototypeGUI.Width, PrototypeGUI.Height).Contains(point))
+            || PrototypeGUI.InventoryButton.Contains(point) || PrototypeGUI.VitalsPanel.Contains(point)
             || (ShowSupply && SupplyPanel.Contains(point))
             || (actionRect.Contains(point) && (interactionPressFrame == Time.frameCount || ShowsInteractionControl))
             || (lootRect.Contains(point) && (pickupPressFrame == Time.frameCount || ShowsPickupControl));
