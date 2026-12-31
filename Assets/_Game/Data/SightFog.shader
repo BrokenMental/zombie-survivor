@@ -9,7 +9,7 @@ Shader "ZombieSurvivor/SightFog"
             #include "Packages/com.unity.render-pipelines.core/Runtime/Utilities/Blit.hlsl"
 
             TEXTURE2D(_SurvivorSightRays);
-            float4 _SurvivorSightOrigin;
+            float4 _SurvivorSightOrigin; // XZ, maximum distance, ray count (zero while inactive)
             float4 _DistrictFinish;
             float4 _DistrictEffects; // Intro focus, atmospheric perspective, shafts, unused
             float4 _SurvivorSightForward;
@@ -84,10 +84,18 @@ Shader "ZombieSurvivor/SightFog"
                 float radius = _SurvivorSightLighting.x;
                 float2 sampledDelta = position.xz - _SurvivorSightOrigin.xy;
                 float azimuth = atan2(sampledDelta.y, sampledDelta.x) / TWO_PI;
-                float wall = SAMPLE_TEXTURE2D(_SurvivorSightRays, sampler_LinearRepeat, float2(azimuth, .5)).r * _SurvivorSightOrigin.z;
+                // At window edges, interpolate visibility rather than depths on opposite sides of a wall.
+                float texel = rcp(_SurvivorSightOrigin.w);
+                float sampleX = azimuth * _SurvivorSightOrigin.w - .5;
+                float u = (floor(sampleX) + .5) * texel;
+                float2 wall = float2(
+                    SAMPLE_TEXTURE2D_LOD(_SurvivorSightRays, sampler_LinearRepeat, float2(u, .5), 0).r,
+                    SAMPLE_TEXTURE2D_LOD(_SurvivorSightRays, sampler_LinearRepeat, float2(u + texel, .5), 0).r)
+                    * _SurvivorSightOrigin.z;
                 float radiusShade = radius > .01 ? smoothstep(max(0, radius - lerp(5, 3, night)), radius, distance) : 1;
                 // The sight rays stop at cover or at their range limit. Neither should darken sunlit streets.
-                float wallShade = smoothstep(wall + .05, wall + .65, length(sampledDelta)) * night;
+                float2 covered = smoothstep(wall + .05, wall + .75, length(sampledDelta).xx);
+                float wallShade = lerp(covered.x, covered.y, frac(sampleX)) * night;
                 float facingDot = dot(delta / max(distance, .0001), _SurvivorSightForward.xy);
                 float coneShade = 1 - smoothstep(_SurvivorSightForward.w, _SurvivorSightForward.z, facingDot);
                 float2 playerDelta = position.xz - _SurvivorNearSight.xy;

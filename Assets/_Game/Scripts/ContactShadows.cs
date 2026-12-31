@@ -88,6 +88,8 @@ namespace ZombieSurvivor
                 if (view.z <= 0f || view.x < -.1f || view.x > 1.1f || view.y < -.1f || view.y > 1.1f) continue;
                 float rank = (camera.orthographic ? delta.sqrMagnitude : view.z * view.z) * (enemy.PreparingAttack ? .5f : 1f);
                 if (retained) rank *= .90f;
+                // A small change in depth must not swap two equally close shadow casters.
+                if (enemy == old0 || enemy == old1 || enemy == old2) rank *= .78f;
                 int slot = count;
                 while (slot > 0 && ranks[slot - 1] > rank) slot--;
                 if (slot >= limit) continue;

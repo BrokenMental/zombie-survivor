@@ -6,6 +6,8 @@ Shader "ZombieSurvivor/Glazing"
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "RenderPipeline"="UniversalPipeline" }
         Pass
         {
+            // Closed panes have a front and back. Blend only the face toward the camera.
+            Cull Back
             ZWrite Off
             Blend SrcAlpha OneMinusSrcAlpha
             HLSLPROGRAM
@@ -30,6 +32,7 @@ Shader "ZombieSurvivor/Glazing"
                 float3 n = normalize(i.normal);
                 float3 r = reflect(-v, n);
                 float rim = pow(1 - saturate(abs(dot(v,n))), 4);
+                float night = saturate(_SurvivorSightLighting.y);
                 float wet = _SurvivorWeatherHaze.y;
                 float2 uv = float2(i.world.x + i.world.z, i.world.y) * float2(21,4);
                 if (_DistrictFinish.y >= 2) uv.y += wet * _DistrictFinish.z * (.14 + .08*sin(floor(uv.x)));
@@ -37,10 +40,11 @@ Shader "ZombieSurvivor/Glazing"
                 float seed = frac(sin(dot(floor(uv),float2(23.5,51.2))) * 4321);
                 q.x += (seed - .5) * .58;
                 float drop = wet * step(.76, seed) * (1 - smoothstep(.035,.11,length(q*float2(1,1.8))));
+                drop *= 1 - smoothstep(.08, .45, fwidth(uv.x));
                 float sky = smoothstep(-.24,.62,r.y + drop*.14);
                 float light = pow(saturate(dot(r,_SurvivorSunDirection.xyz)),64);
                 half3 tint = lerp(half3(.075,.16,.185),half3(.45,.715,.86),sky);
-                tint += .18 * rim + .38 * light + .20 * drop + .19 * _Shards;
+                tint += .18 * rim + .38 * light * (1 - night) + .20 * drop + .19 * _Shards;
                 // Stationary mineral deposits around the sill, and condensation in wet areas.
                 if (_DistrictFinish.y >= 2)
                 {
@@ -57,8 +61,8 @@ Shader "ZombieSurvivor/Glazing"
                 half3 residue = wet > .5 ? half3(.60,.72,.68)
                     : cloud > .2 ? half3(.34,.13,.045) : half3(.89,.88,.75);
                 tint = lerp(tint, residue, stain * _SurvivorWeatherHaze.z * .43);
-                tint *= lerp(1,.18,saturate(_SurvivorSightLighting.y));
-                return half4(tint, saturate(.21 + .47 * rim + .15 * drop + .35 * _Shards));
+                tint *= lerp(1,.38,night);
+                return half4(tint, saturate(.28 + .42 * rim + .15 * drop + .35 * _Shards));
             }
             ENDHLSL
         }

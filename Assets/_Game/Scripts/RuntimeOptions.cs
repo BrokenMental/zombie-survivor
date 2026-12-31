@@ -18,7 +18,7 @@ namespace ZombieSurvivor
         internal static int PuffBudget => Effective == Quality.Economy ? 4 : Effective == Quality.Balanced ? 8 : 11;
         private static UniversalRenderPipelineAsset pipeline;
         private static float scale, shadow, lod;
-        private static int vsync, rate, samples;
+        private static int vsync, rate, samples, lightLimit;
         private static bool changed;
         private static string Key(string key) => $"Display.{Application.platform}.{key}";
         private static int Read(string key, int fallback = 0) => PlayerPrefs.GetInt(Key(key), fallback);
@@ -26,7 +26,7 @@ namespace ZombieSurvivor
         internal static void Load()
         {
             pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
-            if (pipeline) { scale = pipeline.renderScale; shadow = pipeline.shadowDistance; samples = pipeline.msaaSampleCount; }
+            if (pipeline) { scale = pipeline.renderScale; shadow = pipeline.shadowDistance; samples = pipeline.msaaSampleCount; lightLimit = pipeline.maxAdditionalLightsCount; }
             lod = QualitySettings.lodBias;
             vsync = QualitySettings.vSyncCount;
             rate = Application.targetFrameRate;
@@ -89,6 +89,8 @@ namespace ZombieSurvivor
             // Spatial coverage only. No previous-frame colour at moving silhouettes.
             int coverage = high ? 4 : low ? 1 : 2;
             if (windows && pipeline.msaaSampleCount != coverage) pipeline.msaaSampleCount = coverage;
+            // Keep the local beam and street shadows on large surfaces spanning several lit rooms.
+            if (windows) pipeline.maxAdditionalLightsCount = low ? lightLimit : 8;
             pipeline.renderScale = low ? .7f : high ? 1f : .9f;
             pipeline.shadowDistance = low ? 24f : high ? 95f : 56f;
         }
@@ -96,7 +98,7 @@ namespace ZombieSurvivor
         internal static void Restore()
         {
             Save();
-            if (pipeline) { pipeline.renderScale = scale; pipeline.shadowDistance = shadow; pipeline.msaaSampleCount = samples; }
+            if (pipeline) { pipeline.renderScale = scale; pipeline.shadowDistance = shadow; pipeline.msaaSampleCount = samples; pipeline.maxAdditionalLightsCount = lightLimit; }
             QualitySettings.lodBias = lod;
             QualitySettings.vSyncCount = vsync;
             Application.targetFrameRate = rate;

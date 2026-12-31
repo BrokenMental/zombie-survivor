@@ -454,7 +454,7 @@ namespace ZombieSurvivor
             }
 
             GetSightLimits(night, out float radius, out float halfAngle);
-            Shader.SetGlobalVector(SightOrigin, new Vector4(sampledEye.x, sampledEye.z, SightRadius, 1));
+            Shader.SetGlobalVector(SightOrigin, new Vector4(sampledEye.x, sampledEye.z, SightRadius, RayCount));
             Shader.SetGlobalVector(SightForward, new Vector4(facing.x, facing.z, CosDegrees(halfAngle - 6f), CosDegrees(halfAngle + 2f)));
             Shader.SetGlobalVector(SightLighting, new Vector4(radius, night, coneApex.x, coneApex.z));
             Vector3 playerPosition = session.Player.transform.position;
@@ -503,6 +503,8 @@ namespace ZombieSurvivor
             if ((VisualTrial.Contacts || VisualTrial.Horde || VisualTrial.Stage >= 5) && session.ArenaCamera != null && session.Ground != null)
                 (contacts ??= new ContactShadows()).Draw(session);
         }
+
+        private float beamExposure;
 
         private void UpdateLighting(float night, Vector3 facing, Vector3 lampPosition)
         {
@@ -560,19 +562,25 @@ namespace ZombieSurvivor
                     + Vector3.up * (VisualTrial.StreetLighting ? 2.18f : .85f);
             flashlight.enabled = FlashlightOn;
             flashlightRenderer.forceRenderingOff = !FlashlightOn;
-            if (!flashlight.enabled) return;
+            if (!flashlight.enabled)
+            {
+                beamExposure = 0f;
+                return;
+            }
             float fov = BeamFieldOfView;
             flashlight.range = BeamRadius;
             flashlight.spotAngle = fov + 8f;
-            flashlight.innerSpotAngle = fov - 8f;
-            float flicker = 1f;
-            if (Battery > 0f && Battery <= 20f)
-            {
-                float wave = Mathf.Sin(Time.time * 27f) * Mathf.Sin(Time.time * 11.3f);
-                flicker = wave > .45f ? .28f : wave < -.55f ? .55f : 1f;
-            }
-            flashlight.intensity = BeamIntensity * flicker;
+            flashlight.innerSpotAngle = fov - 16f;
             Quaternion aim = Quaternion.LookRotation(facing - Vector3.up * .10f);
+            // Adapt to nearby panes and walls without feeding exposure back into AI visibility.
+            float distance = ArenaCover.StopDistance(lampPosition, aim * Vector3.forward, 5f);
+            float target = Mathf.SmoothStep(.028f, 1f, Mathf.InverseLerp(2.1f, 5f, distance));
+            float response = target < beamExposure ? 22f : 8f;
+            beamExposure = beamExposure <= 0f ? target :
+                Mathf.Lerp(beamExposure, target, 1f - Mathf.Exp(-response * Time.deltaTime));
+            float low = Mathf.InverseLerp(20f, 0f, Battery);
+            float pulse = RuntimeOptions.Steady ? 0f : .035f * Mathf.Sin(Time.time * 3.2f);
+            flashlight.intensity = BeamIntensity * beamExposure * (1f - low * (.18f + pulse));
             flashlight.transform.SetPositionAndRotation(lampPosition, aim);
             Transform body = session.Player.BodyVisual;
             if (flashlightRenderer.sharedMaterial == null && body != null && body.TryGetComponent<Renderer>(out var bodyRenderer))

@@ -57,10 +57,10 @@ namespace ZombieSurvivor
             spot.shadows = LightShadows.None;
             if (VisualTrial.LampShadows)
             {
-                spot.shadowStrength = .76f;
+                spot.shadowStrength = .62f;
                 spot.shadowNearPlane = .12f;
-                spot.shadowBias = .36f;
-                spot.shadowNormalBias = .32f;
+                spot.shadowBias = .46f;
+                spot.shadowNormalBias = .42f;
                 var data = spot.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalLightData>();
                 data.usePipelineSettings = false;
             }

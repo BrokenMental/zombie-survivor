@@ -348,7 +348,7 @@ namespace ZombieSurvivor
 
         private void SetGlazingMaterial(GameObject item)
         {
-            if (greenhouseGlassMaterial == null && VisualTrial.Stage >= 2)
+            if (greenhouseGlassMaterial == null && (VisualTrial.Stage >= 2 || VisualTrial.StreetLighting))
                 greenhouseGlassMaterial = new Material(Resources.Load<Shader>("Glazing"));
             if (greenhouseGlassMaterial == null)
                 greenhouseGlassMaterial = new Material(Shader.Find("Sprites/Default"))
@@ -358,6 +358,7 @@ namespace ZombieSurvivor
                 };
             var renderer = item.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = greenhouseGlassMaterial;
+            renderer.receiveShadows = false;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         }
 
