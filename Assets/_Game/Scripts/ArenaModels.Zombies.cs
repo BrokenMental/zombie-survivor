@@ -279,6 +279,7 @@ namespace ZombieSurvivor
                 for (int i = rightSleeve; i < endArms; i++) wear[i].x = 4;
                 mesh.uv2 = wear;
             }
+            HealthAnchors[mesh] = model.HeadMarker(neck);
             Collars[mesh] = strike * (collar-hip) + hip;
             ClubGrips[mesh] = grip;
             return mesh;

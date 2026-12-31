@@ -130,7 +130,7 @@ namespace ZombieSurvivor
                 float distance = Mathf.Max(r - .36f - .105f * teeth, .169f - r);
                 return new Color(1, 1, 1, Mathf.Clamp01(.5f - distance * 72f));
             });
-            float size = Application.isMobilePlatform ? 19 : 13;
+            float size = Application.isMobilePlatform ? 19 : 10;
             GUI.DrawTexture(new Rect(center.x - size / 2, center.y - size / 2, size, size), settings ? gear : backpack);
         }
 
@@ -200,7 +200,7 @@ namespace ZombieSurvivor
             float trail, bool warning, float pulse)
         {
             Color tint = health ? Coral : warning ? Amber : Silver;
-            float size = 9f + pulse;
+            float size = (Application.isMobilePlatform ? 9f : 7f) + pulse;
             Round(new Rect(icon.x - size * .5f, icon.y - size * .5f, size, size),
                 Color.Lerp(tint, Color.white, pulse * .45f), 0f, health ? heart : bolt);
             float radius = bar.height * .5f;
@@ -271,8 +271,9 @@ namespace ZombieSurvivor
             if (Event.current.type != EventType.Repaint) return;
             float radius = rect.height * .5f;
             Round(rect, new Color(.065f, .07f, .075f, .88f), radius);
-            rect = new Rect(rect.x + 1, rect.y + 1, (rect.width - 2f) * Mathf.Clamp01(fraction), rect.height - 2f);
-            Round(rect, tint, radius - 1f);
+            float edge = Mathf.Min(1f, rect.height * .22f);
+            rect = new Rect(rect.x + edge, rect.y + edge, (rect.width - edge * 2f) * Mathf.Clamp01(fraction), rect.height - edge * 2f);
+            Round(rect, tint, radius - edge);
         }
     }
 }

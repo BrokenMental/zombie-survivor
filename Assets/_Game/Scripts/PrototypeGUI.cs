@@ -82,12 +82,12 @@ namespace ZombieSurvivor
             if (Application.isMobilePlatform)
                 return new Rect(weapon.xMax - 52f - fromRight * 56f, weapon.y - 50f, 52f, 42f);
             float right = weapon.xMin - 4f;
-            float top = weapon.yMax - 24f;
-            const float width = 33f;
-            return new Rect(right - width - fromRight * (width + 4f), top, width, 24f);
+            float top = weapon.yMax - 20f;
+            const float width = 28f;
+            return new Rect(right - width - fromRight * (width + 4f), top, width, 20f);
         }
         private static float UtilityBottom => RollButton.yMin;
-        private static float MenuWidth => Application.isMobilePlatform ? 40f : 34f;
+        private static float MenuWidth => Application.isMobilePlatform ? 40f : 28f;
         public static Rect SettingsButton => new Rect(StatusPanel.xMax - MenuWidth, StatusPanel.y, MenuWidth, StatusPanel.height);
         public static Rect InventoryButton => new Rect(SettingsButton.xMin - MenuWidth - 4f, StatusPanel.y, MenuWidth, StatusPanel.height);
         public static Rect FlashlightButton => Application.isMobilePlatform
@@ -105,9 +105,10 @@ namespace ZombieSurvivor
         }
         public static Rect FlashlightMountButton => SingleRowControls ? ActionButton(4) : AboveUtility(FlashlightButton);
         public static Rect FlashlightStrengthButton => SingleRowControls ? ActionButton(5) : AboveUtility(DecoyButton);
-        public static Rect StatusPanel => new Rect(16, 8, Width - 32, Application.isMobilePlatform ? 26f : 18f);
+        public static Rect StatusPanel => new Rect(16, 8, Width - 32, Application.isMobilePlatform ? 26f : 15f);
         internal static Rect VitalsPanel => new Rect(StatusPanel.x, StatusPanel.y,
-            Mathf.Clamp(Width - 226f, 240f, 300f), StatusPanel.height);
+            Application.isMobilePlatform ? Mathf.Clamp(Width - 226f, 240f, 300f)
+                : Mathf.Clamp(Width - 184f, 196f, 224f), StatusPanel.height);
         public static Rect ObjectivePanel => Application.isMobilePlatform
             ? new Rect(Width * .5f - 67f, Height - 192f, 134f, 36f)
             : new Rect(StatusPanel.xMax - 134f, StatusPanel.yMax + 6f, 134f, 36f);
@@ -121,6 +122,8 @@ namespace ZombieSurvivor
         {
             get
             {
+                if (!Application.isMobilePlatform)
+                    return new Rect(VitalsPanel.xMax, StatusPanel.y, 82f, StatusPanel.height);
                 float left = VitalsPanel.xMax + 4f;
                 float right = InventoryButton.xMin - 4f;
                 float width = Mathf.Min(106f, right - left);
@@ -130,8 +133,8 @@ namespace ZombieSurvivor
         public static Rect StatusClock => new Rect(WeatherPanel.xMax - 31f, StatusPanel.y, 27f, StatusPanel.height);
         public static Rect SkyTimeline => Rect.MinMaxRect(WeatherPanel.x + 5f, StatusPanel.y,
             StatusClock.xMin - 4f, StatusPanel.yMax);
-        private const float SunSize = 13f;
-        private const float BadgeSize = 9f;
+        private static float SunSize => Application.isMobilePlatform ? 13f : 10f;
+        private static float BadgeSize => Application.isMobilePlatform ? 9f : 7f;
         private const float BadgeOverlap = 2f;
         public static float SkyMarkerX(float elapsed)
         {
@@ -174,8 +177,8 @@ namespace ZombieSurvivor
         internal static GUIStyle ObjectiveTitle => objectiveTitle ??= HudStyle(7, FontStyle.Bold, HudPaint.Amber, TextAnchor.MiddleLeft);
         internal static GUIStyle ObjectiveContext => objectiveContext ??= HudStyle(7, FontStyle.Normal, TextColor, TextAnchor.MiddleRight);
         internal static GUIStyle ObjectiveTask => objectiveTask ??= HudStyle(10, FontStyle.Bold, TextColor, TextAnchor.MiddleLeft);
-        internal static GUIStyle VitalValue => vitalValue ??= HudStyle(7, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
-        internal static GUIStyle StatusText => statusText ??= HudStyle(7, FontStyle.Bold, TextColor);
+        internal static GUIStyle VitalValue => vitalValue ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold, TextColor, TextAnchor.MiddleRight);
+        internal static GUIStyle StatusText => statusText ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold, TextColor);
         internal static GUIStyle Clock => clock ??= HudStyle(8, FontStyle.Bold, TextColor);
         internal static GUIStyle HelpKey => helpKey ??= HudStyle(Application.isMobilePlatform ? 7 : 6, FontStyle.Bold,
             Application.isMobilePlatform ? Accent : new Color32(255, 217, 149, 255), TextAnchor.MiddleRight);
@@ -315,7 +318,9 @@ namespace ZombieSurvivor
         {
             if (Event.current.type != EventType.Repaint) return;
             if (rect.Contains(Event.current.mousePosition)) HudFrame(rect, true);
-            HudPaint.MenuIcon(rect.center, settings);
+            Vector2 icon = rect.center;
+            if (!Application.isMobilePlatform) icon.x -= settings ? 3f : 1.5f;
+            HudPaint.MenuIcon(icon, settings);
             ShortcutHint(rect, shortcut);
         }
 
@@ -333,12 +338,12 @@ namespace ZombieSurvivor
             if (Application.isMobilePlatform) { HudControl(rect, text, active, key, status); return; }
             if (Event.current.type != EventType.Repaint) return;
             if (active || rect.Contains(Event.current.mousePosition)) HudFrame(rect, true);
-            Label(new Rect(rect.x, rect.y + 1, rect.width, 12), text, StatusText);
-            Label(new Rect(rect.x, rect.y + 12, rect.width, 11), status ?? SurvivorInput.Hint(key), KeyCaption);
+            Label(new Rect(rect.x, rect.y, rect.width, 11), text, StatusText);
+            Label(new Rect(rect.x, rect.y + 10, rect.width, 10), status ?? SurvivorInput.Hint(key), SmallKey);
         }
 
-        private static GUIStyle mapKey;
-        internal static GUIStyle MapKey => mapKey ??= HudStyle(5, FontStyle.Bold, HudPaint.Amber);
+        private static GUIStyle smallKey;
+        internal static GUIStyle SmallKey => smallKey ??= HudStyle(5, FontStyle.Bold, HudPaint.Amber);
         private static GUIStyle keyCaption;
         internal static GUIStyle KeyCaption => keyCaption ??= HudStyle(6, FontStyle.Bold, HudPaint.Amber);
 

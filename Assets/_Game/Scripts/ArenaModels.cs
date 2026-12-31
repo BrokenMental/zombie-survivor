@@ -126,6 +126,8 @@ namespace ZombieSurvivor
         };
         internal const float HitDuration = .24f;
         private static readonly Dictionary<Mesh,Vector3> Collars = new();
+        private static readonly Dictionary<Mesh, Vector3> HealthAnchors = new();
+        internal static bool TryHealthAnchor(Mesh mesh, out Vector3 anchor) => HealthAnchors.TryGetValue(mesh, out anchor);
         internal static Vector3 Collar(Mesh mesh) => Collars.TryGetValue(mesh,out var p) ? p : Vector3.zero;
         private static readonly Mesh[,,] directionalHits = new Mesh[ZombieKinds,HitFrames,4];
         private static readonly Mesh[,] hitPoses = new Mesh[ZombieKinds + OutfitCount, HitFrames];
@@ -406,6 +408,8 @@ namespace ZombieSurvivor
             }
             if (Collars.TryGetValue(idle, out Vector3 collar))
                 Collars[mesh] = hip + tilt * (collar - hip);
+            if (HealthAnchors.TryGetValue(idle, out Vector3 anchor))
+                HealthAnchors[mesh] = hip + tilt * (anchor - hip);
             if (ClubGrips.TryGetValue(idle, out Vector3 grip))
                 ClubGrips[mesh] = Vector3.Lerp(grip, hip + tilt * (grip - hip), Mathf.InverseLerp(-.42f, .08f, grip.y));
             mesh.vertices = points;
@@ -2283,6 +2287,15 @@ namespace ZombieSurvivor
             internal bool Undead;
             internal Clothing Worn = Clothing.Jacket | Clothing.Trousers | Clothing.Shoes;
             internal bool BareChest => (Worn & Clothing.Jacket) == 0;
+            // Measure the final head pose once while the vertices are still available.
+            public Vector3 HeadMarker(int start)
+            {
+                var head = new Bounds(vertices[start], Vector3.zero);
+                for (int i = start + 1; i < vertices.Count; i++) head.Encapsulate(vertices[i]);
+                // The face mesh includes the neck below the jaw.
+                return new Vector3(head.center.x, head.max.y + head.size.y * .74f, head.center.z);
+            }
+
             private readonly List<Vector3> vertices = new List<Vector3>();
             private readonly List<Vector2> uv = new List<Vector2>();
             private readonly List<int> triangles = new List<int>();

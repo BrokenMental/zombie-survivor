@@ -28,14 +28,14 @@ namespace ZombieSurvivor
 
         private void DrawEnemyHealthBars()
         {
-            const float width = 20f;
-            const float height = 4f;
+            const float width = 14f;
+            const float height = 2.8f;
             Vector3 cameraPos = ArenaCamera.transform.position;
             for (int i = 0; i < activeEnemies.Count; i++)
             {
                 var enemy = activeEnemies[i];
                 if (enemy.Health.IsDead || !enemy.VisibleToPlayer || !Vision.CanShowEnemyMarker(enemy.transform.position)) continue;
-                Vector3 head = enemy.transform.position + Vector3.up * 1.35f;
+                Vector3 head = enemy.HealthMarker;
                 Vector3 screen = ArenaCamera.WorldToScreenPoint(head);
                 if (screen.z <= 0) continue;
                 Vector2 point = PrototypeGUI.FromScreen(screen);
@@ -355,15 +355,18 @@ namespace ZombieSurvivor
             }
             var map = explorationMap.MapKey;
             HudPaint.Round(map, new Color32(6, 16, 24, 225), 3);
-            PrototypeGUI.Label(map, SurvivorInput.Hint("M"), PrototypeGUI.MapKey);
+            PrototypeGUI.Label(map, SurvivorInput.Hint("M"), PrototypeGUI.SmallKey);
         }
 
         private void DrawStatus(int currentHp, int maxHp)
         {
             if (Event.current.type != EventType.Repaint) return;
             Rect panel = PrototypeGUI.VitalsPanel;
-            HudPaint.GuidancePanel(panel);
+            Rect weather = PrototypeGUI.WeatherPanel;
+            bool joined = !Application.isMobilePlatform;
+            HudPaint.GuidancePanel(joined ? Rect.MinMaxRect(panel.x, panel.y, weather.xMax, panel.yMax) : panel);
             HudPaint.Divider(panel.center.x, panel);
+            if (joined) HudPaint.Divider(panel.xMax, panel);
             float health = (float)currentHp / maxHp;
             float progress = Mathf.InverseLerp(.12f, .60f, Time.time - damageTrailTime);
             float trail = Mathf.SmoothStep(damageTrailStart, health, progress);
@@ -373,15 +376,15 @@ namespace ZombieSurvivor
             DrawVital(half, false, hudStaminaText,
                 Player.Stamina / PlayerController.MaxStamina, 0f, Player.StaminaExhausted);
 
-            Rect weather = PrototypeGUI.WeatherPanel;
             if (IsRunning && !biteVignetteActive)
             {
-                var strip = Rect.MinMaxRect(weather.x, weather.y, PrototypeGUI.SettingsButton.xMax, weather.yMax);
+                float start = joined ? PrototypeGUI.InventoryButton.x : weather.x;
+                var strip = Rect.MinMaxRect(start, weather.y, PrototypeGUI.SettingsButton.xMax, weather.yMax);
                 HudPaint.GuidancePanel(strip);
-                HudPaint.Divider(weather.xMax + 2, strip);
+                if (!joined) HudPaint.Divider(weather.xMax + 2, strip);
                 HudPaint.Divider(PrototypeGUI.InventoryButton.xMax + 2, strip);
             }
-            else HudPaint.GuidancePanel(weather);
+            else if (!joined) HudPaint.GuidancePanel(weather);
             PrototypeGUI.Label(PrototypeGUI.StatusClock, hudTimeText, PrototypeGUI.StatusText);
             DrawSkyIcons();
         }
@@ -402,7 +405,9 @@ namespace ZombieSurvivor
         private void DrawVital(Rect panel, bool health, string value, float fraction, float trail, bool warning)
         {
             float y = panel.center.y;
-            var bar = new Rect(panel.x + 20f, y - 2f, panel.width - 63f, 4f);
+            var bar = Application.isMobilePlatform
+                ? new Rect(panel.x + 20f, y - 2f, panel.width - 63f, 4f)
+                : new Rect(panel.x + 16f, y - 1.5f, panel.width - 56f, 3f);
             if (!health && hudSnackSeconds > 0)
             {
                 PrototypeGUI.Label(new Rect(bar.x, y - 6f, 26f, 12f), hudSnackText, PrototypeGUI.VitalValue);
@@ -410,7 +415,7 @@ namespace ZombieSurvivor
             }
             if (health) bar.position += Audio.HeartbeatShake;
             float pulse = warning && IsRunning ? .5f + .5f * Mathf.Sin(Time.time * 7f) : 0f;
-            HudPaint.Vital(bar, new Vector2(panel.x + 10f, y), health, fraction, trail, warning, pulse);
+            HudPaint.Vital(bar, new Vector2(panel.x + (Application.isMobilePlatform ? 10f : 8f), y), health, fraction, trail, warning, pulse);
             Color before = GUI.color;
             if (warning) GUI.color = health ? HudPaint.Coral : HudPaint.Amber;
             PrototypeGUI.Label(new Rect(panel.xMax - 39f, y - 5.5f, 32f, 11f), value, PrototypeGUI.VitalValue);

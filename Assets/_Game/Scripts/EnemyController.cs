@@ -12,6 +12,9 @@ namespace ZombieSurvivor
         private MaterialPropertyBlock appearance;
         [SerializeField] private bool useCharacterModel;
         private MeshFilter model;
+        internal Vector3 HealthMarker => useCharacterModel && model && model.sharedMesh &&
+            ArenaModels.TryHealthAnchor(model.sharedMesh, out var marker)
+            ? model.transform.TransformPoint(marker) : transform.position + Vector3.up * 1.12f;
         private EnemySettings.EnemyKind modelKind;
         private float walkPhase;
         private float lastStride, settlePhase;

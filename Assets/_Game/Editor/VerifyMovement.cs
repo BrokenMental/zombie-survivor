@@ -722,7 +722,9 @@ namespace ZombieSurvivor.Editor
                 && shortcuts.xMin == objective.xMin && shortcuts.xMax == objective.xMax && shortcuts.yMin > objective.yMax
                 && shortcuts.yMax < PrototypeGUI.FlashlightMountButton.yMin && objective.xMin > PrototypeGUI.Width * .5f,
                 "right-side objective and shortcuts stay between status and equipment");
-            Check(PrototypeGUI.CrouchButton.height == 24
+            Check(PrototypeGUI.CrouchButton.height == 20 && PrototypeGUI.CrouchButton.width == 28
+                && PrototypeGUI.CrouchButton.xMax < PrototypeGUI.JumpButton.xMin
+                && PrototypeGUI.RollButton.xMax < PrototypeGUI.WeaponPanel.xMin
                 && PrototypeGUI.FlashlightStrengthButton.xMax < PrototypeGUI.FlashlightMountButton.xMin,
                 "compact PC buttons keep the two equipment columns separate");
 
@@ -744,7 +746,9 @@ namespace ZombieSurvivor.Editor
             Rect clock = PrototypeGUI.StatusClock;
             Rect items = PrototypeGUI.InventoryButton;
             Rect settings = PrototypeGUI.SettingsButton;
-            Check(panel.height == (Application.isMobilePlatform ? 26f : 18f) && panel.xMin < track.xMin && track.xMax < clock.xMin
+            Check(panel.height == (Application.isMobilePlatform ? 26f : 15f)
+                && (Application.isMobilePlatform || PrototypeGUI.WeatherPanel.x == PrototypeGUI.VitalsPanel.xMax)
+                && panel.xMin < track.xMin && track.xMax < clock.xMin
                 && clock.xMax < items.xMin && items.xMax < settings.xMin && settings.xMax == panel.xMax
                 && items.yMin == panel.yMin && settings.yMin == panel.yMin
                 && items.yMax == panel.yMax && settings.yMax == panel.yMax
