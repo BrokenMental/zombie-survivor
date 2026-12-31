@@ -19,12 +19,14 @@ namespace ZombieSurvivor
         private static UniversalRenderPipelineAsset pipeline;
         private static float scale, shadow, lod;
         private static int vsync, rate, samples, lightLimit;
+        private static int windowsFrameLimit;
         private static bool changed;
         private static string Key(string key) => $"Display.{Application.platform}.{key}";
         private static int Read(string key, int fallback = 0) => PlayerPrefs.GetInt(Key(key), fallback);
 
         internal static void Load()
         {
+            windowsFrameLimit = 0;
             pipeline = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
             if (pipeline) { scale = pipeline.renderScale; shadow = pipeline.shadowDistance; samples = pipeline.msaaSampleCount; lightLimit = pipeline.maxAdditionalLightsCount; }
             lod = QualitySettings.lodBias;
@@ -68,6 +70,16 @@ namespace ZombieSurvivor
             changed = false;
         }
 
+        internal static void SetWindowsFrameLimit(int limit)
+        {
+            windowsFrameLimit = limit;
+            // Set the cap before releasing sync. Leave the swap chain alone when nothing changed.
+            int target = limit > 0 ? limit : -1;
+            int sync = limit > 0 ? 0 : 1;
+            if (Application.targetFrameRate != target) Application.targetFrameRate = target;
+            if (QualitySettings.vSyncCount != sync) QualitySettings.vSyncCount = sync;
+        }
+
         private static void Apply()
         {
             int memory = SystemInfo.systemMemorySize;
@@ -78,12 +90,13 @@ namespace ZombieSurvivor
                 Application.isMobilePlatform || (memory > 0 && memory <= 8192)
                     || (windows && video > 0 && video <= 4096) ? Quality.Balanced : Quality.Detail;
             bool low = Effective == Quality.Economy, high = Effective == Quality.Detail;
-            // Present once per actual display refresh, including 120/144 Hz windowed desktops.
-            // Do not reset the swap chain to the same mode during window creation.
-            int sync = windows ? 1 : 0;
-            int target = windows ? -1 : low ? 30 : 60;
-            if (QualitySettings.vSyncCount != sync) QualitySettings.vSyncCount = sync;
-            if (Application.targetFrameRate != target) Application.targetFrameRate = target;
+            if (windows) SetWindowsFrameLimit(windowsFrameLimit);
+            else
+            {
+                if (QualitySettings.vSyncCount != 0) QualitySettings.vSyncCount = 0;
+                int target = low ? 30 : 60;
+                if (Application.targetFrameRate != target) Application.targetFrameRate = target;
+            }
             QualitySettings.lodBias = low ? .8f : high ? 1.2f : 1f;
             if (!pipeline) return;
             // Spatial coverage only. No previous-frame colour at moving silhouettes.

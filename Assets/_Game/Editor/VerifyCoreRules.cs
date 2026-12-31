@@ -66,6 +66,37 @@ namespace ZombieSurvivor.Editor
                 }
             }
 
+            private void VerifyDisplayPacing()
+            {
+                var saved = new RefreshRate { numerator = 120, denominator = 1 };
+                var current = new RefreshRate { numerator = 144001, denominator = 1000 };
+                Check(EncounterSession.ActiveRefresh(current, saved).Equals(current) &&
+                      EncounterSession.ActiveRefresh(default, saved).Equals(saved),
+                    "fullscreen prefers live refresh and tolerates missing timing");
+
+                var pacing = new EncounterSession.DisplayPacing();
+                double now = 0;
+                void Feed(int hz, int fps, int frames)
+                {
+                    for (int i = 0; i < frames; i++) pacing.Observe(now += 1d / fps, hz);
+                }
+                Feed(60, 60, 180);
+                Check(pacing.Limit == 0, "native 60 Hz keeps sync");
+                Feed(144, 144, 288);
+                Feed(144, 60, 24);
+                Feed(144, 144, 200);
+                Check(pacing.Limit == 0, "brief slow frames keep sync");
+                Feed(144, 60, 100);
+                Feed(144, 144, 220);
+                Check(pacing.Limit == 144, "sustained 60 fps on 144 Hz recovers and holds");
+                Feed(60, 60, 1);
+                Check(pacing.Limit == 0, "display change clears cap");
+                Feed(120, 60, 75);
+                Check(pacing.Limit == 120, "recovery follows 120 Hz");
+                Feed(120, 60, 200);
+                Check(pacing.Limit == 0, "ineffective recovery restores sync and stops retrying");
+            }
+
             private IEnumerator Start()
             {
                 Application.runInBackground = true;
@@ -83,6 +114,7 @@ namespace ZombieSurvivor.Editor
                     yield break;
                 }
 
+                VerifyDisplayPacing();
                 VerifyHealthRules();
                 VerifyInventoryRules();
                 VerifyMinimapSeparation();

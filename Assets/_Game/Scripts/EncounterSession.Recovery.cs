@@ -63,6 +63,7 @@ namespace ZombieSurvivor
 
         private void OnApplicationFocus(bool focused)
         {
+            if (!focused) ResetDisplayPacing();
             if (!focused && !Application.isBatchMode && !Application.isEditor) SuspendGame();
         }
 
