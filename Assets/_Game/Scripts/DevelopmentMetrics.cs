@@ -54,11 +54,11 @@ namespace ZombieSurvivor
             if (stress)
             {
                 session.Restart();
-                session.Weapons.enabled = false;
+                session.Weapons.SuppressAttacksForBenchmark = true;
                 session.Advance(120);
                 session.enabled = false;
                 session.PlayerHealth.ResetHealth(1000000000, 0);
-                Debug.Log("ZS_STRESS development-only: frozen session clock, weapons disabled, high health, target 100 enemies");
+                Debug.Log("ZS_STRESS development-only: frozen session clock, attacks disabled, high health, target 100 enemies");
             }
             else if (soak)
             {
@@ -113,11 +113,11 @@ namespace ZombieSurvivor
                 follow.SnapToTarget();
             }
 
-            // Set night time (135s), disable weapons, keep player alive at low HP (20/100) to inspect low-HP HUD warning.
+            // Set night time (135s), disable attacks, keep player alive at low HP (20/100) to inspect low-HP HUD warning.
             typeof(EncounterSession).GetProperty("Elapsed")?.SetValue(session, 135f);
             typeof(EncounterSession).GetField("biteVignetteCompleted",
                 System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)?.SetValue(session, true);
-            if (session.Weapons != null) session.Weapons.enabled = false;
+            if (session.Weapons != null) session.Weapons.SuppressAttacksForBenchmark = true;
             session.PlayerHealth.ResetHealth(100, 999f);
             session.PlayerHealth.TakeDamage(80);
             yield return null;

@@ -337,7 +337,7 @@ namespace ZombieSurvivor
                     Vector3 goal = lead ? motion.normalized * (VisualTrial.Lead * speedWeight) : Vector3.zero;
                     walkLead = Vector3.Lerp(walkLead, goal, 1f - Mathf.Exp(-21f * Time.deltaTime));
                 }
-                focus = Vector3.SmoothDamp(focus, target.position, ref velocity, .10f);
+                TrackPosition(target.position);
                 if (player != null && player.FallBlend > 0f && focus.y > target.position.y + .12f)
                 {
                     focus.y = target.position.y + .12f;
@@ -347,10 +347,29 @@ namespace ZombieSurvivor
                 {
                     Vector3 facing = player.TravelFacing;
                     float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
-                    yaw = Mode == CameraMode.FirstPerson ? desiredYaw : Mathf.SmoothDampAngle(yaw, desiredYaw, ref yawVelocity, .12f);
+                    if (Mode == CameraMode.FirstPerson) yaw = desiredYaw;
+                    else if (VisualTrial.CameraWork)
+                    {
+                        // The boom already limits fast turns. Don't carry angular velocity through a reversal.
+                        yaw = Mathf.LerpAngle(yaw, desiredYaw, 1f - Mathf.Exp(-34f * Time.deltaTime));
+                    }
+                    else yaw = Mathf.SmoothDampAngle(yaw, desiredYaw, ref yawVelocity, .12f);
                 }
             }
             PlaceCamera();
+        }
+
+        private void TrackPosition(Vector3 position)
+        {
+            if (!VisualTrial.CameraWork || Mode == CameraMode.FirstPerson)
+            {
+                focus = Vector3.SmoothDamp(focus, position, ref velocity, .10f);
+                return;
+            }
+            // Keep the existing vertical response over stairs and landings.
+            focus.x = Mathf.SmoothDamp(focus.x, position.x, ref velocity.x, .055f);
+            focus.z = Mathf.SmoothDamp(focus.z, position.z, ref velocity.z, .055f);
+            focus.y = Mathf.SmoothDamp(focus.y, position.y, ref velocity.y, .10f);
         }
 
         private void PlaceCamera()
@@ -535,6 +554,14 @@ namespace ZombieSurvivor
             }
             if (coverNormal != Vector3.zero) desiredPitch = Mathf.Min(38f, Mathf.DeltaAngle(0f, desiredPitch));
             boomPitch = boomReady ? Mathf.MoveTowardsAngle(boomPitch, desiredPitch, 150f * dt) : desiredPitch;
+            if (VisualTrial.CameraWork && boomLift > 0f && introReturn <= 0f)
+            {
+                // A wall can shorten the boom faster than pitch can follow. Keep the chest in frame
+                // during the lift without overwriting the player's chosen pitch on exit.
+                float elevation = Mathf.Atan2(position.y - anchor.y, clearance) * Mathf.Rad2Deg;
+                float margin = FieldOfView * .25f;
+                boomPitch = elevation + Mathf.Clamp(Mathf.DeltaAngle(elevation, boomPitch), -margin, margin);
+            }
             boomReady = true;
             // A fast drag can turn the requested view faster than the collision-safe boom can orbit.
             // Keep the traveler framed until the boom catches up, preserving the shoulder offset.
@@ -559,7 +586,8 @@ namespace ZombieSurvivor
             if (boomReady && previous > .001f)
             {
                 // Limit arc length as well as angle when catching up on a long boom.
-                float turnSpeed = Mathf.Min(360f * Mathf.Deg2Rad, 12f / previous);
+                float arcSpeed = VisualTrial.CameraWork ? 24f : 12f;
+                float turnSpeed = Mathf.Min(360f * Mathf.Deg2Rad, arcSpeed / previous);
                 offset = Vector3.RotateTowards(boomOffset, offset, turnSpeed * dt, float.MaxValue);
             }
             Vector3 safe = ArenaCover.CameraPosition(anchor, anchor + offset, panel, radius) - anchor;

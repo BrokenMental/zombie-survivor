@@ -7,7 +7,16 @@ namespace ZombieSurvivor
         private Texture2D suiteFinish, suiteGrain, exposure;
         private Material shards, wetFilm;
         private Material dryRoad, blanketCloth, wornRoad;
-        private readonly System.Collections.Generic.List<(Light spot, Renderer pole)> streetLamps = new();
+        private const float LampRange = 6f;
+        private sealed class StreetLamp
+        {
+            internal Light spot;
+            internal Renderer pole;
+            internal Vector3 position;
+            internal float strength;
+        }
+        private readonly System.Collections.Generic.List<StreetLamp> streetLamps = new();
+        private readonly System.Collections.Generic.List<Vector3> shadowLamps = new();
         private Material streetFixture;
         private MaterialPropertyBlock lens;
 
@@ -31,7 +40,7 @@ namespace ZombieSurvivor
             spot.transform.rotation = Quaternion.LookRotation(Vector3.down + towardStreet.normalized * .68f);
             spot.type = LightType.Spot;
             spot.color = new Color(1f, .722f, .435f);
-            spot.range = 6f;
+            spot.range = LampRange;
             spot.spotAngle = 78f;
             spot.innerSpotAngle = 37f;
             spot.shadows = LightShadows.None;
@@ -53,14 +62,14 @@ namespace ZombieSurvivor
                 poleRenderer.sharedMaterial = streetFixture;
                 poleRenderer.SetPropertyBlock(lens);
             }
-            streetLamps.Add((spot, poleRenderer));
+            // Poles are static once the district has placed and tilted them.
+            streetLamps.Add(new StreetLamp { spot = spot, pole = poleRenderer, position = spot.transform.position });
         }
 
         internal bool NearShadowLamp(Vector3 position)
         {
-            foreach (var (light, _) in streetLamps)
-                if (light.enabled && light.shadows != LightShadows.None &&
-                    (light.transform.position - position).sqrMagnitude < light.range * light.range)
+            foreach (var lamp in shadowLamps)
+                if ((lamp - position).sqrMagnitude < LampRange * LampRange)
                     return true;
             return false;
         }
@@ -68,25 +77,30 @@ namespace ZombieSurvivor
         private void UpdateStreetLamps(Vector3 observer, float night)
         {
             float power = night > 0f && AnyGeneratorRunning ? night : 0f;
-            foreach (var (light, pole) in streetLamps)
+            shadowLamps.Clear();
+            var shadows = VisualTrial.LampShadows && RuntimeOptions.Effective != RuntimeOptions.Quality.Economy
+                ? LightShadows.Soft : LightShadows.None;
+            foreach (var lamp in streetLamps)
             {
-                float distance2 = (light.transform.position - observer).sqrMagnitude;
+                if (power <= 0f && lamp.strength == 0f) continue;
+                float distance2 = (lamp.position - observer).sqrMagnitude;
                 float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(225f, 81f, distance2));
                 bool lit = power * fade > .001f;
-                if (!lit && !light.enabled) continue;
-                if (VisualTrial.LampShadows)
+                var light = lamp.spot;
+                if (lit)
                 {
-                    var shadows = RuntimeOptions.Effective == RuntimeOptions.Quality.Economy
-                        ? LightShadows.None : LightShadows.Soft;
+                    if (shadows != LightShadows.None) shadowLamps.Add(lamp.position);
                     if (light.shadows != shadows) light.shadows = shadows;
                 }
-                light.enabled = lit;
                 float strength = lit ? power * fade : 0f;
+                if (strength == lamp.strength) continue;
+                if (lit != (lamp.strength > 0f)) light.enabled = lit;
+                lamp.strength = strength;
                 light.intensity = 11f * strength;
                 if (streetFixture)
                 {
                     lens.SetColor("_EmissionColor", new Color(1.65f, .93f, .42f) * strength);
-                    pole.SetPropertyBlock(lens);
+                    lamp.pole.SetPropertyBlock(lens);
                 }
             }
         }
@@ -108,6 +122,8 @@ namespace ZombieSurvivor
             return blanketCloth;
         }
         private readonly System.Collections.Generic.List<WindSurface> windSurfaces=new();
+        private WindSurface alternateCanopy;
+        private bool canopyPending;
         private float nextGust;
         private const int WetResolution = 1024;
         private System.Collections.BitArray sheltered;
@@ -129,6 +145,7 @@ namespace ZombieSurvivor
             private readonly Mesh mesh;
             private readonly Vector3[] rest, points;
             private readonly int[] movable;
+            private readonly (int target, int source)[] copies;
             private readonly int kind;
             private readonly float phase;
             internal WindSurface(Mesh mesh,int kind,float edge=0,float phase=0)
@@ -139,15 +156,27 @@ namespace ZombieSurvivor
                 rest=mesh.vertices;
                 points=(Vector3[])rest.Clone();
                 var selected=new System.Collections.Generic.List<int>();
+                // Both faces of a leaf and adjacent facets share positions but need distinct normals.
+                var unique = kind == 0 ? new System.Collections.Generic.Dictionary<Vector3, int>() : null;
+                var duplicates = new System.Collections.Generic.List<(int, int)>();
                 for(int i=0;i<rest.Length;i++)
                 {
                     var p=rest[i];
                     if (kind==0 ? p.y>2.2f : kind==1 ? Mathf.Abs(p.x+7.1f)>1.1f &&
                         Mathf.Abs(p.x+7.1f)<1.65f && Mathf.Abs(p.z-8)<.15f && p.y>.65f && p.y<2.5f
                         : Mathf.Abs(p.z)>edge+.34f && p.y>2 && p.y<2.48f)
-                        selected.Add(i);
+                    {
+                        if (unique != null && unique.TryGetValue(p, out int source))
+                            duplicates.Add((i, source));
+                        else
+                        {
+                            unique?.Add(p, i);
+                            selected.Add(i);
+                        }
+                    }
                 }
                 movable=selected.ToArray();
+                copies=duplicates.ToArray();
             }
 
             internal void Sway(float time)
@@ -168,6 +197,7 @@ namespace ZombieSurvivor
                     else p.y+=.022f*wave*Mathf.SmoothStep(0,1,Mathf.InverseLerp(2.48f,2.19f,p.y));
                     points[i]=p;
                 }
+                foreach (var (target, source) in copies) points[target] = points[source];
                 mesh.SetVertices(points,0,points.Length,UnityEngine.Rendering.MeshUpdateFlags.DontRecalculateBounds);
             }
         }

@@ -214,8 +214,12 @@ namespace ZombieSurvivor
 
         private void OnDisable() => StopShotEffects();
 
+        // Keep LateUpdate running for the traveler's arms and first-person visibility.
+        internal bool SuppressAttacksForBenchmark { get; set; }
+
         public void ResetWeapons()
         {
+            SuppressAttacksForBenchmark = false;
             foreach (var bullet in bullets) bullet.gameObject.SetActive(false);
             loadout.Clear();
             loadout.Add(Fists);
@@ -244,6 +248,7 @@ namespace ZombieSurvivor
         }
         private void Update()
         {
+            if (SuppressAttacksForBenchmark) return;
             if (!Session.IsRunning || Session.Driving || Session.IsCinematicPlaying || Session.IsPlayerGrabbed) return;
             if (Session.Player.IsResting || Session.Player.IsHiding || Session.Player.IsClimbingLadder || Session.Player.IsUsingObstacle)
             {

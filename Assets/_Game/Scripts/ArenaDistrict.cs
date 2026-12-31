@@ -1429,10 +1429,17 @@ namespace ZombieSurvivor
             float dt = Time.deltaTime;
             if (dt <= 0f) return;
             UpdateTvScreen(Time.time);
+            // Spread the two shared canopy uploads across frames at the same wind cadence.
+            if (canopyPending)
+            {
+                alternateCanopy.Sway(Time.time);
+                canopyPending = false;
+            }
             if (VisualTrial.Breeze && Time.time>=nextGust)
             {
                 nextGust=Time.time+.042f;
                 foreach(var surface in windSurfaces) surface.Sway(Time.time);
+                canopyPending = alternateCanopy != null;
             }
             if (fireSites.Count == 0) return;
             Camera cam = Camera.main;
@@ -1843,6 +1850,7 @@ namespace ZombieSurvivor
 
             activeTheme = theme;
             streetLamps.Clear();
+            shadowLamps.Clear();
             ConfigureSurface();
             StartPosition = At(0, 1f, 0);
             hotelFloors.Clear();
@@ -1855,13 +1863,14 @@ namespace ZombieSurvivor
             shelters.Clear();
             mapStructures.Clear();
             windSurfaces.Clear();
+            canopyPending = false;
             if (VisualTrial.Breeze)
             {
                 tree.vertices=stillTree ??= tree.vertices;
                 if (!secondTree) secondTree = Keep(Instantiate(tree));
                 secondTree.vertices = stillTree;
                 windSurfaces.Add(new WindSurface(tree,0));
-                windSurfaces.Add(new WindSurface(secondTree,0,phase:1.37f));
+                alternateCanopy = new WindSurface(secondTree,0,phase:1.37f);
             }
             mapMeshes.Clear();
             mapRoofs.Clear();

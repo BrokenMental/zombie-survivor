@@ -97,6 +97,8 @@ namespace ZombieSurvivor.Editor
                 VerifyWeaponSwapAndPower(session);
                 VerifyFieldSupplies(session);
                 yield return VerifySockGrounding(session);
+                if (Environment.GetCommandLineArgs().Contains("-candidate"))
+                    yield return VerifyCameraResponse(session);
                 yield return VerifyPauseAndRestart(session);
                 // Ramming restarts the map several times. Keep it outside the continuous gait sample.
                 VerifyRamming(session);
@@ -718,6 +720,44 @@ namespace ZombieSurvivor.Editor
                     if (wy < minY) minY = wy;
                 }
                 return minY;
+            }
+
+            private IEnumerator VerifyCameraResponse(EncounterSession session)
+            {
+                var follow = Camera.main.GetComponent<FollowCamera>();
+                var previous = follow.Mode;
+                var player = session.Player;
+                var suppression = typeof(WeaponController).GetProperty("SuppressAttacksForBenchmark", AnyMember);
+                suppression.SetValue(session.Weapons, true);
+                player.FaceTravel(Vector3.forward);
+                follow.SetMode(FollowCamera.CameraMode.FollowFacing, false);
+                follow.SnapToTarget();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.E));
+                for (int i = 0; i < 16; i++) yield return null;
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.Q));
+                // The coroutine resumes before LateUpdate. Sample the last right turn on the next frame.
+                yield return null;
+                var before = follow.Heading;
+                Check(Vector3.Angle(Vector3.forward, before) > 8f && Vector3.Angle(before, player.TravelFacing) < 8f,
+                    "Sustained turn tracks input without accumulating a long delay");
+                for (int i = 0; i < 3; i++) yield return null;
+                Check(Vector3.SignedAngle(before, follow.Heading, Vector3.up) < 0f,
+                    "Reversing the turn changes the camera direction within three rendered frames");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+                for (int i = 0; i < 7; i++) yield return null;
+                Check(Vector3.Angle(follow.Heading, player.TravelFacing) < .5f, "Camera settles after release");
+                var arms = player.BodyVisual.Find("Traveler arms").GetComponent<Renderer>();
+                follow.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+                yield return null;
+                yield return null;
+                Check(arms.forceRenderingOff, "Benchmark hides third-person arms with the body");
+                follow.SetMode(FollowCamera.CameraMode.Orbit, false);
+                yield return null;
+                yield return null;
+                Check(!arms.forceRenderingOff, "Benchmark restores third-person arms on return");
+                follow.SetMode(previous, false);
+                session.Restart();
+                Check(!(bool)suppression.GetValue(session.Weapons), "Restart restores automatic attacks");
             }
 
             private IEnumerator VerifyPauseAndRestart(EncounterSession session)
