@@ -206,9 +206,19 @@ namespace ZombieSurvivor
             SetBedShoesVisible(false, default, Quaternion.identity);
         }
 
+        internal bool CanUseFurniture(ArenaDistrict.RestSpot spot)
+        {
+            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f) return false;
+            // Measure the actual first step, not the handle or the middle of the mattress.
+            Vector3 step = spot.EdgePosition - transform.position;
+            if (Mathf.Abs(step.y) > .5f) return false;
+            step.y = 0f;
+            return step.sqrMagnitude <= .9f * .9f && arena.IsPlayerSpaceFree(spot.Position);
+        }
+
         internal void TryUseFurniture(ArenaDistrict.RestSpot spot)
         {
-            if (IsResting || IsHiding || !IsGrounded || rollRemaining > 0f || !arena.IsPlayerSpaceFree(spot.Position)) return;
+            if (!CanUseFurniture(spot)) return;
             previousStandingPoint = transform.position;
             restStartPosition = transform.position;
             restStartRotation = transform.rotation;

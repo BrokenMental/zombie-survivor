@@ -1185,8 +1185,70 @@ namespace ZombieSurvivor.Editor
                 && Vector3.Dot(player.BodyVisual.up, Vector3.up) > .99f, "F gets up on the safe side of the bed");
 
             var chair = GameObject.Find("House chair").transform;
+            var desk = GameObject.Find("House desk").transform;
+            var drawer = desk.Find("House desk drawer");
+            Vector3 handle = desk.TransformPoint(new Vector3(0f, .74f, .47f));
+            Vector3 seat = chair.TransformPoint(new Vector3(0f, .69f, 0f));
+            Vector3 beside = chair.position + new Vector3(-.33f, 1.035f, -.76f);
+            void Look(Vector3 from, Vector3 at)
+            {
+                player.transform.position = from;
+                player.FaceTravel(Vector3.ProjectOnPlane(at - from, Vector3.up).normalized);
+                Physics.SyncTransforms();
+                follow.SnapToTarget();
+            }
+
+            var containers = FindAnyObjectByType<ArenaDistrict>().WeaponContainers;
+            var closet = containers.Single(c => c.OpenPrompt == "옷장 열기");
+            float aisleX = (bed.GetComponent<BoxCollider>().bounds.max.x + chair.GetComponent<BoxCollider>().bounds.min.x) * .5f;
+            Vector3 aisle = new Vector3(aisleX, chair.position.y + 1.035f, chair.position.z);
+            Check(!ArenaCover.Occupies(aisle), "the player fits between bed and chair");
+            Look(beside, closet.Target);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.7f);
+            Check(closet.IsFullyOpen && !player.IsResting, "F slides the wardrobe without seating the player");
+            Look(beside, closet.Target);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.7f);
+            Check(closet.OpenProgress == 0f, "F closes the wardrobe at the moved handle");
+
+            var box = containers.Single(c => c.Grip != null && c.Grip.parent.name == "House chest");
+            Look(box.Grip.parent.position + new Vector3(1.24f, 1.035f, 0f), box.Target);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.55f);
+            Check(box.IsFullyOpen && box.LootItem.TryCollect(session), "the raised lid exposes the battery");
+            yield return Tap();
+            yield return new WaitForSeconds(.55f);
+            Check(box.OpenProgress == 0f && !box.LootItem.IsAvailable, "F lowers the lid and hides its contents");
+            yield return Tap();
+            yield return new WaitForSeconds(.55f);
+            Check(box.IsFullyOpen && box.LootItem.IsCollected && !box.LootItem.IsAvailable,
+                "reopening the chest cannot duplicate a collected battery");
+
+            Look(chair.position + new Vector3(-.5f, 1.035f, -1.35f), seat);
+            yield return null;
+            yield return Tap();
+            Check(!player.IsResting, "F cannot pull the player across the floor to a distant chair");
+            Look(beside, beside + Vector3.right);
+            yield return null;
+            yield return Tap();
+            Check(!player.IsResting && drawer.localPosition.z < .01f, "F ignores furniture to the side");
+            Look(beside, handle);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.5f);
+            Check(!player.IsResting && drawer.localPosition.z > .35f, "the aimed drawer wins over the nearer chair");
+            Look(beside, handle + desk.forward * .36f);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.5f);
+            Check(!player.IsResting && drawer.localPosition.z < .01f, "F closes the extended drawer at its new handle");
+
             // A straight approach from behind puts the backrest between the eye and seat.
-            Vector3 chairApproach = chair.TransformPoint(new Vector3(1.05f, 1.035f, -.55f));
+            Vector3 chairApproach = chair.TransformPoint(new Vector3(.78f, 1.035f, -.26f));
             player.transform.position = chairApproach;
             player.FaceTravel(Vector3.ProjectOnPlane(chair.position - chairApproach, Vector3.up).normalized);
             Physics.SyncTransforms();

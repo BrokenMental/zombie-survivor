@@ -1025,7 +1025,7 @@ namespace ZombieSurvivor
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
-            float bestDistance = reachSquared;
+            float bestScore = float.PositiveInfinity;
             (string prompt, ArenaDistrict.WeaponContainer container, ArenaDistrict.RestSpot? rest,
                 ArenaDistrict.BuildingLight light, ArenaDistrict.VerticalAccess vertical, ArenaDistrict.BuildingWindow window,
                 ArenaDistrict.BuildingDoor door, ArenaDistrict.PowerGenerator generator, ArenaDistrict.MovableProp prop, bool television) nearest = default;
@@ -1033,24 +1033,24 @@ namespace ZombieSurvivor
             {
                 if (!container.CanInteract) continue;
                 float distance = (container.Target - position).sqrMagnitude;
-                if (distance > bestDistance || ArenaCover.Blocks(eye, container.Target) || !IsLookingAtTarget(container.Target)) continue;
-                bestDistance = distance;
+                if (distance > reachSquared || ArenaCover.Blocks(eye, container.Target) || !IsLookingAtTarget(container.Target)) continue;
+                if (!PreferTarget(container.Target, ref bestScore)) continue;
                 nearest = (container.Prompt, container, null, null, null, null, null, null, null, false);
             }
             foreach (var rest in district.RestSpots)
             {
                 float distance = (rest.Target - position).sqrMagnitude;
-                if (distance > bestDistance || ArenaCover.Blocks(eye, rest.Target) || !IsLookingAtTarget(rest.Target)) continue;
-                bestDistance = distance;
+                if (distance > reachSquared
+                    || !IsLookingAtTarget(rest.Target, precise: true) || ArenaCover.Blocks(eye, rest.Target)) continue;
+                if (!PreferTarget(rest.Target, ref bestScore)) continue;
                 nearest = (rest.Prompt, null, rest, null, null, null, null, null, null, false);
             }
             var room = district.BuildingAt(position);
             if (room != null && room.SwitchTransform != null)
             {
                 float distance = (room.Target - position).sqrMagnitude;
-                if (distance <= bestDistance && IsLookingAtButton(eye, room.Target))
+                if (distance <= reachSquared && IsLookingAtButton(eye, room.Target) && PreferTarget(room.Target, ref bestScore))
                 {
-                    bestDistance = distance;
                     nearest = (room.Prompt, null, null, room, null, null, null, null, null, false);
                 }
             }
@@ -1061,8 +1061,8 @@ namespace ZombieSurvivor
                 Vector3 entry = access.ControlTarget(position);
                 if (Mathf.Abs(entry.y - position.y) > 1.8f) continue;
                 float distance = (entry - position).sqrMagnitude;
-                if (distance > bestDistance || !(hasButton ? IsLookingAtButton(eye, entry) : IsLookingAtTarget(entry))) continue;
-                bestDistance = distance;
+                if (distance > reachSquared || !(hasButton ? IsLookingAtButton(eye, entry) : IsLookingAtTarget(entry))) continue;
+                if (!PreferTarget(entry, ref bestScore)) continue;
                 nearest = (access.PromptFor(position), null, null, null, access, null, null, null, null, false);
             }
             foreach (var window in district.BuildingWindows)
@@ -1070,12 +1070,12 @@ namespace ZombieSurvivor
                 if (Mathf.Abs(window.Target.y - position.y) > 1.5f) continue;
                 Vector3 target = window.ApproachTarget(position);
                 float distance = (target - position).sqrMagnitude;
-                if (distance > bestDistance) continue;
+                if (distance > reachSquared) continue;
                 // Aim at the near surface so the pane does not occlude itself in first person.
                 Vector3 surface = Vector3.MoveTowards(target, eye, .12f);
                 if (!IsLookingAtTarget(surface) || ArenaCover.Blocks(eye, surface)) continue;
                 if (!window.Cleared && !Player.WindowApproach(window, target, out _, out _)) continue;
-                bestDistance = distance;
+                if (!PreferTarget(target, ref bestScore)) continue;
                 bool drop = window.Cleared && ArenaCover.HasDrop(window.VaultDestination(position)
                     + target - window.Target - Vector3.up, Ground);
                 nearest = (drop ? "매달리기" : window.Prompt, null, null, null, null, window, null, null, null, false);
@@ -1084,7 +1084,7 @@ namespace ZombieSurvivor
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
                 float distance = (door.Target - position).sqrMagnitude;
-                if (distance > bestDistance) continue;
+                if (distance > reachSquared) continue;
                 // The panel itself blocks a ray to its center in first person.
                 Vector3 aim = door.Target;
                 if (door.IsClosed && followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
@@ -1093,7 +1093,7 @@ namespace ZombieSurvivor
                     aim += normal * (.11f * Mathf.Sign(Vector3.Dot(position - aim, normal))) + Vector3.up * .40f;
                 }
                 if (!IsLookingAtTarget(aim)) continue;
-                bestDistance = distance;
+                if (!PreferTarget(aim, ref bestScore)) continue;
                 nearest = (EntryPrompt(door, position), null, null, null, null, null, door, null, null, false);
             }
             foreach (var generator in district.PowerGenerators)
@@ -1101,8 +1101,8 @@ namespace ZombieSurvivor
                 Vector3 target = generator.ButtonTarget;
                 if (generator.IsRunning || Mathf.Abs(target.y - position.y) > 1.5f) continue;
                 float distance = (target - position).sqrMagnitude;
-                if (distance > bestDistance || !IsLookingAtButton(eye, target)) continue;
-                bestDistance = distance;
+                if (distance > reachSquared || !IsLookingAtButton(eye, target)) continue;
+                if (!PreferTarget(target, ref bestScore)) continue;
                 nearest = (generator.Prompt, null, null, null, null, null, null, generator, null, false);
             }
             foreach (var prop in district.MovableProps)
@@ -1110,13 +1110,16 @@ namespace ZombieSurvivor
                 if (prop.IsBroken || Mathf.Abs(prop.Target.y - position.y) > 1.5f) continue;
                 if (prop.Entry != null && !prop.Entry.Inside(position)) continue;
                 float distance = (prop.Target - position).sqrMagnitude;
-                if (distance > bestDistance || !IsLookingAtTarget(prop.Target)) continue;
-                bestDistance = distance;
+                if (distance > reachSquared || !IsLookingAtTarget(prop.Target)) continue;
+                if (!PreferTarget(prop.Target, ref bestScore)) continue;
                 nearest = (prop.Prompt, null, null, null, null, null, null, null, prop, false);
             }
             Vector3 tvButton = district.TvButtonTarget;
-            if (district.HasTelevision && (tvButton - position).sqrMagnitude <= bestDistance && IsLookingAtButton(eye, tvButton))
+            if (district.HasTelevision && (tvButton - position).sqrMagnitude <= reachSquared && IsLookingAtButton(eye, tvButton)
+                && PreferTarget(tvButton, ref bestScore))
                 return (district.TvPrompt, null, null, null, null, null, null, null, null, true);
+            // A seat outside stepping distance must not redirect F to the drawer behind it.
+            if (nearest.rest.HasValue && !Player.CanUseFurniture(nearest.rest.Value)) return default;
             if (nearest.prompt == null && serviceStage != ServiceStage.Done && Player.IsGrounded && !Player.IsRolling
                 && (district.ServiceButton - position).sqrMagnitude <= reachSquared
                 && IsLookingAtTarget(district.ServiceButton) && !ArenaCover.Blocks(eye, district.ServiceButton))
@@ -1169,7 +1172,7 @@ namespace ZombieSurvivor
             Vector3 position = Player.transform.position;
             Vector3 eye = position + Vector3.up * .35f;
             float reachSquared = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
-            float bestDistance = reachSquared;
+            float bestScore = float.PositiveInfinity;
             ArenaDistrict.PickableItem focused = null;
             foreach (var pickable in district.Pickables)
             {
@@ -1177,16 +1180,35 @@ namespace ZombieSurvivor
                 Vector3 target = pickable.Target;
                 float distance = (target - position).sqrMagnitude;
                 if (distance > reachSquared || ArenaCover.Blocks(eye, target)) continue;
-                if (distance <= bestDistance && IsLookingAtLoot(target))
+                if (IsLookingAtTarget(target) && PreferTarget(target, ref bestScore))
                 {
-                    bestDistance = distance;
                     focused = pickable;
                 }
             }
             return focused != null ? (Application.isMobilePlatform ? focused.Prompt : focused.DisplayName, focused) : default;
         }
 
-        private bool IsLookingAtLoot(Vector3 point) => IsLookingAtTarget(point);
+        // Use the same axis as the aiming check. Distance only breaks near ties.
+        private bool PreferTarget(Vector3 point, ref float bestScore)
+        {
+            Vector3 offset = point - Player.transform.position;
+            float distanceSquared = offset.sqrMagnitude;
+            float alignment;
+            if (followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
+            {
+                Transform view = ArenaCamera.transform;
+                alignment = Vector3.Dot(view.forward, (point - view.position).normalized);
+            }
+            else
+            {
+                offset.y = 0f;
+                alignment = Vector3.Dot(Player.TravelFacing, offset.normalized);
+            }
+            float score = 1f - alignment + .001f * distanceSquared;
+            if (score >= bestScore) return false;
+            bestScore = score;
+            return true;
+        }
 
         // Orbiting the camera does not turn the traveler. Ignore height, including for floor loot.
         private bool BehindPlayer(Vector3 point)
@@ -1212,37 +1234,26 @@ namespace ZombieSurvivor
                 && Vector3.Cross(horizontal, Player.TravelFacing).sqrMagnitude <= .20f * .20f;
         }
 
-        private bool IsLookingAtTarget(Vector3 point)
+        private bool IsLookingAtTarget(Vector3 point, bool precise = false)
         {
             if (BehindPlayer(point)) return false;
-            Vector3 flatDir = Vector3.ProjectOnPlane(point - Player.transform.position, Vector3.up);
-            bool standingOnTarget = flatDir.sqrMagnitude < .14f;
-            bool facingTarget = standingOnTarget || Vector3.Dot(Player.TravelFacing, flatDir.normalized) >= .62f;
-            if (followCamera != null && followCamera.Mode == FollowCamera.CameraMode.FirstPerson)
+            if (followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
             {
-                Vector3 viewport = ArenaCamera.WorldToViewportPoint(point);
-                if (viewport.z <= 0f || viewport.x < 0f || viewport.x > 1f || viewport.y < 0f || viewport.y > 1f) return false;
-                bool inReticle = Mathf.Abs(viewport.x - .5f) <= .20f && viewport.y >= .20f && viewport.y <= .75f;
-                return (inReticle || standingOnTarget) && !ArenaCover.Blocks(ArenaCamera.transform.position, point);
+                Transform view = ArenaCamera.transform;
+                return Vector3.Dot(view.forward, (point - view.position).normalized) >= (precise ? .985f : .966f)
+                    && !ArenaCover.Blocks(view.position, point);
             }
-            return facingTarget;
+            Vector3 flat = point - Player.transform.position;
+            flat.y = 0f;
+            // About 25 degrees for ordinary targets, 15 for actions that move the player.
+            return Vector3.Dot(Player.TravelFacing, flat.normalized) >= (precise ? .966f : .9063f);
         }
 
         internal MeshFilter NearbyRevealedItem()
         {
             if (district == null || State != SessionState.Playing) return null;
             Vector3 position = Player.transform.position;
-            float bestDistance = ArenaDistrict.InteractionReach * ArenaDistrict.InteractionReach;
-            MeshFilter item = null;
-            foreach (var pickable in district.Pickables)
-            {
-                if (!pickable.IsAvailable) continue;
-                Vector3 target = pickable.Target;
-                float distance = (target - position).sqrMagnitude;
-                if (distance > bestDistance || ArenaCover.Blocks(position + Vector3.up * .35f, target)) continue;
-                item = pickable.Visual;
-                bestDistance = distance;
-            }
+            MeshFilter item = FindPickup().item?.Visual;
             if (item == null)
             {
                 var room = district.BuildingAt(position);
@@ -1284,8 +1295,8 @@ namespace ZombieSurvivor
             foreach (var rest in district.RestSpots)
             {
                 Vector3 target = rest.Target;
-                if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
-                if ((target - position).sqrMagnitude > interactMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
+                if ((target - position).sqrMagnitude > interactMarkerRangeSq || !Player.CanUseFurniture(rest)
+                    || ArenaCover.Blocks(eye, target)) continue;
                 bool focused = interaction.rest.HasValue && interaction.rest.Value.Furniture == rest.Furniture;
                 DrawWorldIndicator(target + Vector3.up * .32f, focused);
             }

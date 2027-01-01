@@ -34,6 +34,8 @@
 
 ## 다음 작업
 
+[501호 시선 선택과 수납 가구](todo_logs/todo_log_2027-01-01.md#501호-시선-선택과-붙박이장-및-수납-가구)를 개선했다. 최신 압축본은 Builds/Windows-Focus.zip이다. 기존 오선택 위치에서 서랍 열기와 침대 옆 통행을 확인했다.
+
 [속옷 밑단과 골반 음영](todo_logs/todo_log_2027-01-01.md#속옷-바짓단과-골반-연결-보정)을 수정했다. 반동까지 포함한 최신 압축본은 Builds/Windows-Outfit.zip이다. 실행 중인 Windows-Edition은 그대로 두었다. 입력 알림음 조사는 재발할 때까지 보류한다.
 
 [총기별 손목·상체와 화면 반동](todo_logs/todo_log_2027-01-01.md#총기별-손목과-상체-및-시점-반동)을 적용했다. 실행 중인 Windows-Edition은 이전 판이다. 개선판은 Builds/Windows-Recoil.zip에 별도 보관했다.

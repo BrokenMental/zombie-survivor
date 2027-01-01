@@ -301,7 +301,7 @@ namespace ZombieSurvivor
             internal WeaponSettings Weapon { get; }
             internal PickableItem LootItem { get; }
             private readonly Vector3 closedTarget;
-            internal Vector3 Target => doorSlide == 0f ? closedTarget :
+            internal Vector3 Target => doorSlide == 0f && !isDrawer ? closedTarget :
                 closedTarget + movingPart.parent.TransformVector(movingPart.localPosition - closedLocalPos);
             internal string OpenPrompt { get; }
             internal string ClosePrompt { get; }
@@ -365,7 +365,7 @@ namespace ZombieSurvivor
                     float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.37f, .85f, OpenProgress));
                     LootItem.Visual.transform.localPosition = lootPosition + Vector3.down * (.3f * (1f - lift));
                 }
-                LootItem.SetState(openTarget && OpenProgress >= (isDrawer ? .18f : .37f),
+                LootItem.SetState(OpenProgress >= (isDrawer ? .18f : .37f),
                     openTarget && OpenProgress >= (isDrawer ? .75f : .85f));
             }
         }
@@ -1650,14 +1650,15 @@ namespace ZombieSurvivor
                     new Vector3(.72f, .97f, 0f), new Vector3(1.65f, 1.035f, .1f), true,
                     new Vector3(.96f, 1.30f, .15f), Vector3.right, blanket));
 
-                var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.04f, 0f, 5.45f),
+                // The drawer clears the cushion and stops before the backrest, leaving the bedside aisle open.
+                var chairObject = Place(suite, chair, suiteOrigin + new Vector3(-3.24f, 0f, 5.45f),
                     new Vector3(.58f, .55f, .59f), material: suiteMaterials);
                 chairObject.transform.rotation = Quaternion.Euler(0f, 90f, 0f);
                 var backCollider = chairObject.AddComponent<BoxCollider>();
                 backCollider.center = new Vector3(0f, .80f, -.245f);
                 backCollider.size = new Vector3(.55f, .49f, .09f);
                 restSpots.Add(new RestSpot(chairObject.transform, new Vector3(0f, .91f, -.04f),
-                    new Vector3(0f, .69f, .16f), new Vector3(0f, 1.035f, -.92f), false));
+                    new Vector3(0f, .69f, 0f), new Vector3(0f, 1.035f, -.92f), false));
                 var tvObject = Place(suite, tv, suiteOrigin + new Vector3(-4.85f, 0f, 1.78f),
                     new Vector3(1.38f, .48f, .44f), name: "House television", material: suiteMaterials);
                 var screenCollider = tvObject.AddComponent<BoxCollider>();
@@ -1751,7 +1752,7 @@ namespace ZombieSurvivor
             districtMeshes.Add(body);
             districtMeshes.Add(door);
             var wardrobe = Place(suite, body, suite.position + new Vector3(-2.30f, 0f, 3.25f),
-                new Vector3(.74f, 2.08f, 1.48f), material: suiteMaterials);
+                new Vector3(.74f, ArenaModels.HotelStoreyHeight, 1.48f), material: suiteMaterials);
             // Separate tracks keep the door out of the player's path and the mouldings clear of one another.
             var rear = Place(wardrobe.transform, fixedPanel, wardrobe.transform.position + new Vector3(-.35f, 0f, -.69f), material: suiteMaterials);
             var panel = Place(wardrobe.transform, door, wardrobe.transform.position + new Vector3(-.435f, 0f, -.69f), material: suiteMaterials);
@@ -1797,7 +1798,8 @@ namespace ZombieSurvivor
                 session => session.CollectInventoryItem(supply), revealed: false);
             pickables.Add(pickable);
             Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
-            weaponContainers.Add(new WeaponContainer(null, item, movingPart, isDrawer, interactTarget, prompt, pickable));
+            weaponContainers.Add(new WeaponContainer(null, item, movingPart, isDrawer, interactTarget, prompt, pickable,
+                closePrompt: isDrawer ? "서랍 닫기" : "상자 닫기"));
         }
 
         private void AddContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,

@@ -1071,6 +1071,11 @@ namespace ZombieSurvivor
         internal static Mesh SuiteWardrobe()
         {
             var model = new ModelBuilder(suiteTexture: true);
+            // Fit the suite closet against the partition and close the gap to the ceiling.
+            const float top = 2.08f;
+            model.Box(.06f, (HotelStoreyHeight + top) * .5f, 0f, .82f, HotelStoreyHeight - top, 1.48f, Paint.Peach);
+            model.SoftBox(-.402f, top + .044f, 0f, .136f, .088f, 1.47f, Paint.Rust, .012f);
+            model.Box(.40f, 1.04f, 0f, .116f, 2.08f, 1.30f, Paint.Rust);
             // Seat the back and shelves inside the side panels. Shared exterior
             // planes flicker between the two wood finishes as the viewpoint changes.
             model.SoftBox(.313f, 1.04f, 0f, .10f, 2.044f, 1.316f, Paint.Rust, .018f);

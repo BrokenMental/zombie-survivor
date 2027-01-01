@@ -2698,7 +2698,7 @@ namespace ZombieSurvivor.Editor
             var chair = GameObject.Find("House chair");
             if (chair != null)
             {
-                Vector3 stand = chair.transform.TransformPoint(new Vector3(1.05f, 1.035f, -.55f));
+                Vector3 stand = chair.transform.TransformPoint(new Vector3(.78f, 1.035f, -.26f));
                 Vector3 towardChair = Vector3.ProjectOnPlane(chair.transform.position - stand, Vector3.up).normalized;
                 player.transform.SetPositionAndRotation(stand, Quaternion.LookRotation(towardChair));
                 player.FaceTravel(towardChair);
