@@ -32,6 +32,24 @@ correction={}
 for name,child in targets.items():
     rest=bones[child].bone.head_local-bones[name].bone.head_local
     correction[name]=rest.rotation_difference(offsets[child]).to_matrix()
+# BVH lengths are centimetres. Compare wrist-relative endpoints in millimetres.
+ends=re.findall(r'JOINT (\w+Distal)\s*\{[^{}]*End Site\s*\{\s*OFFSET ([^\r\n]+)',layout)
+tips={n[0].upper()+n[1:]:basis@Vector(tuple(map(float,row.split()))) for n,row in ends}
+assert len(tips)==10
+for side in ('Left','Right'):
+    hand=side+'Hand'
+    middle=side+'MiddleProximal'
+    forward=bones[middle].bone.head_local-bones[hand].bone.head_local
+    correction[hand]=forward.rotation_difference(offsets[middle]).to_matrix()
+for tip,end in tips.items():
+    joint=tip
+    while not joint.endswith('Hand'):
+        bone=bones[joint].bone
+        correction[joint]=(bone.tail_local-bone.head_local).rotation_difference(end).to_matrix()
+        end=offsets[joint]
+        joint=bones[joint].parent.name
+twists=[]
+reach=[]
 errors=[[],[]]
 for i,line in enumerate(frames):
     source_world={}
@@ -64,8 +82,31 @@ for i,line in enumerate(frames):
             actual=bones[child].head-bones[n].head
             for bucket,direction in zip(errors,(old,actual)):
                 bucket.append(math.degrees(expected.angle(direction)))
+        for side in ('Left','Right'):
+            hand=side+'Hand'
+            arm=side+'LowerArm'
+            def delta(n):
+                return bones[n].matrix.to_3x3()@local[n].transposed()
+            original=source_world[arm].transposed()@source_world[hand]
+            actual=delta(arm).transposed()@delta(hand)
+            # Project the residual rotation onto the source forearm axis.
+            q=(actual@original.transposed()).to_quaternion()
+            axial=abs(Vector((q.x,q.y,q.z)).dot(offsets[hand].normalized()))
+            twists.append(math.degrees(2*math.atan2(axial,abs(q.w))))
+            for tip,end in tips.items():
+                if not tip.startswith(side):continue
+                point=source_world[tip]@end
+                joint=tip
+                while joint!=hand:
+                    parent=bones[joint].parent.name
+                    point+=source_world[parent]@offsets[joint]
+                    joint=parent
+                reach.append(((bones[tip].tail-bones[hand].head)*1000-point*10).length)
         mesh=body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
         assert all(math.isfinite(c) for v in mesh.vertices for c in v.co)
+assert len(twists)==22 and len(reach)==110 and all(map(math.isfinite,twists+reach))
+for title,samples in [('Wrist twist deg',twists),('Tip error mm',reach)]:
+    print(title,len(samples),sum(samples)/len(samples),max(samples))
 print('Arm angle mean/max in degrees',[(round(sum(b)/len(b),4),round(max(b),4)) for b in errors])
 assert max(errors[1])<.1
 print('Axis check',len(names),len(frames),'mesh samples',len(frames[::30]))

@@ -50,14 +50,25 @@ if(Test-Path $dest){throw 'Preserve the previous CoastDusk first.'}
                 foreach($mark in @('^Seat resting True','^Entry .*stair=True','^Armor 3 shader=ZombieSurvivor/UndeadWear')){
                     if(!(Select-String $mark "$work/survey.log" -Quiet)){throw "Missing survey result $mark"}
                 }
+                $strike=Select-String '^Strike frame=(\d+) progress=(\S+) armed=True' "$work/survey.log"
+                $impact=Select-String '^Impact armed=True damage=[1-9]\d* frame=(\d+)' "$work/survey.log"
+                if(!$strike -or !$impact -or $strike.Matches[0].Groups[1].Value -ne $impact.Matches[0].Groups[1].Value){
+                    throw 'Strike and damage must share a frame'
+                }
+                foreach($mark in @('^Lighting 0 night=False','^Lighting 1 night=True','^Turn degrees=')){
+                    if(!(Select-String $mark "$work/survey.log" -Quiet)){throw "Missing survey result $mark"}
+                }
                 $frames=Get-ChildItem "$src/*.bmp"|Where-Object LastWriteTimeUtc -ge $start
                 $names=$frames.BaseName
+                foreach($name in @('dayCoat','nightCoat','eyeImpact')){
+                    if($name -notin $names){throw "Missing frame $name"}
+                }
                 foreach($kind in 0..9){
                     foreach($phase in 0..2){
                         if("attack${kind}_$phase" -notin $names){throw "Missing attack $kind/$phase"}
                     }
                 }
-                if($frames.Count -lt 192 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 175){
+                if($frames.Count -lt 195 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 175){
                     throw 'Missing or repeated frames'
                 }
                 if((Select-String '^Blanket ' "$work/survey.log").Count -ne 4 -or

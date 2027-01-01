@@ -41,6 +41,8 @@ def sculpt(x,y,z,a):
     brow=.006*bell(u-.033,.031)*bell(z-1.652,.011)
     nose=(.014*bell(z-1.612,.033)+.019*bell(z-1.596,.012))*bell(x,.010)
     nose+=.012*bell(u-.011,.007)*bell(z-1.59,.006)
+    nose-=.0032*bell(u-.009,.0045)*bell(z-1.587,.003)
+    nose+=.002*bell(x,.0038)*bell(z-1.586,.005)
     mouth=.006*bell(x,.03)*bell(z-1.565,.013)
     mouth+=.0015*bell(u-.004,.0026)*bell(z-1.577,.006)
     mouth-=.0013*bell(u-.021+.36*(z-1.574),.004)*bell(z-1.577,.012)
@@ -110,7 +112,7 @@ for s in (-1,1):
 def lips(u,v):
     t=u*2-1
     x=t*.024
-    z=1.564+.0018*t*t+(v-.5)*(.008+.003*bell(abs(t)-.26,.19))*(1-t*t)
+    z=1.564+.0018*t*t+.00085*bell(abs(t)-.25,.22)-.00045*bell(t,.12)+(v-.5)*(.008+.003*bell(abs(t)-.26,.19))*(1-t*t)
     return x,face_y(x,z)-(.001+.0028*bell(v-.73,.22)+.0033*bell(v-.28,.24))*(1-t*t),z
 surface('Lips',43,13,lips,lip)
 stroke('Lip line',[(x,y-.00068,z) for x,y,z in (lips(i/24,.52) for i in range(25))],.00064,crease)

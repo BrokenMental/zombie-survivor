@@ -308,10 +308,10 @@ wake='ArenaModels.WakeUp.cs'
 s=load(wake).replace('float scanYaw = -46f * glanceLeft + 90f * glanceRight - 31f * settle;',
     'float scanYaw = -38f * glanceLeft + 76f * glanceRight - 28f * settle;')
 s=s.replace('hem + new Vector3(0f, .014f, -.02f), Ease(t, 0f, .34f)',
-    'hem + new Vector3(side*.010f, .034f, -.084f), Ease(t, 0f, .26f)')
+    'hem + new Vector3(side*.007f, .030f, -.079f), Ease(t, 0f, .26f)')
 s=s.replace('Ease(t, 1.26f, 1.96f)','Ease(t, 1.48f, 1.96f)')
 s=s.replace('internal float Pitch {','internal float DuvetHold {get;private set;}\n            internal float Pitch {')
-s=s.replace('float pull = Ease(t, .37f, 2.13f);','float pull = Ease(t, .37f, 2.13f);\n                DuvetHold=.5f*Ease(t,.13f,.38f)*(1-Ease(t,1.35f,1.65f));')
+s=s.replace('float pull = Ease(t, .37f, 2.13f);','float pull = Ease(t, .37f, 2.13f);\n                DuvetHold=.5f*Ease(t,.13f,.38f)*(1-Ease(t,1.48f,1.78f));')
 save(wake,s)
 district='ArenaDistrict.cs'
 save(district,load(district).replace('internal Transform Grip => movingPart;',
@@ -395,7 +395,7 @@ s=s.replace('            Vector3 handMirror = new(side, 1f, 1f);',"""           
             }
             Vector3 handMirror = new(side, 1f, 1f);""")
 s=s.replace('                if (phoneGrip <= 0f || gripVertices == null) continue;',"""                // Ease the palm base toward the forearm axis before the wrist bends.
-                float join=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.009f,-.049f,point.y));
+                float join=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.004f,-.044f,point.y));
                 if(join>0 && i<122 && plant<=0)
                 {
                     var wristTurn=Quaternion.FromToRotation(handAngle*Vector3.up,forearm);
@@ -446,7 +446,7 @@ for name,checks in {
     hotel:['model.ClosetFront(sliding)','model.Masonry(center,size'],
     z:['model.Coat(kind','model.Infected(origin','float wind=raised*trail*guard'],
     vision:['ambient * new Color(.91f,.86f,.82f)'],
-    wake:['DuvetHold=.5f','side*.010f, .034f, -.084f'],
+    wake:['DuvetHold=.5f','side*.007f, .030f, -.079f'],
     player:['ArenaModels.CoastFeatures','CopyPropertiesFromMaterial','blend = OnRail','OnRail?.46f','0f, arena);','blink=Mathf.RoundToInt(7'],
     arms:['.045f, .043f, .041f, .039f','toolWeight=tools','point,toolPoints','var wristTurn','grippingRail=railGrip'],
     controller:['fold,tools,toolFrame','player.OnRail','tools.y=feed','player.DuvetHold*2'],
@@ -457,6 +457,13 @@ for name,checks in {
         if check not in load(name): raise ValueError(f'Campaign source changed: {name} {check}')
 print('Coast campaign staged')
 if (root/'survey').exists() or (root/'survey-manual').exists():
+    enemy='EnemyController.cs'
+    hit='                            session.Incoming(position);'
+    assert load(enemy).count(hit)==1
+    save(enemy,load(enemy).replace(hit,'''                            {
+                                Debug.Log($"Strike frame={Time.frameCount} progress={progress:F4} armed={HasWeapon}");
+                                session.Incoming(position);
+                            }'''))
     save('Survey.cs',Path(__file__).with_name('Survey.cs').read_text(encoding='utf-8-sig'))
 elif (scripts/'Survey.cs').exists():
     save('Survey.cs','// No test runner in the interactive build.\n')

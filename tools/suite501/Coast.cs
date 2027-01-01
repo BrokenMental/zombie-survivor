@@ -98,7 +98,9 @@ namespace ZombieSurvivor
                     if(i>=mouth)
                     {
                         float weight=Mathf.InverseLerp(.418f,.409f,p.y);
-                        p.y-=weight*open;
+                        float center=1f-Mathf.SmoothStep(0,1,Mathf.Abs(p.x)/.024f);
+                        p.y-=weight*open*(.36f+.64f*center);
+                        p.x*=1f-open*9f;
                         p.z+=weight*open*.29f;
                     }
                     else if(i>=eyebrows && expression==FaceExpression.Surprised)p.y+=.004f;

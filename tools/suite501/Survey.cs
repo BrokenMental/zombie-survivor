@@ -248,6 +248,18 @@ namespace ZombieSurvivor
                 cam.LookAt(center);
                 yield return Frame("turn"+i);
             }
+            float daytime=Elapsed;
+            for(int light=0;light<2;light++)
+            {
+                Elapsed=light==0?daytime:135f;
+                cam.position=center+Player.BodyVisual.forward*1.32f+Vector3.up*.18f;
+                cam.LookAt(center);
+                yield return new WaitForSeconds(.38f);
+                yield return Frame(light==0?"dayCoat":"nightCoat");
+                Debug.Log($"Lighting {light} night={Vision.IsNight}");
+            }
+            Elapsed=daytime;
+            yield return new WaitForSeconds(.4f);
             var features=Player.BodyVisual.Find("Traveler Face").GetComponent<MeshFilter>();
             var saved=features.sharedMesh;
             Player.enabled=false;
@@ -438,11 +450,18 @@ namespace ZombieSurvivor
                 var state=new MouseState();
                 if(tick>=8 && tick<11)
                 {
-                    state.delta=new Vector2(64,0);
+                    state.delta=new Vector2(60f/.22f,0);
                     state=state.WithButton(MouseButton.Right,true);
                 }
                 InputSystem.QueueStateEvent(pointer,state);
                 yield return new WaitForSeconds(.067f);
+                if(tick==10)
+                {
+                    yield return new WaitForSeconds(.6f);
+                    float turn=Vector3.Angle(up,Player.TravelFacing);
+                    Debug.Log($"Turn degrees={turn:F2} camera={cam.eulerAngles.y:F2}");
+                    if(turn<179f)Debug.LogError("Check gait turn");
+                }
                 yield return Frame("entry"+tick.ToString("D2"));
                 Debug.Log($"Entry {tick} root={Player.transform.position} stair={StairAt(Player.transform.position)!=null} yaw={ArenaCamera.transform.eulerAngles.y:F1}");
             }
@@ -502,6 +521,24 @@ namespace ZombieSurvivor
                 yield return Frame("ridge");
             }
             Player.enabled=true;
+            followCamera.enabled=true;
+            Player.transform.position=loc;
+            Player.FaceTravel(Vector3.forward);
+            followCamera.enabled=false;
+            cam.position=loc+new Vector3(2.6f,.46f,.5f);
+            cam.LookAt(loc+Vector3.forward*.5f);
+            var armed=Instantiate(Settings);
+            armed.kind=EnemySettings.EnemyKind.Brawler;
+            var attacker=Instantiate(EnemyPrefab);
+            attacker.Spawn(this,armed,loc+Vector3.forward*.92f);
+            attacker.transform.forward=Vector3.back;
+            Physics.SyncTransforms();
+            int hp=PlayerHealth.Current;
+            float deadline=Time.time+4;
+            while(Time.time<deadline && hp==PlayerHealth.Current)yield return null;
+            Debug.Log($"Impact armed={attacker.HasWeapon} damage={hp-PlayerHealth.Current} frame={Time.frameCount}");
+            yield return Frame("eyeImpact");
+            attacker.enabled=false; // Vision retains the attacker until scene teardown.
             followCamera.enabled=true;
             Advance(181f);
             yield return Frame("result");
