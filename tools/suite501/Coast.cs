@@ -7,13 +7,14 @@ namespace ZombieSurvivor
     internal static partial class ArenaModels
     {
         private static readonly Dictionary<int,Mesh> features=new();
-        internal static Mesh CoastFeatures(FaceExpression expression,bool blink,int jaw)
+        internal static Mesh CoastFeatures(FaceExpression expression,int blink,int jaw,int gaze)
         {
-            int key=12*(int)expression+(blink?4:0)+jaw;
+            if(blink==8) gaze=0;
+            int key=(((int)expression*9+blink)*4+gaze)*3+jaw;
             if(!features.TryGetValue(key,out var mesh))
             {
                 var builder=new ModelBuilder();
-                builder.Expression(expression,blink,jaw);
+                builder.Expression(expression,blink,jaw,gaze);
                 features[key]=mesh=builder.Build("Coastal face "+key);
             }
             return mesh;
@@ -51,8 +52,10 @@ namespace ZombieSurvivor
                 return table;
             }
 
-            public void Expression(FaceExpression expression,bool blink,int jaw)
+            public void Expression(FaceExpression expression,int blink,int jaw,int gaze)
             {
+                Coast("eye"+blink+gaze);
+                int eyebrows=VertexCount;
                 Coast("eyes");
                 int mouth=VertexCount;
                 Coast("mouth");
@@ -62,20 +65,30 @@ namespace ZombieSurvivor
                     var p=vertices[i];
                     if(i>=mouth)
                     {
-                        float weight=Mathf.InverseLerp(.433f,.424f,p.y);
+                        float weight=Mathf.InverseLerp(.418f,.409f,p.y);
                         p.y-=weight*open;
                         p.z+=weight*open*.29f;
                     }
-                    else if(p.y<.504f)
-                    {
-                        float scale=blink?.095f:expression==FaceExpression.Surprised?1.2f:1;
-                        p.y=.491f+(p.y-.491f)*scale;
-                        if(blink) p.z+=.002f;
-                    }
-                    else if(expression==FaceExpression.Surprised)p.y+=.004f;
+                    else if(i>=eyebrows && expression==FaceExpression.Surprised)p.y+=.004f;
                     vertices[i]=p;
                 }
-                if(open>.002f) SoftBox(0,.429f-open*.5f,.101f,.035f,open,.009f,Paint.Ink,.004f);
+                if(open>.002f) SoftBox(0,.414f-open*.5f,.101f,.035f,open,.009f,Paint.Ink,.004f);
+            }
+
+            // Articulate the nine existing rings without reordering the phone blend targets.
+            public void BendDigit(int first,Vector3 origin,float length,float middle,float tip)
+            {
+                Vector3 a=origin+Vector3.up*(.38f*length)+Vector3.forward*.001f;
+                Vector3 b=origin+Vector3.up*(.67f*length)+Vector3.forward*.006f;
+                for(int i=first;i<vertices.Count;i++)
+                {
+                    Vector3 p=vertices[i];
+                    float u=(p.y-origin.y)/length;
+                    float distal=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.55f,.82f,u));
+                    float proximal=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.25f,.53f,u));
+                    p=b+Quaternion.AngleAxis(tip*distal,Vector3.right)*(p-b);
+                    vertices[i]=a+Quaternion.AngleAxis(middle*proximal,Vector3.right)*(p-a);
+                }
             }
 
             public void FieldLeg(Vector3 hip,Vector3 knee,Vector3 ankle,bool standing=false)

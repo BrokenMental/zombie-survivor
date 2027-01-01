@@ -4,7 +4,7 @@ param([string]$Unity='C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity
       [switch]$Inspect,[switch]$Survey,[switch]$Rules)
 $ErrorActionPreference='Stop'
 $base=(Resolve-Path "$PSScriptRoot/../..").Path
-$dest="$base/Builds/CoastTrial"
+$dest="$base/Builds/CoastMotion"
 if($Survey -and !$Inspect){throw 'Survey requires interactive inspection.'}
 if(Test-Path $dest){throw 'Preserve the previous CoastTrial first.'}
 & "$base/tools/ValidationStorage.ps1"
@@ -42,11 +42,11 @@ if(Test-Path $dest){throw 'Preserve the previous CoastTrial first.'}
             Invoke-CoastUnity BuildWindows.Build build
             if(!(Test-Path "$src/Builds/Windows-Polish/AUDIO_CREDITS.txt")){throw 'Missing audio credits'}
             if(Test-Path "$src/survey"){
-                $player=Start-Process "$src/Builds/Windows-Polish/ZombieSurvivor.exe" -WorkingDirectory $src -PassThru -ArgumentList "-zs-no-save -noaudio -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile ""$work/survey.log"""
+                $player=Start-Process "$src/Builds/Windows-Polish/ZombieSurvivor.exe" -WorkingDirectory $src -WindowStyle Normal -PassThru -ArgumentList "-zs-no-save -noaudio -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile ""$work/survey.log"""
                 if(!$player.WaitForExit(90000) -or $player.ExitCode){throw 'Player failed'}
                 if((Select-String 'Exception:|ReadPixels was called|Shader error' "$work/survey.log" -Quiet) -or
                     !(Select-String 'Coast street ms per frame' "$work/survey.log" -Quiet)){throw 'Check player log'}
-                if((Get-ChildItem "$src/*.bmp"|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 19){throw 'Missing or repeated frames'}
+                if((Get-ChildItem "$src/*.bmp"|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 29){throw 'Missing or repeated frames'}
             }
             $ok=$true
         }catch{if(!$Inspect){throw};Write-Warning $_}
@@ -56,14 +56,14 @@ if(Test-Path $dest){throw 'Preserve the previous CoastTrial first.'}
         for($i=0;$i -lt 900 -and !(Test-Path $token);$i++){Start-Sleep 1}
         if(!(Test-Path $token)){throw 'Inspection timed out'}
         $step=Get-Content $token
-        if($step -eq 'interactive'){
+        if($step -in 'interactive','verify'){
             if(Test-Path "$src/survey"){Rename-Item "$src/survey" 'survey-complete'}
-            $step='build'
+            $step=if($step -eq 'verify'){'rules'}else{'build'}
         }
     }while($step -in 'retry','build','rules')
     if(!$ok){throw 'Check build log'}
     if(!$Inspect -or $step -eq 'keep'){
-        if(Test-Path "$src/survey"){throw 'Rebuild without survey before retaining a player'}
+        if((Test-Path "$src/survey") -or (Test-Path "$src/survey-manual")){throw 'Rebuild without survey before retaining a player'}
         Copy-Item "$src/Builds/Windows-Polish" $dest -Recurse -Exclude '*DoNotShip*','*DontShip*'
     }
 }

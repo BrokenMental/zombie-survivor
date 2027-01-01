@@ -24,7 +24,7 @@ namespace ZombieSurvivor
         {
             IEnumerator Frame(string key)
             {
-                yield return null;
+                if(!key.StartsWith("eye"))yield return null;
                 yield return new WaitForEndOfFrame();
                 var tex=new Texture2D(Screen.width,Screen.height,TextureFormat.RGB24,false);
                 tex.ReadPixels(new Rect(0,0,Screen.width,Screen.height),0,0);
@@ -102,6 +102,42 @@ namespace ZombieSurvivor
                 cam.LookAt(center);
                 yield return Frame("turn"+i);
             }
+            var features=Player.BodyVisual.Find("Traveler Face").GetComponent<MeshFilter>();
+            var saved=features.sharedMesh;
+            Player.enabled=false;
+            var target=features.transform.TransformPoint(Vector3.up*.47f+Vector3.forward*.072f);
+            cam.position=target+features.transform.forward*.33f;
+            cam.LookAt(target);
+            foreach(int step in new[]{0,4,8,9,10,11})
+            {
+                yield return null;
+                features.sharedMesh=ArenaModels.CoastFeatures(ArenaModels.FaceExpression.Normal,
+                    step>8?0:step,0,step>8?step-8:0);
+                yield return Frame("eye"+step);
+            }
+            features.sharedMesh=saved;
+            Player.enabled=true;
+            var sample=new GameObject("Hand review",typeof(MeshFilter),typeof(MeshRenderer));
+            sample.GetComponent<MeshRenderer>().sharedMaterial=Player.BodyVisual.GetComponent<MeshRenderer>().sharedMaterial;
+            sample.transform.position=target+Vector3.up*6;
+            cam.position=sample.transform.position+new Vector3(.165f,.041f,.118f);
+            cam.LookAt(sample.transform.position+Vector3.up*.022f);
+            foreach(int k in new[]{0,4,8})
+            {
+                var mesh=ArenaModels.TravelerHand(amount:k/8f);
+                sample.GetComponent<MeshFilter>().sharedMesh=mesh;
+                yield return Frame("hand"+k);
+                Destroy(mesh);
+            }
+            Destroy(sample);
+            Weapons.TryAcquire(Weapons.Pistol);
+            Weapons.SwitchWeapon();
+            yield return new WaitForSeconds(.7f);
+            var gun=Weapons.GunVisual;
+            Debug.Log("Grip pistol active "+gun.gameObject.activeInHierarchy);
+            cam.position=gun.position+Player.BodyVisual.right*.56f+Vector3.up*.19f;
+            cam.LookAt(gun.position);
+            yield return Frame("pistol");
             var eye=z.transform.position+Vector3.up*.34f;
             cam.position=eye+z.transform.forward*1.14f+Vector3.up*.15f;
             cam.LookAt(eye);

@@ -190,6 +190,9 @@ def include(name):
 include('interior')
 if 'room' not in args:
     include('traveler')
+if 'motion-check' in args:
+    include('motion_check')
+    sys.exit(0)
 if 'campaign' in args:
     sys.exit(0)
 scene.render.engine='CYCLES'

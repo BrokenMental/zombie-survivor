@@ -48,6 +48,20 @@ s=replace(s,'                model.TravelerPart("Hiker", center, rotation);','  
             }
 ''')
 s=s.replace('var points = outfits[(int)kind].Points;', 'var points = coatRest;')
+s=s.replace('Mesh TravelerHand(bool grasp = false)','Mesh TravelerHand(bool grasp = false,float amount = 0f)')
+s=replace(s,'                  .0096f - finger','            }\n            Vector3 thumb = new(-.027f', '''                  .0096f - finger * .00047f, .0097f, .012f);
+                float t=grasp?1:Mathf.SmoothStep(0,1,Mathf.Clamp01(amount*1.18f-(3-finger)*.058f));
+                float baseAngle=Mathf.Lerp(12+finger*3,finger==0?32:45+finger*5,t);
+                model.BendDigit(first,joint,length,Mathf.Lerp(6+finger*2,finger==0?29:54+finger*3,t),
+                    Mathf.Lerp(2,finger==0?14:26,t));
+                model.RotateFrom(first,joint,Quaternion.Euler(baseAngle,0,-spread*Mathf.Lerp(2.3f,1.2f,t)));
+''')
+s=replace(s,'            TravelerDigit(model, thumb + Vector3.up','            return model.Build(grasp ?', '''            float opposition=grasp?1:Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,1f,amount));
+            TravelerDigit(model,thumb+Vector3.up*.018f,.062f,.0125f,.0135f,.012f);
+            model.BendDigit(thumbStart,thumb,.062f,opposition*16,opposition*12);
+            model.RotateFrom(thumbStart,thumb,Quaternion.Slerp(Quaternion.Euler(21,9,41),
+                Quaternion.Euler(45,22,-21),opposition));
+''')
 save(models,s)
 hotel='ArenaModels.Hotel.cs'
 s=load(hotel)
@@ -121,14 +135,44 @@ save(z,load(z).replace('model.UndeadOutfit(kind, hip, strike * chest);',
 player='PlayerController.cs'
 s=load(player).replace('faceMaterial = faceRenderer.sharedMaterial;', '''faceMaterial = faceRenderer.sharedMaterial;
                     faceMaterial.CopyPropertiesFromMaterial(body.sharedMaterial);''')
-s=replace(s,'            if (VisualTrial.Anatomy && faceFilter)','        internal void SetCinematicArmMode','''            var shell=ArenaModels.CoastFeatures(expression,tex==ArenaModels.TravelerFaceSleeping,jaw);
+s=replace(s,'            if (VisualTrial.Anatomy && faceFilter)','        internal void SetCinematicArmMode','''            float phase=Mathf.Repeat(Time.time+1.2f,3.73f);
+            int blink=expression==ArenaModels.FaceExpression.Sleeping?8:
+                expression!=ArenaModels.FaceExpression.Normal || phase>=.195f?0:
+                Mathf.RoundToInt(8*Mathf.SmoothStep(0,1,Mathf.Min(phase/.067f,(.195f-phase)/.106f)));
+            int direction=IsWakingUp?Mathf.Clamp(wakeRig.Gaze,0,3):
+                phonePoseMode!=PhonePoseMode.None && !HasAnsweredPhone?3:0;
+            var shell=ArenaModels.CoastFeatures(expression,blink,jaw,direction);
             if(faceFilter.sharedMesh!=shell) faceFilter.sharedMesh=shell;
         }
 
 ''')
 save(player,s)
 arms='TravelerArms.cs'
-save(arms,load(arms).replace('.044f, .046f, .041f, .041f, .042f, .036f, .030f','.045f, .043f, .041f, .039f, .036f, .033f, .030f'))
+s=load(arms).replace('.044f, .046f, .041f, .041f, .042f, .036f, .030f','.045f, .043f, .041f, .039f, .036f, .033f, .030f')
+s=s.replace('private readonly Vector3[] graspVertices;', '''private static readonly Vector3[][] gripSteps=new Vector3[9][];
+        private static readonly Vector3[][] normalSteps=new Vector3[9][];
+        private readonly Vector3[] graspVertices;''')
+s=replace(s,'                var grasp = ArenaModels.TravelerHand','                var grip = ArenaModels.TravelerPhoneGrip', '''                if(gripSteps[0]==null)
+                {
+                    for(int k=0;k<=8;k++)
+                    {
+                        var pose=ArenaModels.TravelerHand(amount:k/8f);
+                        Debug.Assert(pose.vertexCount==handVertices.Length);
+                        gripSteps[k]=pose.vertices;
+                        normalSteps[k]=pose.normals;
+                        UnityEngine.Object.Destroy(pose);
+                    }
+                }
+                graspVertices=gripSteps[8];
+                graspNormals=normalSteps[8];
+''')
+s=s.replace('Vector3 handMirror = new(side, 1f, 1f);','''Vector3 handMirror = new(side, 1f, 1f);
+            float phase=Mathf.Clamp01(grasp)*8;
+            int gripFrame=Mathf.Min(7,(int)phase);
+            float blend=phase-gripFrame;''')
+s=s.replace('Vector3.Lerp(point, graspVertices[i], grasp)','Vector3.Lerp(gripSteps[gripFrame][i],gripSteps[gripFrame+1][i],blend)')
+s=s.replace('Vector3.Lerp(normal, graspNormals[i], grasp)','Vector3.Lerp(normalSteps[gripFrame][i],normalSteps[gripFrame+1][i],blend)')
+save(arms,s)
 for name,checks in {
     models:['partial class ModelBuilder','FieldShoe(center','model.FieldLeg(hip','var points = coatRest;'],
     env:['model.Masonry(center,extent','Steam-bent teak'],
@@ -140,7 +184,7 @@ for name,checks in {
     for check in checks:
         if check not in load(name): raise ValueError(f'Campaign source changed: {name} {check}')
 print('Coast campaign staged')
-if (root/'survey').exists():
+if (root/'survey').exists() or (root/'survey-manual').exists():
     save('Survey.cs',Path(__file__).with_name('Survey.cs').read_text(encoding='utf-8-sig'))
 elif (scripts/'Survey.cs').exists():
     save('Survey.cs','// No test runner in the interactive build.\n')

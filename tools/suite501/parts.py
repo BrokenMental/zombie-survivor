@@ -28,7 +28,9 @@ def collect(key,names,paint,convert,ratio=1,step=1):
         evaluated.to_mesh_clear()
     assert count,key
 objects=list(actor.objects)
-def head(x,y,z): return x*1.08,.379+(z-1.509)*.91,-y*.97
+def head(x,y,z):
+    # Keep the crown and facial patches aligned while bringing the chin closer to the collar.
+    return x*1.08,.36+(z-1.509)*.98,-y*.97
 def torso(x,y,z):
     # Ease the shirt hem up to the waistband, away from the thigh sockets.
     return x*.95,(z-1.11)*.91+.019*bell(z-1.414,.069)+.119*max(0,min(1,(1.15-z)/.255)),-y
@@ -38,10 +40,8 @@ collect('face','Concha',8,head,.35)
 collect('mouth','Lips',8,head,.35)
 collect('face','Nostril',6,head)
 collect('mouth','Lip line',6,head)
-collect('eyes','Lashes|Brow',6,head)
-collect('eyes','Eye',5,head,.32)
-collect('eyes','Iris',6,head,.18)
-collect('eyes','Lid',16,head)
+collect('eyes','Brow',6,head)
+include('eyelids')
 collect('face','Helix',16,head)
 collect('hair','Hairline|Hair cap',17,lambda x,y,z:head(x*1.035,y*1.03,z+.002),.29)
 collect('hair','Fringe|Crown',21,head,step=5)

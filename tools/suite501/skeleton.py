@@ -27,6 +27,24 @@ for s,side in [(-1,'Right'),(1,'Left')]:
     bone(side+'LowerLeg',(s*.105,-.021,.487),(s*.126,.012,.119),side+'UpperLeg')
     bone(side+'Foot',(s*.126,.012,.119),(s*.126,-.14,.056),side+'LowerLeg')
     bone(side+'Toes',(s*.126,-.14,.056),(s*.126,-.192,.047),side+'Foot')
+# Derive the joint chain from each finger's own Bezier guides in rest space.
+digits=('Index','Middle','Ring','Little','Thumb')
+chains={}
+for part in body_parts:
+    name=part.name.split('.')[0]
+    if name not in digits: continue
+    points=[v.co.copy() for v in part.data.splines[0].bezier_points]
+    side='Left' if points[0].x>0 else 'Right'
+    parent=side+'Hand'
+    labels=('Metacarpal','Proximal','Distal') if name=='Thumb' else ('Proximal','Intermediate','Distal')
+    chain=[]
+    for level,label in enumerate(labels):
+        child=side+name+label
+        bone(child,points[level],points[level+1],parent)
+        chain.append(child)
+        parent=child
+    chains[side,name]=(points,chain)
+assert len(chains)==10 and len(bones)==51
 bpy.ops.object.mode_set(mode='OBJECT')
 def blend(z,below,above,center,width):
     v=max(0,min(1,.5+.5*(z-center)/width))
@@ -35,7 +53,20 @@ def blend(z,below,above,center,width):
 
 def weights(name,x,y,z):
     side='Left' if x>0 else 'Right'
-    if name in ('Sleeve','Rolled cuff','Forearm','Palm','Finger','Thumb') or name.startswith('Watch'):
+    if name in digits:
+        guide,joints=chains[side,name]
+        # Project onto the nearest segment to avoid twisting the short thumb tip.
+        p=Vector((x,y,z))
+        def distance(i):
+            a,b=guide[i:i+2]
+            t=max(0,min(1,(p-a).dot(b-a)/(b-a).length_squared))
+            return (p-a.lerp(b,t)).length_squared,i+t
+        position=min(distance(i) for i in range(3))[1]
+        for i in range(3):
+            if position<i+.31:
+                return blend(position,side+'Hand' if i==0 else joints[i-1],joints[i],i,.31)
+        return [(joints[-1],1)]
+    if name in ('Sleeve','Rolled cuff','Forearm','Palm') or name.startswith('Watch'):
         if z>1.29:
             return blend(z,side+'UpperArm',side+'Shoulder',1.365,.078)
         if z>1:
