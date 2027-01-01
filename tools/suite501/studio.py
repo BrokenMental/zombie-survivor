@@ -10,6 +10,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 rng = random.Random(501)
 out = Path(__file__).resolve().parents[2] / "Builds/Suite501"
+if 'campaign' in sys.argv:
+    out=Path(sys.argv[sys.argv.index('campaign')+1])
 out.mkdir(parents=True, exist_ok=True)
 args = sys.argv[sys.argv.index("--")+1:] if "--" in sys.argv else []
 tau = 2*pi
@@ -188,6 +190,8 @@ def include(name):
 include('interior')
 if 'room' not in args:
     include('traveler')
+if 'campaign' in args:
+    sys.exit(0)
 scene.render.engine='CYCLES'
 scene.cycles.samples=12 if 'draft' in args else 56
 scene.cycles.use_denoising=True

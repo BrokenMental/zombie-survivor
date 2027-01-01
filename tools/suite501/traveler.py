@@ -43,11 +43,19 @@ def sculpt(x,y,z,a):
 
 def sample_face(z):
     lo,hi=next((p,q) for p,q in zip(face_rows,face_rows[1:]) if p[0]<=z<=q[0])
-    return [a+(b-a)*(z-lo[0])/(hi[0]-lo[0]) for a,b in zip(lo,hi)]
+    # Hermite interpolation keeps the jaw and cheek tangent continuous.
+    i=face_rows.index(lo)
+    p=face_rows[max(0,i-1)]
+    q=face_rows[min(len(face_rows)-1,i+2)]
+    dz=hi[0]-lo[0]
+    t=(z-lo[0])/dz
+    return [a+(b-a)*t*t*(3-2*t)+dz*t*(1-t)*(
+        (1-t)*(b-c)/(hi[0]-p[0])-t*(d-a)/(q[0]-lo[0]))
+        for a,b,c,d in zip(lo,hi,p,q)]
 def face_y(x,z):
     _,w,d,_,y=sample_face(z)
     return sculpt(x,y-d*max(0,1-(abs(x)/w)**2.48)**(1/2.48),z,0)[1]
-loft('Face', [sample_face(1.509+i*.002) for i in range(124)],skin,112,.806,sculpt)
+loft('Face', [sample_face(1.509+i*.002) for i in range(124)],skin,64 if 'campaign' in args else 112,.806,sculpt,0 if 'campaign' in args else 1)
 loft('Neck',[(1.354,.087,.073,0,.019),(1.419,.064,.067,0,.014),(1.477,.044,.051,0,.009),
     (1.55,.053,.057,0,.012),(1.60,.054,.046,0,.017)],skin)
 for s in (-1,1):
@@ -127,6 +135,11 @@ def scalp(u,v):
     _,w,d,_,y=sample_face(max(1.51,min(1.753,z-.018)))
     return ((w+.009)*signed(cos(a),.79)*taper**.14, y+(d+.01)*signed(sin(a),.79)*taper**.14,z)
 surface('Hairline',100,32,scalp,hair,True)
+# Close the tiny opening at the crown without capping the rim across the forehead.
+def crown(u,v):
+    x,y,z=scalp(u,1)
+    return x*(1-v),y*(1-v)+.006*v,z+.001*v
+surface('Hair cap',100,3,crown,hair,True)
 for j in range(200):
     a=rng.random()
     y=sin(tau*a)
@@ -194,10 +207,11 @@ for s in (-1,1):
         (1.391,.071,.08,.173,0),(1.416,.047,.063,.144,.003)]),cotton,36)
     loft('Rolled cuff',sections([(1.092,.058,.061,.265,-.04),(1.10,.062,.066,.265,-.036),
         (1.135,.063,.065,.264,-.03),(1.149,.059,.062,.264,-.029)]),rib,32)
-    loft('Forearm',sections([(.83,.032,.037,.274,-.106),(.87,.035,.041,.275,-.1),
+    loft('Forearm',sections([(.797,.025,.04,.271,-.113),(.822,.029,.043,.272,-.11),
+        (.842,.03,.038,.274,-.105),(.87,.035,.041,.275,-.1),
         (.965,.043,.051,.276,-.078),(1.041,.052,.057,.273,-.053),(1.122,.054,.057,.262,-.026)]),skin)
     loft('Palm',sections([(.745,.018,.033,.267,-.117),(.779,.027,.044,.27,-.116),
-        (.821,.028,.043,.272,-.11),(.866,.027,.034,.274,-.103)]),skin)
+        (.808,.029,.045,.271,-.112),(.828,.029,.041,.273,-.109),(.848,.028,.036,.274,-.104)]),skin)
     for i in range(4):
         x=s*.268
         y=-.146+i*.019
@@ -229,4 +243,7 @@ for s in (-1,1):
     for t in (-1,1):
         stroke('Topstitch',[(s*.095+t*.011,.3,1.08),(s*.095+t*.011,.301,1.215),
                (s*.095+t*.011,.3,1.348)],.00074,laces)
-include('skeleton')
+if 'campaign' in args:
+    include('parts')
+else:
+    include('skeleton')
