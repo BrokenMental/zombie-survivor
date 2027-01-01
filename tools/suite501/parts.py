@@ -43,8 +43,8 @@ collect('mouth','Lip line',6,head)
 collect('eyes','Brow',6,head)
 include('eyelids')
 collect('face','Helix',16,head)
-collect('hair','Hairline|Hair cap',17,lambda x,y,z:head(x*1.035,y*1.03,z+.002),.29)
-collect('hair','Fringe|Crown',21,head,step=5)
+collect('hair','Hairline|Hair cap',17,lambda x,y,z:head(x*1.035,y*1.03,z+.002),.20)
+collect('hair','Fringe|Crown',21,head,step=4)
 collect('neck','Neck',16,lambda x,y,z:(x*(1+.18*bell(z-1.44,.05)),.24+(z-1.354)*.94,-y))
 collect('shirt','Henley',2,torso,.4)
 collect('shirt','Crew rib|Placket',4,torso,.58)
@@ -61,10 +61,10 @@ def trouser(x,y,z):
     return (x-.09-.015*f-.021*g)*.91,t,(-y-.021*f+.033*g)*.86
 def shoe(x,y,z):
     return (x-.126)*.91,z-.073,(-y-.063)*.88
-objects=[o for o in objects if o.name.split('.')[0] in ('Field trousers','Gusset pocket','Pocket flap','Boot welt','Lace boot','Boot laces')
+objects=[o for o in objects if o.name.split('.')[0] in ('Field trousers','Gusset pocket','Pocket flap','Outseam','Boot welt','Lace boot','Boot laces')
          and (o.location.x>0 if o.location.x else (o.data.vertices[0].co.x>0 if o.type=='MESH' else o.data.splines[0].bezier_points[0].co.x>0))]
 collect('trousers','Field trousers|Gusset pocket',1,trouser,.36)
-collect('trousers','Pocket flap',11,trouser)
+collect('trousers','Pocket flap|Outseam',11,trouser)
 collect('shoe','Boot welt',0,shoe)
 collect('shoe','Lace boot',8,shoe,.51)
 collect('shoe','Boot laces',7,shoe)

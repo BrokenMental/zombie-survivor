@@ -4,9 +4,9 @@ param([string]$Unity='C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity
       [switch]$Inspect,[switch]$Survey,[switch]$Rules)
 $ErrorActionPreference='Stop'
 $base=(Resolve-Path "$PSScriptRoot/../..").Path
-$dest="$base/Builds/CoastGesture"
+$dest="$base/Builds/CoastDusk"
 if($Survey -and !$Inspect){throw 'Survey requires interactive inspection.'}
-if(Test-Path $dest){throw 'Preserve the previous CoastGesture first.'}
+if(Test-Path $dest){throw 'Preserve the previous CoastDusk first.'}
 & "$base/tools/ValidationStorage.ps1"
 & "$base/tools/ValidationStorage.ps1" -Run {
     param($work)
@@ -45,13 +45,25 @@ if(Test-Path $dest){throw 'Preserve the previous CoastGesture first.'}
                 $start=[DateTime]::UtcNow
                 $player=Start-Process "$src/Builds/Windows-Polish/ZombieSurvivor.exe" -WorkingDirectory $src -WindowStyle Normal -PassThru -ArgumentList "-zs-no-save -noaudio -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile ""$work/survey.log"""
                 if(!$player.WaitForExit(90000) -or $player.ExitCode){throw 'Player failed'}
-                if((Select-String 'Exception:|ReadPixels was called|Shader error|Check gait|Gesture sequence incomplete' "$work/survey.log" -Quiet) -or
+                if((Select-String 'Exception:|ReadPixels was called|Shader error|Check gait|Gesture sequence incomplete|Missing attack|Seat resting False' "$work/survey.log" -Quiet) -or
                     !(Select-String 'Coast street ms per frame' "$work/survey.log" -Quiet)){throw 'Check player log'}
+                foreach($mark in @('^Seat resting True','^Entry .*stair=True','^Armor 3 shader=ZombieSurvivor/UndeadWear')){
+                    if(!(Select-String $mark "$work/survey.log" -Quiet)){throw "Missing survey result $mark"}
+                }
                 $frames=Get-ChildItem "$src/*.bmp"|Where-Object LastWriteTimeUtc -ge $start
-                if($frames.Count -lt 139 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 130){
+                $names=$frames.BaseName
+                foreach($kind in 0..9){
+                    foreach($phase in 0..2){
+                        if("attack${kind}_$phase" -notin $names){throw "Missing attack $kind/$phase"}
+                    }
+                }
+                if($frames.Count -lt 192 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 175){
                     throw 'Missing or repeated frames'
                 }
-                if((Select-String '^Terrain ' "$work/survey.log").Count -ne 48 -or
+                if((Select-String '^Blanket ' "$work/survey.log").Count -ne 4 -or
+                    (Select-String '^Terrain ' "$work/survey.log").Count -ne 48 -or
+                    (Select-String '^Armor ' "$work/survey.log").Count -ne 4 -or
+                    (Select-String '^Entry ' "$work/survey.log").Count -ne 14 -or
                     (Select-String '^Digits ' "$work/survey.log").Count -ne 14 -or
                     (Select-String '^Contact ' "$work/survey.log").Count -ne 14 -or
                     (Select-String '^Sole ' "$work/survey.log").Count -ne 24){throw 'Incomplete hand or foot samples'}

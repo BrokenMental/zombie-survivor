@@ -78,7 +78,12 @@ s=replace(s,'            TravelerDigit(model, thumb + Vector3.up','            r
                     Quaternion.Euler(45,22,-21),opposition));
             }
 ''')
+s=s.replace('float height = ridge + r * r * (1 - r) * (fold + .72f * Mathf.Cos(2 * a - seed));',
+    'float height = ridge + r*r*(1-r)*(.63f*fold + .47f*Mathf.Cos(2*a-seed) + .13f*Mathf.Sin(7*a+seed+4*r));')
 save(models,s)
+vision='PlayerVision.cs'
+save(vision,load(vision).replace('new Color(.56f, .60f, .67f)','new Color(.56f, .585f, .625f)')
+    .replace('ambientGroundColor = Color.Lerp(ambient,','ambientGroundColor = Color.Lerp(ambient * new Color(.91f,.86f,.82f),'))
 hotel='ArenaModels.Hotel.cs'
 s=load(hotel)
 s=replace(s,'            float z = sliding ? 1.035f','            return model.Build(sliding ? "501 wardrobe', '            model.ClosetFront(sliding);\n')
@@ -211,6 +216,29 @@ s=s.replace('                    // Match clearance to the active footwear geome
 s=s.replace('Mathf.Min(.09f, drop)','Mathf.Min(stairStride?.30f:.09f, drop)')
 s=s.replace('        private void AnimateTorso(', '        private bool stairStride;\n        private void AnimateTorso(')
 s=s.replace('            Quaternion heading = Quaternion.Euler(0f, yaw, 0f);\n            float distance', '            stairStride=stairs!=null;\n            Quaternion heading = Quaternion.Euler(0f, yaw, 0f);\n            float distance')
+s=s.replace('            else if (wasWalking || stopTime > 0f)',"""            else if(stairs!=null)
+            {
+                // Settle on tread centres instead of falling back to a flat bind pose.
+                wasWalking=false;
+                stopTime=0;
+                ResetTurn(yaw);
+                gaitBlend=Mathf.MoveTowards(gaitBlend,0,dt*6);
+                runBlend=Mathf.MoveTowards(runBlend,0,dt*6);
+                hipDrop=Mathf.MoveTowards(hipDrop,.035f,dt);
+                foreach(var foot in feet)
+                {
+                    var ankle=root+heading*(RestAnkle+foot.RestOffset);
+                    float toe=.065f*Mathf.Cos(yaw*Mathf.Deg2Rad);
+                    ankle.z=stairs.TreadCenter(ankle.z+toe)-toe;
+                    ankle.y=stairs.FloorY(ankle.z+toe,false)+.10f;
+                    foot.Position=ankle;
+                    foot.Yaw=yaw;
+                    foot.Grade=foot.Pitch=0;
+                    foot.Swinging=false;
+                }
+                Mesh.name="Traveler (stair hold)";
+            }
+            else if (wasWalking || stopTime > 0f)""",1)
 save(rig,s)
 weapons='ArenaModels.Weapons.cs'
 s=load(weapons)
@@ -219,6 +247,31 @@ assert receiver in s
 save(weapons,s.replace(receiver,"""                model.Cord(.009f,Paint.Steel,new Vector3(0,-.021f,.110f),
                     new Vector3(0,-.047f,.098f),new Vector3(0,-.068f,.108f));
 """+receiver))
+s=load(z)
+s=s.replace('                if (detailed && lunger) wrist',"""                if(attackPhase>=0 && !armed && grab<=.01f)
+                {
+                    // Let the off hand trail the shoulder on the way in and catch up on recovery.
+                    float trail=side<0 ? 1f : .23f;
+                    float guard=armored?.38f:brute?.58f:fast?1.15f:1;
+                    float wind=raised*trail*guard;
+                    elbow+=new Vector3(side*.038f*wind,.044f*wind,-.035f*wind);
+                    wrist.x+=side*(wind*.061f-reach*(ambusher?.046f:.021f));
+                    wrist.y+=reach*(croucher?.072f:tracker?.041f:brute?-.031f:.014f)-.083f*wind;
+                    wrist.z-=.066f*wind;
+                }
+                if (detailed && lunger) wrist""")
+save(z,s)
+shader='_Game/Resources/UndeadWear.shader'
+original=(base/'Assets'/shader).read_text(encoding='utf-8-sig')
+wear=original.replace('half light = max(.04',"""if (_Plate > .5)
+                    {
+                        float split = abs(p.x + .37*p.y - edge - .035) - .007;
+                        if (_Wear >= 2) cut = min(cut,split + max(0,abs(p.y)-.165));
+                        if (_Wear >= 3) cut = min(cut,abs(p.y+.085+edge)-.012);
+                    }
+                    half light = max(.04""")
+assert wear!=original
+(root/'Assets'/shader).write_text(wear,encoding='utf8')
 player='PlayerController.cs'
 s=load(player).replace('faceMaterial = faceRenderer.sharedMaterial;', '''faceMaterial = faceRenderer.sharedMaterial;
                     faceMaterial.CopyPropertiesFromMaterial(body.sharedMaterial);''')
@@ -249,10 +302,16 @@ s=s.replace('int direction=IsWakingUp?',"""if(expression==ArenaModels.FaceExpres
             int direction=IsWakingUp?""")
 s=s.replace('arena.Weapons.ShoulderRecoil : 0f);','arena.Weapons.ShoulderRecoil : 0f, arena);')
 s=s.replace('new Vector3(.108f, .456f, .017f)','new Vector3(.103f, .451f, .010f)')
+s=s.replace('internal float WakePitch =>', 'internal float DuvetHold => IsWakingUp?wakeRig.DuvetHold:0;\n        internal float WakePitch =>')
 save(player,s)
 wake='ArenaModels.WakeUp.cs'
 s=load(wake).replace('float scanYaw = -46f * glanceLeft + 90f * glanceRight - 31f * settle;',
     'float scanYaw = -38f * glanceLeft + 76f * glanceRight - 28f * settle;')
+s=s.replace('hem + new Vector3(0f, .014f, -.02f), Ease(t, 0f, .34f)',
+    'hem + new Vector3(side*.010f, .034f, -.084f), Ease(t, 0f, .26f)')
+s=s.replace('Ease(t, 1.26f, 1.96f)','Ease(t, 1.48f, 1.96f)')
+s=s.replace('internal float Pitch {','internal float DuvetHold {get;private set;}\n            internal float Pitch {')
+s=s.replace('float pull = Ease(t, .37f, 2.13f);','float pull = Ease(t, .37f, 2.13f);\n                DuvetHold=.5f*Ease(t,.13f,.38f)*(1-Ease(t,1.35f,1.65f));')
 save(wake,s)
 district='ArenaDistrict.cs'
 save(district,load(district).replace('internal Transform Grip => movingPart;',
@@ -289,6 +348,7 @@ s=s.replace('private readonly Vector3[] graspVertices;',"""private static readon
         private static readonly Vector3[][] toolNormals=new Vector3[3][];
         private Quaternion toolAngle;
         private bool grippingRail;
+        private float coverWeight;
         private Vector2 toolWeight;
         private readonly Vector3[] graspVertices;""")
 s=s.replace('                    for(int k=0;k<=8;k++)',"""                    for(int k=0;k<3;k++)
@@ -299,11 +359,12 @@ s=s.replace('                    for(int k=0;k<=8;k++)',"""                    f
                         UnityEngine.Object.Destroy(tool);
                     }
                     for(int k=0;k<=8;k++)""")
-s=s.replace('float fold = 0f)','float fold = 0f, Vector2 tools = default, Quaternion toolFrame = default, bool railGrip = false)')
-s=s.replace('if (!visible || (rightWrist','if (!visible || (tools==Vector2.zero && toolWeight==Vector2.zero && rightWrist')
+s=s.replace('float fold = 0f)','float fold = 0f, Vector2 tools = default, Quaternion toolFrame = default, bool railGrip = false,float coverGrip=0)')
+s=s.replace('if (!visible || (rightWrist','if (!visible || (coverGrip==coverWeight && tools==Vector2.zero && toolWeight==Vector2.zero && rightWrist')
 s=s.replace('            folded = fold;',"""            toolWeight=tools;
             toolAngle=toolFrame;
             grippingRail=railGrip;
+            coverWeight=coverGrip;
             folded = fold;""")
 s=s.replace('            Vector3 handMirror =',"""            int tool=side>0?0:1;
             float weight=toolWeight[tool];
@@ -321,7 +382,12 @@ s=s.replace('                positions[start] = handCenter',"""                i
                     normal=Vector3.Slerp(normal,toolNormals[tool][i],weight);
                 }
                 positions[start] = handCenter""")
-s=s.replace('            Vector3 handMirror = new(side, 1f, 1f);',"""            if(yawn>0)
+s=s.replace('            Vector3 handMirror = new(side, 1f, 1f);',"""            if(coverWeight>0)
+            {
+                handAngle=Quaternion.Slerp(handAngle,Quaternion.Euler(90,0,0),coverWeight);
+                handCenter=Vector3.Lerp(handCenter,wrist+Vector3.forward*.021f,coverWeight);
+            }
+            if(yawn>0)
             {
                 var cover=Quaternion.LookRotation(Vector3.back,new Vector3(-.86f,.51f,0));
                 handAngle=Quaternion.Slerp(handAngle,cover,yawn);
@@ -370,18 +436,22 @@ s=s.replace('                player.UpdatePhoneVisual(phone);',"""              
                     finalLeft=Vector3.Lerp(finalLeft,body.InverseTransformPoint(leftAnchor),tools.y);
                 }
                 player.UpdatePhoneVisual(phone);""")
-s=s.replace('yawn, grasp, plant, fold);','yawn, grasp, plant, fold,tools,toolFrame,player.OnRail && player.HasReach(out _,out _));')
+s=s.replace('yawn, grasp, plant, fold);','yawn, grasp, plant, fold,tools,toolFrame,player.OnRail && player.HasReach(out _,out _),player.DuvetHold*2);')
+s=s.replace('                    phoneGrip = player.RemoteGrip;',"""                    phoneGrip = player.RemoteGrip;
+                    if(player.IsWakingUp)grasp=Vector2.one*player.DuvetHold;""")
 save(controller,s)
 for name,checks in {
-    models:['partial class ModelBuilder','FieldShoe(center','model.FieldLeg(hip','var points = coatRest;','model.PhoneEdge(first','model.PhoneEdge(thumbStart','model.WrapFinger'],
+    models:['partial class ModelBuilder','FieldShoe(center','model.FieldLeg(hip','var points = coatRest;','model.PhoneEdge(first','model.PhoneEdge(thumbStart','model.WrapFinger','float height = ridge + r*r*'],
     env:['model.Masonry(center,extent','Steam-bent teak'],
     hotel:['model.ClosetFront(sliding)','model.Masonry(center,size'],
-    z:['model.Coat(kind','model.Infected(origin'],
+    z:['model.Coat(kind','model.Infected(origin','float wind=raised*trail*guard'],
+    vision:['ambient * new Color(.91f,.86f,.82f)'],
+    wake:['DuvetHold=.5f','side*.010f, .034f, -.084f'],
     player:['ArenaModels.CoastFeatures','CopyPropertiesFromMaterial','blend = OnRail','OnRail?.46f','0f, arena);','blink=Mathf.RoundToInt(7'],
     arms:['.045f, .043f, .041f, .039f','toolWeight=tools','point,toolPoints','var wristTurn','grippingRail=railGrip'],
-    controller:['fold,tools,toolFrame','player.OnRail','tools.y=feed'],
+    controller:['fold,tools,toolFrame','player.OnRail','tools.y=feed','player.DuvetHold*2'],
     session:['interaction.container.Grip,interaction.container.SlidingGrip'],
-    rig:['float edge=.145f*.88f','EncounterSession ground = null','foot.Grade=grade','stairStride=stairs!=null']
+    rig:['float edge=.145f*.88f','EncounterSession ground = null','foot.Grade=grade','stairStride=stairs!=null','Traveler (stair hold)']
 }.items():
     for check in checks:
         if check not in load(name): raise ValueError(f'Campaign source changed: {name} {check}')

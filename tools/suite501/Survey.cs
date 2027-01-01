@@ -40,6 +40,11 @@ namespace ZombieSurvivor
                 gaps[index]=Mathf.Min(gaps[index],d*1000);
                 if(d<nearest && (index==0 || !key.StartsWith("trigger"))){nearest=d;finger=index;}
             }
+            if(key.StartsWith("hem"))
+            {
+                Debug.Log($"Blanket {key} mm={nearest*1000:F2} digit={finger}");
+                return;
+            }
             Debug.Log($"Digits {key} "+string.Join(" ",System.Array.ConvertAll(gaps,x=>x.ToString("F2"))));
             Debug.Log($"Contact {key} mm={nearest*1000:F2} digit={finger}");
         }
@@ -78,6 +83,25 @@ namespace ZombieSurvivor
             {
                 introStepElapsed=WakeDelay+.15f+i*.65f;
                 yield return Frame("wake"+i);
+                if(i==1 || i==2)
+                {
+                    var view=ArenaCamera.transform;
+                    var original=new Pose(view.position,view.rotation);
+                    followCamera.enabled=false;
+                    Player.TryGetCinematicArmPose(out var hand,out _,out _);
+                    var grip=Player.BodyVisual.TransformPoint(hand);
+                    view.position=grip+Player.BodyVisual.right*.61f+Vector3.up*.44f;
+                    view.LookAt(grip);
+                    yield return Frame("blanket"+i);
+                    var bed=System.Linq.Enumerable.First(district.RestSpots,spot=>spot.Lying && spot.Blanket!=null);
+                    for(int arm=0;arm<2;arm++)
+                    {
+                        var anchor=bed.Blanket.Grip(1-arm);
+                        Contact("hem"+i+arm,bed.Furniture.transform,arm,p=>(p-anchor).magnitude);
+                    }
+                    view.SetPositionAndRotation(original.position,original.rotation);
+                    followCamera.enabled=true;
+                }
             }
             introStepElapsed=SeatTime;
             roomScan=3;
@@ -169,6 +193,24 @@ namespace ZombieSurvivor
                 break;
             }
             followCamera.enabled=true;
+            var seat=System.Linq.Enumerable.First(district.RestSpots,spot=>!spot.Lying && spot.Furniture!=null);
+            var chair=seat.Furniture.transform;
+            var approach=chair.TransformPoint(new Vector3(.78f,1.035f,-.26f));
+            Player.transform.position=approach;
+            Player.FaceTravel(Vector3.ProjectOnPlane(chair.position-approach,Vector3.up).normalized);
+            Physics.SyncTransforms();
+            followCamera.SnapToTarget();
+            yield return null;
+            var interact=InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(interact,new KeyboardState(Key.F));
+            yield return null;
+            InputSystem.QueueStateEvent(interact,new KeyboardState());
+            yield return new WaitForSeconds(.16f);
+            yield return Frame("seat0");
+            yield return new WaitForSeconds(.6f);
+            yield return Frame("seat1");
+            Debug.Log("Seat resting "+Player.IsResting);
+            InputSystem.RemoveDevice(interact);
             Restart();
             nextSpawn=9999;
             leftStartingHotel=biteVignetteCompleted=biteVignetteTriggered=true;
@@ -285,6 +327,43 @@ namespace ZombieSurvivor
             cam.position=eye+z.transform.forward*1.14f+Vector3.up*.15f;
             cam.LookAt(eye);
             yield return Frame("infected");
+            var club=z.transform.Find("Zombie weapon");
+            if(club)club.gameObject.SetActive(false);
+            var undead=z.GetComponent<MeshFilter>();
+            var coat=z.GetComponent<MeshRenderer>();
+            var clean=coat.sharedMaterial;
+            var originalPose=undead.sharedMesh;
+            var originalSpot=z.transform.position;
+            z.transform.position=Player.transform.position+Vector3.forward*.94f;
+            z.transform.forward=Vector3.back;
+            z.SetPlayerVisibility(true);
+            var shoulder=z.transform.position+Vector3.up*.08f+z.transform.forward*.35f;
+            cam.position=shoulder+z.transform.right*1.95f+z.transform.forward*1.13f+Vector3.up*.37f;
+            cam.LookAt(shoulder);
+            foreach(EnemySettings.EnemyKind type in System.Enum.GetValues(typeof(EnemySettings.EnemyKind)))
+            {
+                int step=0;
+                foreach(float phase in new[]{.375f,.5f,.84f})
+                {
+                    var pose=ArenaModels.ZombieAttackPose(type,phase,true);
+                    z.SetCinematicPose(pose);
+                    if(undead.sharedMesh!=pose)Debug.LogError("Missing attack "+type);
+                    yield return Frame("attack"+(int)type+"_"+step++);
+                }
+            }
+            z.SetCinematicPose(ArenaModels.ZombieAttackPose(EnemySettings.EnemyKind.Armored,.12f,true));
+            z.transform.position=originalSpot;
+            cam.position=z.transform.position+z.transform.forward*1.27f+Vector3.up*.24f;
+            cam.LookAt(z.transform.position+Vector3.up*.07f);
+            for(int stage=0;stage<4;stage++)
+            {
+                coat.sharedMaterial=stage==0?clean:DamagedSurface(clean,true,stage);
+                Debug.Log($"Armor {stage} shader={coat.sharedMaterial.shader.name} tags={undead.sharedMesh.uv2.Length}");
+                yield return Frame("armor"+stage);
+            }
+            coat.sharedMaterial=clean;
+            z.SetCinematicPose(originalPose);
+            if(club)club.gameObject.SetActive(true);
             followCamera.enabled=true;
             yield return null;
             followCamera.enabled=false;
@@ -343,6 +422,33 @@ namespace ZombieSurvivor
             }
             yield return new WaitForSeconds(.5f);
             var flight=System.Linq.Enumerable.First(district.VerticalAccesses,v=>v.IsExteriorStair);
+            var up=Vector3.forward*Mathf.Sign(flight.TopPoint.z-flight.BottomPoint.z);
+            Player.transform.position=flight.BottomPoint;
+            Player.FaceTravel(up);
+            Physics.SyncTransforms();
+            followCamera.enabled=true;
+            followCamera.SetMode(FollowCamera.CameraMode.FollowFacing,false);
+            followCamera.SnapToTarget();
+            var keys=InputSystem.AddDevice<Keyboard>();
+            var pointer=InputSystem.AddDevice<Mouse>();
+            for(int tick=0;tick<14;tick++)
+            {
+                Key key=tick<6?Key.W:tick>=11?Key.S:Key.None;
+                InputSystem.QueueStateEvent(keys,key==Key.None?new KeyboardState():new KeyboardState(key));
+                var state=new MouseState();
+                if(tick>=8 && tick<11)
+                {
+                    state.delta=new Vector2(64,0);
+                    state=state.WithButton(MouseButton.Right,true);
+                }
+                InputSystem.QueueStateEvent(pointer,state);
+                yield return new WaitForSeconds(.067f);
+                yield return Frame("entry"+tick.ToString("D2"));
+                Debug.Log($"Entry {tick} root={Player.transform.position} stair={StairAt(Player.transform.position)!=null} yaw={ArenaCamera.transform.eulerAngles.y:F1}");
+            }
+            InputSystem.RemoveDevice(pointer);
+            InputSystem.RemoveDevice(keys);
+            followCamera.enabled=false;
             var slope=GroundBounds.center+new Vector3(-51.6f,0,34.4f);
             Debug.Log($"Grade {StreetHeight(slope-Vector3.forward)} {StreetHeight(slope+Vector3.forward)}");
             foreach(bool reverse in new[]{false,true})
@@ -387,6 +493,13 @@ namespace ZombieSurvivor
                     }
                     body.sharedMesh=old;
                 }
+            }
+            var scenery=GameObject.Find("Mountains, tunnel and sea");
+            if(scenery)
+            {
+                cam.position=GroundBounds.center+new Vector3(0,34,60);
+                cam.LookAt(cam.position+Vector3.forward*100-Vector3.up*9);
+                yield return Frame("ridge");
             }
             Player.enabled=true;
             followCamera.enabled=true;

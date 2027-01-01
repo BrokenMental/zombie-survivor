@@ -91,7 +91,7 @@ namespace ZombieSurvivor
                 Coast("eyes");
                 int mouth=VertexCount;
                 Coast("mouth");
-                float open=expression==FaceExpression.Yawning?.018f:jaw*.003f;
+                float open=expression==FaceExpression.Yawning?Mathf.Lerp(.004f,.016f,blink/7f):jaw*.003f;
                 for(int i=0;i<VertexCount;i++)
                 {
                     var p=vertices[i];
@@ -104,7 +104,16 @@ namespace ZombieSurvivor
                     else if(i>=eyebrows && expression==FaceExpression.Surprised)p.y+=.004f;
                     vertices[i]=p;
                 }
-                if(open>.002f) SoftBox(0,.414f-open*.5f,.101f,.035f,open,.009f,Paint.Ink,.004f);
+                if(open>.002f)
+                {
+                    float h=.5f*open;
+                    Profile(new Vector3(0,.414f-h,.102f),Paint.Ink,1f,20,
+                        (-h,.005f,.002f,0),(-h*.63f,.013f,.003f,0),
+                        (0,.016f,.004f,0),(h*.72f,.012f,.003f,0),(h,.005f,.002f,0));
+                    if(open>.011f)
+                        Profile(new Vector3(0,.414f-1.48f*h,.105f),Paint.Rust,1f,16,
+                            (-.002f,.004f,.001f,0),(0,.010f,.002f,0),(.0016f,.005f,.001f,0));
+                }
             }
 
             // Articulate the nine existing rings without reordering the phone blend targets.
@@ -249,6 +258,11 @@ namespace ZombieSurvivor
                         p.y-=Mathf.InverseLerp(hem+.1f,hem,p.y)*(.015f+.03f*Mathf.Sin(6*seam+id));
                         pattern.vertices[i]=p;
                     }
+                    if(plate)
+                    {
+                        for(int rib=0;rib<3;rib++)
+                            pattern.SoftBox(0,-.122f+.085f*rib,depth+.025f,width*1.54f,.080f,.049f,Paint.ArmorPlate,.014f);
+                    }
                     pattern.Profile(Vector3.zero,plate?Paint.Steel:Paint.Boots,1,16,
                         (.223f,.112f,.113f,0),(.254f,.109f,.11f,0),(.283f,.10f,.10f,0));
                     if(plate)
@@ -353,6 +367,9 @@ namespace ZombieSurvivor
                 SoftBox(.006f,1.04f,center,.055f,2,width,Paint.Boots,.009f);
                 for(int i=0;i<9;i++)
                     SoftBox(-.033f,1.04f,center+(i-4)*width/9,.025f,1.987f,width/9-.004f,Paint.Rust,.004f);
+                // Recessed rails frame the slats without widening the collision footprint.
+                foreach(float y in new[]{.066f,2.014f})
+                    SoftBox(-.041f,y,center,.018f,.045f,width-.012f,Paint.Boots,.006f);
                 if(!sliding) return;
                 // Local X scale is 0.68. The grip lands at (-.51,1.09,.54) relative to the closet.
                 foreach(float y in new[]{.938f,1.242f})
