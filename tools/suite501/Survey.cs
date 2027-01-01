@@ -20,6 +20,32 @@ namespace ZombieSurvivor
             session.StartCoroutine(session.CoastFrames());
         }
 
+        // Signed distances from rendered digit vertices to simplified prop surfaces in prop space.
+        // A negative sample flags possible penetration, not a mesh collision verdict.
+        void Contact(string key,Transform prop,int side,System.Func<Vector3,float> distance)
+        {
+            var arms=Player.Arms.Filter;
+            var v=arms.sharedMesh.vertices;
+            int end=(side+1)*v.Length/2;
+            const int digit=8*9+2;
+            float nearest=float.PositiveInfinity;
+            int finger=-1;
+            for(int i=end-5*digit;i<end;i++)
+            {
+                if(key.StartsWith("trigger") && i>=end-4*digit)break;
+                var p=prop.InverseTransformPoint(arms.transform.TransformPoint(v[i]));
+                float d=distance(p);
+                if(d<nearest){nearest=d;finger=5-(end-i+digit-1)/digit;}
+            }
+            Debug.Log($"Contact {key} mm={nearest*1000:F2} digit={finger}");
+        }
+
+        static float BoxGap(Vector3 p,Vector3 half)
+        {
+            var q=new Vector3(Mathf.Abs(p.x),Mathf.Abs(p.y),Mathf.Abs(p.z))-half;
+            return Vector3.Max(q,Vector3.zero).magnitude+Mathf.Min(0,Mathf.Max(q.x,Mathf.Max(q.y,q.z)));
+        }
+
         IEnumerator CoastFrames()
         {
             IEnumerator Frame(string key)
@@ -65,6 +91,39 @@ namespace ZombieSurvivor
             InputSystem.RemoveDevice(kb);
             yield return new WaitForSeconds(1.4f);
             yield return Frame("stop");
+            followCamera.enabled=false;
+            var roomCam=ArenaCamera.transform;
+            foreach(var closet in district.WeaponContainers)
+            {
+                if(closet.OpenPrompt!="옷장 열기")continue;
+                var grip=closet.Grip;
+                var front=grip.right;
+                Player.transform.position=closet.Target-front*.53f-grip.up*.055f+grip.forward*.095f;
+                Player.FaceTravel(front);
+                Physics.SyncTransforms();
+                yield return new WaitForSeconds(.25f);
+                Debug.Log($"Closet anchor {closet.Target} actor {Player.transform.position} facing {Player.BodyVisual.forward}");
+                Player.FollowHandle(closet.Target,grip,closet.SlidingGrip);
+                closet.SetOpen(true);
+                for(int i=0;i<8;i++)
+                {
+                    yield return new WaitForSeconds(.02f);
+                    roomCam.position=closet.Target-front*.16f+grip.forward*(i%2==1?.27f:-.27f)+grip.up*.16f;
+                    roomCam.LookAt(closet.Target);
+                    yield return Frame("closet"+i);
+                    Player.HasReach(out var wanted,out var influence);
+                    Debug.Log($"Reach {wanted} blend={influence} actor {Player.transform.position} facing {Player.BodyVisual.forward}");
+                    Contact("closet"+i,grip,0,p=>
+                    {
+                        var radial=new Vector2(p.x+.1103f,p.z-1.23f);
+                        var edge=radial.normalized*.016f;
+                        var gap=Vector2.Scale(radial-edge,new Vector2(.68f,1)).magnitude;
+                        return radial.magnitude<.016f?-gap:gap;
+                    });
+                }
+                break;
+            }
+            followCamera.enabled=true;
             Restart();
             nextSpawn=9999;
             leftStartingHotel=biteVignetteCompleted=biteVignetteTriggered=true;
@@ -138,6 +197,45 @@ namespace ZombieSurvivor
             cam.position=gun.position+Player.BodyVisual.right*.56f+Vector3.up*.19f;
             cam.LookAt(gun.position);
             yield return Frame("pistol");
+            IEnumerator ClosePair(string key,Transform prop,Vector3 offset)
+            {
+                for(int side=-1;side<=1;side+=2)
+                {
+                    var focus=prop.TransformPoint(offset);
+                    cam.position=focus+prop.right*(side*.27f)+prop.up*.073f+prop.forward*.079f;
+                    cam.LookAt(focus);
+                    yield return Frame(key+(side<0?"L":"R"));
+                }
+            }
+            var weapon=gun.GetComponentInChildren<MeshFilter>().transform;
+            var trigger=new Vector3(0,-.047f,.098f);
+            yield return ClosePair("trigger",weapon,trigger);
+            Contact("trigger",weapon,0,p=>((p-trigger).magnitude-.009f)*.62f);
+            Weapons.Supply.SpendUse();
+            Weapons.Supply.ReadyToFire(0,true);
+            float timeout=Time.time+4;
+            var magazine=System.Array.Find(gun.GetComponentsInChildren<MeshFilter>(true),
+                m=>m.name=="Loading ammunition");
+            for(int i=0;i<3;i++)
+            {
+                float at=.41f+.11f*i;
+                while(Time.time<timeout && Weapons.Supply.ReloadProgress<at)yield return null;
+                if(!magazine || !magazine.GetComponent<MeshRenderer>().enabled)continue;
+                yield return ClosePair("reload"+i,magazine.transform,Vector3.zero);
+                Contact("reload"+i,magazine.transform,1,p=>BoxGap(p,new Vector3(.0245f,.07f,.036f)));
+            }
+            while(Time.time<timeout && Weapons.Supply.Reloading)yield return null;
+            Weapons.SwitchWeapon();
+            yield return new WaitForSeconds(.5f);
+            Player.SetPhonePose(PlayerController.PhonePoseMode.LookAtScreen);
+            var phone=Player.BodyVisual.Find("Intro Smartphone");
+            yield return new WaitForSeconds(.76f);
+            for(int i=0;i<2;i++)
+            {
+                yield return ClosePair("phone"+i,phone,Vector3.zero);
+                Contact("phone"+i,phone,0,p=>BoxGap(p,new Vector3(.037f,.0725f,.007f)));
+            }
+            Player.SetPhonePose(PlayerController.PhonePoseMode.None);
             var eye=z.transform.position+Vector3.up*.34f;
             cam.position=eye+z.transform.forward*1.14f+Vector3.up*.15f;
             cam.LookAt(eye);
@@ -155,6 +253,39 @@ namespace ZombieSurvivor
             var start=Time.realtimeSinceStartupAsDouble;
             for(int i=0;i<90;i++)yield return null;
             Debug.Log("Coast street ms per frame "+(Time.realtimeSinceStartupAsDouble-start)*1000/90);
+            var walk=InputSystem.AddDevice<Keyboard>();
+            InputSystem.QueueStateEvent(walk,new KeyboardState(Key.W));
+            var outfit=ArenaModels.Outfit(Clothing.Jacket|Clothing.Trousers|Clothing.Shoes,true);
+            var body=Player.BodyVisual.GetComponent<MeshFilter>();
+            followCamera.enabled=false;
+            var origin=Player.transform.position;
+            var heading=Player.BodyVisual.forward;
+            for(int i=0;i<12;i++)
+            {
+                yield return new WaitForSeconds(.04f);
+                var aim=Player.transform.position-Vector3.up*.79f;
+                cam.position=aim+Player.BodyVisual.right*.94f+Player.BodyVisual.forward*.29f;
+                cam.LookAt(aim);
+                yield return Frame("stride"+i);
+                var points=body.sharedMesh.vertices;
+                if(points.Length!=outfit.Idle.vertexCount){Debug.LogError("Check gait outfit");break;}
+                float support=float.PositiveInfinity;
+                foreach(var leg in outfit.Legs)
+                {
+                    float low=float.PositiveInfinity;
+                    for(int j=leg.boot;j<leg.end;j++)
+                        low=Mathf.Min(low,body.transform.TransformPoint(points[j]).y);
+                    support=Mathf.Min(low,support);
+                    Debug.Log($"Sole {i} mm={(low-Player.transform.position.y+1)*1000:F2} {body.sharedMesh.name}");
+                }
+                if(Mathf.Abs(support-Player.transform.position.y+1)>.004f)
+                    Debug.LogError("Check gait support "+i);
+            }
+            var travel=Player.transform.position-origin;
+            Debug.Log($"Walk axis {Vector3.Dot(heading,travel.normalized):F3} travel={travel.magnitude:F3}");
+            InputSystem.RemoveDevice(walk);
+            yield return new WaitForSeconds(.5f);
+            followCamera.enabled=true;
             Advance(181f);
             yield return Frame("result");
             Application.Quit();

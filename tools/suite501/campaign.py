@@ -48,8 +48,15 @@ s=replace(s,'                model.TravelerPart("Hiker", center, rotation);','  
             }
 ''')
 s=s.replace('var points = outfits[(int)kind].Points;', 'var points = coatRest;')
-s=s.replace('Mesh TravelerHand(bool grasp = false)','Mesh TravelerHand(bool grasp = false,float amount = 0f)')
+s=s.replace('Mesh TravelerHand(bool grasp = false)','Mesh TravelerHand(bool grasp = false,float amount = 0f,int tool = 0)')
+s=s.replace("            for (int finger = 0; finger < 4; finger++)", "            model.ShapePalm();\n            for (int finger = 0; finger < 4; finger++)",1)
+assert s.index('model.ShapePalm()')>s.index('Mesh TravelerHand(')
 s=replace(s,'                  .0096f - finger','            }\n            Vector3 thumb = new(-.027f', '''                  .0096f - finger * .00047f, .0097f, .012f);
+                if(tool!=0)
+                {
+                    model.WrapFinger(first,joint,length,tool==1 && finger==0);
+                    continue;
+                }
                 float t=grasp?1:Mathf.SmoothStep(0,1,Mathf.Clamp01(amount*1.18f-(3-finger)*.058f));
                 float baseAngle=Mathf.Lerp(12+finger*3,finger==0?32:45+finger*5,t);
                 model.BendDigit(first,joint,length,Mathf.Lerp(6+finger*2,finger==0?29:54+finger*3,t),
@@ -58,9 +65,18 @@ s=replace(s,'                  .0096f - finger','            }\n            Vect
 ''')
 s=replace(s,'            TravelerDigit(model, thumb + Vector3.up','            return model.Build(grasp ?', '''            float opposition=grasp?1:Mathf.SmoothStep(0,1,Mathf.InverseLerp(.18f,1f,amount));
             TravelerDigit(model,thumb+Vector3.up*.018f,.062f,.0125f,.0135f,.012f);
-            model.BendDigit(thumbStart,thumb,.062f,opposition*16,opposition*12);
-            model.RotateFrom(thumbStart,thumb,Quaternion.Slerp(Quaternion.Euler(21,9,41),
-                Quaternion.Euler(45,22,-21),opposition));
+            if(tool!=0)
+            {
+                var baseJoint=new Vector3(-.023f,-.020f,.002f);
+                model.RotateFrom(thumbStart,thumb,Quaternion.Euler(143,0,0));
+                model.OffsetDigit(thumbStart,baseJoint-thumb);
+            }
+            else
+            {
+                model.BendDigit(thumbStart,thumb,.062f,opposition*16,opposition*12);
+                model.RotateFrom(thumbStart,thumb,Quaternion.Slerp(Quaternion.Euler(21,9,41),
+                    Quaternion.Euler(45,22,-21),opposition));
+            }
 ''')
 save(models,s)
 hotel='ArenaModels.Hotel.cs'
@@ -132,6 +148,23 @@ save(z,load(z).replace('model.UndeadOutfit(kind, hip, strike * chest);',
             }
             int slot = (int)kind;
             var head = undeadHeadGeometry'''))
+s=load(models)
+s=s.replace('new Vector3(.6f, .15f, .8f)));','new Vector3(.6f, .15f, .8f)));\n                model.PhoneEdge(first,wrist,false);')
+s=s.replace('return model.Build("Traveler phone grip");','model.PhoneEdge(thumbStart,wrist,true);\n            return model.Build("Traveler phone grip");')
+save(models,s)
+rig='TravelerRig.cs'
+s=replace(load(rig),'                        float edge = (foot.Pitch','                    }\n                    else', """                        // The sole spans +/-145 mm scaled by .88, 65 mm ahead of the ankle.
+                        float edge=.145f*.88f+(foot.Pitch>0f?.065f:-.065f);
+                        clearance=edge*Mathf.Sin(angle)+.100f*(Mathf.Cos(angle)-1f);
+""")
+save(rig,s)
+weapons='ArenaModels.Weapons.cs'
+s=load(weapons)
+receiver='                AddReceiverDetail(model, .059f, .092f, .110f);'
+assert receiver in s
+save(weapons,s.replace(receiver,"""                model.Cord(.009f,Paint.Steel,new Vector3(0,-.021f,.110f),
+                    new Vector3(0,-.047f,.098f),new Vector3(0,-.068f,.108f));
+"""+receiver))
 player='PlayerController.cs'
 s=load(player).replace('faceMaterial = faceRenderer.sharedMaterial;', '''faceMaterial = faceRenderer.sharedMaterial;
                     faceMaterial.CopyPropertiesFromMaterial(body.sharedMaterial);''')
@@ -146,7 +179,21 @@ s=replace(s,'            if (VisualTrial.Anatomy && faceFilter)','        intern
         }
 
 ''')
+s=s.replace('internal void FollowHandle(Vector3 worldPoint, Transform anchor)',"""private bool slidingGrip;
+        internal bool OnRail => FollowingHandle && slidingGrip;
+        internal void FollowHandle(Vector3 worldPoint, Transform anchor,bool sliding=false)""")
+s=s.replace('handAnchor=anchor;', 'handAnchor=anchor; slidingGrip=sliding;')
+s=s.replace('age >= ReachDuration','age >= (OnRail?.46f:ReachDuration)')
+s=s.replace('blend = Mathf.Sin((age / ReachDuration) * Mathf.PI);',"""blend = OnRail
+                ? Mathf.SmoothStep(0,1,age/.09f)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.31f,.46f,age)))
+                : Mathf.Sin((age / ReachDuration) * Mathf.PI);""")
 save(player,s)
+district='ArenaDistrict.cs'
+save(district,load(district).replace('internal Transform Grip => movingPart;',
+    'internal Transform Grip => movingPart;\n            internal bool SlidingGrip => doorSlide != 0;'))
+session='EncounterSession.cs'
+save(session,load(session).replace('interaction.container.Target,interaction.container.Grip);',
+    'interaction.container.Target,interaction.container.Grip,interaction.container.SlidingGrip);'))
 arms='TravelerArms.cs'
 s=load(arms).replace('.044f, .046f, .041f, .041f, .042f, .036f, .030f','.045f, .043f, .041f, .039f, .036f, .033f, .030f')
 s=s.replace('private readonly Vector3[] graspVertices;', '''private static readonly Vector3[][] gripSteps=new Vector3[9][];
@@ -172,14 +219,83 @@ s=s.replace('Vector3 handMirror = new(side, 1f, 1f);','''Vector3 handMirror = ne
             float blend=phase-gripFrame;''')
 s=s.replace('Vector3.Lerp(point, graspVertices[i], grasp)','Vector3.Lerp(gripSteps[gripFrame][i],gripSteps[gripFrame+1][i],blend)')
 s=s.replace('Vector3.Lerp(normal, graspNormals[i], grasp)','Vector3.Lerp(normalSteps[gripFrame][i],normalSteps[gripFrame+1][i],blend)')
+s=s.replace('private readonly Vector3[] graspVertices;',"""private static readonly Vector3[][] toolPoints=new Vector3[2][];
+        private static readonly Vector3[][] toolNormals=new Vector3[2][];
+        private Quaternion toolAngle;
+        private Vector2 toolWeight;
+        private readonly Vector3[] graspVertices;""")
+s=s.replace('                    for(int k=0;k<=8;k++)',"""                    for(int k=0;k<2;k++)
+                    {
+                        var tool=ArenaModels.TravelerHand(true,1,k+1);
+                        toolPoints[k]=tool.vertices;
+                        toolNormals[k]=tool.normals;
+                        UnityEngine.Object.Destroy(tool);
+                    }
+                    for(int k=0;k<=8;k++)""")
+s=s.replace('float fold = 0f)','float fold = 0f, Vector2 tools = default, Quaternion toolFrame = default)')
+s=s.replace('if (!visible || (rightWrist','if (!visible || (tools==Vector2.zero && toolWeight==Vector2.zero && rightWrist')
+s=s.replace('            folded = fold;',"""            toolWeight=tools;
+            toolAngle=toolFrame;
+            folded = fold;""")
+s=s.replace('            Vector3 handMirror =',"""            int tool=side>0?0:1;
+            float weight=toolWeight[tool];
+            if(weight>0)
+            {
+                var orientation=toolAngle*Quaternion.LookRotation(-side*Vector3.right,Vector3.forward);
+                handAngle=Quaternion.Slerp(handAngle,orientation,weight);
+                handCenter=Vector3.Lerp(handCenter,wrist+toolAngle*Vector3.forward*.021f,weight);
+            }
+            Vector3 handMirror =""")
+s=s.replace('                positions[start] = handCenter',"""                if(weight>0)
+                {
+                    point=Vector3.Lerp(point,toolPoints[tool][i],weight);
+                    normal=Vector3.Slerp(normal,toolNormals[tool][i],weight);
+                }
+                positions[start] = handCenter""")
 save(arms,s)
+controller='WeaponController.cs'
+s=load(controller)
+s=s.replace('                player.UpdatePhoneVisual(phone);',"""                Vector2 tools=default;
+                var frame=gunModel.transform;
+                Quaternion toolFrame=Quaternion.Inverse(body.rotation)*frame.rotation;
+                if(player.OnRail && !loading && !attacking && !passivePose && !phone.HasValue &&
+                    !usingItem && !Session.IsPlayerGrabbed && player.IsGrounded &&
+                    player.HasReach(out Vector3 rail,out float hold))
+                {
+                    // Approach from the near side. The wrist stops short of the bar.
+                    Vector3 target=body.InverseTransformPoint(rail)+new Vector3(.036f,0,-.050f);
+                    var offset=target-TravelerRig.Shoulder;
+                    var limited=TravelerRig.Shoulder+Vector3.ClampMagnitude(offset,.66f);
+                    finalRight+=hold*(limited-(TravelerRig.Shoulder+
+                        Vector3.ClampMagnitude(body.InverseTransformPoint(rail)-TravelerRig.Shoulder,.66f)));
+                    tools.x=hold;
+                    toolFrame=Quaternion.identity;
+                }
+                if(model==WeaponSettings.WeaponModel.Pistol && !hideWeapon && !firstPerson &&
+                    !passivePose && !usingItem && !phone.HasValue && !player.HasReach(out _,out _) &&
+                    !player.IsRolling && !player.IsTripping && !player.IsUsingObstacle && !Session.IsPlayerGrabbed &&
+                    !player.IsClimbingLadder && player.IsGrounded && plant==Vector2.zero)
+                {
+                    tools.x=grasp.x;
+                    tools.y=feed?reach:0;
+                    var rightAnchor=frame.position+frame.rotation*new Vector3(.053f,-.061f,-.026f);
+                    var leftAnchor=reloadAmmo.transform.position+frame.rotation*new Vector3(-.047f,-.018f,-.028f);
+                    finalRight=Vector3.Lerp(finalRight,body.InverseTransformPoint(rightAnchor),tools.x);
+                    finalLeft=Vector3.Lerp(finalLeft,body.InverseTransformPoint(leftAnchor),tools.y);
+                }
+                player.UpdatePhoneVisual(phone);""")
+s=s.replace('yawn, grasp, plant, fold);','yawn, grasp, plant, fold,tools,toolFrame);')
+save(controller,s)
 for name,checks in {
-    models:['partial class ModelBuilder','FieldShoe(center','model.FieldLeg(hip','var points = coatRest;'],
+    models:['partial class ModelBuilder','FieldShoe(center','model.FieldLeg(hip','var points = coatRest;','model.PhoneEdge(first','model.PhoneEdge(thumbStart','model.WrapFinger'],
     env:['model.Masonry(center,extent','Steam-bent teak'],
     hotel:['model.ClosetFront(sliding)','model.Masonry(center,size'],
     z:['model.Coat(kind','model.Infected(origin'],
-    player:['ArenaModels.CoastFeatures','CopyPropertiesFromMaterial'],
-    arms:['.045f, .043f, .041f, .039f']
+    player:['ArenaModels.CoastFeatures','CopyPropertiesFromMaterial','blend = OnRail','OnRail?.46f'],
+    arms:['.045f, .043f, .041f, .039f','toolWeight=tools','point,toolPoints'],
+    controller:['fold,tools,toolFrame','player.OnRail','tools.y=feed'],
+    session:['interaction.container.Grip,interaction.container.SlidingGrip'],
+    rig:['float edge=.145f*.88f']
 }.items():
     for check in checks:
         if check not in load(name): raise ValueError(f'Campaign source changed: {name} {check}')

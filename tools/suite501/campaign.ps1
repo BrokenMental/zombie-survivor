@@ -4,9 +4,9 @@ param([string]$Unity='C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity
       [switch]$Inspect,[switch]$Survey,[switch]$Rules)
 $ErrorActionPreference='Stop'
 $base=(Resolve-Path "$PSScriptRoot/../..").Path
-$dest="$base/Builds/CoastMotion"
+$dest="$base/Builds/CoastContact"
 if($Survey -and !$Inspect){throw 'Survey requires interactive inspection.'}
-if(Test-Path $dest){throw 'Preserve the previous CoastTrial first.'}
+if(Test-Path $dest){throw 'Preserve the previous CoastContact first.'}
 & "$base/tools/ValidationStorage.ps1"
 & "$base/tools/ValidationStorage.ps1" -Run {
     param($work)
@@ -42,11 +42,17 @@ if(Test-Path $dest){throw 'Preserve the previous CoastTrial first.'}
             Invoke-CoastUnity BuildWindows.Build build
             if(!(Test-Path "$src/Builds/Windows-Polish/AUDIO_CREDITS.txt")){throw 'Missing audio credits'}
             if(Test-Path "$src/survey"){
+                $start=[DateTime]::UtcNow
                 $player=Start-Process "$src/Builds/Windows-Polish/ZombieSurvivor.exe" -WorkingDirectory $src -WindowStyle Normal -PassThru -ArgumentList "-zs-no-save -noaudio -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile ""$work/survey.log"""
                 if(!$player.WaitForExit(90000) -or $player.ExitCode){throw 'Player failed'}
-                if((Select-String 'Exception:|ReadPixels was called|Shader error' "$work/survey.log" -Quiet) -or
+                if((Select-String 'Exception:|ReadPixels was called|Shader error|Check gait' "$work/survey.log" -Quiet) -or
                     !(Select-String 'Coast street ms per frame' "$work/survey.log" -Quiet)){throw 'Check player log'}
-                if((Get-ChildItem "$src/*.bmp"|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 29){throw 'Missing or repeated frames'}
+                $frames=Get-ChildItem "$src/*.bmp"|Where-Object LastWriteTimeUtc -ge $start
+                if($frames.Count -lt 61 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 55){
+                    throw 'Missing or repeated frames'
+                }
+                if((Select-String '^Contact ' "$work/survey.log").Count -ne 14 -or
+                    (Select-String '^Sole ' "$work/survey.log").Count -ne 24){throw 'Incomplete hand or foot samples'}
             }
             $ok=$true
         }catch{if(!$Inspect){throw};Write-Warning $_}

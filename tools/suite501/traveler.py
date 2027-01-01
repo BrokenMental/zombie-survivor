@@ -32,12 +32,18 @@ def sculpt(x,y,z,a):
     if y>=-.022:
         return x,y,z
     u=abs(x)
-    cheek=.005*bell(u-.047,.018)*bell(z-1.605,.021)
-    orbit=.012*bell(u-.032,.017)*bell(z-1.632,.012)
+    cheek=.0052*bell(u-.046,.022)*bell(z-1.607,.018)
+    # Lower lid roll, tear trough and the hollow below the cheekbone.
+    cheek+=.0011*bell(u-.033,.017)*bell(z-1.624,.0038)
+    cheek-=.0009*bell(u-.029,.014)*bell(z-1.619+.17*(u-.029),.004)
+    cheek-=.0025*bell(u-.051,.016)*bell(z-1.571,.024)
+    orbit=.0075*bell(u-.032,.017)*bell(z-1.632,.012)
     brow=.006*bell(u-.033,.031)*bell(z-1.652,.011)
     nose=(.014*bell(z-1.612,.033)+.019*bell(z-1.596,.012))*bell(x,.010)
     nose+=.012*bell(u-.011,.007)*bell(z-1.59,.006)
     mouth=.006*bell(x,.03)*bell(z-1.565,.013)
+    mouth+=.0015*bell(u-.004,.0026)*bell(z-1.577,.006)
+    mouth-=.0013*bell(u-.021+.36*(z-1.574),.004)*bell(z-1.577,.012)
     jaw=.006*bell(x,.024)*bell(z-1.53,.012)
     return x,y+(orbit-cheek-brow-nose-mouth-jaw)*min(1,(-y-.022)/.035),z
 
@@ -105,9 +111,9 @@ def lips(u,v):
     t=u*2-1
     x=t*.024
     z=1.564+.0018*t*t+(v-.5)*(.008+.003*bell(abs(t)-.26,.19))*(1-t*t)
-    return x,face_y(x,z)-(.001+.003*sin(pi*v))*(1-t*t),z
+    return x,face_y(x,z)-(.001+.0028*bell(v-.73,.22)+.0033*bell(v-.28,.24))*(1-t*t),z
 surface('Lips',43,13,lips,lip)
-stroke('Lip line',[(x,y-.0003,z) for x,y,z in (lips(i/24,.52) for i in range(25))],.00064,crease)
+stroke('Lip line',[(x,y-.00068,z) for x,y,z in (lips(i/24,.52) for i in range(25))],.00064,crease)
 # Pigmentation follows jawline instead of hiding the cheeks behind a separate shell.
 tree=skin.node_tree
 face_tone=tree.nodes.new('ShaderNodeMixRGB')

@@ -32,7 +32,8 @@ namespace ZombieSurvivor
                 for(int i=0;i<count;i++)
                 {
                     var part=new ModelBuilder();
-                    table.Add(data.ReadString(),part);
+                    var key=data.ReadString();
+                    table.Add(key,part);
                     int pieces=data.ReadInt32();
                     for(int j=0;j<pieces;j++)
                     {
@@ -42,7 +43,8 @@ namespace ZombieSurvivor
                         {
                             Vector3 p=new(data.ReadSingle(),data.ReadSingle(),data.ReadSingle());
                             part.vertices.Add(p);
-                            part.uv.Add(paint==Paint.TravelerHairTaper ? new Vector2(.18f,.12f) :
+                            part.uv.Add(key=="face" && paint==Paint.TravelerSkin ? FaceTone(p) :
+                                paint==Paint.TravelerHairTaper ? new Vector2(.18f,.12f) :
                                 (int)paint>=16 ? PaletteSwatch(paint) :
                                 TexturedSwatch(paint,Mathf.Clamp01(.5f+p.x+.31f*p.z),Mathf.Repeat(.34f+p.y,1)));
                         }
@@ -50,6 +52,36 @@ namespace ZombieSurvivor
                     }
                 }
                 return table;
+            }
+
+            private static Vector2 FaceTone(Vector3 p)
+            {
+                float x=Mathf.Abs(p.x), y=p.y;
+                float Band(float v,float width)=>Mathf.Exp(-v*v/(width*width));
+                float sockets=Band(x-.035f,.022f)*Band(y-.475f,.012f);
+                float cheeks=Band(x-.046f,.024f)*Band(y-.451f,.019f);
+                float chin=Band(y-.395f,.026f)*Band(x,.058f);
+                float shade=.52f+Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.065f,p.z))
+                    *(.47f*sockets-.42f*cheeks+.36f*chin);
+                return SkinUv(Mathf.Clamp01(.5f+5*p.x),Mathf.Clamp01(shade));
+            }
+
+            public void ShapePalm()
+            {
+                // Preserve the five palm rings shared by the phone and weapon poses.
+                for(int i=0;i<VertexCount;i++)
+                {
+                    Vector3 p=vertices[i];
+                    float pad=Mathf.Exp(-Mathf.Pow((p.x+.022f)/.017f,2)-Mathf.Pow(p.y/.032f,2));
+                    float edge=Mathf.Exp(-Mathf.Pow((p.x-.026f)/.015f,2)-Mathf.Pow(p.y/.036f,2));
+                    float weight=Mathf.InverseLerp(-.006f,.019f,p.z);
+                    p.z+=weight*(.006f*pad+.004f*edge-.002f);
+                    p.x-=.003f*pad;
+                    float knuckle=Mathf.InverseLerp(.014f,.046f,p.y);
+                    p.x*=1+.083f*knuckle;
+                    p.y+=knuckle*(.003f*Mathf.Cos(303.5f*p.x+Mathf.PI)-.004f*Mathf.InverseLerp(.02f,.04f,p.x));
+                    vertices[i]=p;
+                }
             }
 
             public void Expression(FaceExpression expression,int blink,int jaw,int gaze)
@@ -76,6 +108,44 @@ namespace ZombieSurvivor
             }
 
             // Articulate the nine existing rings without reordering the phone blend targets.
+            public void OffsetDigit(int first,Vector3 offset)
+            {
+                for(int i=first;i<VertexCount;i++)vertices[i]+=offset;
+            }
+
+            public void WrapFinger(int first,Vector3 joint,float length,bool trigger)
+            {
+                // Cross sections follow a quadratic curve. Y points along the barrel,
+                // Z inward across the front of the grip, X down the magazine.
+                float depth=trigger?.070f:.056f;
+                Vector3 start=new(joint.x,.028f,.005f);
+                Vector3 control=new(joint.x,depth+.009f,.006f);
+                Vector3 end=new(joint.x,depth,.050f);
+                for(int i=first;i<VertexCount;i++)
+                {
+                    var p=vertices[i]-joint;
+                    float t=Mathf.Clamp01(p.y/length+.12f);
+                    var a=Vector3.Lerp(start,control,t);
+                    var b=Vector3.Lerp(control,end,t);
+                    var axis=(b-a).normalized;
+                    vertices[i]=Vector3.Lerp(a,b,t)+new Vector3(p.x,-axis.z*p.z,axis.y*p.z);
+                }
+            }
+
+            public void PhoneEdge(int first,Vector3 wrist,bool thumb)
+            {
+                for(int i=first;i<VertexCount;i++)
+                {
+                    Vector3 p=vertices[i]+wrist;
+                    // Follow the rounded side rail before coming over the glass.
+                    float side=thumb?-1:1;
+                    float turn=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.022f,-.006f,p.z));
+                    p.x+=side*turn*(thumb?.020f:.014f);
+                    if(p.z>-.007f && p.z<.009f)p.x=side*Mathf.Max(.0371f,side*p.x);
+                    vertices[i]=p-wrist;
+                }
+            }
+
             public void BendDigit(int first,Vector3 origin,float length,float middle,float tip)
             {
                 Vector3 a=origin+Vector3.up*(.38f*length)+Vector3.forward*.001f;

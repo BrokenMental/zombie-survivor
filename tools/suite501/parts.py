@@ -34,10 +34,10 @@ def head(x,y,z):
 def torso(x,y,z):
     # Ease the shirt hem up to the waistband, away from the thigh sockets.
     return x*.95,(z-1.11)*.91+.019*bell(z-1.414,.069)+.119*max(0,min(1,(1.15-z)/.255)),-y
-collect('face','Face',16,head,.23)
+collect('face','Face',16,head,.53)
 collect('face','Ear',16,head,.35)
 collect('face','Concha',8,head,.35)
-collect('mouth','Lips',8,head,.35)
+collect('mouth','Lips',8,head,.72)
 collect('face','Nostril',6,head)
 collect('mouth','Lip line',6,head)
 collect('eyes','Brow',6,head)
