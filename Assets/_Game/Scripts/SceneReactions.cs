@@ -7,7 +7,7 @@ namespace ZombieSurvivor
     {
         internal bool RainAt(Vector3 p) => district != null && district.RainExposed(p);
         internal SceneReactions Effects { get; private set; }
-        internal void ShotKick(float strength) => followCamera?.Kick(strength,0);
+        internal void ShotKick(float strength) => followCamera?.ShotKick(strength);
         internal void Incoming(Vector3 source)
         {
             if (!VisualTrial.CameraWork || followCamera == null) return;

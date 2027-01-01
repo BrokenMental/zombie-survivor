@@ -164,7 +164,7 @@ namespace ZombieSurvivor
         }
 
         internal Mesh Advance(Vector3 root, Vector3 travel, float yaw, bool sprinting, bool canTurn, float dt,
-            ArenaDistrict.VerticalAccess stairs = null)
+            ArenaDistrict.VerticalAccess stairs = null, float shoulderRecoil = 0f)
         {
             posingPhone = false;
             Quaternion heading = Quaternion.Euler(0f, yaw, 0f);
@@ -340,17 +340,17 @@ namespace ZombieSurvivor
                     ResetTurn(yaw);
                     gaitBlend = runBlend = 0f;
                     RunTorso = Pose.identity;
-                    return Breathe(dt);
+                    return Breathe(dt, shoulderRecoil);
                 }
                 Mesh.name = "Traveler (settling)";
             }
             else
             {
-                if (!canTurn || !Turn(root, yaw, dt)) return Breathe(dt);
+                if (!canTurn || !Turn(root, yaw, dt)) return Breathe(dt, shoulderRecoil);
                 Mesh.name = "Traveler (turn step)";
             }
 
-            AnimateTorso(out Vector3 hips);
+            AnimateTorso(out Vector3 hips, shoulderRecoil);
             skeleton?.Begin(hips, RunTorso);
             if (VisualTrial.Motion)
             {
@@ -387,11 +387,17 @@ namespace ZombieSurvivor
             return Mesh;
         }
 
-        private Mesh Breathe(float dt)
+        private Mesh Breathe(float dt, float shoulderRecoil)
         {
             // Idle uses the bind-pose mesh, so the last animated footprint is no longer valid.
             for (int i = 0; i < feet.Length; i++)
                 solePoses[i] = new Pose(RestAnkle + feet[i].RestOffset + new Vector3(0, -.099f, .0485f), Quaternion.identity);
+            if (shoulderRecoil > 0f)
+            {
+                breathRefresh = 0f;
+                return PoseUpperBody(Quaternion.Euler(-shoulderRecoil, 0f, 0f), Quaternion.identity);
+            }
+            RunTorso = Pose.identity;
             if (!VisualTrial.Motion) return poses.Idle;
             exertion = Mathf.MoveTowards(exertion,0f,.23f*dt);
             breath += dt * Mathf.Lerp(1.75f,3.6f,exertion);
@@ -451,7 +457,7 @@ namespace ZombieSurvivor
             }
         }
 
-        private void AnimateTorso(out Vector3 hips)
+        private void AnimateTorso(out Vector3 hips, float shoulderRecoil)
         {
             float stride = 2f * Mathf.PI * Phase;
             float walk = Mathf.Max(0f, gaitBlend - runBlend);
@@ -474,7 +480,7 @@ namespace ZombieSurvivor
                 hips += body.InverseTransformVector(Vector3.down * Mathf.Min(.09f, drop));
             }
             int torsoEnd = poses.Legs[0].start;
-            if (gaitBlend <= 0f)
+            if (gaitBlend <= 0f && shoulderRecoil <= 0f)
             {
                 RunTorso = Pose.identity;
                 for (int i = 0; i < torsoEnd; i++)
@@ -491,7 +497,7 @@ namespace ZombieSurvivor
             float bob = Mathf.Cos(2f * stride);
             RunTorso = new Pose(new Vector3(-shift * (.022f * walk + .032f * runBlend),
                 -(.030f + .020f * bob) * walk - .023f * bob * runBlend, .035f * runBlend),
-                Quaternion.Euler((5f + bob) * runBlend + .9f * bob * walk,
+                Quaternion.Euler((5f + bob) * runBlend + .9f * bob * walk - shoulderRecoil,
                     chestLag * gaitBlend - swing * (8f * walk + 15f * runBlend), shift * (1.7f * walk - 5f * runBlend)));
             BendTorso(hips, torsoEnd);
         }

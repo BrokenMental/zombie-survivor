@@ -66,6 +66,57 @@ namespace ZombieSurvivor.Editor
                 }
             }
 
+            private void VerifyShotMotion(FollowCamera camera)
+            {
+                var pistol = WeaponController.ShotMotion.For(WeaponSettings.WeaponModel.Pistol);
+                var smg = WeaponController.ShotMotion.For(WeaponSettings.WeaponModel.Smg);
+                var rifle = WeaponController.ShotMotion.For(WeaponSettings.WeaponModel.Rifle);
+                var shotgun = WeaponController.ShotMotion.For(WeaponSettings.WeaponModel.Shotgun);
+                Check(pistol.MuzzleDegrees > rifle.MuzzleDegrees && rifle.ShoulderDegrees > pistol.ShoulderDegrees
+                    && shotgun.ShoulderDegrees > rifle.ShoulderDegrees && smg.ShoulderDegrees < pistol.ShoulderDegrees,
+                    "handgun pivots at the wrist and long guns load the shoulder");
+                foreach (var motion in new[] { smg, pistol, rifle, shotgun })
+                {
+                    Check(motion.Wrist(0f) > 0f && motion.Shoulder(0f) == 0f
+                        && motion.Wrist(.025f) == 1f && motion.Shoulder(.05f) == motion.ShoulderDegrees
+                        && motion.Wrist(motion.Recovery) == 0f && motion.Shoulder(motion.Recovery) == 0f,
+                        $"shot motion peaks and settles by {motion.Recovery}s");
+                }
+                Check(smg.Recovery < .17f && shotgun.Recovery < .29f &&
+                    WeaponController.ShotMotion.For(WeaponSettings.WeaponModel.Club).Wrist(0f) == 0f,
+                    "rapid fire settles between rounds and melee has no muzzle kick");
+
+                var savedMode = camera.Mode;
+                bool steady = RuntimeOptions.Steady;
+                try
+                {
+                    if (steady) RuntimeOptions.Change(3);
+                    camera.SetMode(FollowCamera.CameraMode.Orbit, false);
+                    var heading = camera.Heading;
+                    camera.ShotKick(shotgun.CameraDegrees);
+                    camera.ShotKick(shotgun.CameraDegrees);
+                    Check(camera.ShotPitch == shotgun.CameraDegrees && camera.Heading == heading,
+                        "repeated camera kick is bounded and leaves heading unchanged");
+                    camera.SetMode(FollowCamera.CameraMode.FirstPerson, false);
+                    Check(camera.ShotPitch == 0f, "camera switch clears shot motion");
+                    camera.ShotKick(shotgun.CameraDegrees);
+                    Check(camera.ShotPitch > 0f && camera.ShotPitch < shotgun.CameraDegrees,
+                        "first person uses a smaller lift");
+                    RuntimeOptions.Change(3);
+                    camera.ShotKick(shotgun.CameraDegrees);
+                    Check(camera.ShotPitch == 0f, "steady mode suppresses shot motion");
+                    RuntimeOptions.Change(3);
+                    camera.SetMode(FollowCamera.CameraMode.Overview, false);
+                    camera.ShotKick(shotgun.CameraDegrees);
+                    Check(camera.ShotPitch == 0f, "overview stays still during fire");
+                }
+                finally
+                {
+                    if (RuntimeOptions.Steady != steady) RuntimeOptions.Change(3);
+                    camera.SetMode(savedMode, false);
+                }
+            }
+
             private void VerifyDoorSearch(ArenaDistrict district)
             {
                 // Compare with a full scan so an omitted cell or a change in door order fails.
@@ -588,6 +639,7 @@ namespace ZombieSurvivor.Editor
 
                 session.Restart();
                 session.Weapons.enabled = false;
+                VerifyShotMotion(session.ArenaCamera.GetComponent<FollowCamera>());
                 VerifyDoorSearch(district);
                 var door = district.BuildingDoors.First(d => d.RequiredKey == InventoryItem.ShopKey);
                 var cabinet = door.Barricade;

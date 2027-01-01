@@ -77,6 +77,39 @@ namespace ZombieSurvivor
         private AudioSource shotAudio;
         private FollowCamera view;
         private float lastVisualShot = float.NegativeInfinity;
+        private ShotMotion shotMotion;
+
+        internal readonly struct ShotMotion
+        {
+            internal readonly float MuzzleDegrees, Retreat, ShoulderDegrees, CameraDegrees, Recovery;
+
+            private ShotMotion(float muzzle, float retreat, float shoulder, float camera, float recovery)
+            {
+                MuzzleDegrees = muzzle;
+                Retreat = retreat;
+                ShoulderDegrees = shoulder;
+                CameraDegrees = camera;
+                Recovery = recovery;
+            }
+
+            internal static ShotMotion For(WeaponSettings.WeaponModel model) => model switch
+            {
+                WeaponSettings.WeaponModel.Pistol => new ShotMotion(13f, .085f, 1.6f, .34f, .18f),
+                WeaponSettings.WeaponModel.Smg => new ShotMotion(4f, .055f, 1.1f, .18f, .13f),
+                WeaponSettings.WeaponModel.Rifle => new ShotMotion(7f, .105f, 3.6f, .52f, .22f),
+                WeaponSettings.WeaponModel.Shotgun => new ShotMotion(11f, .15f, 6f, .82f, .28f),
+                _ => default
+            };
+
+            // The wrist moves on discharge. The shoulder absorbs the kick slightly later.
+            internal float Wrist(float age) => age >= Recovery ? 0f :
+                (.55f + .45f * Phase(age, 0f, .025f)) * (1f - Phase(age, .025f, Recovery * .85f));
+
+            internal float Shoulder(float age) => age >= Recovery ? 0f :
+                ShoulderDegrees * Phase(age, 0f, .05f) * (1f - Phase(age, .05f, Recovery));
+        }
+
+        internal float ShoulderRecoil => shotMotion.Shoulder(Time.time - lastVisualShot);
         private float attackBlend;
         private float clubStarted = float.NegativeInfinity;
         private bool clubImpactPending;
@@ -399,6 +432,7 @@ namespace ZombieSurvivor
             }
             Supply.SpendUse();
             lastVisualShot = Time.time;
+            shotMotion = ShotMotion.For(ModelFor(settings));
 
             for (int i = 0; i < settings.pellets; i++)
             {
@@ -408,8 +442,7 @@ namespace ZombieSurvivor
                 bullet.Launch(Session, origin, PelletDirection(settings, AimDirection, i), settings);
             }
             ShotsFired++;
-            if (VisualTrial.CameraWork) Session.ShotKick(settings.pellets>1 ? .84f :
-                settings.recoilPushback>.1f ? .48f : .26f);
+            if (VisualTrial.CameraWork) Session.ShotKick(shotMotion.CameraDegrees);
             if (settings.recoilPushback > 0f && Session.Player != null)
                 Session.Player.ApplyRecoilPushback(-AimDirection, settings.recoilPushback);
             Session.EmitNoise(origin, (settings.pellets > 1 ? 54f : 44f) * (Suppressed ? .42f : 1f));
@@ -488,7 +521,7 @@ namespace ZombieSurvivor
             bool fists = model == WeaponSettings.WeaponModel.Fists;
             bool melee = model == WeaponSettings.WeaponModel.Club || fists;
             float age = Time.time - lastVisualShot;
-            float kick = Mathf.Clamp01(1 - age / .14f);
+            float kick = shotMotion.Wrist(age);
             bool hideWeapon = Session.InFlight || Session.Driving || Session.IsCinematicPlaying || Session.State == EncounterSession.SessionState.Ready || fists
                 || player.IsClimbingLadder || (player.IsUsingObstacle && !player.IsStrikingWindow);
             bool firstPerson = !Session.Driving && !Session.IsCinematicPlaying && view != null && view.Mode == FollowCamera.CameraMode.FirstPerson;
@@ -511,9 +544,9 @@ namespace ZombieSurvivor
                 * (1f - Phase(clubAge, ClubFollowThroughAt, ClubRecoveredAt)) : 0f;
             float flinch = firstPerson ? player.HitReaction : 0f;
             float pitch = -Mathf.Asin(Mathf.Clamp(AimDirection.y, -1f, 1f)) * Mathf.Rad2Deg + 16f * flinch;
-            Quaternion aim = Quaternion.Euler(pitch - 12f * kick, 0f, 0f);
+            Quaternion aim = Quaternion.Euler(pitch - shotMotion.MuzzleDegrees * kick, 0f, 0f);
             Vector3 barrel = gunModel.transform.localPosition;
-            Vector3 ready = aim * barrel + Vector3.back * (melee ? 0f : .18f * kick) + Vector3.down * (.08f * flinch);
+            Vector3 ready = aim * barrel + Vector3.back * (shotMotion.Retreat * kick) + Vector3.down * (.08f * flinch);
             Pose standingCarry = CarryPose(model, player.ArmSwing, false, firearmLowReady);
             float running = player.RunPoseWeight;
             Pose runTorso = player.TorsoPose;
@@ -547,6 +580,9 @@ namespace ZombieSurvivor
             {
                 float wide = Mathf.InverseLerp(.5f, 1.3f, Session.ArenaCamera.aspect);
                 Vector3 eyeOffset = Vector3.Lerp(new Vector3(.11f, -.105f, .25f), new Vector3(.25f, -.16f, .04f), wide);
+                // Keep short barrels visible through the return stroke, clear of the action row.
+                if (model == WeaponSettings.WeaponModel.Pistol) eyeOffset += new Vector3(-.07f, .095f, .06f);
+                else if (model == WeaponSettings.WeaponModel.Smg) eyeOffset += new Vector3(-.05f, .045f, 0f);
                 ready += eyeOffset;
                 if (melee) carry.position += new Vector3(eyeOffset.x * .55f, .04f, .32f + eyeOffset.z);
             }

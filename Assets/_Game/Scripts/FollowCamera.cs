@@ -29,6 +29,19 @@ namespace ZombieSurvivor
         private Vector3 walkLead, lastPosition;
         private float driveLead, brakeHold, lastSpeed, shoulderShift, cabinBlend;
         private Vector2 kick;
+        private float shotStart, shotLift;
+
+        // Replace the last pulse, never integrate into the player's look angles.
+        internal void ShotKick(float degrees)
+        {
+            shotStart = Time.time;
+            shotLift = RuntimeOptions.Steady || Mode == CameraMode.Overview ? 0f :
+                Mode == CameraMode.FirstPerson ? degrees * .45f : degrees;
+        }
+
+        internal float ShotPitch => RuntimeOptions.Steady ? 0f :
+            shotLift * Mathf.SmoothStep(1f, 0f, (Time.time - shotStart) / .135f);
+
         internal void Kick(float vertical, float horizontal)
         {
             if (RuntimeOptions.Steady || Mode==CameraMode.FirstPerson || Mode==CameraMode.Overview) return;
@@ -156,6 +169,7 @@ namespace ZombieSurvivor
             boomReady = false;
             releaseDelay = retractSpeed = extendSpeed = 0f;
             kick=Vector2.zero;
+            shotLift = 0f;
             lastSpeed=brakeHold=shoulderShift=cabinBlend=0;
             walkLead = Vector3.zero;
             driveLead = 0f;
@@ -397,7 +411,8 @@ namespace ZombieSurvivor
                 Vector3 lieEye = target.position - target.forward * .53f + Vector3.down * .22f;
                 Vector3 eye = player != null && player.LieBlend > 0f
                     ? Vector3.Lerp(standEye, lieEye, player.LieBlend) : standEye;
-                transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f), rotation);
+                transform.SetPositionAndRotation(ArenaCover.CameraPosition(eye, eye + Heading * .09f),
+                    Quaternion.Euler(pitch - ShotPitch, yaw, 0f));
                 return;
             }
             if (player != null && player.IsUsingObstacle)
@@ -580,7 +595,7 @@ namespace ZombieSurvivor
             }
             if (VisualTrial.CameraWork)
                 kick = RuntimeOptions.Steady || kick.sqrMagnitude < .0001f ? Vector2.zero : kick*Mathf.Exp(-16f*dt);
-            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch+kick.x, viewYaw+kick.y, 0f));
+            transform.SetPositionAndRotation(position, Quaternion.Euler(boomPitch+kick.x-ShotPitch, viewYaw+kick.y, 0f));
         }
 
         // Retract before the outer end of a turning boom crosses a corner. These

@@ -2007,7 +2007,7 @@ namespace ZombieSurvivor
                 BodyVisual.localPosition = Vector3.up * (rigRoot.y - transform.position.y);
             }
             Mesh pose = travelerRig.Advance(rigRoot, gaitTravel, renderedYaw, IsSprinting,
-                canTurnInPlace, Time.deltaTime, stairs);
+                canTurnInPlace, Time.deltaTime, stairs, arena != null && arena.Weapons != null ? arena.Weapons.ShoulderRecoil : 0f);
             if (bodyModel.sharedMesh != pose) bodyModel.sharedMesh = pose;
             if (VisualTrial.Vehicles && Time.time < dismountUntil && stairs == null)
             {
