@@ -67,8 +67,8 @@ s=replace(s,'            TravelerDigit(model, thumb + Vector3.up','            r
             TravelerDigit(model,thumb+Vector3.up*.018f,.062f,.0125f,.0135f,.012f);
             if(tool!=0)
             {
-                var baseJoint=new Vector3(-.023f,-.020f,.002f);
-                model.RotateFrom(thumbStart,thumb,Quaternion.Euler(143,0,0));
+                var baseJoint=tool==3?new Vector3(-.027f,-.004f,.005f):new Vector3(-.023f,-.020f,.002f);
+                model.RotateFrom(thumbStart,thumb,Quaternion.Euler(tool==3?63:143,0,0));
                 model.OffsetDigit(thumbStart,baseJoint-thumb);
             }
             else
@@ -157,6 +157,60 @@ s=replace(load(rig),'                        float edge = (foot.Pitch','        
                         float edge=.145f*.88f+(foot.Pitch>0f?.065f:-.065f);
                         clearance=edge*Mathf.Sin(angle)+.100f*(Mathf.Cos(angle)-1f);
 """)
+s=s.replace('float shoulderRecoil = 0f)\n        {\n            posingPhone = false;',"""float shoulderRecoil = 0f, EncounterSession ground = null)
+        {
+            posingPhone = false;""",1)
+# Keep the slope out of the next frame's ankle pitch limiter.
+s=s.replace('internal float Yaw, Pitch,','internal float Yaw, Grade, Pitch,')
+s=s.replace('float previousPitch = foot.Pitch;', 'float previousPitch = foot.Pitch+foot.Grade;\n                    foot.Pitch=previousPitch;\n                    foot.Grade=0;')
+s=s.replace('foot.Pitch = 0f;', 'foot.Grade = foot.Pitch = 0f;')
+s=s.replace('foot.StopStartPitch = foot.Pitch;', 'foot.Grade=0; foot.StopStartPitch = foot.Pitch;')
+s=s.replace('if (shift.sqrMagnitude > limit * limit)','if (stairs == null && shift.sqrMagnitude > limit * limit)')
+s=s.replace('float toe = Mathf.Cos(yaw * Mathf.Deg2Rad) * .05f;', 'float toe = Mathf.Cos(yaw * Mathf.Deg2Rad) * .065f;')
+s=s.replace('stance = .46f;', 'stance = .51f;')
+s=s.replace('            foot.Position.y += .21f * clearance;', '''            float riseTime=Mathf.Clamp01(Mathf.Abs(next.y-plant.y)/.37f);
+            foot.Position.y += (.21f+.09f*riseTime)*clearance;''')
+s=s.replace('                    if (stairs != null) continue;',"""                    if(stairs!=null)
+                    {
+                        float facingZ=Mathf.Cos(foot.Yaw*Mathf.Deg2Rad);
+                        float toe=foot.Position.z+facingZ*.065f;
+                        if(!foot.Swinging)foot.Position.y=stairs.FloorY(toe,false)+.100f;
+                        else
+                        {
+                            float r=foot.Pitch*Mathf.Deg2Rad;
+                            float c=Mathf.Cos(r),s=Mathf.Sin(r);
+                            float Required(float z)=>stairs.FloorY(foot.Position.z+facingZ*(z*c-.1f*s),false)+.10f*c+z*s;
+                            // Sample across a nosing, where the two ends can be on different steps.
+                            float minimum=Required(-.0626f);
+                            for(int k=1;k<=12;k++)
+                                minimum=Mathf.Max(minimum,Required(-.0626f+k*(.2552f/12)));
+                            foot.Position.y=Mathf.Max(foot.Position.y,minimum+.002f);
+                        }
+                        continue;
+                    }""",1)
+s=s.replace('                    // Match clearance to the active footwear geometry',"""                    if(ground!=null && poses.WearingShoes && Mathf.Abs(root.y-ground.StreetHeight(root)-1)<.065f)
+                    {
+                        var along=Quaternion.Euler(0,foot.Yaw,0)*Vector3.forward;
+                        float heel=ground.StreetHeight(foot.Position-along*.0626f);
+                        float toe=ground.StreetHeight(foot.Position+along*.1926f);
+                        float grade=Mathf.Atan2(toe-heel,.2552f);
+                        if(Mathf.Abs(grade)>.001f && Mathf.Abs(grade)<.46f)
+                        {
+                            float pitch=foot.Pitch*Mathf.Deg2Rad;
+                            float relative=pitch-grade;
+                            float contactEdge=pitch>0?.1926f:-.0626f;
+                            float baseY=heel+.0626f*Mathf.Tan(grade)+root.y-ground.StreetHeight(root)-1;
+                            float height=(contactEdge*Mathf.Sin(pitch)+.100f*Mathf.Cos(pitch))/Mathf.Cos(grade);
+                            foot.Grade=grade*Mathf.Rad2Deg;
+                            foot.Pitch=relative*Mathf.Rad2Deg;
+                            foot.Position.y=baseY+height+swingLift*liftCurve*gaitBlend;
+                            continue;
+                        }
+                    }
+                    // Match clearance to the active footwear geometry""")
+s=s.replace('Mathf.Min(.09f, drop)','Mathf.Min(stairStride?.30f:.09f, drop)')
+s=s.replace('        private void AnimateTorso(', '        private bool stairStride;\n        private void AnimateTorso(')
+s=s.replace('            Quaternion heading = Quaternion.Euler(0f, yaw, 0f);\n            float distance', '            stairStride=stairs!=null;\n            Quaternion heading = Quaternion.Euler(0f, yaw, 0f);\n            float distance')
 save(rig,s)
 weapons='ArenaModels.Weapons.cs'
 s=load(weapons)
@@ -187,7 +241,19 @@ s=s.replace('age >= ReachDuration','age >= (OnRail?.46f:ReachDuration)')
 s=s.replace('blend = Mathf.Sin((age / ReachDuration) * Mathf.PI);',"""blend = OnRail
                 ? Mathf.SmoothStep(0,1,age/.09f)*(1-Mathf.SmoothStep(0,1,Mathf.InverseLerp(.31f,.46f,age)))
                 : Mathf.Sin((age / ReachDuration) * Mathf.PI);""")
+s=s.replace('new Vector3(.062f, .377f, .170f)','new Vector3(.046f, .370f, .143f)')
+s=s.replace('float angle = 62f * entry + 251f * turn + 47f * rise;',
+    'float angle = 59f * entry + 247f * turn + 54f * rise;')
+s=s.replace('int direction=IsWakingUp?',"""if(expression==ArenaModels.FaceExpression.Yawning)
+                blink=Mathf.RoundToInt(7*Mathf.SmoothStep(0,1,Mathf.Min((Time.time-cinematicArmStarted)/.46f,(1.65f-Time.time+cinematicArmStarted)/.38f)));
+            int direction=IsWakingUp?""")
+s=s.replace('arena.Weapons.ShoulderRecoil : 0f);','arena.Weapons.ShoulderRecoil : 0f, arena);')
+s=s.replace('new Vector3(.108f, .456f, .017f)','new Vector3(.103f, .451f, .010f)')
 save(player,s)
+wake='ArenaModels.WakeUp.cs'
+s=load(wake).replace('float scanYaw = -46f * glanceLeft + 90f * glanceRight - 31f * settle;',
+    'float scanYaw = -38f * glanceLeft + 76f * glanceRight - 28f * settle;')
+save(wake,s)
 district='ArenaDistrict.cs'
 save(district,load(district).replace('internal Transform Grip => movingPart;',
     'internal Transform Grip => movingPart;\n            internal bool SlidingGrip => doorSlide != 0;'))
@@ -219,12 +285,13 @@ s=s.replace('Vector3 handMirror = new(side, 1f, 1f);','''Vector3 handMirror = ne
             float blend=phase-gripFrame;''')
 s=s.replace('Vector3.Lerp(point, graspVertices[i], grasp)','Vector3.Lerp(gripSteps[gripFrame][i],gripSteps[gripFrame+1][i],blend)')
 s=s.replace('Vector3.Lerp(normal, graspNormals[i], grasp)','Vector3.Lerp(normalSteps[gripFrame][i],normalSteps[gripFrame+1][i],blend)')
-s=s.replace('private readonly Vector3[] graspVertices;',"""private static readonly Vector3[][] toolPoints=new Vector3[2][];
-        private static readonly Vector3[][] toolNormals=new Vector3[2][];
+s=s.replace('private readonly Vector3[] graspVertices;',"""private static readonly Vector3[][] toolPoints=new Vector3[3][];
+        private static readonly Vector3[][] toolNormals=new Vector3[3][];
         private Quaternion toolAngle;
+        private bool grippingRail;
         private Vector2 toolWeight;
         private readonly Vector3[] graspVertices;""")
-s=s.replace('                    for(int k=0;k<=8;k++)',"""                    for(int k=0;k<2;k++)
+s=s.replace('                    for(int k=0;k<=8;k++)',"""                    for(int k=0;k<3;k++)
                     {
                         var tool=ArenaModels.TravelerHand(true,1,k+1);
                         toolPoints[k]=tool.vertices;
@@ -232,13 +299,15 @@ s=s.replace('                    for(int k=0;k<=8;k++)',"""                    f
                         UnityEngine.Object.Destroy(tool);
                     }
                     for(int k=0;k<=8;k++)""")
-s=s.replace('float fold = 0f)','float fold = 0f, Vector2 tools = default, Quaternion toolFrame = default)')
+s=s.replace('float fold = 0f)','float fold = 0f, Vector2 tools = default, Quaternion toolFrame = default, bool railGrip = false)')
 s=s.replace('if (!visible || (rightWrist','if (!visible || (tools==Vector2.zero && toolWeight==Vector2.zero && rightWrist')
 s=s.replace('            folded = fold;',"""            toolWeight=tools;
             toolAngle=toolFrame;
+            grippingRail=railGrip;
             folded = fold;""")
 s=s.replace('            Vector3 handMirror =',"""            int tool=side>0?0:1;
             float weight=toolWeight[tool];
+            if(tool==0 && grippingRail)tool=2;
             if(weight>0)
             {
                 var orientation=toolAngle*Quaternion.LookRotation(-side*Vector3.right,Vector3.forward);
@@ -252,6 +321,23 @@ s=s.replace('                positions[start] = handCenter',"""                i
                     normal=Vector3.Slerp(normal,toolNormals[tool][i],weight);
                 }
                 positions[start] = handCenter""")
+s=s.replace('            Vector3 handMirror = new(side, 1f, 1f);',"""            if(yawn>0)
+            {
+                var cover=Quaternion.LookRotation(Vector3.back,new Vector3(-.86f,.51f,0));
+                handAngle=Quaternion.Slerp(handAngle,cover,yawn);
+                handCenter=Vector3.Lerp(handCenter,wrist+cover*Vector3.up*.021f,yawn);
+            }
+            Vector3 handMirror = new(side, 1f, 1f);""")
+s=s.replace('                if (phoneGrip <= 0f || gripVertices == null) continue;',"""                // Ease the palm base toward the forearm axis before the wrist bends.
+                float join=Mathf.SmoothStep(0,1,Mathf.InverseLerp(-.009f,-.049f,point.y));
+                if(join>0 && i<122 && plant<=0)
+                {
+                    var wristTurn=Quaternion.FromToRotation(handAngle*Vector3.up,forearm);
+                    var fallback=wrist+wristTurn*(handAngle*Vector3.Scale(point+Vector3.up*.021f,handMirror));
+                    positions[start]=Vector3.Lerp(positions[start],fallback,join);
+                    normals[start]=Vector3.Slerp(normals[start],wristTurn*normals[start],join);
+                }
+                if (phoneGrip <= 0f || gripVertices == null) continue;""")
 save(arms,s)
 controller='WeaponController.cs'
 s=load(controller)
@@ -284,18 +370,18 @@ s=s.replace('                player.UpdatePhoneVisual(phone);',"""              
                     finalLeft=Vector3.Lerp(finalLeft,body.InverseTransformPoint(leftAnchor),tools.y);
                 }
                 player.UpdatePhoneVisual(phone);""")
-s=s.replace('yawn, grasp, plant, fold);','yawn, grasp, plant, fold,tools,toolFrame);')
+s=s.replace('yawn, grasp, plant, fold);','yawn, grasp, plant, fold,tools,toolFrame,player.OnRail && player.HasReach(out _,out _));')
 save(controller,s)
 for name,checks in {
     models:['partial class ModelBuilder','FieldShoe(center','model.FieldLeg(hip','var points = coatRest;','model.PhoneEdge(first','model.PhoneEdge(thumbStart','model.WrapFinger'],
     env:['model.Masonry(center,extent','Steam-bent teak'],
     hotel:['model.ClosetFront(sliding)','model.Masonry(center,size'],
     z:['model.Coat(kind','model.Infected(origin'],
-    player:['ArenaModels.CoastFeatures','CopyPropertiesFromMaterial','blend = OnRail','OnRail?.46f'],
-    arms:['.045f, .043f, .041f, .039f','toolWeight=tools','point,toolPoints'],
+    player:['ArenaModels.CoastFeatures','CopyPropertiesFromMaterial','blend = OnRail','OnRail?.46f','0f, arena);','blink=Mathf.RoundToInt(7'],
+    arms:['.045f, .043f, .041f, .039f','toolWeight=tools','point,toolPoints','var wristTurn','grippingRail=railGrip'],
     controller:['fold,tools,toolFrame','player.OnRail','tools.y=feed'],
     session:['interaction.container.Grip,interaction.container.SlidingGrip'],
-    rig:['float edge=.145f*.88f']
+    rig:['float edge=.145f*.88f','EncounterSession ground = null','foot.Grade=grade','stairStride=stairs!=null']
 }.items():
     for check in checks:
         if check not in load(name): raise ValueError(f'Campaign source changed: {name} {check}')

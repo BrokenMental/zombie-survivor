@@ -4,9 +4,9 @@ param([string]$Unity='C:\Program Files\Unity\Hub\Editor\6000.6.12f1\Editor\Unity
       [switch]$Inspect,[switch]$Survey,[switch]$Rules)
 $ErrorActionPreference='Stop'
 $base=(Resolve-Path "$PSScriptRoot/../..").Path
-$dest="$base/Builds/CoastContact"
+$dest="$base/Builds/CoastGesture"
 if($Survey -and !$Inspect){throw 'Survey requires interactive inspection.'}
-if(Test-Path $dest){throw 'Preserve the previous CoastContact first.'}
+if(Test-Path $dest){throw 'Preserve the previous CoastGesture first.'}
 & "$base/tools/ValidationStorage.ps1"
 & "$base/tools/ValidationStorage.ps1" -Run {
     param($work)
@@ -45,13 +45,15 @@ if(Test-Path $dest){throw 'Preserve the previous CoastContact first.'}
                 $start=[DateTime]::UtcNow
                 $player=Start-Process "$src/Builds/Windows-Polish/ZombieSurvivor.exe" -WorkingDirectory $src -WindowStyle Normal -PassThru -ArgumentList "-zs-no-save -noaudio -screen-fullscreen 0 -screen-width 1280 -screen-height 720 -logFile ""$work/survey.log"""
                 if(!$player.WaitForExit(90000) -or $player.ExitCode){throw 'Player failed'}
-                if((Select-String 'Exception:|ReadPixels was called|Shader error|Check gait' "$work/survey.log" -Quiet) -or
+                if((Select-String 'Exception:|ReadPixels was called|Shader error|Check gait|Gesture sequence incomplete' "$work/survey.log" -Quiet) -or
                     !(Select-String 'Coast street ms per frame' "$work/survey.log" -Quiet)){throw 'Check player log'}
                 $frames=Get-ChildItem "$src/*.bmp"|Where-Object LastWriteTimeUtc -ge $start
-                if($frames.Count -lt 61 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 55){
+                if($frames.Count -lt 139 -or ($frames|Get-FileHash|Select-Object -ExpandProperty Hash -Unique).Count -lt 130){
                     throw 'Missing or repeated frames'
                 }
-                if((Select-String '^Contact ' "$work/survey.log").Count -ne 14 -or
+                if((Select-String '^Terrain ' "$work/survey.log").Count -ne 48 -or
+                    (Select-String '^Digits ' "$work/survey.log").Count -ne 14 -or
+                    (Select-String '^Contact ' "$work/survey.log").Count -ne 14 -or
                     (Select-String '^Sole ' "$work/survey.log").Count -ne 24){throw 'Incomplete hand or foot samples'}
             }
             $ok=$true

@@ -32,12 +32,12 @@ def sculpt(x,y,z,a):
     if y>=-.022:
         return x,y,z
     u=abs(x)
-    cheek=.0052*bell(u-.046,.022)*bell(z-1.607,.018)
+    cheek=.0045*bell(u-.046,.026)*bell(z-1.607,.024)
     # Lower lid roll, tear trough and the hollow below the cheekbone.
     cheek+=.0011*bell(u-.033,.017)*bell(z-1.624,.0038)
-    cheek-=.0009*bell(u-.029,.014)*bell(z-1.619+.17*(u-.029),.004)
+    cheek-=.00055*bell(u-.029,.014)*bell(z-1.619+.17*(u-.029),.004)
     cheek-=.0025*bell(u-.051,.016)*bell(z-1.571,.024)
-    orbit=.0075*bell(u-.032,.017)*bell(z-1.632,.012)
+    orbit=.0058*bell(u-.032,.020)*bell(z-1.632,.015)
     brow=.006*bell(u-.033,.031)*bell(z-1.652,.011)
     nose=(.014*bell(z-1.612,.033)+.019*bell(z-1.596,.012))*bell(x,.010)
     nose+=.012*bell(u-.011,.007)*bell(z-1.59,.006)

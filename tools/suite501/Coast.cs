@@ -62,7 +62,7 @@ namespace ZombieSurvivor
                 float cheeks=Band(x-.046f,.024f)*Band(y-.451f,.019f);
                 float chin=Band(y-.395f,.026f)*Band(x,.058f);
                 float shade=.52f+Mathf.SmoothStep(0,1,Mathf.InverseLerp(.02f,.065f,p.z))
-                    *(.47f*sockets-.42f*cheeks+.36f*chin);
+                    *(.22f*sockets-.28f*cheeks+.25f*chin);
                 return SkinUv(Mathf.Clamp01(.5f+5*p.x),Mathf.Clamp01(shade));
             }
 
@@ -194,7 +194,33 @@ namespace ZombieSurvivor
                 for(int i=first;i<VertexCount;i++) vertices[i]=center+rotation*vertices[i];
             }
 
-            public void Coast(string key) => AppendUndeadHead(coast[key],Vector3.zero);
+            public void Coast(string key)
+            {
+                int start=VertexCount;
+                AppendUndeadHead(coast[key],Vector3.zero);
+                if(key!="face")return;
+                // Feather the light across the malar plane without flattening the nose or lips.
+                var shape=coast[key];
+                var sums=new Vector3[shape.VertexCount];
+                for(int t=0;t<shape.triangles.Count;t+=3)
+                {
+                    int a=shape.triangles[t],b=shape.triangles[t+1],c=shape.triangles[t+2];
+                    var n=Vector3.Cross(shape.vertices[b]-shape.vertices[a],shape.vertices[c]-shape.vertices[a]);
+                    sums[a]+=n;sums[b]+=n;sums[c]+=n;
+                }
+                for(int i=0;i<sums.Length;i++)
+                {
+                    var p=shape.vertices[i];
+                    if(p.z<.046f || sums[i].sqrMagnitude<1e-13f)continue;
+                    float x=Mathf.Abs(p.x);
+                    float w=Mathf.SmoothStep(0,1,Mathf.InverseLerp(.012f,.029f,x))
+                        *Mathf.SmoothStep(0,1,Mathf.InverseLerp(.073f,.052f,x))
+                        *Mathf.Exp(-Mathf.Pow((p.y-.458f)/.036f,2));
+                    if(w<.01f)continue;
+                    var plane=new Vector3(p.x*7,(p.y-.454f)*3,1).normalized;
+                    smoothNormals.Add((start+i,Vector3.Slerp((sums[i]*10000).normalized,plane,.51f*w)));
+                }
+            }
 
             private Vector3[] coatRest;
             private static readonly Dictionary<EnemySettings.EnemyKind,ModelBuilder> coats=new();

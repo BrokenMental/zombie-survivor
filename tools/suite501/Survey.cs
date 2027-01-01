@@ -30,13 +30,17 @@ namespace ZombieSurvivor
             const int digit=8*9+2;
             float nearest=float.PositiveInfinity;
             int finger=-1;
+            var gaps=new float[5];
+            System.Array.Fill(gaps,float.PositiveInfinity);
             for(int i=end-5*digit;i<end;i++)
             {
-                if(key.StartsWith("trigger") && i>=end-4*digit)break;
+                int index=5-(end-i+digit-1)/digit;
                 var p=prop.InverseTransformPoint(arms.transform.TransformPoint(v[i]));
                 float d=distance(p);
-                if(d<nearest){nearest=d;finger=5-(end-i+digit-1)/digit;}
+                gaps[index]=Mathf.Min(gaps[index],d*1000);
+                if(d<nearest && (index==0 || !key.StartsWith("trigger"))){nearest=d;finger=index;}
             }
+            Debug.Log($"Digits {key} "+string.Join(" ",System.Array.ConvertAll(gaps,x=>x.ToString("F2"))));
             Debug.Log($"Contact {key} mm={nearest*1000:F2} digit={finger}");
         }
 
@@ -70,10 +74,51 @@ namespace ZombieSurvivor
             yield return new WaitForSeconds(.28f);
             yield return Frame("light");
             lightsOnRemaining=0;
+            for(int i=0;i<5;i++)
+            {
+                introStepElapsed=WakeDelay+.15f+i*.65f;
+                yield return Frame("wake"+i);
+            }
             introStepElapsed=SeatTime;
             roomScan=3;
             yield return new WaitForSeconds(1f);
             yield return Frame("intro");
+            seatedLineRead=true;
+            for(int i=0;i<5;i++)
+            {
+                introStepElapsed=SeatTime+.35f+i*.43f;
+                yield return Frame("stand"+i);
+            }
+            float until=Time.time+2;
+            while(!introYawnTriggered && Time.time<until)yield return null;
+            Debug.Log("Gesture yawn "+introYawnTriggered);
+            for(int i=0;i<6;i++)
+            {
+                yield return new WaitForSeconds(.23f);
+                if(i==0)yield return Frame("yawn"+i);
+                else
+                {
+                    followCamera.enabled=false;
+                    var head=Player.BodyVisual;
+                    var mouth=head.TransformPoint(new Vector3(0,.416f,.095f));
+                    ArenaCamera.transform.position=mouth+head.forward*.47f+head.right*(i%2==0?.18f:-.18f);
+                    ArenaCamera.transform.LookAt(mouth);
+                    yield return Frame("yawn"+i);
+                    followCamera.enabled=true;
+                }
+            }
+            introStep=3;
+            introStepElapsed=0;
+            introLineStarted=false;
+            ApplyIntroBeatChoreography();
+            for(int i=0;i<6;i++)
+            {
+                yield return new WaitForSeconds(i==0?1.42f:.30f);
+                yield return Frame("call"+i);
+            }
+            Debug.Log("Gesture call "+Player.HasAnsweredPhone);
+            if(!Player.HasAnsweredPhone || !introYawnTriggered)Debug.LogError("Gesture sequence incomplete");
+            Player.SetPhonePose(PlayerController.PhonePoseMode.None);
             SkipIntro();
             yield return new WaitForSecondsRealtime(.55f);
             if(SettingsOpen)CloseSettings();
@@ -285,6 +330,65 @@ namespace ZombieSurvivor
             Debug.Log($"Walk axis {Vector3.Dot(heading,travel.normalized):F3} travel={travel.magnitude:F3}");
             InputSystem.RemoveDevice(walk);
             yield return new WaitForSeconds(.5f);
+            z.transform.position+=Vector3.right*8;
+            Player.RequestRoll();
+            for(int i=0;i<8;i++)
+            {
+                yield return new WaitForSeconds(.045f);
+                var mid=Player.transform.position-Vector3.up*.24f;
+                cam.position=mid+Vector3.right*2.45f;
+                cam.LookAt(mid);
+                yield return Frame("roll"+i);
+                Debug.Log($"Roll {i} {Player.RollProgress}");
+            }
+            yield return new WaitForSeconds(.5f);
+            var flight=System.Linq.Enumerable.First(district.VerticalAccesses,v=>v.IsExteriorStair);
+            var slope=GroundBounds.center+new Vector3(-51.6f,0,34.4f);
+            Debug.Log($"Grade {StreetHeight(slope-Vector3.forward)} {StreetHeight(slope+Vector3.forward)}");
+            foreach(bool reverse in new[]{false,true})
+            foreach(bool stair in new[]{false,true})
+            {
+                var centerPoint=stair?Vector3.Lerp(flight.BottomPoint,flight.TopPoint,.5f):slope;
+                if(stair)centerPoint.x=flight.BottomPoint.x;
+                float sign=stair?Mathf.Sign(flight.TopPoint.z-flight.BottomPoint.z):1;
+                if(reverse)sign=-sign;
+                var dir=sign*Vector3.forward;
+                Player.enabled=false;
+                Player.transform.forward=dir;
+                body.transform.SetLocalPositionAndRotation(Vector3.zero,Quaternion.identity);
+                var old=body.sharedMesh;
+                using(var test=new TravelerRig(body.transform,outfit))
+                {
+                    for(int i=-12;i<12;i++)
+                    {
+                        var root=centerPoint+dir*(i*.095f);
+                        root.y=stair?flight.FloorY(root.z,true)+1:StreetHeight(root)+1;
+                        Player.transform.position=root;
+                        float yaw=sign<0?180:0;
+                        if(i==-12)test.Reset(root-dir*.095f,yaw);
+                        body.sharedMesh=test.Advance(root,dir*.095f,yaw,false,false,.035f,stair?flight:null,0,this);
+                        if(i<0)continue;
+                        string key=(reverse?"down":"")+(stair?"stairs":"grade")+i;
+                        var focus=root-Vector3.up*.72f;
+                        cam.position=focus+Vector3.right*1.14f+Vector3.up*.14f;
+                        cam.LookAt(focus);
+                        yield return Frame(key);
+                        var vertices=body.sharedMesh.vertices;
+                        float min=999;Vector3 worst=Vector3.zero;
+                        foreach(var leg in outfit.Legs)
+                            for(int j=leg.boot;j<leg.end;j++)
+                            {
+                                var p=body.transform.TransformPoint(vertices[j]);
+                                float floor=stair?flight.FloorY(p.z,false):StreetHeight(p);
+                                if(p.y-floor<min){min=p.y-floor;worst=p;}
+                            }
+                        if(Mathf.Abs(min)>.004f)Debug.LogError("Check gait "+key);
+                        Debug.Log($"Terrain {key} mm={min*1000:F2} root={root} vertex={worst}");
+                    }
+                    body.sharedMesh=old;
+                }
+            }
+            Player.enabled=true;
             followCamera.enabled=true;
             Advance(181f);
             yield return Frame("result");

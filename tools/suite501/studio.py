@@ -10,6 +10,8 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 rng = random.Random(501)
 out = Path(__file__).resolve().parents[2] / "Builds/Suite501"
+if 'axis-check' in sys.argv:
+    out=Path(sys.argv[sys.argv.index('axis-check')+1]).parent
 if 'campaign' in sys.argv:
     out=Path(sys.argv[sys.argv.index('campaign')+1])
 out.mkdir(parents=True, exist_ok=True)
@@ -190,6 +192,9 @@ def include(name):
 include('interior')
 if 'room' not in args:
     include('traveler')
+if 'axis-check' in args:
+    include('axis_check')
+    sys.exit(0)
 if 'motion-check' in args:
     include('motion_check')
     sys.exit(0)
