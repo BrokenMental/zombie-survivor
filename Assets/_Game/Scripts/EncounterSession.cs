@@ -207,11 +207,10 @@ namespace ZombieSurvivor
         public bool IsPlayerGrabbed => GrabbingEnemy != null;
         public float GrabStruggle { get; private set; }
         internal float StrugglePulse => Mathf.Clamp01(1f - (Time.time - lastStruggleTapAt) / .18f);
-        internal float GrabBitePhase => GrabbingEnemy != null ? Mathf.Repeat((Time.time - grabStartedAt) * 1.35f, 1f) : 0f;
+        internal float GrabBitePhase => GrabbingEnemy != null ? Mathf.Repeat(.5f + (Time.time - nextBiteAt) / .95f, 1f) : 0f;
         internal bool CanGrabPlayer => !Driving && IsRunning && !IsCinematicPlaying && GrabbingEnemy == null
             && Time.time >= nextGrabAllowedAt && Player != null && !Player.IsRolling
             && !Player.IsResting && (!Player.IsHiding || Player.IsProne) && !Player.IsTraversing;
-        private float grabStartedAt;
         private float nextBiteAt;
         private float nextGrabAllowedAt;
         private float lastStruggleTapAt = float.NegativeInfinity;
@@ -219,9 +218,9 @@ namespace ZombieSurvivor
         private const float FirstMapBiteEventAt = 30f;
         private const float BiteEventSearchUntil = FirstMapBiteEventAt + 7f;
         private const float BiteRunTime = 2.2f;
-        private const float BiteContactDistance = .86f;
+        private const float BiteContactDistance = .49f;
         private const float BiteSpawnMinDistance = 14f;
-        private bool leftStartingHotel;
+        private bool leftStartingHotel, descendingOutside;
         private enum LobbyStage { Pending, Looking, Speaking, Closing, Done }
         private LobbyStage lobbyStage;
         private const float LobbyLookDuration = 2.45f;
@@ -617,7 +616,12 @@ namespace ZombieSurvivor
         public void Restart()
         {
             if (Campaign) StartCampaign();
-            else ResetEncounter(true, false);
+            else
+            {
+                bool heardArrival = State == SessionState.Lost && lobbyStage == LobbyStage.Done;
+                ResetEncounter(true, false);
+                if (heardArrival) lobbyStage = LobbyStage.Done;
+            }
         }
         public void StartNewEscape()
         {
@@ -778,7 +782,7 @@ namespace ZombieSurvivor
             if (district != null && district.SuitePhone != null)
                 district.SuitePhone.gameObject.SetActive(CurrentTheme == ArenaDistrict.Theme.SeasidePromenade);
             nextGeneratorNoise = 0f;
-            nextSpawn = Waves.At(0).spawnInterval;
+            nextSpawn = SpawnDelay;
             nextShelterChange = 0;
             spawnCount = 0;
             DeferredSpawns = 0;
@@ -790,7 +794,7 @@ namespace ZombieSurvivor
             biteVignetteTriggered = false;
             biteVignetteCompleted = false;
             nextBiteRouteSearch = FirstMapBiteEventAt;
-            leftStartingHotel = false;
+            leftStartingHotel = descendingOutside = false;
             lobbyStage = LobbyStage.Pending;
             LobbyLookTime = 0f;
             vitalTipUntil = 0f;
@@ -2216,10 +2220,20 @@ namespace ZombieSurvivor
             {
                 Vector3 position = Player.transform.position;
                 int floor = district.HotelFloorAt(position);
-                if (floor == 1 && lobbyStage == LobbyStage.Pending && Player.IsGrounded && !Player.IsTraversing
-                    && !Player.IsRolling && !Player.IsHiding && !Player.IsResting
-                    && district.PastLobbyThreshold(position))
-                    StartLobbyScene();
+                if (lobbyStage == LobbyStage.Pending)
+                {
+                    if (floor == 0 && (!Player.IsGrounded || position.y > StreetHeight(position) + 1.65f)) descendingOutside = true;
+                    if (floor > 0 && Player.IsGrounded) descendingOutside = false;
+                    bool street = floor == 0 && descendingOutside && district.AtHotelStreet(position);
+                    if ((floor == 1 && district.PastLobbyThreshold(position)) || street)
+                    {
+                        if (Player.IsGrounded && !Player.IsTraversing && !Player.IsRolling && !Player.IsHiding && !Player.IsResting)
+                            StartLobbyScene();
+                        return;
+                    }
+                    // Remain pending across the balcony edge and on intermediate canopies.
+                    if (floor == 0 && descendingOutside && (!Player.IsGrounded || position.y > StreetHeight(position) + 1.65f)) return;
+                }
                 if (floor > 0) return;
                 leftStartingHotel = true;
                 district.DisconnectHotelLightingFeed();
@@ -2289,10 +2303,10 @@ namespace ZombieSurvivor
                 return;
             }
             nextSpawn -= deltaTime;
-            if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, CurrentWave.spawnInterval);
+            if (previousWave != CurrentWave) nextSpawn = Mathf.Min(nextSpawn, SpawnDelay);
             if (nextSpawn <= 0)
             {
-                if (ActiveCount < CurrentWave.populationLimit)
+                if (ActiveCount < SpawnLimit)
                 {
                     if (!TrySpawn()) DeferredSpawns++;
                 }
@@ -2302,7 +2316,7 @@ namespace ZombieSurvivor
                     nextShelterChange = Elapsed + 2f;
                     TryChangeShelter();
                 }
-                nextSpawn = Mathf.Max(.1f, CurrentWave.spawnInterval);
+                nextSpawn = SpawnDelay;
             }
         }
 
@@ -2312,6 +2326,11 @@ namespace ZombieSurvivor
             if (district != null) offset = district.ToLandingSpace(offset);
             return Mathf.Abs(offset.x) <= 4f && Mathf.Abs(offset.z) <= 4.5f && Mathf.Abs(offset.y) <= 2f;
         }
+
+        private float OpeningPressure => Mathf.Clamp01((Elapsed - 45f) / 75f
+            + (Campaign ? Mathf.Clamp01((stageNumber - 1) / 12f) * .45f : 0f));
+        private float SpawnDelay => Mathf.Max(CurrentWave.spawnInterval, Mathf.Lerp(6f, .5f, OpeningPressure));
+        private int SpawnLimit => Mathf.Min(CurrentWave.populationLimit, 3 + Mathf.FloorToInt(97 * OpeningPressure * OpeningPressure));
 
         public bool TrySpawn()
         {

@@ -106,7 +106,7 @@ namespace ZombieSurvivor
         private const int AttackFrames = 17;
         internal const int StrikeSamples = (AttackFrames - 1) * 2 + 1;
         private static readonly (Mesh mesh, float wristY)[,] zombieAttack = new (Mesh, float)[ZombieKinds, AttackFrames];
-        private const int GrabFrames = 6;
+        private const int GrabFrames = 11;
         private static readonly Mesh[,] zombieGrab = new Mesh[ZombieKinds, GrabFrames];
         private const int HitFrames = 6;
         private const int SitFrames = 16;

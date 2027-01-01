@@ -832,8 +832,9 @@ namespace ZombieSurvivor
                     float jab = Phase(clubAge, PunchWindupAt, PunchImpactAt);
                     float recover = 1f - Phase(clubAge, PunchFollowThroughAt, PunchRecoveredAt);
                     float crouchY = ArenaModels.CrouchTorsoOffset.y * player.CrouchPoseBlend;
-                    Vector3 strikeHand = new Vector3(punchSide * .12f, .06f + crouchY, .16f - .10f * windup + .42f * jab);
-                    Vector3 guardHand = new Vector3(-punchSide * .20f, .02f + crouchY, .24f);
+                    Vector3 strikeHand = new Vector3(punchSide * (.21f - .14f * jab),
+                        .38f + crouchY + .225f * jab + .04f * Mathf.Sin(jab * Mathf.PI), .22f - .05f * windup + .30f * jab);
+                    Vector3 guardHand = new Vector3(-punchSide * .18f, .37f + crouchY, .24f);
                     if (punchSide > 0)
                     {
                         finalRight = Vector3.Lerp(finalRight, strikeHand, recover);
@@ -853,8 +854,8 @@ namespace ZombieSurvivor
                 {
                     float push = Session.StrugglePulse;
                     float sway = Mathf.Sin(Time.time * 26f) * .04f;
-                    finalRight = new Vector3(.18f + sway, .10f + push * .04f, .36f + push * .16f);
-                    finalLeft = new Vector3(-.18f + sway, .10f + push * .04f, .36f + push * .16f);
+                    finalRight = new Vector3(.18f + sway, .22f + push * .04f, .29f + push * .14f);
+                    finalLeft = new Vector3(-.18f + sway, .19f + push * .04f, .30f + push * .14f);
                 }
                 else if (player.TryGetLadderHands(out Vector3 ladderRight, out Vector3 ladderLeft))
                 {

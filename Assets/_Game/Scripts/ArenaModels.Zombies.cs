@@ -111,9 +111,12 @@ namespace ZombieSurvivor
                 if (brawler) roll += 6f*(anticipation-recovery);
                 if (lunger) lean += 8f*recovery;
             }
+            // The upper-body rotation also moves the neck and hands. Do not stack
+            // a full running hunch on the closing bite.
+            if (grab > 0f) lean = 6f;
             Quaternion chest = Quaternion.Euler(lean + sway * sway * (fast ? 3f : 1.5f), 0f,
                 fast ? -4f : lunger ? 9f : ambusher ? -7f : brute ? 2f : 5f);
-            Quaternion strike = Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (14f + bite * 12f),
+            Quaternion strike = Quaternion.Euler(reach * (lunger ? 32f : 23f) - raised * 18f + grab * (5f + bite * 10f),
                 -twist - raised * 22f + reach * 15f, roll + sway * (brute ? 4f : 8f));
             float swingWeight = 0f, sweep = 0f;
             if (armed)
@@ -144,8 +147,8 @@ namespace ZombieSurvivor
                 if (grab > .01f)
                 {
                     // Both arms reach forward and wrap inward around the player's shoulders while biting.
-                    elbow = new Vector3(side * (shoulder + .06f), .02f + bite * .04f, .24f + bite * .05f);
-                    wrist = new Vector3(side * (shoulder - .045f), .08f + bite * .03f, .58f + bite * .04f);
+                    elbow = new Vector3(side * (shoulder + .09f), .17f + bite * .04f, .28f);
+                    wrist = new Vector3(side * (shoulder + .012f), .29f + bite * .085f, .54f - bite * .115f);
                 }
                 else
                 {
@@ -254,7 +257,7 @@ namespace ZombieSurvivor
                 if (charger) list += 15f * recovery;
             }
             model.PlaceFrom(neck, collar + Vector3.forward * .023f,
-                Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (12f + bite * 22f),
+                Quaternion.Euler((fast ? 11f : 6f) - sway * 4f + grab * (3f + bite * 10f),
                     twist * (pursuing ? .85f : .48f), (pursuing ? list * .35f : list) + sway * 4f), headScale);
             model.RotateFrom(upperBody, hip, strike);
             if (croucher) model.LowerProfile(croucherScale);

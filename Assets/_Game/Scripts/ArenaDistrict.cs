@@ -137,6 +137,13 @@ namespace ZombieSurvivor
         internal Vector3 StartPosition { get; private set; }
         internal RestSpot? StartingBed => restSpots.Count > 0 && restSpots[0].Lying ? restSpots[0] : (RestSpot?)null;
         // The final stair tread and the enclosed landing are also on floor 1.
+        internal bool AtHotelStreet(Vector3 point)
+        {
+            Vector3 local = point - startingHousePosition;
+            return Mathf.Abs(local.y - 1f) < .65f && Mathf.Abs(local.x) <= startingHouseInterior.extents.x + 7f
+                && Mathf.Abs(local.z) <= startingHouseInterior.extents.z + 7f;
+        }
+
         internal bool PastLobbyThreshold(Vector3 point) =>
             point.x < startingHouseInterior.max.x - ArenaModels.StairShaftInset - .75f
             && point.y <= startingHousePosition.y + 1.08f;

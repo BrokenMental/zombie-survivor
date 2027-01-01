@@ -918,7 +918,9 @@ namespace ZombieSurvivor.Editor
 
         private IEnumerator VerifyWeaponSearch(EncounterSession session, Keyboard keyboard)
         {
-            session.Restart();
+            // A random lobby start can consume the test's F key during the arrival scene.
+            session.StartNewEscape();
+            session.SkipIntro();
             var weapons = session.Weapons;
             var player = session.Player;
             var chest = GameObject.Find("Street club chest").GetComponent<MeshFilter>();
@@ -2196,7 +2198,12 @@ namespace ZombieSurvivor.Editor
             session.Advance(66f);
             for (int kill = 1; kill <= 3; kill++)
             {
-                if (session.ActiveCount == 0) session.Advance(1.6f);
+                if (session.ActiveCount == 0)
+                {
+                    session.Advance(1.6f);
+                    Check(session.ActiveCount == 0, "opening wave leaves breathing room after a kill");
+                    session.Advance(3f);
+                }
                 var spawned = session.Enemies.FirstOrDefault(enemy => enemy.gameObject.activeSelf);
                 Check(spawned != null, "wave spawns when the camera includes every road");
                 if (spawned == null) break;
@@ -2205,7 +2212,7 @@ namespace ZombieSurvivor.Editor
                 spawned.Health.TakeDamage(1000);
                 Check(session.Kills == kill && session.ActiveCount == 0, "single kill frees the slot for the next spawn");
             }
-            session.Advance(1.6f);
+            session.Advance(4.6f);
             Check(session.Kills == 3 && session.ActiveCount == 1 && session.SpawnedCount == 4 && session.DeferredSpawns == 0,
                 "fourth enemy spawns after three kills even with all streets on screen");
 

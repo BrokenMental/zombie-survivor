@@ -34,6 +34,8 @@
 
 ## 다음 작업
 
+[호텔 착지와 날씨 및 첫 조우](todo_logs/todo_log_2027-01-01.md#호텔-착지와-날씨-및-첫-조우-검증)를 반영한 최신판은 Builds/Windows-Climate/ZombieSurvivor.exe다. 기존 창과 동시에 실행한 새 창은 저장을 끈 상태다. PC 이동과 핵심 규칙, 동작 검사를 통과했다. 실행본은 기존 판 보존으로 6개다. 501호 벽 옆 실물 마우스 회전과 잔상, 효과음 청감이 남았다.
+
 [문틈과 수납 구조](todo_logs/todo_log_2027-01-01.md#문틈과-물건-크기에-맞춘-수납-구조)를 개선한 최신판은 Builds/Windows-Storage/ZombieSurvivor.exe다. 기존 실행본을 보존해 총 5개로 기본 한도를 넘었고 검사 자료는 약 0.3MiB 여유가 남았다.
 
 [최신 Windows 수정판](todo_logs/todo_log_2027-01-01.md#최신-windows-수정판-일반-실행)은 Builds/Windows-Focus/ZombieSurvivor.exe다. 기존 세 판을 보존해 현재 실행본은 4개다.
