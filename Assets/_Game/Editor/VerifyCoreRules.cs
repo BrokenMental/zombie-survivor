@@ -66,6 +66,35 @@ namespace ZombieSurvivor.Editor
                 }
             }
 
+            private void VerifyLegMaterials(Clothing clothing)
+            {
+                var poses = ArenaModels.Outfit(clothing, false);
+                var mesh = poses.Idle;
+                var uv = mesh.uv;
+                var vertices = mesh.vertices;
+                var triangles = mesh.triangles;
+                bool shorts = (clothing & Clothing.Trousers) == 0;
+                // Skin is in the lower atlas strip. A face crossing strips samples unrelated colors.
+                bool Skin(int i) => uv[i].y < .25f;
+                foreach (var leg in poses.Legs)
+                {
+                    int mixed = 0;
+                    for (int t = 0; t < triangles.Length; t += 3)
+                    {
+                        int a = triangles[t];
+                        if (a < leg.start || a >= leg.boot) continue;
+                        if (Skin(a) != Skin(triangles[t + 1]) || Skin(a) != Skin(triangles[t + 2])) mixed++;
+                    }
+                    var fabric = new HashSet<Vector3>();
+                    var skin = new HashSet<Vector3>();
+                    for (int i = leg.start; i < leg.boot; i++)
+                        (Skin(i) ? skin : fabric).Add(vertices[i]);
+                    Check(mixed == 0 && fabric.Count > 0 &&
+                        (shorts ? skin.Count(fabric.Contains) == 18 : skin.Count == 0),
+                        $"{clothing} leg at {leg.start} has separate UVs and a closed 18-sided hem when bare");
+                }
+            }
+
             private void VerifyShotMotion(FollowCamera camera)
             {
                 var pistol = WeaponController.ShotMotion.For(WeaponSettings.WeaponModel.Pistol);
@@ -639,6 +668,9 @@ namespace ZombieSurvivor.Editor
 
                 session.Restart();
                 session.Weapons.enabled = false;
+                VerifyLegMaterials(Clothing.None);
+                VerifyLegMaterials(Clothing.Jacket | Clothing.Shoes);
+                VerifyLegMaterials(Clothing.Trousers | Clothing.Shoes);
                 VerifyShotMotion(session.ArenaCamera.GetComponent<FollowCamera>());
                 VerifyDoorSearch(district);
                 var door = district.BuildingDoors.First(d => d.RequiredKey == InventoryItem.ShopKey);

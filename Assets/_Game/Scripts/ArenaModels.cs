@@ -478,13 +478,22 @@ namespace ZombieSurvivor
                 VisualTrial.Forms ? (.306f, .040f, .039f, -.005f) : (.306f, .047f, .047f, -.005f),
                 VisualTrial.Forms ? (.320f, .036f, .037f, -.005f) : (.320f, .046f, .046f, -.005f));
             // Smooth waist & hips (wide enough to fully enclose both thigh sockets without seam gaps).
+            int seatStart = model.VertexCount;
             model.Profile(Vector3.zero, Paint.Denim, .95f, 24, true,
                 (-.420f, .066f, .047f, 0f), (-.405f, .138f, .082f, .008f),
                 (-.379f, .160f, .093f, .005f), (-.352f, .167f, .105f, .002f), (-.308f, .164f, .113f, .002f),
                 (-.258f, .154f, .110f, .002f));
-            // Smooth belt band.
-            model.Profile(Vector3.zero, Paint.Boots, .94f,
-                (-.278f, .158f, .116f, 0f), (-.250f, .162f, .119f, 0f));
+            int seatEnd = model.VertexCount;
+            if ((model.Worn & Clothing.Trousers) == 0)
+            {
+                // Round both edges of the elastic where the waist narrows.
+                model.Profile(Vector3.zero, Paint.Denim, .95f, 24, true,
+                    (-.278f, .158f, .115f, 0f), (-.275f, .161f, .118f, 0f),
+                    (-.253f, .162f, .119f, 0f), (-.249f, .157f, .115f, 0f));
+            }
+            else
+                model.Profile(Vector3.zero, Paint.Boots, .94f,
+                    (-.278f, .158f, .116f, 0f), (-.250f, .162f, .119f, 0f));
             if (!model.BareChest)
             {
                 model.JacketDetail(Paint.Bandage, .004f, (0f, .209f, .006f), (0f, .245f, .048f), (0f, .284f, .086f));
@@ -544,6 +553,7 @@ namespace ZombieSurvivor
                     (-.020f, .003f, .003f, 0f), (0f, .007f, .006f, 0f), (.019f, .004f, .003f, 0f));
             }
             model.FitJacket(0, headStart);
+            if ((model.Worn & Clothing.Trousers) == 0) model.BlendShorts(seatStart, seatEnd);
             if (VisualTrial.Forms && model.BareChest) model.BlendShoulders(torsoEnd);
             model.FitHead(headStart);
             int detailsStart = model.VertexCount;
@@ -1932,7 +1942,7 @@ namespace ZombieSurvivor
             var hip = new Vector3(x, traveler ? TravelerRig.HipY : UndeadHip.y, 0);
             var knee = new Vector3(x, (traveler ? TravelerRig.KneeY : -.55f) + raise * .5f, kneeForward);
             var ankle = new Vector3(x, -.90f + raise, forward);
-            if (traveler) model.Trousers(hip, knee, ankle);
+            if (traveler) model.Trousers(hip, knee, ankle, standing: true);
             else
             {
                 float width = legStyle == 2 ? 1.31f : legStyle == 1 ? .88f : 1f;
@@ -2466,6 +2476,21 @@ namespace ZombieSurvivor
                         _ => Mathf.Lerp(TravelerRig.ShoulderY, TravelerRig.PhoneHeadPivot.y, Mathf.InverseLerp(.208f, .310f, p.y))
                     };
                     vertices[i] = p;
+                }
+            }
+
+            // Give the seat and both thigh sockets the same cloth grain and light
+            // direction at their overlap. Keep the inside leg and folded edge distinct.
+            public void BlendShorts(int first, int end)
+            {
+                for (int i = first; i < end; i++)
+                {
+                    Vector3 p = vertices[i];
+                    uv[i] = TexturedSwatch(Paint.Denim, Mathf.InverseLerp(-.18f, .18f, p.x),
+                        Mathf.InverseLerp(-.39f, -.04f, p.y));
+                    if (Mathf.Abs(p.z) < .045f || p.y > -.115f || p.y < -.31f) continue;
+                    float slope = Mathf.InverseLerp(-.15f, -.27f, p.y);
+                    smoothNormals.Add((i, new Vector3(p.x * 4f, -.48f * slope, p.z * 10f).normalized));
                 }
             }
 
@@ -3056,14 +3081,27 @@ namespace ZombieSurvivor
             }
 
             public void Trousers(Vector3 hip, Vector3 knee, Vector3 ankle, int sides = 18, float scale = 1f,
-                Paint fabric = Paint.Denim)
+                Paint fabric = Paint.Denim, bool standing = false)
             {
                 Vector3 thigh = (knee - hip).normalized;
                 Vector3 calf = (ankle - knee).normalized;
                 int first = vertices.Count;
+                int section = 0;
+                bool shorts = (Worn & Clothing.Trousers) == 0;
                 Ring(hip - thigh * .058f, thigh, .070f, .077f);
                 Ring(Vector3.Lerp(hip, knee, .08f), thigh, .078f, .087f);
                 Ring(Vector3.Lerp(hip, knee, .28f), thigh, sides == 18 ? .081f : .079f, .085f);
+                if (shorts)
+                {
+                    // Fold the hem inwards. The skin starts on the same circle with its
+                    // own UVs and normals, so no triangle samples across atlas regions.
+                    Vector3 hem = Vector3.Lerp(hip, knee, .51f);
+                    AddRing(Vector3.Lerp(hip, knee, .47f), thigh, .079f, .082f, 2.5f, false);
+                    AddRing(hem, thigh, .078f, .080f, 2.7f, false);
+                    AddRing(hem, thigh, .072f, .074f, 2.8f, false);
+                    if (standing) BlendShorts(first, vertices.Count);
+                    AddRing(hem, thigh, .072f, .074f, 2.8f, true, connect: false);
+                }
                 Ring(Vector3.Lerp(hip, knee, .63f), Vector3.Lerp(thigh, calf, .16f).normalized, .072f, .074f);
                 if (sides == 18)
                 {
@@ -3085,14 +3123,20 @@ namespace ZombieSurvivor
 
                 void Ring(Vector3 center, Vector3 axis, float width, float depth)
                 {
-                    int startRing = (vertices.Count - first) / sides;
-                    bool bare = (Worn & Clothing.Trousers) == 0 && startRing >= 3;
+                    int startRing = section++;
+                    bool bare = shorts && startRing >= 3;
                     float taper = bare ? Mathf.Lerp(.94f, .79f, Mathf.InverseLerp(8, 13, startRing)) : 1f;
                     // Tuck the cuff inside the boot collar before the ankle bends.
                     if (!bare && sides == 18 && (Worn & Clothing.Shoes) != 0)
                         taper *= Mathf.Lerp(1f, .72f, Mathf.InverseLerp(10, 12, startRing));
-                    width *= scale * taper;
-                    depth *= scale * taper;
+                    AddRing(center, axis, width * taper, depth * taper, startRing, bare);
+                }
+
+                void AddRing(Vector3 center, Vector3 axis, float width, float depth, float startRing, bool bare,
+                    bool connect = true)
+                {
+                    width *= scale;
+                    depth *= scale;
                     Vector3 across = Vector3.ProjectOnPlane(Vector3.right, axis).normalized;
                     Vector3 forward = Vector3.Cross(axis, across);
                     int start = vertices.Count;
@@ -3107,7 +3151,7 @@ namespace ZombieSurvivor
                         float v = VisualTrial.Surfaces ? 1f - Mathf.Clamp01(startRing / 13f)
                             : Mathf.InverseLerp(-.95f, -.28f, center.y);
                         uv.Add(bare ? SkinUv(u, v) : TexturedSwatch(fabric, u, v));
-                        if (start == first) continue;
+                        if (!connect || start == first) continue;
                         int a = start - sides + i;
                         int b = start - sides + (i + 1) % sides;
                         triangles.Add(a);

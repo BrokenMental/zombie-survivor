@@ -2279,9 +2279,10 @@ namespace ZombieSurvivor.Editor
             var cloth = new List<Vector3>();
             var previous = new Vector3[2];
             int frames = 0;
+            const int sides = 18;
+            int thighRing = -1, kneeRing = -1, calfRing = -1;
             Vector3 Ring(int first, int ring)
             {
-                const int sides = 18;
                 Vector3 center = Vector3.zero;
                 for (int n = 0; n < sides; n++) center += vertices[first + ring * sides + n];
                 return center / sides;
@@ -2294,6 +2295,19 @@ namespace ZombieSurvivor.Editor
                     object rig = field.GetValue(player);
                     parts = ((int, int, int)[])rig.GetType().GetField("parts",
                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(rig);
+                    // Locate the landmarks on the straight template. A folded hem adds
+                    // rings above the knee without moving the measured joints.
+                    var rest = (Vector3[])rig.GetType().GetField("rest", hidden).GetValue(rig);
+                    int FindRing(float distance)
+                    {
+                        var leg = parts[0];
+                        for (int i = leg.leg; i < leg.sock; i += sides)
+                            if (Mathf.Abs(rest[i].y + distance) < .0001f) return (i - leg.leg) / sides;
+                        throw new System.InvalidOperationException($"Missing wake-up leg ring at {distance}");
+                    }
+                    thighRing = FindRing(.35f * .28f);
+                    kneeRing = FindRing(.35f);
+                    calfRing = FindRing(.35f * 1.68f);
                 }
                 frames++;
                 body.sharedMesh.GetVertices(vertices);
@@ -2303,14 +2317,15 @@ namespace ZombieSurvivor.Editor
                 {
                     var part = parts[side];
                     // ModelBuilder.Trousers places rings at 28% of thigh, knee and 68% of calf.
-                    Vector3 knee = Ring(part.leg, 6);
-                    float thigh = Vector3.Distance(knee, Ring(part.leg, 2)) / .72f;
-                    float shin = Vector3.Distance(knee, Ring(part.leg, 9)) / .68f;
+                    Vector3 knee = Ring(part.leg, kneeRing);
+                    Vector3 calf = Ring(part.leg, calfRing);
+                    float thigh = Vector3.Distance(knee, Ring(part.leg, thighRing)) / .72f;
+                    float shin = Vector3.Distance(knee, calf) / .68f;
                     minThigh = Mathf.Min(minThigh, thigh);
                     maxThigh = Mathf.Max(maxThigh, thigh);
                     minShin = Mathf.Min(minShin, shin);
                     maxShin = Mathf.Max(maxShin, shin);
-                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (Ring(part.leg, 9) - knee) / .68f);
+                    Vector3 ankle = toBed.MultiplyPoint3x4(knee + (calf - knee) / .68f);
                     if (frames == 1)
                     {
                         blanket.GetVertices(cloth);
