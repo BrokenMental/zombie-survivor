@@ -34,6 +34,8 @@
 
 ## 다음 작업
 
+[문틈과 수납 구조](todo_logs/todo_log_2027-01-01.md#문틈과-물건-크기에-맞춘-수납-구조)를 개선한 최신판은 Builds/Windows-Storage/ZombieSurvivor.exe다. 기존 실행본을 보존해 총 5개로 기본 한도를 넘었고 검사 자료는 약 0.3MiB 여유가 남았다.
+
 [최신 Windows 수정판](todo_logs/todo_log_2027-01-01.md#최신-windows-수정판-일반-실행)은 Builds/Windows-Focus/ZombieSurvivor.exe다. 기존 세 판을 보존해 현재 실행본은 4개다.
 
 [501호 시선 선택과 수납 가구](todo_logs/todo_log_2027-01-01.md#501호-시선-선택과-붙박이장-및-수납-가구)를 개선했다. 최신 압축본은 Builds/Windows-Focus.zip이다. 기존 오선택 위치에서 서랍 열기와 침대 옆 통행을 확인했다.

@@ -53,7 +53,8 @@ namespace ZombieSurvivor
                         new Vector3(size.x - .36f, 4f, size.z - .36f));
                     ServiceButton = position + new Vector3(ArenaModels.ServiceX, 1.24f,
                         size.z * .5f - ArenaModels.BuildingWallThickness - .48f);
-                    var box = Place(building.transform, chestBase, position + new Vector3(-5.84f, .046f, 2.84f),
+                    var box = Place(building.transform, KeepDistrict(ArenaModels.SearchableContainerBase(true, tools: true)),
+                        position + new Vector3(-5.84f, .046f, 2.84f),
                         new Vector3(1.06f, .52f, .64f), name: "Workshop supplies");
                     var lid = Place(box.transform, chestLid, box.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                         name: "Workshop lid");

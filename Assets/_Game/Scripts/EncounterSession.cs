@@ -1179,8 +1179,8 @@ namespace ZombieSurvivor
                 if (!pickable.IsAvailable) continue;
                 Vector3 target = pickable.Target;
                 float distance = (target - position).sqrMagnitude;
-                if (distance > reachSquared || ArenaCover.Blocks(eye, target)) continue;
-                if (IsLookingAtTarget(target) && PreferTarget(target, ref bestScore))
+                if (distance > reachSquared || !ArenaCover.Reaches(eye, target, pickable.Container)) continue;
+                if (IsLookingAtTarget(target, container: pickable.Container) && PreferTarget(target, ref bestScore))
                 {
                     focused = pickable;
                 }
@@ -1234,14 +1234,14 @@ namespace ZombieSurvivor
                 && Vector3.Cross(horizontal, Player.TravelFacing).sqrMagnitude <= .20f * .20f;
         }
 
-        private bool IsLookingAtTarget(Vector3 point, bool precise = false)
+        private bool IsLookingAtTarget(Vector3 point, bool precise = false, Transform container = null)
         {
             if (BehindPlayer(point)) return false;
             if (followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
             {
                 Transform view = ArenaCamera.transform;
                 return Vector3.Dot(view.forward, (point - view.position).normalized) >= (precise ? .985f : .966f)
-                    && !ArenaCover.Blocks(view.position, point);
+                    && ArenaCover.Reaches(view.position, point, container);
             }
             Vector3 flat = point - Player.transform.position;
             flat.y = 0f;
@@ -1281,7 +1281,7 @@ namespace ZombieSurvivor
                 if (!pickable.IsAvailable) continue;
                 Vector3 target = pickable.Target;
                 if (Mathf.Abs(target.y - position.y) > 1.8f) continue;
-                if ((target - position).sqrMagnitude > itemMarkerRangeSq || ArenaCover.Blocks(eye, target)) continue;
+                if ((target - position).sqrMagnitude > itemMarkerRangeSq || !ArenaCover.Reaches(eye, target, pickable.Container)) continue;
                 DrawWorldIndicator(target + Vector3.up * .20f, pickup.item == pickable);
             }
             foreach (var container in district.WeaponContainers)

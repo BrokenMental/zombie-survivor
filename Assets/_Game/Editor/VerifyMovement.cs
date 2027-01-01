@@ -997,25 +997,25 @@ namespace ZombieSurvivor.Editor
                     "taking the pistol adds it without changing the equipped weapon");
             }
 
-            var bin = GameObject.Find("Street bin 3").GetComponent<MeshFilter>();
-            Vector3 approach = bin.transform.position + new Vector3(0f, 1f, -1.35f);
+            var smgCase = GameObject.Find("Street weapon case 3").GetComponent<MeshFilter>();
+            Vector3 approach = smgCase.transform.position + new Vector3(0f, 1f, -1.35f);
             player.transform.position = approach;
             player.FaceTravel(Vector3.forward);
-            AimAt(bin);
+            AimAt(smgCase);
             var wall = new GameObject("Search blocker", typeof(BoxCollider));
             wall.layer = LayerMask.NameToLayer("ArenaCover");
-            // Block the reach to the bin without providing a shoulder-height wall to hide against.
+            // Block the reach to the case without providing a shoulder-height wall to hide against.
             wall.transform.position = approach + Vector3.forward * .65f + Vector3.up * .28f;
             wall.GetComponent<BoxCollider>().size = new Vector3(2f, .42f, .2f);
             Physics.SyncTransforms();
             yield return PressOpen();
-            Check(!IsOpen(bin) && weapons.SlotCount == 3, "cover blocks searching a nearby bin");
+            Check(!IsOpen(smgCase) && weapons.SlotCount == 3, "cover blocks searching a nearby case");
             wall.SetActive(false);
             Destroy(wall);
             Physics.SyncTransforms();
             session.OpenSettings();
             yield return PressOpen();
-            Check(!IsOpen(bin) && weapons.SlotCount == 3, "F cannot open a bin while paused");
+            Check(!IsOpen(smgCase) && weapons.SlotCount == 3, "F cannot open a case while paused");
             session.CloseSettings();
 
             var screen = WithTouch ? InputSystem.AddDevice<Touchscreen>() : null;
@@ -1031,7 +1031,7 @@ namespace ZombieSurvivor.Editor
                         System.Reflection.BindingFlags.Instance).Invoke(session, new object[] { false });
             }
             LayoutForTouch();
-            if (WithTouch) Check(session.InteractionButton.width > 0, "interaction is anchored to the focused bin");
+            if (WithTouch) Check(session.InteractionButton.width > 0, "interaction is anchored to the focused case");
             Vector2 openCenter = session.InteractionButton.center;
             var openTouch = new Vector2(safe.x + openCenter.x * scale, safe.yMax - openCenter.y * scale);
             Vector3 beforeOpenTouch = player.transform.position;
@@ -1039,10 +1039,10 @@ namespace ZombieSurvivor.Editor
             else yield return PressOpen();
             Check(Vector3.Distance(beforeOpenTouch, player.transform.position) < .015f,
                 "interacting with a container leaves the player in place");
-            yield return new WaitForSeconds(.40f);
-            var smg = bin.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - SMG");
-            Check(IsOpen(bin) && smg != null && smg.gameObject.activeSelf && weapons.SlotCount == 3,
-                "the open action opens the bin without taking the SMG");
+            yield return new WaitForSeconds(.52f);
+            var smg = smgCase.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(item => item.name == "Loot - SMG");
+            Check(IsOpen(smgCase) && smg != null && smg.gameObject.activeSelf && weapons.SlotCount == 3,
+                "the open action opens the case without taking the SMG");
             if (smg == null || !smg.gameObject.activeSelf)
             {
                 if (WithTouch) InputSystem.RemoveDevice(screen);
@@ -1062,10 +1062,17 @@ namespace ZombieSurvivor.Editor
             if (WithTouch) InputSystem.RemoveDevice(screen);
             Check(!smg.gameObject.activeSelf && weapons.SlotCount == 4 && weapons.ActiveWeapon == weapons.Club,
                 "the separate pickup action while looking at the SMG takes it");
-            var other = GameObject.Find("Street bin 4").GetComponent<MeshFilter>();
+            var shotgunCase = GameObject.Find("Street weapon case 2").transform;
+            player.transform.position = shotgunCase.position + new Vector3(0f, 1f, -1.35f);
+            Physics.SyncTransforms();
+            yield return PressOpen();
+            yield return new WaitForSeconds(.52f);
+            Check(shotgunCase.GetComponentsInChildren<MeshFilter>().Any(m => m.name == "Loot - Shotgun")
+                && weapons.SlotCount == 4, "the shotgun is exposed in a long case before pickup");
+            var other = GameObject.Find("Street weapon case 4").GetComponent<MeshFilter>();
             player.transform.position = other.transform.position + new Vector3(0f, 1f, -1.35f);
             yield return PressOpen();
-            yield return new WaitForSeconds(.40f);
+            yield return new WaitForSeconds(.52f);
             var rifle = GameObject.Find("Loot - Rifle").GetComponent<MeshFilter>();
             AimAt(rifle);
             yield return PressPickup();
@@ -1074,7 +1081,7 @@ namespace ZombieSurvivor.Editor
 
             view.enabled = true;
             session.Restart();
-            Check(!IsOpen(chest) && !IsOpen(desk) && !IsOpen(bin) && weapons.SlotCount == 1
+            Check(!IsOpen(chest) && !IsOpen(desk) && !IsOpen(smgCase) && weapons.SlotCount == 1
                 && !pistol.gameObject.activeSelf && weapons.ActiveWeapon == weapons.Fists,
                 "restart closes the containers, restores their contents and removes collected weapons");
             Check(weapons.TryAcquire(weapons.Club), "the club can be acquired as a pickup");
@@ -1246,6 +1253,24 @@ namespace ZombieSurvivor.Editor
             yield return Tap();
             yield return new WaitForSeconds(.5f);
             Check(!player.IsResting && drawer.localPosition.z < .01f, "F closes the extended drawer at its new handle");
+            var decoy = containers.Single(c => c.Grip == drawer).LootItem;
+            Check(!decoy.IsAvailable, "a closed drawer hides the decoy");
+            Look(beside, handle);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.5f);
+            Look(beside, decoy.Target);
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState(Key.G));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(input, new KeyboardState());
+            yield return null;
+            Check(decoy.IsCollected, "G takes the decoy lying inside the drawer");
+            Look(beside, handle + desk.forward * .36f);
+            yield return null;
+            yield return Tap();
+            yield return new WaitForSeconds(.5f);
 
             // A straight approach from behind puts the backrest between the eye and seat.
             Vector3 chairApproach = chair.TransformPoint(new Vector3(.78f, 1.035f, -.26f));

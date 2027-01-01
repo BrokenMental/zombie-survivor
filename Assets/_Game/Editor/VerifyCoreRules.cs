@@ -239,6 +239,7 @@ namespace ZombieSurvivor.Editor
 
                 VerifyStreetAndDamage(session);
                 VerifyWardrobeSides();
+                VerifyStorage();
                 VerifyRoadSuppliesAndRoute(session);
                 VerifyMovablePropsAndSneakers(session);
                 VerifyWeaponSwapAndPower(session);
@@ -1087,6 +1088,62 @@ namespace ZombieSurvivor.Editor
                     if (wy < minY) minY = wy;
                 }
                 return minY;
+            }
+
+            private void VerifyStorage()
+            {
+                var district = FindAnyObjectByType<ArenaDistrict>();
+                int count = 0;
+                foreach (var box in district.WeaponContainers)
+                {
+                    var root = box.Grip.parent;
+                    if (box.LootItem == null)
+                    {
+                        var fixedLeaf = root.Find("501 wardrobe fixed panel");
+                        var fixedBounds = fixedLeaf.GetComponent<Renderer>().bounds;
+                        var moving = box.Grip.GetComponent<Renderer>();
+                        Check(fixedBounds.max.z - moving.bounds.min.z > .12f &&
+                            moving.bounds.max.x < fixedBounds.min.x, "wardrobe leaves overlap on separate tracks");
+                        box.SetOpen(true, true);
+                        Check(moving.bounds.min.z > root.position.z - .71f, "wardrobe clears the end stop");
+                        box.SetOpen(false, true);
+                        continue;
+                    }
+
+                    // Measure rendered vertices in the moving tray or fixed body, including
+                    // the tool case handle and the full extent of each weapon.
+                    var item = box.LootItem;
+                    bool drawer = item.Container == box.Grip;
+                    bool bin = root.name.StartsWith("Street bin");
+                    bool weapon = box.Weapon != null;
+                    float floor = drawer ? .658f : bin ? .76f : weapon ? .38f :
+                        root.name == "Workshop supplies" ? .16f : .304f;
+                    float halfWidth = drawer ? .47f : bin ? .30f : weapon ? .55f : .47f;
+                    float top = drawer ? .812f : bin ? .87f : .578f;
+                    float rear = drawer ? -.027f : bin ? -.245f : -.225f;
+                    float front = drawer ? .342f : bin ? .245f : .225f;
+                    var mesh = item.Visual.sharedMesh;
+                    var matrix = item.Container.worldToLocalMatrix * item.Visual.transform.localToWorldMatrix;
+                    var bounds = new Bounds(matrix.MultiplyPoint3x4(mesh.bounds.center), Vector3.zero);
+                    foreach (var vertex in mesh.vertices) bounds.Encapsulate(matrix.MultiplyPoint3x4(vertex));
+                    Check(Mathf.Abs(bounds.min.y - floor) < .001f && bounds.max.y < top
+                        && bounds.min.x > -halfWidth && bounds.max.x < halfWidth
+                        && bounds.min.z > rear && bounds.max.z < front, $"{root.name} supports and encloses {item.DisplayName} {bounds}");
+
+                    Vector3 center = item.Container.InverseTransformPoint(item.Target);
+                    bool stable = !item.IsAvailable;
+                    box.SetOpen(true);
+                    for (int frame = 0; frame < 32; frame++)
+                    {
+                        box.Advance(1f / 60f);
+                        stable &= Vector3.Distance(item.Container.InverseTransformPoint(item.Target), center) < .001f
+                            && Vector3.Distance(item.Target, item.Visual.transform.TransformPoint(mesh.bounds.center)) < .001f;
+                    }
+                    Check(stable && box.IsFullyOpen && item.IsAvailable, $"{root.name} opens without lifting loot off its support");
+                    box.SetOpen(false, true);
+                    count++;
+                }
+                Check(count > 0, $"verified {count} loaded containers");
             }
 
             private void VerifyWardrobeSides()

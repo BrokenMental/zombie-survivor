@@ -250,14 +250,16 @@ namespace ZombieSurvivor
             internal MeshFilter Visual { get; }
             internal Vector3 Target => anchor.TransformPoint(localTarget);
             internal string Prompt => $"{DisplayName} 줍기";
+            internal Transform Container { get; }
             internal bool IsRevealed { get; private set; }
             internal bool IsPickable { get; private set; }
             internal bool IsCollected { get; private set; }
             internal bool IsAvailable => IsRevealed && IsPickable && !IsCollected && Visual != null && Visual.gameObject.activeSelf;
 
             internal PickableItem(string displayName, Transform anchor, Vector3 localTarget, MeshFilter visual,
-                System.Func<EncounterSession, bool> collect, bool revealed = true)
+                System.Func<EncounterSession, bool> collect, bool revealed = true, Transform container = null)
             {
+                Container = container;
                 DisplayName = displayName;
                 this.anchor = anchor;
                 this.localTarget = localTarget;
@@ -295,7 +297,6 @@ namespace ZombieSurvivor
             private readonly bool isDrawer;
             private readonly Vector3 closedLocalPos;
             private readonly float openDuration;
-            private readonly Vector3 lootPosition;
             private readonly float doorSlide;
             private bool openTarget;
             internal WeaponSettings Weapon { get; }
@@ -325,7 +326,6 @@ namespace ZombieSurvivor
                 OpenPrompt = prompt;
                 ClosePrompt = closePrompt;
                 LootItem = lootItem;
-                if (lootItem?.Visual != null) lootPosition = lootItem.Visual.transform.localPosition;
                 ApplyAnimation();
             }
 
@@ -359,14 +359,8 @@ namespace ZombieSurvivor
                     else movingPart.localRotation = Quaternion.Euler(-88f * eased, 0f, 0f);
                 }
                 if (LootItem == null) return;
-                // Let the lid clear the contents before lifting them into pickup position.
-                if (!isDrawer && LootItem.Visual != null)
-                {
-                    float lift = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.37f, .85f, OpenProgress));
-                    LootItem.Visual.transform.localPosition = lootPosition + Vector3.down * (.3f * (1f - lift));
-                }
-                LootItem.SetState(OpenProgress >= (isDrawer ? .18f : .37f),
-                    openTarget && OpenProgress >= (isDrawer ? .75f : .85f));
+                // The actual lid and drawer reveal the contents. Never lift loot through the rim.
+                LootItem.SetState(OpenProgress > 0f, openTarget && OpenProgress >= (isDrawer ? .75f : .85f));
             }
         }
 
@@ -1615,7 +1609,7 @@ namespace ZombieSurvivor
                 desk.transform.rotation = Quaternion.Euler(0f, -90f, 0f);
                 var drawer = Place(desk.transform, deskDrawer, desk.transform.position, name: "House desk drawer", material: suiteMaterials).transform;
                 drawer.localRotation = Quaternion.identity;
-                AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .89f, .29f),
+                AddSupplyContainer(desk, drawer, true, "서랍 열기", new Vector3(0f, .74f, .47f),
                     decoyMesh, InventoryItem.Decoy);
                 SuitePhone = Place(desk.transform, ArenaModels.Smartphone(),
                     desk.transform.TransformPoint(new Vector3(.58f, .956f, .31f)), name: "501 Smartphone").transform;
@@ -1695,18 +1689,18 @@ namespace ZombieSurvivor
             // Place the club out on the ruined street inside a searchable wooden chest, away from the starting house.
             if (weapons != null && weapons.Club != null)
             {
-                Vector3 clubSpot = FindOpenStreetSpot(At(7.15f, 0f, 16.2f), .8f);
-                var clubBox = Place(districtRoot, streetChestBase, clubSpot, new Vector3(1.2f, .70f, .74f), "Street club chest");
+                Vector3 clubSpot = FindOpenStreetSpot(At(7.15f, 0f, 16.2f), .92f);
+                var clubBox = Place(districtRoot, streetChestBase, clubSpot, new Vector3(ArenaModels.CaseWidth, .70f, .74f), "Street club chest");
                 var clubLid = Place(clubBox.transform, streetChestLid, clubBox.transform.TransformPoint(ArenaModels.ContainerLidHinge(true)),
                     name: "Street club chest lid").transform;
-                AddContainer(clubBox, clubLid, false, "상자 열기", new Vector3(0f, .78f, .04f), weapons.Club, weapons, 22f);
+                AddWeaponContainer(clubBox, clubLid, "상자 열기", weapons.Club, weapons, false);
             }
 
             // Place all firearms out in the deeper city streets so early gameplay focuses on fleeing and melee.
-            int firstBin = Random.Range(0, Mathf.Max(1, firearms.Count));
+            int firstSite = Random.Range(0, Mathf.Max(1, firearms.Count));
             for (int index = 0; index < firearms.Count; index++)
             {
-                int site = (firstBin + index) % firearms.Count;
+                int site = (firstSite + index) % firearms.Count;
                 Vector3 position = site switch
                 {
                     0 => At(-StreetSpacing * 1.35f, 0f, StreetSpacing * 1.05f),
@@ -1714,10 +1708,14 @@ namespace ZombieSurvivor
                     2 => At(-StreetSpacing * 1.45f, 0f, -StreetSpacing * 1.20f),
                     _ => At(StreetSpacing * 1.45f, 0f, StreetSpacing * 1.15f + (site - 3) * 3f)
                 };
-                var item = Place(districtRoot, binBase, position, new Vector3(.87f, 1.05f, .78f), $"Street bin {index + 1}");
-                var lid = Place(item.transform, binLid, item.transform.TransformPoint(ArenaModels.ContainerLidHinge(false)),
-                    name: $"Street bin {index + 1} lid").transform;
-                AddContainer(item, lid, false, "쓰레기통 열기", new Vector3(0f, 1.13f, .06f), firearms[index], weapons, lightLid: true);
+                bool bin = weapons.ModelFor(firearms[index]) == WeaponSettings.WeaponModel.Pistol;
+                string name = bin ? $"Street bin {index + 1}" : $"Street weapon case {index + 1}";
+                if (!bin) position = FindOpenStreetSpot(position, .92f);
+                var size = bin ? new Vector3(.87f, 1.05f, .78f) : new Vector3(ArenaModels.CaseWidth, .70f, .74f);
+                var item = Place(districtRoot, bin ? binBase : streetChestBase, position, size, name);
+                var lid = Place(item.transform, bin ? binLid : streetChestLid,
+                    item.transform.TransformPoint(ArenaModels.ContainerLidHinge(!bin)), name: name + " lid").transform;
+                AddWeaponContainer(item, lid, bin ? "쓰레기통 열기" : "무기 상자 열기", firearms[index], weapons, bin);
             }
         }
 
@@ -1789,39 +1787,44 @@ namespace ZombieSurvivor
         private void AddSupplyContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
             Mesh supplyMesh, InventoryItem supply)
         {
-            string itemName = SurvivorInventory.Name(supply);
-            Transform lootParent = isDrawer ? movingPart : item.transform;
-            var loot = Place(lootParent, supplyMesh, lootParent.TransformPoint(point), name: $"Loot - {itemName}").transform;
-            loot.localRotation = Quaternion.Euler(0f, 35f, 0f);
-            var filter = loot.GetComponent<MeshFilter>();
-            var pickable = new PickableItem(itemName, lootParent, point, filter,
-                session => session.CollectInventoryItem(supply), revealed: false);
-            pickables.Add(pickable);
-            Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
-            weaponContainers.Add(new WeaponContainer(null, item, movingPart, isDrawer, interactTarget, prompt, pickable,
-                closePrompt: isDrawer ? "서랍 닫기" : "상자 닫기"));
+            float floor = isDrawer ? ArenaModels.DrawerFloor :
+                supply == InventoryItem.RepairKit ? ArenaModels.ToolFloor : ArenaModels.SupplyFloor;
+            var lootParent = isDrawer ? movingPart : item.transform;
+            var loot = PlaceStoredItem(lootParent, supplyMesh, SurvivorInventory.Name(supply), floor,
+                isDrawer ? Quaternion.Euler(0, 0, -90) : Quaternion.identity, 1f, isDrawer ? .235f : 0f,
+                session => session.CollectInventoryItem(supply));
+            string close = isDrawer ? "서랍 닫기" : "상자 닫기";
+            weaponContainers.Add(new WeaponContainer(null, item, movingPart, isDrawer, point, prompt, loot, closePrompt: close));
         }
 
-        private void AddContainer(GameObject item, Transform movingPart, bool isDrawer, string prompt, Vector3 point,
-            WeaponSettings weapon, WeaponController weapons, float lootYaw = 35f, bool lightLid = false)
+        private void AddWeaponContainer(GameObject item, Transform lid, string prompt, WeaponSettings weapon,
+            WeaponController weapons, bool bin)
         {
-            Transform lootParent = isDrawer ? movingPart : item.transform;
-            PickableItem pickable = null;
-            if (weapon != null)
-            {
-                var mesh = ArenaModels.Weapon(weapons.ModelFor(weapon));
-                var loot = Place(lootParent, mesh, lootParent.TransformPoint(point), name: $"Loot - {weapon.displayName}").transform;
-                loot.localRotation = Quaternion.Euler(0f, lootYaw, 0f);
-                loot.localScale = Vector3.one * .88f;
-                loot.localPosition -= loot.localRotation * (mesh.bounds.center * .88f);
-                var filter = loot.GetComponent<MeshFilter>();
-                var captured = weapon;
-                pickable = new PickableItem(WeaponController.WeaponName(weapons.ModelFor(weapon)), lootParent, point, filter,
-                    session => session.Weapons != null && session.Weapons.TryAcquire(captured), revealed: false);
-                pickables.Add(pickable);
-            }
-            Vector3 interactTarget = isDrawer ? new Vector3(0f, .74f, .47f) : point;
-            weaponContainers.Add(new WeaponContainer(weapon, item, movingPart, isDrawer, interactTarget, prompt, pickable, lightLid: lightLid));
+            var type = weapons.ModelFor(weapon);
+            // Lay the weapon on its side with its long axis across the case.
+            var loot = PlaceStoredItem(item.transform, ArenaModels.Weapon(type), weapon.displayName,
+                bin ? ArenaModels.BinFloor : ArenaModels.CaseFloor, Quaternion.Euler(0f, 90f, 90f),
+                ArenaModels.HeldScale(type), 0f, session => session.Weapons != null && session.Weapons.TryAcquire(weapon),
+                WeaponController.WeaponName(type));
+            Vector3 point = bin ? new Vector3(0f, 1.13f, .06f) : new Vector3(0f, .78f, .04f);
+            weaponContainers.Add(new WeaponContainer(weapon, item, lid, false, point, prompt, loot, lightLid: bin));
+        }
+
+        private PickableItem PlaceStoredItem(Transform parent, Mesh mesh, string name, float floor,
+            Quaternion rotation, float scale, float depth, System.Func<EncounterSession, bool> collect, string label = null)
+        {
+            var obj = Place(parent, mesh, parent.position, name: $"Loot - {name}");
+            var t = obj.transform;
+            t.localRotation = rotation;
+            t.localScale = Vector3.one * scale;
+            // All storage poses use quarter turns, so the rotated local bounds stay axis-aligned.
+            Vector3 half = rotation * (mesh.bounds.extents * scale);
+            Vector3 center = new Vector3(0f, floor + Mathf.Abs(half.y), depth);
+            t.localPosition = center - rotation * (mesh.bounds.center * scale);
+            var loot = new PickableItem(label ?? name, t, mesh.bounds.center, obj.GetComponent<MeshFilter>(),
+                collect, revealed: false, container: parent);
+            pickables.Add(loot);
+            return loot;
         }
 
         private void PlaceClub(Vector3 position, WeaponController weapons)

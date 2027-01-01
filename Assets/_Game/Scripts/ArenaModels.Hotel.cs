@@ -1076,6 +1076,14 @@ namespace ZombieSurvivor
             model.Box(.06f, (HotelStoreyHeight + top) * .5f, 0f, .82f, HotelStoreyHeight - top, 1.48f, Paint.Peach);
             model.SoftBox(-.402f, top + .044f, 0f, .136f, .088f, 1.47f, Paint.Rust, .012f);
             model.Box(.40f, 1.04f, 0f, .116f, 2.08f, 1.30f, Paint.Rust);
+            // Recess the two tracks between the jambs. Stop the trim outside the moving leaf.
+            foreach (int sign in new[] { -1, 1 })
+            {
+                model.Box(-.39f, 1.04f, sign * .724f, .18f, 2.08f, .030f, Paint.Rust);
+                model.Box(-.48f, 1.04f, sign * .697f, .018f, 2.074f, .05f, Paint.Rust);
+                model.Box(-.39f, 1.04f + sign * 1.022f, 0f, .174f, .036f, 1.42f, Paint.Rust);
+                model.Box(-.476f, 1.04f + sign * .997f, 0f, .012f, .026f, 1.42f, Paint.Boots);
+            }
             // Seat the back and shelves inside the side panels. Shared exterior
             // planes flicker between the two wood finishes as the viewpoint changes.
             model.SoftBox(.313f, 1.04f, 0f, .10f, 2.044f, 1.316f, Paint.Rust, .018f);
@@ -1097,7 +1105,12 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder(suiteTexture: true);
             float z = sliding ? 1.035f : .345f;
-            model.SoftBox(0f, 1.04f, z, .07f, 2f, .70f, Paint.Rust, .026f);
+            // Extend only the fixed leaf at the meeting stile. The front leaf still
+            // clears both end stops after its full slide.
+            model.SoftBox(0f, 1.04f, z + (sliding ? 0f : .065f), .07f, 2f,
+                sliding ? .72f : .85f, Paint.Rust, .013f);
+            if (!sliding)
+                model.Box(-.054f, 1.04f, .808f, .042f, 1.99f, .031f, Paint.Boots);
             if (VisualTrial.DistrictDetail)
             {
                 model.SoftBox(-.04f, 1.04f, z, .018f, 1.822f, .559f, Paint.Boots, .008f);

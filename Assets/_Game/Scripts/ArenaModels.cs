@@ -1690,7 +1690,7 @@ namespace ZombieSurvivor
         internal static Mesh SlidingBalconyGlass(float width, float height)
         {
             var model = new ModelBuilder();
-            model.Box(0f, height * .5f, 0f, width - .18f, height - .18f, .038f, Paint.Cyan);
+            model.Box(0f, height * .5f, 0f, width - .15f, height - .15f, .038f, Paint.Cyan);
             return model.Build("Balcony sliding window glass");
         }
 
@@ -2015,14 +2015,25 @@ namespace ZombieSurvivor
             if (rotation.HasValue) model.RotateFrom(first, ankle, rotation.Value);
         }
 
-        internal static Mesh SearchableContainerBase(bool chest, bool street = false)
+        internal const float CaseWidth = 1.32f;
+        internal const float DrawerFloor = .658f;
+        internal const float SupplyFloor = .304f, ToolFloor = .16f, CaseFloor = .38f, BinFloor = .76f;
+
+        internal static Mesh SearchableContainerBase(bool chest, bool street = false, bool tools = false)
         {
             var model = new ModelBuilder();
-            float width = chest ? 1.16f : .82f;
+            float width = street ? CaseWidth : chest ? 1.16f : .82f;
             float height = chest ? .60f : .94f;
             float depth = chest ? .69f : .73f;
             Paint body = street ? Paint.Boots : chest ? Paint.Rust : Paint.DeepGreen;
+            float floor = tools ? ToolFloor : street ? CaseFloor : chest ? SupplyFloor : BinFloor;
             model.Box(0, .09f, 0, width - .18f, .14f, depth - .18f, body, .024f);
+            // A continuous hinge bridges the rear rim even when the lid stands upright.
+            Vector3 pivot = ContainerLidHinge(chest) - Vector3.up * .026f;
+            Vector3 hingeHalf = Vector3.right * (width * .5f - .035f);
+            model.Pipe(pivot - hingeHalf, pivot + hingeHalf, .035f, Paint.Steel);
+            if (floor > ToolFloor)
+                model.Box(0, floor - .023f, 0, width - .212f, .046f, depth - .232f, Paint.Boots, .009f);
             if (chest)
             {
                 model.Box(0f, .055f, 0f, width + .028f, .09f, depth + .028f, Paint.Ink, .045f);
@@ -2046,8 +2057,8 @@ namespace ZombieSurvivor
                     model.Box(strap, .515f, .38f, .036f, .036f, .012f, Paint.Ink);
                     model.Box(strap, .12f, .38f, .036f, .036f, .012f, Paint.Ink);
                     for (int end = -1; end <= 1; end += 2)
-                        model.Box(side * .608f, .425f, end * .125f, .083f, .066f, .05f, Paint.Steel, .012f);
-                    model.RoundedBox(side * .65f, .425f, 0f, .042f, .052f, .29f, Paint.Silver, .02f);
+                        model.Box(side * (width * .5f + .028f), .425f, end * .125f, .083f, .066f, .05f, Paint.Steel, .012f);
+                    model.RoundedBox(side * (width * .5f + .07f), .425f, 0f, .042f, .052f, .29f, Paint.Silver, .02f);
                 }
                 else model.Box(side * width * .51f, height * .73f, 0f, .055f, .12f, .24f, Paint.Silver, .016f);
             }
@@ -2062,7 +2073,7 @@ namespace ZombieSurvivor
         internal static Mesh SearchableContainerLid(bool chest, bool street = false)
         {
             var model = new ModelBuilder();
-            float width = chest ? 1.16f : .82f;
+            float width = street ? CaseWidth : chest ? 1.16f : .82f;
             float depth = chest ? .69f : .73f;
             Paint lid = street ? Paint.Steel : chest ? Paint.OchreSkin : Paint.Jacket;
             if (chest)
@@ -2108,7 +2119,10 @@ namespace ZombieSurvivor
                     (.66f, .054f, .052f, 0f), (.84f, .058f, .056f, 0f));
                 model.SoftBox(x * .64f, .027f, z * .315f, .087f, .045f, .09f, Paint.Amber, .014f);
             }
-            model.SoftBox(0f, .736f, -.077f, 1.35f, .17f, .57f, Paint.Rust, .032f);
+            // Keep the drawer bay hollow between the runners.
+            model.SoftBox(0f, .721f, -.226f, 1.35f, .172f, .272f, Paint.Rust, .019f);
+            for (int side = -1; side <= 1; side += 2)
+                model.SoftBox(side * .573f, .71f, .117f, .046f, .168f, .42f, Paint.Rust, .012f);
             return model.Build("Writing desk");
         }
 
@@ -2117,7 +2131,8 @@ namespace ZombieSurvivor
             var model = new ModelBuilder(suiteTexture: true);
             model.SoftBox(0f, .725f, .381f, 1.11f, .18f, .077f, Paint.Rust, .026f);
             model.SoftBox(0f, .737f, .444f, .19f, .026f, .038f, Paint.Amber, .011f);
-            model.SoftBox(0f, .646f, .17f, .98f, .07f, .392f, Paint.OchreSkin, .018f);
+            model.SoftBox(0f, DrawerFloor - .021f, .16f, .98f, .042f, .383f, Paint.OchreSkin, .012f);
+            model.SoftBox(0f, .708f, -.046f, .96f, .162f, .038f, Paint.Rust, .009f);
             model.SoftBox(-.50f, .704f, .17f, .06f, .13f, .42f, Paint.Rust, .018f);
             model.SoftBox(.50f, .704f, .17f, .06f, .13f, .42f, Paint.Rust, .018f);
             return model.Build("Desk drawer");
