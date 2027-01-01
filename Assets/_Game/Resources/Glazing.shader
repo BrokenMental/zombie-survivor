@@ -17,10 +17,11 @@ Shader "ZombieSurvivor/Glazing"
             float4 _SurvivorSunDirection, _SurvivorSightLighting, _SurvivorWeatherHaze;
             float _Shards;
             float4 _DistrictFinish;
-            struct V { float4 p : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; };
+            struct V { float4 p : SV_POSITION; float3 world : TEXCOORD0; float3 normal : TEXCOORD1; float2 pane : TEXCOORD2; };
             V Vert(float3 pos : POSITION, float3 normal : NORMAL)
             {
                 V v;
+                v.pane = float2(pos.x + pos.z, pos.y);
                 v.world = TransformObjectToWorld(pos);
                 v.p = TransformWorldToHClip(v.world);
                 v.normal = TransformObjectToWorldNormal(normal);
@@ -34,12 +35,14 @@ Shader "ZombieSurvivor/Glazing"
                 float rim = pow(1 - saturate(abs(dot(v,n))), 4);
                 float night = saturate(_SurvivorSightLighting.y);
                 float wet = _SurvivorWeatherHaze.y;
-                float2 uv = float2(i.world.x + i.world.z, i.world.y) * float2(21,4);
-                if (_DistrictFinish.y >= 2) uv.y += wet * _DistrictFinish.z * (.14 + .08*sin(floor(uv.x)));
+                float2 uv = i.pane * float2(21,4);
+                if (_DistrictFinish.y >= 2) uv.y += _DistrictFinish.z * (.14 + .08*sin(floor(uv.x)));
                 float2 q = frac(uv) - .5;
                 float seed = frac(sin(dot(floor(uv),float2(23.5,51.2))) * 4321);
                 q.x += (seed - .5) * .58;
                 float drop = wet * step(.76, seed) * (1 - smoothstep(.035,.11,length(q*float2(1,1.8))));
+                float trail = (1 - smoothstep(.012,.044,abs(q.x))) * smoothstep(0,.06,q.y) * (1 - smoothstep(.06,.44,q.y));
+                drop += .33 * wet * step(.76,seed) * trail;
                 drop *= 1 - smoothstep(.08, .45, fwidth(uv.x));
                 float sky = smoothstep(-.24,.62,r.y + drop*.14);
                 float light = pow(saturate(dot(r,_SurvivorSunDirection.xyz)),64);

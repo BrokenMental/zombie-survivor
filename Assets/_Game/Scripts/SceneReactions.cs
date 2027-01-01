@@ -152,7 +152,7 @@ namespace ZombieSurvivor
                 ref var f=ref Add(Kind.Smoke,car.Body.TransformPoint(.61f,.26f,-2.02f),.76f,new Color(.53f,.55f,.55f,.22f));
                 f.velocity=Vector3.up*.45f-car.Body.forward*.72f;
             }
-            if(timer<spray || Mathf.Abs(car.Speed)<2f || session.CurrentTheme!=ArenaDistrict.Theme.BotanicalGarden) return;
+            if(timer<spray || Mathf.Abs(car.Speed)<2f || session.Rain < .55f) return;
             spray=timer+.055f;
             for(int i=-1;i<=1;i+=2)
             {
@@ -189,7 +189,7 @@ namespace ZombieSurvivor
             if (!session.Ground.Raycast(new Ray(origin,Vector3.down),out var ground,1.18f) ||
                 ground.distance<.84f || session.CurrentBuilding!=null) return;
             Vector3 pos=ground.point+Vector3.up*.012f;
-            if(session.CurrentTheme==ArenaDistrict.Theme.BotanicalGarden)
+            if(session.Rain >= .55f)
             {
                 if (!session.RainAt(pos)) return;
                 ref var print=ref Add(Kind.Print,pos,2.1f,new Color(.015f,.023f,.035f,.55f));

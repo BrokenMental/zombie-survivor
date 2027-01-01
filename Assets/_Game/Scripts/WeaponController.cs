@@ -796,6 +796,21 @@ namespace ZombieSurvivor
                     freeRight = Vector3.Lerp(freeRight, new Vector3(.22f, -.055f, .32f), tuck);
                     freeLeft = Vector3.Lerp(freeLeft, new Vector3(-.14f, .02f, .25f), tuck);
                 }
+                float fold = 0f;
+                if (fists && !player.IsMoving && !attacking && !firstPerson && !passivePose && !holdsFlashlight && !movingTorso
+                    && player.IsGrounded && !player.IsRolling && !player.IsTraversing && !player.IsCrouching
+                    && !player.IsTripping && !player.IsWakingUp && !Session.IsPlayerGrabbed && !player.HasReach(out _, out _))
+                {
+                    float t = Time.time;
+                    float chill = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.35f, .85f, -Session.Thermal));
+                    fold = chill;
+                    float tremor = .012f * Mathf.Sin(t * 32f) * Mathf.Max(0, Mathf.Sin(t * 3f));
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(-.12f, .19f + tremor, .224f), chill);
+                    freeLeft = Vector3.Lerp(freeLeft, new Vector3(.12f, .104f + tremor, .218f), chill);
+                    float hot = Mathf.InverseLerp(.34f, .84f, Session.Thermal);
+                    float fan = Mathf.SmoothStep(0, 1, Mathf.Clamp01(1.6f * Mathf.Sin(t * 1.13f)));
+                    freeRight = Vector3.Lerp(freeRight, new Vector3(.157f, .34f, .245f + .072f * Mathf.Sin(t * 12f)), hot * fan);
+                }
                 float rightGrip = (model == WeaponSettings.WeaponModel.Club || firearmLowReady) ? 1f : fists ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.02f, .22f, draw));
                 float leftGrip = model == WeaponSettings.WeaponModel.Club ? draw : firearmLowReady ? 1f
                     : fists ? 0f : attacking ? Mathf.InverseLerp(.58f, .96f, draw) : Mathf.InverseLerp(.78f, 1f, draw);
@@ -921,7 +936,7 @@ namespace ZombieSurvivor
                 player.UpdatePhoneVisual(phone);
                 // A tucked shoulder crosses the eye during a vault. Keep the striking and hanging arms.
                 player.Arms.Pose(finalRight, finalLeft, 0f, !firstPerson || usingItem || (player.IsUsingObstacle && !player.IsVaultingObstacle),
-                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp, plant);
+                    torsoPitch, torsoOffset, hitTilt * runTorso.rotation, phoneGrip, phone?.rotation ?? player.RemoteGripRotation, yawn, grasp, plant, fold);
             }
         }
 

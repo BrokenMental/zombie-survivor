@@ -32,6 +32,31 @@ namespace ZombieSurvivor
         private const float VoiceRange = 20f;
         private const float SurveyInterval = .16f;
         private readonly EncounterSession session;
+        private readonly AudioSource rain, wind, thunder;
+
+        private static AudioClip WeatherNoise(int kind)
+        {
+            var noise = new System.Random(730 + kind);
+            float low = 0, rumble = 0;
+            return CreateClip(kind == 0 ? "Rain" : kind == 1 ? "Wind" : "Thunder", kind == 2 ? 3f : 8f, (t, u) =>
+            {
+                float white = (float)noise.NextDouble() * 2f - 1f;
+                low += (white - low) * .078f;
+                rumble += (low - rumble) * .028f;
+                float seam = Mathf.Clamp01(Mathf.Min(u, 1 - u) * 500f);
+                if (kind == 2) return seam * (rumble * 5 + white * .18f * Mathf.Exp(-22*t))
+                    * (1 + .32f * Mathf.Sin(12*t)) * Mathf.Exp(-1.35f*t);
+                float gust = .70f + .19f * Mathf.Sin(4 * Mathf.PI * u) + .10f * Mathf.Cos(10 * Mathf.PI * u);
+                return seam * gust * (kind == 0 ? .28f * white + .65f * low : 3f * rumble);
+            });
+        }
+
+        internal void Thunder(float exposure)
+        {
+            thunder.volume = .13f + .24f * exposure;
+            thunder.Play();
+        }
+
         private readonly GameObject root;
         private readonly AudioSource music;
         private readonly AudioSource engine;
@@ -100,6 +125,9 @@ namespace ZombieSurvivor
             root.transform.SetParent(owner.transform, false);
             combustion = CreateDriveTone(false);
             motor = CreateDriveTone(true);
+            rain = CreateSource("Rain", WeatherNoise(0), true);
+            wind = CreateSource("Wind", WeatherNoise(1), true);
+            thunder = CreateSource("Thunder", WeatherNoise(2));
             engine = CreateSource("Vehicle powertrain", loop: true);
             music = CreateSource("Ambient score", Load("Ambient"), loop: true);
             earthquake = CreateSource("Opening earthquake", Load("Earthquake"));
@@ -190,6 +218,9 @@ namespace ZombieSurvivor
                 if (earthquake.clip != null) earthquake.Play();
                 return;
             }
+            rain.volume = wind.volume = 0;
+            rain.Play();
+            wind.Play();
             music.volume = musicLevel = .26f;
             double start = AudioSettings.dspTime + .06;
             if (music.clip != null) music.PlayScheduled(start);
@@ -208,6 +239,9 @@ namespace ZombieSurvivor
         {
             StopEngine();
             earthquake.Stop();
+            rain.Stop();
+            wind.Stop();
+            thunder.Stop();
             seashore.Stop();
             seashore.volume = shoreTarget = 0f;
             music.Stop();
@@ -225,6 +259,9 @@ namespace ZombieSurvivor
         {
             Pause(engine, paused);
             Pause(earthquake, paused);
+            Pause(rain, paused);
+            Pause(wind, paused);
+            Pause(thunder, paused);
             Pause(seashore, paused);
             if (!keepMusic)
             {
@@ -260,6 +297,8 @@ namespace ZombieSurvivor
                 if (progress >= 1f) recoverAt = float.PositiveInfinity;
             }
             float dt = Time.deltaTime;
+            rain.volume = Mathf.MoveTowards(rain.volume, session.Rain * (.018f + .075f * session.Exposure), dt * .16f);
+            wind.volume = Mathf.MoveTowards(wind.volume, session.Exposure * (.025f + .12f * session.Storm + .04f * session.Mist), dt * .15f);
             if (OnCoast) seashore.volume = Mathf.MoveTowards(seashore.volume, shoreTarget, dt * .095f);
             if (heartbeatActive)
             {
@@ -486,6 +525,9 @@ namespace ZombieSurvivor
             StopEngine();
             Object.Destroy(combustion);
             Object.Destroy(motor);
+            Object.Destroy(rain.clip);
+            Object.Destroy(wind.clip);
+            Object.Destroy(thunder.clip);
         }
 
         private static AudioClip CreateGlassClip()

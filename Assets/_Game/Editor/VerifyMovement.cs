@@ -83,6 +83,8 @@ namespace ZombieSurvivor.Editor
             yield return null;
             var session = FindAnyObjectByType<EncounterSession>();
             if (session == null) { EditorApplication.Exit(1); yield break; }
+            // Visibility and flashlight baselines require clear air across restarts.
+            session.ForecastRollForTest = 9;
             if (HudOnly)
             {
                 camera.ResetAspect();

@@ -868,7 +868,7 @@ namespace ZombieSurvivor
             float sightRange = settings.sightDistance;
             if (session != null && session.Player != null && FlatDistanceSquared(point, session.Player.transform.position) < .25f)
                 sightRange *= session.Player.VisibilityScale;
-            if (session != null && session.Expedition && session.Mist > 0 && session.CurrentBuilding == null)
+            if (session != null && session.Mist > 0 && session.CurrentBuilding == null)
                 sightRange *= 1f - .32f * session.Mist;
             return delta.sqrMagnitude <= sightRange * sightRange
                 && (delta.sqrMagnitude < .01f || Vector3.Dot(transform.forward, delta.normalized) >= sightDot)

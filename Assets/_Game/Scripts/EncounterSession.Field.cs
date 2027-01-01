@@ -38,14 +38,67 @@ namespace ZombieSurvivor
 
         private string IncidentName => SiteNames[district.FieldSites[incident].floor];
 
-        // Time comes from the encounter clock, including its pauses.
-        private float WeatherClock => (Elapsed + (stageNumber - 1) * 19f) % 96f;
-        private float Front(float center, float radius) =>
-            Mathf.SmoothStep(0, 1, 1 - Mathf.Abs(WeatherClock - center) / radius);
-        internal float Storm => Campaign ? Front(28f, 24f) : 0;
-        internal float Mist => Campaign ? Front(68f, 22f) : 0;
-        internal float Lightning => Campaign && !RuntimeOptions.Steady
-            ? .18f * (Front(23, .35f) + Front(34, .48f)) : 0;
+        // Weather advances in occupied rooms even while the escape timer is waiting.
+        private readonly System.Random weatherRandom = new();
+        private enum FrontKind { Sunny, Storm, Fog }
+        private FrontKind front;
+        private float frontAge, frontDuration, exertion;
+        internal float Exposure { get; private set; }
+        internal float Thermal { get; private set; }
+        private float FrontStrength => Mathf.SmoothStep(0f, 1f, Mathf.Min(frontAge, frontDuration - frontAge) / 12f);
+        internal float Storm => front == FrontKind.Storm ? FrontStrength : 0f;
+        internal float Mist => front == FrontKind.Fog ? FrontStrength : 0f;
+        internal float Rain => Mathf.Max(CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 1f : 0f, Storm * 2f);
+        internal float Lightning => RuntimeOptions.Steady ? 0f : Storm * .18f *
+            (Mathf.Max(0, 1 - Mathf.Abs(frontAge - 15) / .35f) + Mathf.Max(0, 1 - Mathf.Abs(frontAge - 25) / .48f));
+
+#if UNITY_EDITOR
+        internal int? ForecastRollForTest;
+#endif
+        private void NextFront()
+        {
+            int roll = weatherRandom.Next(10);
+#if UNITY_EDITOR
+            roll = ForecastRollForTest ?? roll;
+#endif
+            front = roll < 4 ? FrontKind.Storm : roll < 7 ? FrontKind.Fog : FrontKind.Sunny;
+            frontDuration = weatherRandom.Next(39, 56);
+        }
+
+        private void TickWeather(float dt)
+        {
+            float before = frontAge;
+            frontAge += dt;
+            if (frontAge >= frontDuration)
+            {
+                frontAge %= frontDuration;
+                NextFront();
+                before = 0;
+            }
+            if (Player == null) return;
+            Exposure = CurrentBuilding == null ? 1f : .14f;
+            if (Exposure < 1f && district != null)
+            {
+                foreach (var door in district.BuildingDoors)
+                {
+                    if (door.WindowOpening <= 0f) continue;
+                    float distance = Vector3.Distance(Player.transform.position, door.Target);
+                    if (distance < 3f && !ArenaCover.Blocks(Player.transform.position, door.Target))
+                        Exposure = Mathf.Max(Exposure, .14f + .86f * door.WindowOpening * Mathf.InverseLerp(3f, .55f, distance));
+                }
+            }
+            if (front == FrontKind.Storm && ((before < 16.4f && frontAge >= 16.4f) ||
+                (before < 27.1f && frontAge >= 27.1f))) Audio?.Thunder(Exposure);
+
+            exertion = Mathf.MoveTowards(exertion, Player.IsSprinting ? 1f : 0f, dt * (Player.IsSprinting ? .22f : .08f));
+            bool jacket = (Player.Wardrobe & Clothing.Jacket) != 0;
+            float night = Mathf.InverseLerp(90f, 120f, Elapsed);
+            float sun = front == FrontKind.Sunny && Rain == 0 ? FrontStrength * (1 - night) : 0;
+            float air = sun - .75f * Rain - .77f * Mist - .74f * night;
+            float feel = air * Exposure + exertion * .72f + (jacket ? .29f : -.1f);
+            Thermal = Mathf.MoveTowards(Thermal, Mathf.Clamp(feel, -1, 1), dt * .26f);
+        }
+
         private string WeatherName => Storm > .4f ? "폭우" : Mist > .4f ? "짙은 안개" :
             CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? "비" :
             CurrentTheme == ArenaDistrict.Theme.HarborMarket ? "흐림" : "맑음";

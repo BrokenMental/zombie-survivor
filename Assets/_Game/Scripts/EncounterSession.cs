@@ -760,6 +760,8 @@ namespace ZombieSurvivor
             explorationMap.Reset(GroundBounds, district, start);
             Player.enabled = play;
             Elapsed = 0;
+            frontAge = Thermal = exertion = 0f;
+            NextFront();
             snackUntil = 0f;
             Kills = 0;
             if (!keepInventory)
@@ -2208,6 +2210,8 @@ namespace ZombieSurvivor
         public void Advance(float deltaTime)
         {
             if (!IsRunning || IntroPlaying || IsLobbyScenePlaying || deltaTime <= 0 || float.IsNaN(deltaTime) || float.IsInfinity(deltaTime)) return;
+            if (PlayerHealth.IsDead) { Finish(SessionState.Lost); return; }
+            TickWeather(deltaTime);
             if (CurrentTheme == ArenaDistrict.Theme.SeasidePromenade && !leftStartingHotel && district != null)
             {
                 Vector3 position = Player.transform.position;

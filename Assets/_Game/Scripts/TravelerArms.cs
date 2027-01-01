@@ -53,7 +53,7 @@ namespace ZombieSurvivor
         private readonly Vector3[] gripNormals;
         private readonly int armVertexCount;
         private Vector3 previousRight, previousLeft, previousOffset;
-        private float previousRecoil = -1f, previousPitch, previousGrip, previousYawn;
+        private float previousRecoil = -1f, previousPitch, previousGrip, previousYawn, folded;
         private Quaternion previousTorsoTurn = Quaternion.identity;
         private Quaternion previousGripRotation;
 
@@ -152,14 +152,15 @@ namespace ZombieSurvivor
 
         internal void Pose(Vector3 rightWrist, Vector3 leftWrist, float recoil, bool visible,
             float torsoPitch = 0f, Vector3 torsoOffset = default, Quaternion? torsoTurn = null,
-            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f, Vector2 grasp = default, Vector2 plant = default)
+            float phoneGrip = 0f, Quaternion gripRotation = default, float yawn = 0f, Vector2 grasp = default, Vector2 plant = default, float fold = 0f)
         {
             renderer.forceRenderingOff = !visible;
             Quaternion turn = torsoTurn ?? Quaternion.identity;
             if (!visible || (rightWrist == previousRight && leftWrist == previousLeft
                 && recoil == previousRecoil && torsoPitch == previousPitch && torsoOffset == previousOffset
-                && plant == previousPlant && turn == previousTorsoTurn && grasp == previousGrasp && phoneGrip == previousGrip && yawn == previousYawn
+                && fold == folded && plant == previousPlant && turn == previousTorsoTurn && grasp == previousGrasp && phoneGrip == previousGrip && yawn == previousYawn
                 && (phoneGrip == 0f || gripRotation == previousGripRotation))) return;
+            folded = fold;
             previousRight = rightWrist;
             previousLeft = leftWrist;
             previousRecoil = recoil;
@@ -201,6 +202,8 @@ namespace ZombieSurvivor
                 Vector3 guide = new Vector3(side * .36f, -.88f, side < 0f ? -.15f : -.50f);
                 pole = Vector3.Lerp(pole, torso * guide, .62f * grasp);
             }
+            // A crossed wrist needs the elbow in front of the ribs.
+            if (folded > 0f) pole = Vector3.Lerp(pole, torso * new Vector3(side * .52f, -.91f, .30f), folded);
             if (yawn > 0f)
                 pole = Vector3.Lerp(pole, torso * new Vector3(.52f, -.85f, .18f), yawn);
             if (plant > 0f) pole = Vector3.Lerp(pole, new Vector3(side, 0f, -.6f), plant);

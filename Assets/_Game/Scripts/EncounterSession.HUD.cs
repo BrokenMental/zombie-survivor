@@ -433,9 +433,9 @@ namespace ZombieSurvivor
             Color previous = GUI.color;
             DrawSkyIcon(icon, first, new Color(1f, 1f, 1f, 1f - blend));
             if (blend > 0f) DrawSkyIcon(icon, first + 1, new Color(1f, 1f, 1f, blend));
-            if (CurrentTheme != ArenaDistrict.Theme.SeasidePromenade)
+            if (Rain > .5f || Mist > .35f || CurrentTheme == ArenaDistrict.Theme.HarborMarket)
             {
-                int weatherIcon = CurrentTheme == ArenaDistrict.Theme.HarborMarket ? 4 : 5;
+                int weatherIcon = Rain > .5f ? 5 : 4;
                 Rect badge = PrototypeGUI.WeatherBadgeRect(icon);
                 DrawSkyIcon(badge, weatherIcon, Color.Lerp(Color.white, new Color(.68f, .81f, 1f), Mathf.Clamp01(phase - 2f)));
             }

@@ -315,14 +315,18 @@ namespace ZombieSurvivor.Editor
                     district.VerticalAccesses[site.stairs + site.floor - 1].Kind == ArenaDistrict.VerticalAccessKind.Stairs),
                     "each campaign desk has a connected staircase");
                 if (incident < 0) return;
-                var time = type.GetProperty("Elapsed", AnyMember);
-                time.SetValue(session, 28f);
-                Check(session.Storm > .99f && session.Mist == 0, "storm passes before the fog");
-                time.SetValue(session, 68f);
-                Check(session.Storm == 0 && session.Mist > .99f, "fog front follows the storm");
-                time.SetValue(session, 23f);
+                var kind = type.GetField("front", AnyMember);
+                var age = type.GetField("frontAge", AnyMember);
+                var original = kind.GetValue(session);
+                var savedAge = age.GetValue(session);
+                age.SetValue(session, 15f);
+                kind.SetValue(session, System.Enum.Parse(kind.FieldType, "Storm"));
+                Check(session.Storm > .99f && session.Mist == 0, "storm reaches full strength");
                 Check(RuntimeOptions.Steady ? session.Lightning == 0 : session.Lightning > 0, "lightning respects steady mode");
-                time.SetValue(session, 0f);
+                kind.SetValue(session, System.Enum.Parse(kind.FieldType, "Fog"));
+                Check(session.Storm == 0 && session.Mist > .99f, "fog without storm");
+                kind.SetValue(session, original);
+                age.SetValue(session, savedAge);
                 Run("OpenInventory");
                 type.GetField("fieldOpen", AnyMember).SetValue(session, true);
                 Run("FieldAction", 0);

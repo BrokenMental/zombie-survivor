@@ -152,7 +152,7 @@ namespace ZombieSurvivor
         // Use the same roof and doorway texels for footprints and road shading.
         internal bool RainExposed(Vector3 point)
         {
-            if (activeTheme != Theme.BotanicalGarden || sheltered == null) return false;
+            if (sheltered == null) return false;
             int x = Mathf.FloorToInt((point.x - bounds.min.x) * WetResolution / bounds.size.x);
             int z = Mathf.FloorToInt((point.z - bounds.min.z) * WetResolution / bounds.size.z);
             return (uint)x < WetResolution && (uint)z < WetResolution && !sheltered[z*WetResolution+x];
@@ -287,12 +287,6 @@ namespace ZombieSurvivor
             var renderer = streetSurface.GetComponent<MeshRenderer>();
             if (renderer == null) return;
             if (dryRoad == null) dryRoad = renderer.sharedMaterial;
-            if (activeTheme != Theme.BotanicalGarden)
-            {
-                renderer.sharedMaterials = new[]{ dryRoad };
-                return;
-            }
-
             // A shared mask for roofs and the apron protected by each storefront.
             const int resolution = WetResolution;
             if (VisualTrial.Atmosphere)

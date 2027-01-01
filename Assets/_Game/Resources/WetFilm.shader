@@ -13,7 +13,7 @@ Shader "ZombieSurvivor/WetFilm"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             TEXTURE2D(_Roof);
             SAMPLER(sampler_Roof);
-            float4 _DistrictFinish;
+            float4 _DistrictFinish, _SurvivorWeatherHaze;
             float _RoadHeight;
             float4 _Area, _SurvivorSunDirection, _SurvivorSightLighting;
             struct V { float4 p : SV_POSITION; float3 world : TEXCOORD0; };
@@ -27,7 +27,9 @@ Shader "ZombieSurvivor/WetFilm"
             half4 Frag(V i) : SV_Target
             {
                 float2 uv = (i.world.xz - _Area.xy) * _Area.zw;
-                float exposed = 1 - SAMPLE_TEXTURE2D(_Roof,sampler_Roof,uv).r;
+                float rain = saturate(_SurvivorWeatherHaze.y);
+                clip(rain - .001);
+                float exposed = rain * (1 - SAMPLE_TEXTURE2D(_Roof,sampler_Roof,uv).r);
                 float2 t = i.world.xz * float2(1.43,2.72);
                 float depth = sin(t.y + sin(t.x)) + .47*sin(2.3*t.x-t.y) + .15*sin(6.8*t.y+t.x);
                 if (_DistrictFinish.y >= 2)
@@ -52,6 +54,9 @@ Shader "ZombieSurvivor/WetFilm"
                 float glint = pow(saturate(dot(reflect(-v,float3(0,1,0)),_SurvivorSunDirection.xyz)),40);
                 float rim = pow(1-saturate(v.y),3);
                 half3 tint = half3(.016,.037,.052) + half3(.31,.48,.59) * (rim + glint) * (.55 + pool);
+                float azimuth = atan2(v.x, v.z) * 8;
+                float skyline = .09 + .25 * frac(sin(floor(azimuth)) * 1328.2);
+                tint += pool * rim * smoothstep(skyline-.025,skyline+.025,v.y + .025*depth) * half3(.22,.31,.4);
                 return half4(tint * (1 - .78*saturate(_SurvivorSightLighting.y)), exposed * (_DistrictFinish.y >= 2 ? .09 + .19*pool : .14 + .27*pool));
             }
             ENDHLSL

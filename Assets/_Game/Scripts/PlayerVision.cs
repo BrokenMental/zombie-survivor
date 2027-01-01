@@ -485,7 +485,7 @@ namespace ZombieSurvivor
             Shader.SetGlobalVector(NearSight, new Vector4(playerPosition.x, playerPosition.z, NearbySightRadius, 0f));
             Shader.SetGlobalVector(DarkHaze, new Vector4(noLampDarkness, 0f, night, 0f));
             Shader.SetGlobalVector(WeatherHaze, new Vector4(WeatherHazeAmount,
-                Mathf.Max(session.CurrentTheme == ArenaDistrict.Theme.BotanicalGarden ? 1f : 0f, 2f * session.Storm),
+                session.Rain,
                 VisualTrial.Stage >= 6 ? 1f : 0f, session.Lightning));
             Bounds ground = session.GroundBounds;
             Shader.SetGlobalVector(ArenaEdges, new Vector4(ground.center.x, ground.center.z, ground.extents.x, ground.extents.z));
