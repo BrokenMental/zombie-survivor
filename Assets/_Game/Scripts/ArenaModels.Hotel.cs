@@ -121,6 +121,8 @@ namespace ZombieSurvivor
                         leafWidth, lobbyLeafHeight, 180f, side > 0 ? -96f : 96f,
                         startsClosed: false, isGlass: true, openPrompt: "로비 문 열기", closePrompt: "로비 문 닫기"));
 
+                    cover.Add(new Bounds(new Vector3(0f, 2.85f, z + side * 1.06f), new Vector3(5.25f, .26f, 2.45f)));
+                    cover.Add(new Bounds(new Vector3(0f, 2.79f, z + side * 2.22f), new Vector3(5.21f, .54f, .18f)));
                     model.SoftBox(0f, 2.85f, z + side * 1.06f, 5.25f, .26f, 2.45f, Paint.Navy, .045f);
                     model.SoftBox(0f, 2.79f, z + side * 2.22f, 5.21f, .54f, .18f, Paint.Denim, .032f);
                     model.Box(0f, 2.55f, z + side * 2.32f, 5.02f, .027f, .025f, Paint.Amber, .008f);

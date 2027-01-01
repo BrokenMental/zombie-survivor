@@ -1083,16 +1083,9 @@ namespace ZombieSurvivor
             foreach (var door in district.BuildingDoors)
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
-                float distance = (door.Target - position).sqrMagnitude;
-                if (distance > reachSquared) continue;
-                // The panel itself blocks a ray to its center in first person.
-                Vector3 aim = door.Target;
-                if (door.IsClosed && followCamera?.Mode == FollowCamera.CameraMode.FirstPerson)
-                {
-                    Vector3 normal = door.Normal;
-                    aim += normal * (.11f * Mathf.Sign(Vector3.Dot(position - aim, normal))) + Vector3.up * .40f;
-                }
-                if (!IsLookingAtTarget(aim)) continue;
+                Vector3 aim = door.Handle(position);
+                if ((aim - position).sqrMagnitude > reachSquared || !IsLookingAtTarget(aim, container: door.Grip)
+                    || !ArenaCover.Reaches(eye, aim, door.Grip)) continue;
                 if (!PreferTarget(aim, ref bestScore)) continue;
                 nearest = (EntryPrompt(door, position), null, null, null, null, null, door, null, null, false);
             }
@@ -1303,8 +1296,9 @@ namespace ZombieSurvivor
             foreach (var door in district.BuildingDoors)
             {
                 if (door.IsBroken || Mathf.Abs(door.Target.y - position.y) > 1.5f) continue;
-                if ((door.Target - position).sqrMagnitude > interactMarkerRangeSq) continue;
-                DrawWorldIndicator(door.Target + Vector3.up * .12f, interaction.door == door);
+                Vector3 handle = door.Handle(position);
+                if ((handle - position).sqrMagnitude > interactMarkerRangeSq) continue;
+                DrawWorldIndicator(handle, interaction.door == door);
             }
             foreach (var window in district.BuildingWindows)
             {
@@ -1498,7 +1492,7 @@ namespace ZombieSurvivor
                 interaction.door.Toggle();
                 district.CloseStartingRoomAfterExit(Player.transform.position);
                 if (VisualTrial.Motion) Player.FollowHandle(interaction.door.Handle(Player.transform.position),interaction.door.Grip);
-                else Player.TriggerReach(interaction.door.Target);
+                else Player.TriggerReach(interaction.door.Handle(Player.transform.position));
             }
             else if (interaction.generator != null && interaction.generator.TryStart())
             {

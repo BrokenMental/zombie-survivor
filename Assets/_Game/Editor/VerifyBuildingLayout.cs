@@ -251,8 +251,9 @@ namespace ZombieSurvivor.Editor
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "Room 501 door starts closed");
             yield return PressFAt(roomDoorFrom, Vector3.forward);
             Check(!Clear(roomDoorFrom, Vector3.back, 1.4f), "facing away from Room 501 door does not open it");
-            yield return PressFAt(roomDoorFrom + Vector3.back * .82f, Vector3.back);
             var suiteDoor = district.BuildingDoors.OrderBy(d => (d.Target - roomDoorFrom).sqrMagnitude).First();
+            Vector3 doorApproach = roomDoorFrom + Vector3.back * .82f;
+            yield return PressFAt(doorApproach, Vector3.ProjectOnPlane(suiteDoor.Handle(doorApproach) - doorApproach, Vector3.up).normalized);
             Check(suiteDoor.IsMoving && !Clear(roomDoorFrom, Vector3.back, 1.55f), "the swinging door still blocks the initial approach");
             yield return new WaitForSeconds(.9f);
             Check(!suiteDoor.IsMoving && Clear(roomDoorFrom, Vector3.back, 1.55f), "Room 501 door opens with F when facing it");
@@ -274,9 +275,12 @@ namespace ZombieSurvivor.Editor
             const float westBalconyX = -3.55f;
             Vector3 suiteBalconyFrom = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f - 1.0f);
             Check(!Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window starts closed");
-            yield return PressFAt(suiteBalconyFrom, Vector3.forward);
+            var suitePane = district.BuildingDoors.OrderBy(d => (d.Target - suiteBalconyFrom).sqrMagnitude).First();
+            yield return PressFAt(suiteBalconyFrom, Vector3.ProjectOnPlane(suitePane.Handle(suiteBalconyFrom) - suiteBalconyFrom, Vector3.up).normalized);
             yield return new WaitForSeconds(1.1f);
             Check(Clear(suiteBalconyFrom, Vector3.forward, 1.55f), "Room 501 balcony sliding window slides open with F");
+            yield return PressFAt(suiteBalconyFrom, Vector3.forward);
+            Check(!suitePane.IsMoving && !suitePane.IsClosed, "the empty opening cannot close the balcony window");
             Vector3 suiteBalconyDeck = suiteOrigin + new Vector3(westBalconyX, 1.03f, hotelSize.z * .5f + .68f);
             Check(Physics.Raycast(suiteBalconyDeck, Vector3.down, out var suiteDeckHit, 1.25f, cover)
                 && Mathf.Abs(suiteDeckHit.point.y - suiteOrigin.y) < .05f, "Room 501 balcony has a walkable deck");

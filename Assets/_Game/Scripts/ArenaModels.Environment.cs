@@ -115,6 +115,8 @@ namespace ZombieSurvivor
                 }
                 Part(new Vector3(0, (h + doorHeight) * .5f, facade), new Vector3(door, h - doorHeight, thickness), wall);
                 model.Box(0, doorHeight + .075f, facade + side * .20f, door + .20f, .15f, .30f, trim, .02f);
+                cover.Add(new Bounds(new Vector3(0, doorHeight + .25f, facade + side * .40f),
+                    new Vector3(door + .40f, .12f, .82f)));
                 model.RoundedBox(0, doorHeight + .25f, facade + side * .40f, door + .40f, .12f, .82f, canopy, .095f);
                 model.Box(0, doorHeight + .44f, facade + side * .22f, 1.20f, .20f, .12f, Paint.Ivory, .03f);
                 if (block == 4 || (block == 22 && side < 0))
@@ -224,6 +226,10 @@ namespace ZombieSurvivor
                         if (floor == 0 && !fractured)
                         {
                             float top = windowY + BuildingWindowHeight * .5f + .19f;
+                            // Two steps approximate the sloped awning within 3 cm.
+                            for (int strip = 0; strip < 2; strip++)
+                                cover.Add(new Bounds(new Vector3(x, top + .03f - strip * .06f,
+                                    windowZ + side * (.115f + strip * .29f)), new Vector3(windowWidth + .24f, .084f, .29f)));
                             model.Box(x, top, windowZ + side * .26f, windowWidth + .24f, .084f, .58f,
                                 canopy, .027f, new Vector3(side * 12f, 0f, 0f));
                             model.Box(x, top - .108f, windowZ + side * .526f, windowWidth + .24f,
@@ -1171,7 +1177,7 @@ namespace ZombieSurvivor
         {
             var model = new ModelBuilder();
             model.Peak(size);
-            return model.Build("Faceted mountain");
+            return model.Build("Coastal ridge");
         }
 
         internal static Mesh Tunnel()

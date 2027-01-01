@@ -222,11 +222,14 @@ namespace ZombieSurvivor
                     var glassMesh = Cached(3, op.Width, op.Height, () => ArenaModels.SlidingBalconyGlass(op.Width, op.Height));
                     var panel = Place(floorTransform, frameMesh, floorOrigin + op.LocalPosition,
                         name: $"Hotel F{floorNumber} Balcony Window {i + 1}");
+                    // Mirror the entire stile so the grip always trails the sliding panel.
+                    if (op.SlideOffset.x < 0f) panel.transform.localRotation = Quaternion.Euler(0, 180, 0);
                     panel.layer = coverLayer;
                     var blocker = panel.AddComponent<BoxCollider>();
                     blocker.center = new Vector3(0f, op.Height * .5f, 0f);
                     blocker.size = new Vector3(op.Width, op.Height, .14f);
                     var glass = Place(panel.transform, glassMesh, panel.transform.position, name: "Balcony glass");
+                    glass.transform.localRotation = Quaternion.identity;
                     SetGlazingMaterial(glass);
                     buildingDoors.Add(new BuildingDoor(this, worldTarget, panel.transform, blocker,
                         op.LocalPosition, op.LocalPosition + op.SlideOffset, op.StartsClosed,
@@ -253,7 +256,7 @@ namespace ZombieSurvivor
                     Quaternion open = Quaternion.Euler(0f, op.ClosedYaw + op.OpenSwing, 0f);
                     var door = new BuildingDoor(this, worldTarget, doorObj.transform, blocker, closed, open,
                         isJammed: false, startsClosed: op.StartsClosed, openPrompt: op.OpenPrompt, closePrompt: op.ClosePrompt,
-                        roomLock: op.Lock);
+                        roomLock: op.Lock, glassDoor: op.IsGlass);
                     buildingDoors.Add(door);
                     if (op.Lock == RoomLock.StartingRoom) startingRoomDoor = door;
                 }

@@ -782,18 +782,15 @@ namespace ZombieSurvivor
             public string Prompt => IsJammed ? "잔해에 막힌 문" : goal == 0f ? openPrompt : closePrompt;
             private readonly Transform hinge;
             internal Transform Grip => hinge;
+            internal float WindowOpening => isSliding ? (IsBroken ? 1f : progress) : 0f;
+            private readonly bool glassDoor;
             internal Vector3 Handle(Vector3 actor)
             {
-                if (isSliding)
-                {
-                    Vector3 local = hinge.InverseTransformPoint(actor);
-                    float grip = -.5f * blocker.size.x + .16f;
-                    // From the middle of a wide panel the central rail is closer than the latch.
-                    return hinge.TransformPoint(local.x < grip * .5f ? grip : 0f, 1.08f, .08f * Mathf.Sign(local.z));
-                }
-                if (OutsideSign == 0) return Target;
-                float side=Mathf.Sign(hinge.InverseTransformPoint(actor).z);
-                return hinge.TransformPoint(ArenaModels.ShopDoorWidth-.214f,1.02f,.09f*side);
+                float side = Mathf.Sign(hinge.InverseTransformPoint(actor).z);
+                if (isSliding) return hinge.TransformPoint(.16f - blocker.size.x * .5f, 1.08f, side * .095f);
+                return glassDoor
+                    ? hinge.TransformPoint(blocker.size.x - .16f, 1.04f, side * .076f)
+                    : hinge.TransformPoint(blocker.size.x - .214f, 1.02f, side * .083f);
             }
             private readonly BoxCollider blocker;
             private readonly Quaternion closedRotation;
@@ -812,8 +809,9 @@ namespace ZombieSurvivor
 
             internal BuildingDoor(ArenaDistrict district, Vector3 target, Transform hinge, BoxCollider blocker, Quaternion closedRotation, Quaternion openRotation,
                 bool isJammed, bool startsClosed = false, string openPrompt = "문 열기", string closePrompt = "문 닫기",
-                RoomLock roomLock = RoomLock.None)
+                RoomLock roomLock = RoomLock.None, bool glassDoor = false)
             {
+                this.glassDoor = glassDoor;
                 Target = target;
                 this.hinge = hinge;
                 this.blocker = blocker;

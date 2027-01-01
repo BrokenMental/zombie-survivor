@@ -2045,7 +2045,7 @@ namespace ZombieSurvivor.Editor
         private IEnumerator VerifyMapProgression(EncounterSession session)
         {
             session.ReturnToTitle();
-            Check(GameObject.Find("Faceted mountain") != null && GameObject.Find("Mountain tunnel") != null
+            Check(GameObject.Find("Coastal ridge") != null && GameObject.Find("Mountain tunnel") != null
                 && GameObject.Find("Seawall") != null && GameObject.Find("Coastal water") != null
                 && GameObject.Find("Beach parasol") != null && FindObjectsByType<MeshFilter>().Any(item => item.name.StartsWith("Earthquake fissure ")),
                 "promenade includes tourism scenery and earthquake damage");

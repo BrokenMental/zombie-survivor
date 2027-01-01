@@ -272,7 +272,7 @@ namespace ZombieSurvivor
             Vector3 anchor = facingService ? district.ServiceButton : facingWorker ? WorkerAnchor :
                 interaction.container?.Target ?? interaction.rest?.Target ?? interaction.light?.Target
                 ?? interaction.vertical?.ControlTarget(pos) ?? interaction.window?.ApproachTarget(pos)
-                ?? interaction.door?.Target ?? interaction.generator?.ButtonTarget ?? interaction.prop?.Target
+                ?? interaction.door?.Handle(pos) ?? interaction.generator?.ButtonTarget ?? interaction.prop?.Target
                 ?? (interaction.television ? district.TvButtonTarget : nearbyCar?.Anchor ?? pos);
             actionRect = ObjectPrompt(anchor, interaction.prompt, "F", default);
             lootRect = ObjectPrompt(pickup.item?.Target ?? pos, pickup.prompt, "G", actionRect);

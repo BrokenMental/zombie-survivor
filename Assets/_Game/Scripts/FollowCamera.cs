@@ -60,7 +60,7 @@ namespace ZombieSurvivor
         private Renderer hiddenPanel;
         private float pitch = DefaultPitch;
         private int lookTouch = -1;
-        private bool wasFacingLocked;
+        private bool wasFacingLocked, freeLook;
         private bool hangingView;
         private bool cinematicActive;
         private Vector3 cinematicPosition;
@@ -227,6 +227,7 @@ namespace ZombieSurvivor
 
             Vector2 look = ReadLookTouch();
             var keyboard = Keyboard.current;
+            freeLook = Mode == CameraMode.FollowFacing && keyboard != null && keyboard.leftAltKey.isPressed;
             if (keyboard != null)
             {
                 float turn = (keyboard.eKey.isPressed ? 1f : 0f) - (keyboard.qKey.isPressed ? 1f : 0f);
@@ -239,7 +240,7 @@ namespace ZombieSurvivor
             if (RuntimeOptions.Invert) look.y = -look.y;
             if (look.x != 0)
             {
-                if (UsesFacing && !facingLocked)
+                if (UsesFacing && !facingLocked && !freeLook)
                     player.FaceTravel(Quaternion.AngleAxis(look.x, Vector3.up) * player.TravelFacing);
                 else yaw = Mathf.Repeat(yaw + look.x, 360);
             }
@@ -359,7 +360,7 @@ namespace ZombieSurvivor
                     focus.y = target.position.y + .12f;
                     velocity.y = 0f;
                 }
-                if (UsesFacing && player != null && !player.IsHiding && !player.IsClimbingLadder && !player.IsUsingObstacle)
+                if (UsesFacing && !freeLook && player != null && !player.IsHiding && !player.IsClimbingLadder && !player.IsUsingObstacle)
                 {
                     Vector3 facing = player.TravelFacing;
                     float desiredYaw = Mathf.Atan2(facing.x, facing.z) * Mathf.Rad2Deg;
@@ -506,7 +507,19 @@ namespace ZombieSurvivor
             // When the back faces a wall, film along it from the open side. Let the usual
             // boom limit angular velocity, shorten at corners and ease out after leaving.
             bool wallView = player != null && player.IsInWallCover;
-            if (wallView) coverNormal = player.TravelFacing;
+            if (wallView)
+            {
+                coverNormal = player.TravelFacing;
+                // Fold the blocked half of the orbit onto the open side of the wall.
+                // Keep lateral input continuous, including a front view at neutral yaw.
+                Vector3 tangent = Vector3.Cross(Vector3.up, coverNormal);
+                float lateral = Vector3.Dot(Heading, tangent);
+                float outward = Mathf.Max(.16f, Mathf.Abs(Vector3.Dot(Heading, coverNormal)));
+                Vector3 orbit = (coverNormal * outward - tangent * lateral).normalized;
+                desired = anchor + orbit * (3.15f * Mathf.Cos(pitch * Mathf.Deg2Rad))
+                    + Vector3.up * (3.15f * Mathf.Sin(pitch * Mathf.Deg2Rad));
+                rotation = Quaternion.LookRotation(anchor - desired);
+            }
             if (coverNormal != Vector3.zero)
             {
                 Vector3 normal = coverNormal;

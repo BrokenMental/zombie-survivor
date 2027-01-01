@@ -1683,7 +1683,12 @@ namespace ZombieSurvivor
             model.Box(-width * .5f + bar * .5f, height * .5f, 0f, bar, height, .09f, Paint.Denim, .01f);
             model.Box(width * .5f - bar * .5f, height * .5f, 0f, bar, height, .09f, Paint.Denim, .01f);
             model.Box(0f, height * .5f, 0f, .06f, height - bar * 2f, .08f, Paint.Denim, .008f);
-            model.Box(-width * .5f + .16f, 1.08f, 0f, .05f, .28f, .16f, Paint.Amber, .01f);
+            float grip = -width * .5f + .16f;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                model.RoundedBox(grip, 1.08f, side * .095f, .042f, .32f, .04f, Paint.Amber, .016f);
+                model.Box(grip, 1.08f + side * .13f, 0f, .04f, .04f, .19f, Paint.Steel);
+            }
             return model.Build("Balcony sliding window frame");
         }
 
@@ -3028,23 +3033,35 @@ namespace ZombieSurvivor
 
             public void Peak(Vector3 size)
             {
-                const int sides = 9;
-                var foot = new Vector3[sides];
-                var shoulder = new Vector3[sides];
-                Vector3 top = new Vector3(size.x * .12f, size.y, -size.z * .09f);
-                for (int i = 0; i < sides; i++)
+                const int sides = 48, rings = 18;
+                int summit = vertices.Count;
+                float seed = size.y * .32f + size.z * .21f;
+                Vector2 swatch = PaletteSwatch(size.y > 26f ? Paint.Jacket : Paint.DeepGreen);
+                vertices.Add(new Vector3(size.x * .10f * Mathf.Sin(seed), size.y, 0f));
+                uv.Add(swatch);
+                for (int j = 1; j <= rings; j++)
                 {
-                    float angle = i * 2f * Mathf.PI / sides;
-                    float radial = .39f + (i % 3) * .062f;
-                    foot[i] = new Vector3(Mathf.Cos(angle) * size.x * radial, 0, Mathf.Sin(angle) * size.z * radial);
-                    shoulder[i] = Vector3.Lerp(foot[i], top, .46f + (i % 3) * .13f);
-                    shoulder[i].y += size.y * (i % 2 == 0 ? .09f : -.05f);
-                }
-                for (int i = 0; i < sides; i++)
-                {
-                    int next = (i + 1) % sides;
-                    Face(i % 3 == 0 ? Paint.Jacket : Paint.DeepGreen, foot[i], shoulder[i], shoulder[next], foot[next]);
-                    Face(i % 3 == 0 ? Paint.Silver : Paint.Steel, shoulder[i], top, shoulder[next]);
+                    float r = j / (float)rings;
+                    int start = vertices.Count;
+                    for (int i = 0; i < sides; i++)
+                    {
+                        float a = i * 2f * Mathf.PI / sides;
+                        float fold = Mathf.Sin(3 * a + seed + r) + .52f * Mathf.Cos(5 * a - seed - r);
+                        float radius = r * (.46f + .03f * fold);
+                        float ridge = .5f + .5f * Mathf.Cos(Mathf.PI * r);
+                        float height = ridge + r * r * (1 - r) * (fold + .72f * Mathf.Cos(2 * a - seed));
+                        vertices.Add(new Vector3(size.x * (radius * Mathf.Cos(a) + .10f * ridge * Mathf.Sin(seed)),
+                            size.y * height, size.z * radius * Mathf.Sin(a)));
+                        uv.Add(swatch);
+                        int current = start + i, next = start + (i + 1) % sides;
+                        triangles.Add(j == 1 ? summit : current - sides);
+                        triangles.Add(next);
+                        triangles.Add(current);
+                        if (j == 1) continue;
+                        triangles.Add(current - sides);
+                        triangles.Add(next - sides);
+                        triangles.Add(next);
+                    }
                 }
             }
 
